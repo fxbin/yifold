@@ -38,7 +38,7 @@ concurrency:
 jobs:
   # 基础门禁：格式漂移、静态检查、构建、默认标签全量测试
   gate:
-    # 26.04 适配（Issue #37）：26.04 镜像自带 bubblewrap，host 收紧在 CI 上首次
+    # 26.04 适配：26.04 镜像自带 bubblewrap，host 收紧在 CI 上首次
     # 真正生效。沙箱根不再是只挂少数系统目录的空 tmpfs，而是逐条只读映射宿主
     # 根条目（含 /lib64 等加载器别名），临时目录根与工作区可写，随后整体重挂
     # 只读；参数与理由见 internal/runtime/tools/ossandbox_linux.go。
@@ -47,12 +47,14 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - name: 检查公开内容边界
-        run: bash .github/scripts/check-public-tree.sh
+        run: |
+          bash .github/scripts/check-public-tree.sh
+          python3 .github/scripts/test-public-tree.py
       # 仅为本仓库指向 main 的 PR 记录检出时点；不读取PR 正文、代码、密钥或日志。
       # 浅克隆的 rev-list 会隐藏父提交，故直接核对提交对象头。不要执行候选分支的采集脚本。
       - &checkout_identity
         name: 核对 PR 实际检出身份
-        if: &checkout_scope github.event_name == 'pull_request' && github.repository == 'fxbin/cairn' && github.event.pull_request.head.repo.full_name == github.repository && github.base_ref == 'main'
+        if: &checkout_scope github.event_name == 'pull_request' && github.repository == 'fxbin/yifold' && github.event.pull_request.head.repo.full_name == github.repository && github.base_ref == 'main'
         working-directory: .
         shell: bash
         env:
@@ -80,11 +82,11 @@ jobs:
                       for v in (pull, run, attempt, check_run)))
           job = env["GITHUB_JOB"]
           require(job in ("gate", "frontend", "desktop", "bwrap-e2e"))
-          require(env["GITHUB_EVENT_NAME"] == "pull_request" and env["GITHUB_REPOSITORY"] == "fxbin/cairn")
+          require(env["GITHUB_EVENT_NAME"] == "pull_request" and env["GITHUB_REPOSITORY"] == "fxbin/yifold")
           ref = "refs/pull/" + pull + "/merge"
           require(env["GITHUB_REF"] == ref and env["GITHUB_BASE_REF"] == "main")
           require(env["JOB_WORKFLOW_REF"] == env["GITHUB_WORKFLOW_REF"] ==
-                  "fxbin/cairn/.github/workflows/ci.yml@" + ref)
+                  "fxbin/yifold/.github/workflows/ci.yml@" + ref)
           base, head, sha = env["PR_BASE"], env["PR_HEAD"], env["GITHUB_SHA"]
           require(all(re.fullmatch("[a-f0-9]{40}", v) and v != "0"*40 for v in (base, head, sha)))
           require(len({base, head, sha}) == 3)
@@ -96,35 +98,35 @@ jobs:
           parents = [line[7:].decode("ascii") for line in header.split(b"\n") if line.startswith(b"parent ")]
           require(parents == [base, head])
 
-          receipt = dict(schema="cairn-checkout-v2", repository="fxbin/cairn",
+          receipt = dict(schema="yifold-checkout-v2", repository="fxbin/yifold",
                          workflow=".github/workflows/ci.yml", event="pull_request",
                          pull=int(pull), run=int(run), attempt=int(attempt), job=job,
                          check_run_id=int(check_run), workflow_sha=env["JOB_WORKFLOW_SHA"],
                          tested_ref=ref, tested_commit=actual, tested_base=parents[0], tested_head=parents[1])
-          with (pathlib.Path(env["RUNNER_TEMP"]) / "cairn-checkout.json").open("x", encoding="ascii") as out:
+          with (pathlib.Path(env["RUNNER_TEMP"]) / "yifold-checkout.json").open("x", encoding="ascii") as out:
               json.dump(receipt, out, sort_keys=True, separators=(",", ":"))
           PY
       # 输入是检出观测而非授权；消费端仍须独立核实工作流、四门、同次尝试和产物来源。
       - &upload_checkout_identity
         name: 保存 PR 检出身份
-        id: cairn_upload
+        id: yifold_upload
         if: *checkout_scope
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: cairn-checkout-v2-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
-          path: ${{ runner.temp }}/cairn-checkout.json
+          name: yifold-checkout-v2-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
+          path: ${{ runner.temp }}/yifold-checkout.json
           if-no-files-found: error
           overwrite: false
           retention-days: 7
       # 只关联本次上传和当前检查，不是签名或后续测试证明。消费端须逐次核对，不能回退旧格式。
       - &bind_checkout_identity
-        name: cairn-bind-v2 ${{ steps.cairn_upload.outputs['artifact-id'] }} ${{ steps.cairn_upload.outputs['artifact-digest'] }}
+        name: yifold-bind-v2 ${{ steps.yifold_upload.outputs['artifact-id'] }} ${{ steps.yifold_upload.outputs['artifact-digest'] }}
         if: *checkout_scope
         working-directory: .
         shell: bash
         env:
-          ARTIFACT_ID: ${{ steps.cairn_upload.outputs['artifact-id'] }}
-          ARTIFACT_DIGEST: ${{ steps.cairn_upload.outputs['artifact-digest'] }}
+          ARTIFACT_ID: ${{ steps.yifold_upload.outputs['artifact-id'] }}
+          ARTIFACT_DIGEST: ${{ steps.yifold_upload.outputs['artifact-digest'] }}
         run: |
           python3 -I -S - <<'PY'
           import os, re
@@ -152,7 +154,7 @@ jobs:
       - name: go vet
         run: go vet ./cmd/... ./internal/... ./test/...
       - name: 构建 CLI
-        run: go build ./cmd/cairn
+        run: go build ./cmd/yifold
       # internal/benchmark 的 runner 测试强制 exec/验证走 Docker 沙箱（alpine:latest），
       # 预拉取公共镜像使该路径在 Linux 上真实执行；镜像缺失时按合同失败关闭。
       - name: 预拉取沙箱镜像
@@ -166,7 +168,7 @@ jobs:
   #   - studio/frontend/node_modules、studio/frontend/bindings 与 studio/frontend/dist
   #     均由构建期安装或生成并由 studio/.gitignore 忽略，干净检出里都不存在，
   #     构建后也只落在被忽略路径上；
-  #   - Go 门禁保持 go build ./cmd/cairn 的既有口径，不因本 job 降低或改动覆盖。
+  #   - Go 门禁保持 go build ./cmd/yifold 的既有口径，不因本 job 降低或改动覆盖。
   frontend:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -254,7 +256,7 @@ jobs:
         run: npm run build
       # 输出显式 -o 固定产物名，避免在仓库根留下与源目录同名的二进制。
       - name: 编译桌面壳
-        run: go build -o /tmp/cairn-desktop ./studio
+        run: go build -o /tmp/yifold-desktop ./studio
       - name: go vet 桌面壳
         run: go vet ./studio
       # 只运行桌面壳包既有测试（server 端口解析等纯函数用例），不新增用例；
@@ -298,7 +300,7 @@ jobs:
       - *upload_checkout_identity
       - *bind_checkout_identity
       - name: 构建带 bubblewrap 的运行镜像
-        run: docker build -f .github/docker/bwrap-e2e.Dockerfile -t cairn-bwrap-e2e:ci .
+        run: docker build -f .github/docker/bwrap-e2e.Dockerfile -t yifold-bwrap-e2e:ci .
       # privileged 只用于在容器内建立 bwrap 命名空间与挂载；仓库目录以工作区
       # 挂载供测试创建夹具，容器退出即丢弃，不影响宿主其他路径。
       - name: 沙箱路径防空转门禁
@@ -306,5 +308,5 @@ jobs:
           docker run --rm --privileged \
             -v "$GITHUB_WORKSPACE":/workspace \
             -w /workspace \
-            cairn-bwrap-e2e:ci \
+            yifold-bwrap-e2e:ci \
             bash .github/scripts/assert-bwrap-e2e.sh

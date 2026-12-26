@@ -15,7 +15,7 @@ export GIT_CONFIG_COUNT=1
 export GIT_CONFIG_KEY_0=safe.directory
 GIT_CONFIG_VALUE_0="$(pwd -P)"
 export GIT_CONFIG_VALUE_0
-# 固定验证用例从 Cairn 的环境白名单启动，不能继承宿主的 Go 参数。
+# 固定验证用例从 YiFold 的环境白名单启动，不能继承宿主的 Go 参数。
 unset GOFLAGS
 
 sandbox_tests="TestExecCommandRejectsWriteToWorkspaceParent TestExecCommandAllowsWriteInsideWorkspace TestExecCommandAllowsReadOutsideWorkspace"
