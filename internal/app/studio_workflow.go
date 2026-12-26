@@ -12,9 +12,9 @@ import (
 	"net"
 	"net/url"
 
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/runtime/credential"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/runtime/credential"
 )
 
 // BuilderDataBinding 只传递用户已审阅的数据绑定。

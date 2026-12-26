@@ -10,8 +10,8 @@ import (
 	"sync"
 
 	"encoding/json"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 // TodoItem 是一条计划项。

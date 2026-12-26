@@ -12,9 +12,9 @@ import (
 	"flag"
 	"fmt"
 
-	"github.com/fxbin/cairn/internal/app"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 // sessionContextInspect 区分历史回报、历史估算和下一次请求未知状态。

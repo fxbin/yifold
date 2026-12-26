@@ -13,9 +13,9 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/fxbin/cairn/internal/capabilities/memory"
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/capabilities/memory"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 type WorkflowMemoryCaptureReview struct {
@@ -94,7 +94,7 @@ func (service Service) PreviewWorkflowMemoryCapture(ctx context.Context, input W
 	body, err := json.Marshal(struct {
 		Domain, WorkspaceHash, StateDir, PlanSHA string
 		View                                     WorkflowMemoryCaptureReview
-	}{"cairn-workflow-memory-capture-v1", hash, scope.StateDir, v.PlanSHA256, view})
+	}{"yifold-workflow-memory-capture-v1", hash, scope.StateDir, v.PlanSHA256, view})
 	if err != nil {
 		return WorkflowMemoryCaptureReview{}, err
 	}

@@ -16,9 +16,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fxbin/cairn/internal/app"
-	"github.com/fxbin/cairn/internal/benchmark"
-	"github.com/fxbin/cairn/internal/config"
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/benchmark"
+	"github.com/fxbin/yifold/internal/config"
 )
 
 func (command Command) memoryPromotion(ctx context.Context, arguments []string) int {

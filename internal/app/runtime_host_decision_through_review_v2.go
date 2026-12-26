@@ -15,9 +15,9 @@ import (
 	"runtime"
 	"strings"
 
-	hostctrl "github.com/fxbin/cairn/internal/app/internal/host"
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	"github.com/fxbin/cairn/internal/runtime/tools"
+	hostctrl "github.com/fxbin/yifold/internal/app/internal/host"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/runtime/tools"
 )
 
 // ErrDecisionDeliveryThroughReviewPlatformUnavailableV2 表示该新模式缺少本轮要求的原生约束。

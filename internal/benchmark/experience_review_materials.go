@@ -13,8 +13,8 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/runtime/sandboxeval"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/runtime/sandboxeval"
 )
 
 // fictionalReviewPair 是一个案例的两份独立提交文本；独立性由操作者声明。

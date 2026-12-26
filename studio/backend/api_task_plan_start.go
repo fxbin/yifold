@@ -9,7 +9,7 @@ package desktop
 import (
 	"context"
 
-	"github.com/fxbin/cairn/internal/app"
+	"github.com/fxbin/yifold/internal/app"
 )
 
 // PreparedTaskFirstStartRequest 描述用户眼前尚未挂接的审阅任务和绑定。

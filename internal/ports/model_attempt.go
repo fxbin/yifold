@@ -9,7 +9,7 @@ package ports
 import (
 	"context"
 
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 // ModelAttempt 描述 Journal 或独立准入探测的一次请求，剩余额度为零表示未设置上限。

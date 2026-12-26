@@ -14,9 +14,9 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/fxbin/cairn/internal/app/schedule"
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	workflowsqlite "github.com/fxbin/cairn/internal/capabilities/workflow/storage/sqlite"
+	"github.com/fxbin/yifold/internal/app/schedule"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	workflowsqlite "github.com/fxbin/yifold/internal/capabilities/workflow/storage/sqlite"
 )
 
 // WorkflowScheduleConsentView 是登记确认事实；尚无连接的派发器，因此 Enabled 为 false。

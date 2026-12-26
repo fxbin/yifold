@@ -17,8 +17,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/runtime/tools"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/runtime/tools"
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/modelcontextprotocol/go-sdk/oauthex"
 	"golang.org/x/oauth2"

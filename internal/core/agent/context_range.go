@@ -13,8 +13,8 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/fxbin/cairn/internal/domain"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 const contextRangeSummaryPrefix = "[所选历史区间摘要；仅供参考]\n"

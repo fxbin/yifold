@@ -15,9 +15,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fxbin/cairn/internal/app"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 // providerListLimit 是 provider models 无查询词时的默认返回条数上限。
@@ -532,7 +532,7 @@ func (command Command) providerAdmit(ctx context.Context, arguments []string) in
 	supersedes := flags.String("supersedes", "", "decision fingerprint this one supersedes (optional)")
 	workspace := flags.String("workspace", "", "workspace path (default: current directory)")
 	configPath := flags.String("config", "", "configuration path")
-	stateDir := flags.String("state-dir", "", "override the ignored Cairn state directory")
+	stateDir := flags.String("state-dir", "", "override the ignored YiFold state directory")
 	if err := flags.Parse(arguments); err != nil || flags.NArg() != 0 {
 		return ExitUsage
 	}
@@ -612,7 +612,7 @@ func (command Command) providerStatus(ctx context.Context, arguments []string) i
 	flags.SetOutput(command.Stderr)
 	workspace := flags.String("workspace", "", "workspace path (default: current directory)")
 	configPath := flags.String("config", "", "configuration path")
-	stateDir := flags.String("state-dir", "", "override the ignored Cairn state directory")
+	stateDir := flags.String("state-dir", "", "override the ignored YiFold state directory")
 	jsonOutput := flags.Bool("json", false, "write JSON to stdout")
 	if err := flags.Parse(arguments); err != nil || flags.NArg() != 0 {
 		return ExitUsage

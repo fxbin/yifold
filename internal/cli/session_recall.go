@@ -13,9 +13,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/app"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 // sessionRecall 显示匹配片段和可核验的来源事件。

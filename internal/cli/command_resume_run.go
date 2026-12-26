@@ -8,11 +8,11 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/app"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/domain"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 func (command Command) resume(ctx context.Context, arguments []string) int {
@@ -274,7 +274,7 @@ func (command Command) run(ctx context.Context, arguments []string) int {
 	} else {
 		fmt.Fprintln(command.Stdout, result.Response)
 		if *newSession && result.SessionID != "" {
-			fmt.Fprintf(command.Stderr, "续跑此会话：cairn session continue --from %s <task>\n", result.ID)
+			fmt.Fprintf(command.Stderr, "续跑此会话：yifold session continue --from %s <task>\n", result.ID)
 		}
 	}
 	return ExitOK

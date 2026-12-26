@@ -14,16 +14,16 @@ import (
 	"io"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/app"
-	"github.com/fxbin/cairn/internal/config"
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/config"
 )
 
 const discoveryUsage = `机会探索
-  cairn assistant discover source --kind case|signal|counterexample (--url <公开 HTTPS 地址> | --stdin --source <出处>) [--match <起始文字>] [--confirm <摘录摘要>]
-  cairn assistant discover preview [--trial <试验名>]
-  cairn assistant discover run --allow memory --confirm <材料摘要> [--trial <试验名>] [--config <文件>]
-  cairn assistant discover report --id <探索编号>
-  cairn assistant discover adopt --id <探索编号> --pick 1|2 --confirm <报告摘要> --workspace <目录>
+  yifold assistant discover source --kind case|signal|counterexample (--url <公开 HTTPS 地址> | --stdin --source <出处>) [--match <起始文字>] [--confirm <摘录摘要>]
+  yifold assistant discover preview [--trial <试验名>]
+  yifold assistant discover run --allow memory --confirm <材料摘要> [--trial <试验名>] [--config <文件>]
+  yifold assistant discover report --id <探索编号>
+  yifold assistant discover adopt --id <探索编号> --pick 1|2 --confirm <报告摘要> --workspace <目录>
 
 source 每次重新读取，只有确认摘录后才保存。不会访问模型。
 preview 离线选取 explorer 角色最新的意愿、约束、案例、信号和反例。

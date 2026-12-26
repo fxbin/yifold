@@ -18,8 +18,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 // ProjectedProgramProfile 仅声明一个本地镜像和一个无 Git 投影视图。

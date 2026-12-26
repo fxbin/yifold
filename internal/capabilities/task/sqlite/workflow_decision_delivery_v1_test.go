@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fxbin/cairn/internal/capabilities/task"
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/capabilities/task"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 func decisionTaskSHA(s string) string { return fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(s))) }

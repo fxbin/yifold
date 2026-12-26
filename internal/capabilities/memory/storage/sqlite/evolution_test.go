@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fxbin/cairn/internal/capabilities/memory"
+	"github.com/fxbin/yifold/internal/capabilities/memory"
 )
 
 // TestEvolutionOrphanCooldownBlocksCreation 直接钉住冷却门的纵深防御语义：

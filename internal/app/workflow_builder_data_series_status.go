@@ -16,8 +16,8 @@ import (
 	"os"
 	"time"
 
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	workflowsqlite "github.com/fxbin/cairn/internal/capabilities/workflow/storage/sqlite"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	workflowsqlite "github.com/fxbin/yifold/internal/capabilities/workflow/storage/sqlite"
 )
 
 // BuilderDataSeriesSlotStatus 区分明确未领取、领取待核对和已验证回执。

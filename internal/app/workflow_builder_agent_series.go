@@ -14,8 +14,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	workflowsqlite "github.com/fxbin/cairn/internal/capabilities/workflow/storage/sqlite"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	workflowsqlite "github.com/fxbin/yifold/internal/capabilities/workflow/storage/sqlite"
 )
 
 // BuilderAgentSeriesOptions 选择有限周期及跨时隙不变的草案。
@@ -73,7 +73,7 @@ func (service Service) PreviewBuilderAgentSeries(ctx context.Context, scope Work
 }
 
 func seriesAgentSelection(opts BuilderAgentSeriesOptions) BuilderAgentSelection {
-	sum := sha256.Sum256([]byte("cairn-builder-agent-series-anchor-v1\x00" + opts.ID))
+	sum := sha256.Sum256([]byte("yifold-builder-agent-series-anchor-v1\x00" + opts.ID))
 	return BuilderAgentSelection{DraftID: opts.DraftID, Revision: opts.Revision, Preset: opts.Preset, LaunchID: fmt.Sprintf("series-anchor-%x", sum[:16])}
 }
 
@@ -82,7 +82,7 @@ func builderAgentSeriesSeal(spec workflow.RecurringScheduleSpec) (string, []byte
 	if err != nil {
 		return "", nil, err
 	}
-	sum := sha256.Sum256(append([]byte("cairn-builder-agent-foreground-v1\x00"), raw...))
+	sum := sha256.Sum256(append([]byte("yifold-builder-agent-foreground-v1\x00"), raw...))
 	return fmt.Sprintf("sha256:%x", sum), raw, nil
 }
 

@@ -1,3 +1,8 @@
+// [INPUT]: 隔离工作区和本地规约。
+// [OUTPUT]: 规约来源与排除断言。
+// [POS]: 阻止本地证据成为项目指令。
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
+
 package tools
 
 import (
@@ -9,8 +14,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/runtime/artifact"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/runtime/artifact"
 )
 
 // writeProjectInstructionTestFile 在隔离目录写入规约夹具，返回实际文件位置。
@@ -52,7 +57,7 @@ func TestProjectInstructionsDiscoveryScopesAndRedaction(t *testing.T) {
 		"nested/vendor/AGENTS.md":       "不应加载",
 		".agent/AGENTS.md":              "不应加载",
 		".git/AGENTS.md":                "不应加载",
-		".vidt/cache/AGENTS.md":         "不应加载",
+		".agents/state/AGENTS.md":       "不应加载",
 		".ssh/AGENTS.md":                "不应加载",
 	} {
 		writeProjectInstructionTestFile(t, root, name, content)

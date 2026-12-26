@@ -21,14 +21,14 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/canonicaljson"
 )
 
 const (
 	// TaskContextSchemaVersion 是任务上下文投影的结构版本；字段增删或语义变化时递增。
 	TaskContextSchemaVersion = 1
 	// TaskContextDigestPrefix 是任务上下文摘要的域前缀。
-	TaskContextDigestPrefix = "cairn-task-context-v1"
+	TaskContextDigestPrefix = "yifold-task-context-v1"
 	// TaskHandoffMaxBytes 是交接摘要的体积上限；超限时省略列表条目并显式标出省略数量。
 	TaskHandoffMaxBytes = 8192
 	// TaskHandoffPreviewRunes 是目标在交接摘要里保留的字符数上限。

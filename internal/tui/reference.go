@@ -13,7 +13,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/app"
+	"github.com/fxbin/yifold/internal/app"
 )
 
 // referencePattern 匹配任务文本中的 @引用 token：@ 后跟路径字符序列，前

@@ -9,8 +9,8 @@ import (
 	"context"
 	"encoding/json"
 
-	"github.com/fxbin/cairn/internal/domain"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 const fallbackMaxTurns = 40

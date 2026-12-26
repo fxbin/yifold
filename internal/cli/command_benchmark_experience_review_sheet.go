@@ -12,7 +12,7 @@ import (
 	"flag"
 	"fmt"
 
-	"github.com/fxbin/cairn/internal/benchmark"
+	"github.com/fxbin/yifold/internal/benchmark"
 )
 
 // benchmarkExperienceReviewSheet 保持空白、填写与评分三个阶段分离。
@@ -21,7 +21,7 @@ func (command Command) benchmarkExperienceReviewSheet(ctx context.Context, argum
 	flags := flag.NewFlagSet(label, flag.ContinueOnError)
 	flags.SetOutput(command.Stderr)
 	flags.Usage = func() {
-		fmt.Fprintln(command.Stderr, "Usage: cairn "+label+" --plan <plan.json> --expect-plan-sha256 <sha256:hex> [--progress <review-sheet.json> | --arm baseline|variant --progress <arm.json> | --arm baseline|variant | --mask-key-out <new-private.json> | --mask-key <private.json> --expect-mask-key-sha256 <sha256:hex> [--progress <masked.json> | --filled-masked-sheet <filled.json> | --fictional-materials <operator.json> --expect-materials-sha256 <sha256:hex>]] [--json]")
+		fmt.Fprintln(command.Stderr, "Usage: yifold "+label+" --plan <plan.json> --expect-plan-sha256 <sha256:hex> [--progress <review-sheet.json> | --arm baseline|variant --progress <arm.json> | --arm baseline|variant | --mask-key-out <new-private.json> | --mask-key <private.json> --expect-mask-key-sha256 <sha256:hex> [--progress <masked.json> | --filled-masked-sheet <filled.json> | --fictional-materials <operator.json> --expect-materials-sha256 <sha256:hex>]] [--json]")
 		flags.PrintDefaults()
 	}
 	plan := flags.String("plan", "", "frozen comparison plan")

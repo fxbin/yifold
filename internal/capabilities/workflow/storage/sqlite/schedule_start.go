@@ -13,8 +13,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 const scheduleStartSchemaVersion = 4

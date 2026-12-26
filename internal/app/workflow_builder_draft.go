@@ -10,7 +10,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
 )
 
 // WorkflowBuilderDrafter 是宿主显式提供的候选来源，默认未接入。

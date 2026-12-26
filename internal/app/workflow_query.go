@@ -4,8 +4,8 @@
  * [POS]: 只读应用用例；不启动步骤或调度器。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-// 工作流只读查询用例：从工作区专属 workflow 事件链重放唯一权威投影
-// （ADR-0021 片 1）。本文件不提供执行路径；执行、恢复与审批入口随片 2 接入。
+// 工作流只读查询用例：从工作区专属 workflow 事件链重放唯一权威投影。
+// 执行、恢复与审批由 workflow_exec.go 提供。
 // Author: fxbin
 package app
 
@@ -19,13 +19,13 @@ import (
 	"slices"
 	"time"
 
-	"github.com/fxbin/cairn/internal/capabilities/task"
-	tasksqlite "github.com/fxbin/cairn/internal/capabilities/task/sqlite"
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	workflowsqlite "github.com/fxbin/cairn/internal/capabilities/workflow/storage/sqlite"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/capabilities/task"
+	tasksqlite "github.com/fxbin/yifold/internal/capabilities/task/sqlite"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	workflowsqlite "github.com/fxbin/yifold/internal/capabilities/workflow/storage/sqlite"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 // ErrWorkflowNotFound 表示目标工作流链在存储中不存在。

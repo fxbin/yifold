@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fxbin/cairn/internal/runtime/tools"
+	"github.com/fxbin/yifold/internal/runtime/tools"
 )
 
 // joinDiff 把差异行去掉样式后拼接，便于断言内容。

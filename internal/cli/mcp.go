@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/fxbin/cairn/internal/config"
+	"github.com/fxbin/yifold/internal/config"
 )
 
 // defaultMCPLoginTimeout 限制用户登录全过程，包含授权元数据和 token 请求。

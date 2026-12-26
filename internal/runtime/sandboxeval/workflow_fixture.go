@@ -33,7 +33,7 @@ type WorkflowFixture struct {
 
 // NewWorkflowFixture 创建没有远程、宿主 Git 配置、模板或钩子的合成仓库。
 func NewWorkflowFixture(ctx context.Context) (*WorkflowFixture, error) {
-	root, err := os.MkdirTemp("", "cairn-isolated-workflow-")
+	root, err := os.MkdirTemp("", "yifold-isolated-workflow-")
 	if err != nil {
 		return nil, err
 	}
@@ -99,7 +99,7 @@ func (f *WorkflowFixture) prepare(ctx context.Context) error {
 	if _, err := f.git(ctx, f.source, "add", "--", WorkflowFixtureFile); err != nil {
 		return err
 	}
-	if _, err := f.git(ctx, f.source, "-c", "user.name=Cairn WorkflowFixture", "-c", "user.email=fixture@example.invalid", "commit", "--quiet", "--no-gpg-sign", "-m", "seed offline fixture"); err != nil {
+	if _, err := f.git(ctx, f.source, "-c", "user.name=YiFold WorkflowFixture", "-c", "user.email=fixture@example.invalid", "commit", "--quiet", "--no-gpg-sign", "-m", "seed offline fixture"); err != nil {
 		return err
 	}
 	value, err := f.git(ctx, f.source, "rev-parse", "--verify", "HEAD^{commit}")
@@ -215,7 +215,7 @@ func (f *WorkflowFixture) CreateCandidate(ctx context.Context, binding [32]byte)
 		return empty, err
 	}
 	message := fmt.Sprintf("offline fixture candidate sha256:%x", binding)
-	id, err := f.git(ctx, repo, "-c", "user.name=Cairn WorkflowFixture", "-c", "user.email=fixture@example.invalid", "commit-tree", tree, "-p", f.commit, "-m", message)
+	id, err := f.git(ctx, repo, "-c", "user.name=YiFold WorkflowFixture", "-c", "user.email=fixture@example.invalid", "commit-tree", tree, "-p", f.commit, "-m", message)
 	if err != nil {
 		return empty, err
 	}

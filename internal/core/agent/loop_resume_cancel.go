@@ -8,9 +8,9 @@ import (
 	"fmt"
 
 	"encoding/json"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/domain"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 func (loop *Loop) repairMissingCancellationTerminal(ctx context.Context, projection *domain.RunProjection, input RunInput, events []domain.Event) (Result, bool, error) {

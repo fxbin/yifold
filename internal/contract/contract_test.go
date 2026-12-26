@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/domain"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 const (

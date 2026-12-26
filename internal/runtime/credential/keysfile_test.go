@@ -58,20 +58,20 @@ func TestLoadEnvFileSkipsInvalidLines(t *testing.T) {
 // TestLoadEnvFileDoesNotOverrideExistingEnv 验证显式导出的环境变量优先，文
 // 件值不覆盖。
 func TestLoadEnvFileDoesNotOverrideExistingEnv(t *testing.T) {
-	t.Setenv("CAIRN_KEYSFILE_TEST_A", "from-env")
+	t.Setenv("YIFOLD_KEYSFILE_TEST_A", "from-env")
 	path := filepath.Join(t.TempDir(), KeysFileName)
-	writeKeysFile(t, path, 0o600, "CAIRN_KEYSFILE_TEST_A=from-file\nCAIRN_KEYSFILE_TEST_B=from-file\n")
+	writeKeysFile(t, path, 0o600, "YIFOLD_KEYSFILE_TEST_A=from-file\nYIFOLD_KEYSFILE_TEST_B=from-file\n")
 	loaded, err := LoadEnvFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if os.Getenv("CAIRN_KEYSFILE_TEST_A") != "from-env" {
+	if os.Getenv("YIFOLD_KEYSFILE_TEST_A") != "from-env" {
 		t.Fatal("已导出的环境变量不得被文件覆盖")
 	}
-	if os.Getenv("CAIRN_KEYSFILE_TEST_B") != "from-file" {
+	if os.Getenv("YIFOLD_KEYSFILE_TEST_B") != "from-file" {
 		t.Fatal("缺失变量应从文件装载")
 	}
-	if len(loaded) != 1 || loaded[0] != "CAIRN_KEYSFILE_TEST_B" {
+	if len(loaded) != 1 || loaded[0] != "YIFOLD_KEYSFILE_TEST_B" {
 		t.Fatalf("装载清单应只含补缺变量，得到 %v", loaded)
 	}
 }
@@ -80,18 +80,18 @@ func TestLoadEnvFileDoesNotOverrideExistingEnv(t *testing.T) {
 // 序、更新同名、追加新名，并保持 0600 权限。
 func TestUpsertEnvFileMergesAndPreservesOrder(t *testing.T) {
 	path := filepath.Join(t.TempDir(), KeysFileName)
-	writeKeysFile(t, path, 0o600, "CAIRN_KEYSFILE_TEST_FIRST=1\nCAIRN_KEYSFILE_TEST_SECOND=2\n")
-	if err := UpsertEnvFile(path, "CAIRN_KEYSFILE_TEST_SECOND", "two"); err != nil {
+	writeKeysFile(t, path, 0o600, "YIFOLD_KEYSFILE_TEST_FIRST=1\nYIFOLD_KEYSFILE_TEST_SECOND=2\n")
+	if err := UpsertEnvFile(path, "YIFOLD_KEYSFILE_TEST_SECOND", "two"); err != nil {
 		t.Fatal(err)
 	}
-	if err := UpsertEnvFile(path, "CAIRN_KEYSFILE_TEST_THIRD", "3"); err != nil {
+	if err := UpsertEnvFile(path, "YIFOLD_KEYSFILE_TEST_THIRD", "3"); err != nil {
 		t.Fatal(err)
 	}
 	content, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "CAIRN_KEYSFILE_TEST_FIRST=1\nCAIRN_KEYSFILE_TEST_SECOND=two\nCAIRN_KEYSFILE_TEST_THIRD=3\n"
+	want := "YIFOLD_KEYSFILE_TEST_FIRST=1\nYIFOLD_KEYSFILE_TEST_SECOND=two\nYIFOLD_KEYSFILE_TEST_THIRD=3\n"
 	if string(content) != want {
 		t.Fatalf("合并写行序或内容不符:\n got %q\nwant %q", content, want)
 	}
@@ -99,7 +99,7 @@ func TestUpsertEnvFileMergesAndPreservesOrder(t *testing.T) {
 	if err != nil || info.Mode().Perm() != 0o600 {
 		t.Fatalf("合并写后权限应保持 0600，得到 %v err=%v", info.Mode().Perm(), err)
 	}
-	if !EnvFileHas(path, "CAIRN_KEYSFILE_TEST_SECOND") || EnvFileHas(path, "ABSENT") {
+	if !EnvFileHas(path, "YIFOLD_KEYSFILE_TEST_SECOND") || EnvFileHas(path, "ABSENT") {
 		t.Fatal("EnvFileHas 存在性判断不符")
 	}
 }
@@ -118,13 +118,13 @@ func TestUpsertEnvFileValidatesInput(t *testing.T) {
 	}
 }
 
-// TestCredentialChainPrefersWorkspace 锁定 ADR-0016 两级装载链：工作区凭据
+// TestCredentialChainPrefersWorkspace 锁定两级装载链：工作区凭据
 // 先装载、用户级按同名变量补缺，两层文件可同时生效于不同变量。
 func TestCredentialChainPrefersWorkspace(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	workspace := t.TempDir()
 	workspaceKeys := filepath.Join(workspace, KeysFileName)
-	writeKeysFile(t, workspaceKeys, 0o600, "CAIRN_CHAIN_TEST_SHARED=from-workspace\nCAIRN_CHAIN_TEST_ONLY_WS=ws\n")
+	writeKeysFile(t, workspaceKeys, 0o600, "YIFOLD_CHAIN_TEST_SHARED=from-workspace\nYIFOLD_CHAIN_TEST_ONLY_WS=ws\n")
 	if _, err := LoadEnvFile(workspaceKeys); err != nil {
 		t.Fatal(err)
 	}
@@ -132,17 +132,17 @@ func TestCredentialChainPrefersWorkspace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	writeKeysFile(t, userKeys, 0o600, "CAIRN_CHAIN_TEST_SHARED=from-user\nCAIRN_CHAIN_TEST_ONLY_USER=user\n")
+	writeKeysFile(t, userKeys, 0o600, "YIFOLD_CHAIN_TEST_SHARED=from-user\nYIFOLD_CHAIN_TEST_ONLY_USER=user\n")
 	if _, err := LoadEnvFile(userKeys); err != nil {
 		t.Fatal(err)
 	}
-	if got := os.Getenv("CAIRN_CHAIN_TEST_SHARED"); got != "from-workspace" {
+	if got := os.Getenv("YIFOLD_CHAIN_TEST_SHARED"); got != "from-workspace" {
 		t.Fatalf("同名变量工作区应优先，得到 %q", got)
 	}
-	if got := os.Getenv("CAIRN_CHAIN_TEST_ONLY_WS"); got != "ws" {
+	if got := os.Getenv("YIFOLD_CHAIN_TEST_ONLY_WS"); got != "ws" {
 		t.Fatalf("工作区独有变量应装载，得到 %q", got)
 	}
-	if got := os.Getenv("CAIRN_CHAIN_TEST_ONLY_USER"); got != "user" {
+	if got := os.Getenv("YIFOLD_CHAIN_TEST_ONLY_USER"); got != "user" {
 		t.Fatalf("用户级独有变量应补缺装载，得到 %q", got)
 	}
 }

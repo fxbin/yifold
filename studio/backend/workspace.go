@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/app"
+	"github.com/fxbin/yifold/internal/app"
 )
 
 // 本文件提供工作区与仓库状态的只读观察，以及 UI 偏好（最近项目/会话元数据）

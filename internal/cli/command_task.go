@@ -15,9 +15,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/app"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 // taskCommand 分派持久任务查询、分配和生命周期命令。
@@ -118,7 +118,7 @@ func modelRequestLimit(flags *appCommandFlags, name, help string) *uint64 {
 
 // taskCreate 保存用户提供的目标、验收条件和可选的结构化检查绑定。显式 Issue 来源仅供创建，不自动启动。
 func (command Command) taskCreate(ctx context.Context, arguments []string) int {
-	flags := command.appFlags("task create", "<goal> --accept <condition> [--accept <condition> ...] [--check <ids> ... | --coding] [--criterion-id <id> ...] [--autonomous [--rework-attempts <n>] [--max-model-requests <n>] | --issue-repository fxbin/cairn --issue-repository-id 1339594836 --issue <number> --issue-id <id> --issue-revision <sha256:...>]")
+	flags := command.appFlags("task create", "<goal> --accept <condition> [--accept <condition> ...] [--check <ids> ... | --coding] [--criterion-id <id> ...] [--autonomous [--rework-attempts <n>] [--max-model-requests <n>] | --issue-repository fxbin/yifold --issue-repository-id <repository-id> --issue <number> --issue-id <id> --issue-revision <sha256:...>]")
 	var origin taskCreateSourceFlags
 	origin.register(flags)
 	maxRequests := taskRequestLimit(flags)

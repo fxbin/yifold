@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
 )
 
 // NativeBoundedConsentReviewV2 由可信后端生成并由原生窗口完整显示；不接受前端构造授权。

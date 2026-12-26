@@ -8,8 +8,8 @@ package policy
 import (
 	"encoding/json"
 	"errors"
-	"github.com/fxbin/cairn/internal/capabilities/hooks"
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/capabilities/hooks"
+	"github.com/fxbin/yifold/internal/contract"
 	"testing"
 )
 

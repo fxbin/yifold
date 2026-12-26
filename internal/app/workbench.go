@@ -7,7 +7,7 @@
 // Author: fxbin
 package app
 
-import "github.com/fxbin/cairn/internal/capabilities/workbench/coding"
+import "github.com/fxbin/yifold/internal/capabilities/workbench/coding"
 
 // CodingCheckIDs 返回 Coding 工作台的标准检查身份副本，供 CLI 在用户显式
 // 选择工作台模板时按位置绑定。它只提供命名约定，不授予执行权限。

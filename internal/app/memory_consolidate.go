@@ -17,9 +17,9 @@ import (
 	"os"
 	"time"
 
-	"github.com/fxbin/cairn/internal/capabilities/memory"
-	memstoresqlite "github.com/fxbin/cairn/internal/capabilities/memory/storage/sqlite"
-	"github.com/fxbin/cairn/internal/config"
+	"github.com/fxbin/yifold/internal/capabilities/memory"
+	memstoresqlite "github.com/fxbin/yifold/internal/capabilities/memory/storage/sqlite"
+	"github.com/fxbin/yifold/internal/config"
 )
 
 // MemoryConsolidateOptions 描述一次事务化巩固的输入边界：工作区、保留期、

@@ -11,7 +11,7 @@ package tools
 import (
 	"encoding/json"
 
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 // ExecArguments 是 exec_command 的受限执行参数，合同归位 contract 层。

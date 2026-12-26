@@ -164,13 +164,13 @@ func TestAuthorizeLeaseAcceptsOnlyFullCoverage(t *testing.T) {
 // 值注入并稳定排序、沙箱 Key 经专用通道携带、凭据样白名单项/用户目录/Key
 // 名称混入/缺失 Key 全部拒绝。
 func TestBuildEvaluationEnvironmentClosesLeakPaths(t *testing.T) {
-	hostEnv := map[string]string{"PATH": "/usr/bin:/bin", "LANG": "en_US.UTF-8", "TMPDIR": "/tmp/cairn"}
+	hostEnv := map[string]string{"PATH": "/usr/bin:/bin", "LANG": "en_US.UTF-8", "TMPDIR": "/tmp/yifold"}
 	source := func(name string) (string, bool) { value, ok := hostEnv[name]; return value, ok }
 	environ, err := BuildEvaluationEnvironment(source, []string{"TMPDIR", "PATH", "LANG"}, "sk-sandbox")
 	if err != nil {
 		t.Fatalf("build environment: %v", err)
 	}
-	want := []string{"LANG=en_US.UTF-8", "PATH=/usr/bin:/bin", "TMPDIR=/tmp/cairn", SandboxProviderKeyEnv + "=sk-sandbox"}
+	want := []string{"LANG=en_US.UTF-8", "PATH=/usr/bin:/bin", "TMPDIR=/tmp/yifold", SandboxProviderKeyEnv + "=sk-sandbox"}
 	if strings.Join(environ, "|") != strings.Join(want, "|") {
 		t.Fatalf("environment mismatch: %v", environ)
 	}

@@ -18,9 +18,9 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/fxbin/cairn/internal/app"
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/capabilities/task"
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/capabilities/task"
 )
 
 // ProjectExperiencePreparation 固定来源版本，并要求操作者显式提供本地比较输入。

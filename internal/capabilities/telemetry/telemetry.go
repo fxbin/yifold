@@ -27,7 +27,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 // 观测面允许出现在维度标签与跨度属性中的取值集合。任何其他取值都归一到
@@ -78,69 +78,69 @@ const (
 	ScopeKindVerification = "verification"
 
 	// SpanNameRun 是运行级跨度名。
-	SpanNameRun = "cairn.run"
+	SpanNameRun = "yifold.run"
 	// SpanNameTurn 是轮次级跨度名。
-	SpanNameTurn = "cairn.turn"
+	SpanNameTurn = "yifold.turn"
 	// SpanNameOperation 是工具操作级跨度名。
-	SpanNameOperation = "cairn.operation"
+	SpanNameOperation = "yifold.operation"
 	// SpanNameVerification 是验证级跨度名。
-	SpanNameVerification = "cairn.verification"
+	SpanNameVerification = "yifold.verification"
 )
 
 // 语义度量的稳定名称；导出端按这些名字聚合，不写入任何高基数字段。
 const (
 	// MetricRunDurationMS 是运行墙钟时长（毫秒）。
-	MetricRunDurationMS = "cairn.run.duration_ms"
+	MetricRunDurationMS = "yifold.run.duration_ms"
 	// MetricRunTurns 是开启的模型轮次数量。
-	MetricRunTurns = "cairn.run.turns"
+	MetricRunTurns = "yifold.run.turns"
 	// MetricRunOperations 是实际开始执行的工具操作数量。
-	MetricRunOperations = "cairn.run.operations"
+	MetricRunOperations = "yifold.run.operations"
 	// MetricRunOperationFailures 是失败的工具操作数量。
-	MetricRunOperationFailures = "cairn.run.operation_failures"
+	MetricRunOperationFailures = "yifold.run.operation_failures"
 	// MetricRunOperationCancellations 是被取消的工具操作数量。
-	MetricRunOperationCancellations = "cairn.run.operation_cancellations"
+	MetricRunOperationCancellations = "yifold.run.operation_cancellations"
 	// MetricRunModelFailures 是失败的模型请求数量。
-	MetricRunModelFailures = "cairn.run.model_failures"
+	MetricRunModelFailures = "yifold.run.model_failures"
 	// MetricRunContextCompactions 是上下文压缩次数。
-	MetricRunContextCompactions = "cairn.run.context_compactions"
+	MetricRunContextCompactions = "yifold.run.context_compactions"
 	// MetricRunVerificationPassed 是验证通过次数。
-	MetricRunVerificationPassed = "cairn.run.verification.passed"
+	MetricRunVerificationPassed = "yifold.run.verification.passed"
 	// MetricRunVerificationFailed 是验证失败次数。
-	MetricRunVerificationFailed = "cairn.run.verification.failed"
+	MetricRunVerificationFailed = "yifold.run.verification.failed"
 	// MetricRunCancellations 是取消请求次数。
-	MetricRunCancellations = "cairn.run.cancellations"
+	MetricRunCancellations = "yifold.run.cancellations"
 	// MetricRunResumes 是恢复次数。
-	MetricRunResumes = "cairn.run.resumes"
+	MetricRunResumes = "yifold.run.resumes"
 	// MetricRunReconciliations 是人工对账次数。
-	MetricRunReconciliations = "cairn.run.reconciliations"
+	MetricRunReconciliations = "yifold.run.reconciliations"
 	// MetricRunDuplicateAttempts 是重复尝试次数。
-	MetricRunDuplicateAttempts = "cairn.run.duplicate_attempts"
+	MetricRunDuplicateAttempts = "yifold.run.duplicate_attempts"
 	// MetricRunRetriedRequests 是模型请求重试次数。
-	MetricRunRetriedRequests = "cairn.run.retried_requests"
+	MetricRunRetriedRequests = "yifold.run.retried_requests"
 	// MetricRunInputTokens 是输入 token 消耗，按用量来源分维度。
-	MetricRunInputTokens = "cairn.run.tokens.input"
+	MetricRunInputTokens = "yifold.run.tokens.input"
 	// MetricRunOutputTokens 是输出 token 消耗，按用量来源分维度。
-	MetricRunOutputTokens = "cairn.run.tokens.output"
+	MetricRunOutputTokens = "yifold.run.tokens.output"
 	// MetricBudgetTurnsUsed 是已消耗的轮次预算。
-	MetricBudgetTurnsUsed = "cairn.run.budget.turns_used"
+	MetricBudgetTurnsUsed = "yifold.run.budget.turns_used"
 	// MetricBudgetToolCallsUsed 是已消耗的工具调用预算。
-	MetricBudgetToolCallsUsed = "cairn.run.budget.tool_calls_used"
+	MetricBudgetToolCallsUsed = "yifold.run.budget.tool_calls_used"
 	// MetricBudgetInputTokensUsed 是已消耗的输入 token 预算。
-	MetricBudgetInputTokensUsed = "cairn.run.budget.input_tokens_used"
+	MetricBudgetInputTokensUsed = "yifold.run.budget.input_tokens_used"
 	// MetricBudgetOutputTokensUsed 是已消耗的输出 token 预算。
-	MetricBudgetOutputTokensUsed = "cairn.run.budget.output_tokens_used"
+	MetricBudgetOutputTokensUsed = "yifold.run.budget.output_tokens_used"
 	// MetricBudgetWallTimeMS 是已消耗的墙钟预算（毫秒）。
-	MetricBudgetWallTimeMS = "cairn.run.budget.wall_time_ms"
+	MetricBudgetWallTimeMS = "yifold.run.budget.wall_time_ms"
 	// MetricBudgetMaxTurns 是轮次预算上限。
-	MetricBudgetMaxTurns = "cairn.run.budget.max_turns"
+	MetricBudgetMaxTurns = "yifold.run.budget.max_turns"
 	// MetricBudgetMaxToolCalls 是工具调用预算上限。
-	MetricBudgetMaxToolCalls = "cairn.run.budget.max_tool_calls"
+	MetricBudgetMaxToolCalls = "yifold.run.budget.max_tool_calls"
 	// MetricBudgetMaxInputTokens 是输入 token 预算上限。
-	MetricBudgetMaxInputTokens = "cairn.run.budget.max_input_tokens"
+	MetricBudgetMaxInputTokens = "yifold.run.budget.max_input_tokens"
 	// MetricBudgetMaxOutputTokens 是输出 token 预算上限。
-	MetricBudgetMaxOutputTokens = "cairn.run.budget.max_output_tokens"
+	MetricBudgetMaxOutputTokens = "yifold.run.budget.max_output_tokens"
 	// MetricBudgetMaxWallTimeMS 是墙钟预算上限（毫秒）。
-	MetricBudgetMaxWallTimeMS = "cairn.run.budget.max_wall_time_ms"
+	MetricBudgetMaxWallTimeMS = "yifold.run.budget.max_wall_time_ms"
 )
 
 // Sink 接收已经成功追加到事件日志的领域事件。
@@ -598,7 +598,7 @@ func (run *runAggregate) parentForTurn(turnID *domain.TurnID) string {
 // 因此实时采集与离线重建得到同一组标识。
 func (run *runAggregate) newSpanID(kind, key string) string {
 	run.spanSequence++
-	digest := sha256.Sum256([]byte("cairn-telemetry-span-v1\x00" + string(run.runID) + "\x00" + kind + "\x00" + key + "\x00" + strconv.Itoa(run.spanSequence)))
+	digest := sha256.Sum256([]byte("yifold-telemetry-span-v1\x00" + string(run.runID) + "\x00" + kind + "\x00" + key + "\x00" + strconv.Itoa(run.spanSequence)))
 	return hex.EncodeToString(digest[:8])
 }
 
@@ -662,7 +662,7 @@ func (run *runAggregate) snapshot() Snapshot {
 
 // TraceID 由运行标识派生稳定的追踪标识；它只用于关联，不进入任何指标维度。
 func TraceID(runID domain.RunID) string {
-	digest := sha256.Sum256([]byte("cairn-telemetry-trace-v1\x00" + string(runID)))
+	digest := sha256.Sum256([]byte("yifold-telemetry-trace-v1\x00" + string(runID)))
 	return hex.EncodeToString(digest[:16])
 }
 

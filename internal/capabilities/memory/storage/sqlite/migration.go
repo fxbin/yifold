@@ -19,7 +19,7 @@ import (
 const (
 	migrationVersion = 9
 	migrationName    = "001_trusted_memory_v1"
-	migrationHash    = "cairn-schema-v1-trusted-memory"
+	migrationHash    = "yifold-schema-v1-trusted-memory"
 )
 
 // migrate 配置耐久性选项并以迁移校验和初始化唯一支持的 schema 版本。
@@ -132,7 +132,7 @@ func (store *Store) migrate(ctx context.Context) error {
 		return fmt.Errorf("read memory schema version for migration: %w", err)
 	}
 	if version > migrationVersion || version < 0 {
-		return fmt.Errorf("memory schema version %d cannot be migrated by this Cairn binary", version)
+		return fmt.Errorf("memory schema version %d cannot be migrated by this YiFold binary", version)
 	}
 	if version == 0 {
 		if err := recordMigration(ctx, transaction, 1, migrationName, migrationHash); err != nil {
@@ -230,7 +230,7 @@ func (store *Store) migrate(ctx context.Context) error {
 	}
 	if version < migrationVersionSix {
 		// v6 评测注册迁移。SQLite 不能修改表内嵌 CHECK，审计词表的扩展
-		// （新增评测类动作）与拒绝理由收口（按 ADR-0012 §5.5 移除
+		// （新增评测类动作）与拒绝理由收口（移除
 		// inconclusive_limit）必须整表重建：新建影子表 → 显式列复制 →
 		// 换名启用。若旧库已存在 reason='inconclusive_limit' 的审计行，
 		// 复制阶段会触发新 CHECK 使整个迁移失败关闭——审计行不可变，
@@ -489,7 +489,7 @@ func checkMigration(ctx context.Context, source queryer) error {
 		return fmt.Errorf("read memory schema version: %w", err)
 	}
 	if version > migrationVersion {
-		return fmt.Errorf("memory schema version %d is newer than this Cairn binary", version)
+		return fmt.Errorf("memory schema version %d is newer than this YiFold binary", version)
 	}
 	if version != migrationVersion {
 		return fmt.Errorf("memory schema version %d is unsupported", version)

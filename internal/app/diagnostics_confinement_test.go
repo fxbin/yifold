@@ -6,9 +6,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/ports"
-	"github.com/fxbin/cairn/internal/runtime/tools"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/ports"
+	"github.com/fxbin/yifold/internal/runtime/tools"
 )
 
 // TestDoctorReportsConfinementReasonBeforeCommandsAreRefused 锁定 doctor 在 host 收紧

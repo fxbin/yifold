@@ -18,10 +18,10 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	workflowsqlite "github.com/fxbin/cairn/internal/capabilities/workflow/storage/sqlite"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	workflowsqlite "github.com/fxbin/yifold/internal/capabilities/workflow/storage/sqlite"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 // BuilderFixedPairInputLimit 约束两份本机固定响应配置的读取范围。
@@ -379,7 +379,7 @@ func builderFixedPairDigest(kind string, value any) (string, []byte, error) {
 	if err != nil {
 		return "", nil, err
 	}
-	return fmt.Sprintf("sha256:%x", sha256.Sum256(append([]byte("cairn-builder-fixed-pair-v1:"+kind+"\x00"), body...))), body, nil
+	return fmt.Sprintf("sha256:%x", sha256.Sum256(append([]byte("yifold-builder-fixed-pair-v1:"+kind+"\x00"), body...))), body, nil
 }
 
 // insertBuilderFixedPair 不覆盖已存在范围，只有赢得预约的调用可进入固定端口。

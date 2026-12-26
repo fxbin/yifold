@@ -23,10 +23,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/contract"
 
-	"github.com/fxbin/cairn/internal/capabilities/memory"
-	"github.com/fxbin/cairn/internal/runtime/sandboxeval"
+	"github.com/fxbin/yifold/internal/capabilities/memory"
+	"github.com/fxbin/yifold/internal/runtime/sandboxeval"
 )
 
 // sandboxRecordFileName 将调度步映射为评测目录内稳定且可读的记录文件名；

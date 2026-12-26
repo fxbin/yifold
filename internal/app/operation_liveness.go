@@ -10,9 +10,9 @@ import (
 	"path/filepath"
 	"sync"
 
-	"github.com/fxbin/cairn/internal/domain"
-	"github.com/fxbin/cairn/internal/ports"
-	"github.com/fxbin/cairn/internal/runtime/processowner"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/ports"
+	"github.com/fxbin/yifold/internal/runtime/processowner"
 )
 
 // OperationLivenessState 描述已启动命令是否有匹配的进程句柄观测。

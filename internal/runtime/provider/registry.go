@@ -10,7 +10,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 // providerSelectionSchemaVersion 是本包产出的 ProviderSelection 合同版本。

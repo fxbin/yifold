@@ -13,7 +13,7 @@ import (
 	"path/filepath"
 	"syscall"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/canonicaljson"
 )
 
 // workerDecisionDeliveryPlatformSupportedV1 仅表明已实现原私有本机边界，不承诺实际运行成功。
@@ -53,7 +53,7 @@ func workerDecisionDeliveryScopeV1(input TaskScope, providerReview TaskParallelM
 			return TaskScope{}, "", "", err
 		}
 	}
-	stateHash, err := canonicaljson.Fingerprint("cairn.app.worker-decision-delivery.state.v1", struct {
+	stateHash, err := canonicaljson.Fingerprint("yifold.app.worker-decision-delivery.state.v1", struct {
 		Path   string `json:"path"`
 		Device uint64 `json:"device"`
 		Inode  uint64 `json:"inode"`

@@ -11,8 +11,8 @@ package app
 import (
 	"syscall"
 
-	hostctrl "github.com/fxbin/cairn/internal/app/internal/host"
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
+	hostctrl "github.com/fxbin/yifold/internal/app/internal/host"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
 )
 
 // builderFixedPairStateIdentity 绑定规范路径和实际目录的设备与 inode。

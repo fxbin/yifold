@@ -10,7 +10,7 @@ import (
 	"context"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/app"
+	"github.com/fxbin/yifold/internal/app"
 )
 
 // BuilderModelDataConfirmation 持有独立的模型发送范围确认。

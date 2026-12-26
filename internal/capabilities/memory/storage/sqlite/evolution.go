@@ -14,20 +14,20 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/fxbin/cairn/internal/capabilities/memory"
+	"github.com/fxbin/yifold/internal/capabilities/memory"
 )
 
 const (
 	migrationVersionFive = 5
 	migrationNameFive    = "005_evolution_registry_v5"
-	migrationHashFive    = "cairn-schema-v5-trusted-memory-evolution-registry"
+	migrationHashFive    = "yifold-schema-v5-trusted-memory-evolution-registry"
 )
 
 // v6 迁移三件套：评测注册（evaluations 表）与审计词表扩展、拒绝理由收口。
 const (
 	migrationVersionSix = 6
 	migrationNameSix    = "006_evaluation_registry_v6"
-	migrationHashSix    = "cairn-schema-v6-trusted-memory-evaluation-registry"
+	migrationHashSix    = "yifold-schema-v6-trusted-memory-evaluation-registry"
 )
 
 // v7 迁移三件套：晋升版本账本（promotions/activations 表）与审计词表再
@@ -35,14 +35,14 @@ const (
 const (
 	migrationVersionSeven = 7
 	migrationNameSeven    = "007_promotion_ledger_v7"
-	migrationHashSeven    = "cairn-schema-v7-trusted-memory-promotion-ledger"
+	migrationHashSeven    = "yifold-schema-v7-trusted-memory-promotion-ledger"
 )
 
 // v8 将开发期 v7 直接激活账本替换为决策、版本与 sandbox 激活三阶段模型。
 const (
 	migrationVersionEight = 8
 	migrationNameEight    = "008_staged_promotion_activation_v8"
-	migrationHashEight    = "cairn-schema-v8-trusted-memory-staged-promotion"
+	migrationHashEight    = "yifold-schema-v8-trusted-memory-staged-promotion"
 )
 
 // v9 迁移三件套：召回遥测采集表。只存聚合事实（命中数/冲突数/证据不足/
@@ -50,7 +50,7 @@ const (
 const (
 	migrationVersionNine = 9
 	migrationNameNine    = "009_recall_telemetry_v9"
-	migrationHashNine    = "cairn-schema-v9-trusted-memory-recall-telemetry"
+	migrationHashNine    = "yifold-schema-v9-trusted-memory-recall-telemetry"
 )
 
 // EvolutionInspectResult 是演化候选及其只读审计历史与评测行的投影；

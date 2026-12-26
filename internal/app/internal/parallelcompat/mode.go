@@ -12,8 +12,8 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/capabilities/task"
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/capabilities/task"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
 )
 
 // ErrArtifacts 表示现有证据不能用于所选世代。

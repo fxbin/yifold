@@ -14,7 +14,7 @@ func TestUserRootOAuthStorage(t *testing.T) {
 		t.Setenv(key, home)
 	}
 	directory, err := CredentialDirectory()
-	if err != nil || directory != filepath.Join(home, ".cairn", "mcp-auth") {
+	if err != nil || directory != filepath.Join(home, ".yifold", "mcp-auth") {
 		t.Fatalf("unexpected OAuth root: %v", err)
 	}
 	server := oauthServerConfig("https://example.invalid")

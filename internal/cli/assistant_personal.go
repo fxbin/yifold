@@ -12,8 +12,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/fxbin/cairn/internal/app"
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 // personalArgs 以动作限制可用参数，防止误将无效选项当成成功写入。
@@ -40,7 +40,7 @@ func (command Command) parsePersonal(args []string) (personalArgs, error) {
 	}
 	if f.category != "agents" && f.category != "today" {
 		if len(args) == 0 {
-			return f, errors.New("请输入资料操作，详见 cairn assistant --help")
+			return f, errors.New("请输入资料操作，详见 yifold assistant --help")
 		}
 		f.action, args = args[0], args[1:]
 		switch f.action {

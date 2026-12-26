@@ -11,7 +11,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/app"
+	"github.com/fxbin/yifold/internal/app"
 )
 
 // diffContextLines 是统一差异块两侧的上下文行数。

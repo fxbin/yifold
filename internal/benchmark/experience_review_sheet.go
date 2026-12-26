@@ -12,8 +12,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/runtime/sandboxeval"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/runtime/sandboxeval"
 )
 
 // projectExperienceReviewCase 仅展示案例标识和冻结输入摘要。

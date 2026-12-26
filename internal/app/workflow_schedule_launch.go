@@ -12,11 +12,11 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/fxbin/cairn/internal/capabilities/task"
-	tasksqlite "github.com/fxbin/cairn/internal/capabilities/task/sqlite"
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	workflowsqlite "github.com/fxbin/cairn/internal/capabilities/workflow/storage/sqlite"
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/capabilities/task"
+	tasksqlite "github.com/fxbin/yifold/internal/capabilities/task/sqlite"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	workflowsqlite "github.com/fxbin/yifold/internal/capabilities/workflow/storage/sqlite"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 // DispatchWorkflowSchedule 消费一次新领取并尝试首个 Worker；不自动续推后续步骤或重派历史领取。

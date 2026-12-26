@@ -10,7 +10,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/fxbin/cairn/internal/app"
+	"github.com/fxbin/yifold/internal/app"
 )
 
 // taskGoalCriteria 列出操作者清单对目标标准的覆盖；通过子任务不等于验收目标。

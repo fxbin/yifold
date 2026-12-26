@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fxbin/cairn/internal/capabilities/memory"
+	"github.com/fxbin/yifold/internal/capabilities/memory"
 )
 
 // v5LegacyFixtureDDL 是最小化还原的 v5 形态 Memory 库结构：只包含与本迁移
@@ -62,7 +62,7 @@ CREATE TABLE evolution_cooldowns (
 
 // writeV5LegacyFixture 落一个 user_version=5 的历史库：五条迁移记录使用真实
 // 哨兵哈希，演化三表为 v5 形态，并携带一条 draft 候选、一条 created 审计与
-// 一条被 ADR-0012 收口的 inconclusive_limit 拒绝审计。
+// 一条已停用的 inconclusive_limit 拒绝审计。
 func writeV5LegacyFixture(t *testing.T, path string) {
 	t.Helper()
 	db, err := sql.Open("sqlite", path)
@@ -169,11 +169,11 @@ func TestEvaluationRegistrySchemaAcceptsOnlyPreregisteredForms(t *testing.T) {
 		t.Fatalf("seed candidate: %v", err)
 	}
 	if _, err := store.db.ExecContext(ctx, `INSERT INTO evolution_evaluations (evaluation_id, schema_version, candidate_id, eval_set_fingerprint, baseline_config_fingerprint, variant_config_fingerprint, comparator_version, status, suite_result_digest, started_at, finished_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'running', NULL, ?, NULL)`,
-		"sha256:"+hexOf(7), memory.EvolutionSchemaVersion, candidate.ID, validEvalDigest(), "sha256:"+hexOf(8), "sha256:"+hexOf(9), "cairn-comparator-v1", now.UTC().Format(time.RFC3339Nano)); err != nil {
+		"sha256:"+hexOf(7), memory.EvolutionSchemaVersion, candidate.ID, validEvalDigest(), "sha256:"+hexOf(8), "sha256:"+hexOf(9), "yifold-comparator-v1", now.UTC().Format(time.RFC3339Nano)); err != nil {
 		t.Fatalf("preregistered evaluation row must be accepted: %v", err)
 	}
 	if _, err := store.db.ExecContext(ctx, `INSERT INTO evolution_evaluations (evaluation_id, schema_version, candidate_id, eval_set_fingerprint, baseline_config_fingerprint, variant_config_fingerprint, comparator_version, status, suite_result_digest, started_at, finished_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'planned', NULL, ?, NULL)`,
-		"sha256:"+hexOf(10), memory.EvolutionSchemaVersion, candidate.ID, validEvalDigest(), "sha256:"+hexOf(11), "sha256:"+hexOf(12), "cairn-comparator-v1", now.UTC().Format(time.RFC3339Nano)); err == nil {
+		"sha256:"+hexOf(10), memory.EvolutionSchemaVersion, candidate.ID, validEvalDigest(), "sha256:"+hexOf(11), "sha256:"+hexOf(12), "yifold-comparator-v1", now.UTC().Format(time.RFC3339Nano)); err == nil {
 		t.Fatal("undeclared evaluation status must be rejected by the schema")
 	}
 	if _, err := store.db.ExecContext(ctx, `INSERT INTO evolution_audit_log (candidate_id, action, reason, occurred_at) VALUES (?, 'evaluation_started', NULL, ?)`, candidate.ID, now.UTC().Format(time.RFC3339Nano)); err != nil {

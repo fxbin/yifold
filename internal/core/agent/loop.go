@@ -13,9 +13,9 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/domain"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 // Loop 协调模型、策略、工具、事件日志、恢复和固定验证流程。
@@ -103,7 +103,7 @@ type Loop struct {
 	// AsyncChildren 登记本进程内活跃异步子运行的完成信号，供停靠等待与
 	// 失败关闭判定；由应用层在装配委派回调时注入，nil 时异步停靠不可达。
 	AsyncChildren *AsyncChildSet
-	// 会话前情（ADR-0018）：调用方显式携带时注入消息首位；前情卡制品引用
+	// 会话前情：调用方显式携带时注入消息首位；前情卡制品引用
 	// 同时进入创建事件以支持 resume 回放。
 	PriorContext    string
 	PriorContextRef *contract.Ref
@@ -128,7 +128,7 @@ type RunInput struct {
 	ResumeInvocation  string
 	ResumeFromSeq     uint64
 	ResumeObservation string
-	// 会话链关系（ADR-0018）：调用方显式携带时写入创建事件并作为消息首位
+	// 会话链关系：调用方显式携带时写入创建事件并作为消息首位
 	// 注入前情；空值时运行行为与无会话场景完全一致。
 	SessionID       string
 	PrevRunID       domain.RunID
@@ -201,7 +201,7 @@ func (loop *Loop) persistCancellationIfInterrupted(ctx context.Context, input Ru
 
 // run 执行模型轮次、工具与验证的主循环，直至终态或可恢复暂停。
 func (loop *Loop) run(ctx context.Context, input RunInput) (Result, error) {
-	// 会话前情装配（ADR-0018）：输入显式携带优先，供消息组装与创建事件
+	// 会话前情装配：输入显式携带优先，供消息组装与创建事件
 	// 一致引用；resume 场景在 messagesFromEvents 中按事件回放补齐。
 	loop.PriorContext = input.PriorContext
 	loop.PriorContextRef = input.PriorContextRef

@@ -12,7 +12,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/app"
+	"github.com/fxbin/yifold/internal/app"
 )
 
 const builderDataReviewReadyHelp = "exit nonzero unless the terminal gate is waiting for human review; does not accept or dispatch"

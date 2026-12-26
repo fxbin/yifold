@@ -8,11 +8,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fxbin/cairn/internal/adapters/journal/memory"
-	"github.com/fxbin/cairn/internal/domain"
-	"github.com/fxbin/cairn/internal/ports"
-	"github.com/fxbin/cairn/internal/runtime/policy"
-	"github.com/fxbin/cairn/internal/runtime/tools"
+	"github.com/fxbin/yifold/internal/adapters/journal/memory"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/ports"
+	"github.com/fxbin/yifold/internal/runtime/policy"
+	"github.com/fxbin/yifold/internal/runtime/tools"
 )
 
 // projectedContextFixture 模拟只读状态投影，不依赖 Skill 或完整工具注册表。

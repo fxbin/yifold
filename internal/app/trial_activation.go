@@ -17,8 +17,8 @@ import (
 	"fmt"
 	"io/fs"
 
-	"github.com/fxbin/cairn/internal/capabilities/memory"
-	"github.com/fxbin/cairn/internal/config"
+	"github.com/fxbin/yifold/internal/capabilities/memory"
+	"github.com/fxbin/yifold/internal/config"
 )
 
 // ApplyCompactionVariant 把压缩参数变体的四项可生效值应用到基线配置副本

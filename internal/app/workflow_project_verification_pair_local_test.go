@@ -19,11 +19,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fxbin/cairn/internal/capabilities/task"
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/capabilities/task"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 // pairLocalTestScope 仅初始化新的受限合成 Git，不查询任何实际项目或远端。
@@ -127,7 +127,7 @@ func TestProjectVerificationPairLocalAdmission(t *testing.T) {
 		}
 	}
 	issue := definition
-	issue.IssueSource = &TaskIssueSource{Repository: "fxbin/cairn", RepositoryID: 1339594836, Issue: 999999999, IssueID: 999999999, IssueRevision: projectVerificationPairSHA([]byte("synthetic declaration"))}
+	issue.IssueSource = &TaskIssueSource{Repository: contract.GitHubRepository, RepositoryID: contract.GitHubRepositoryID, Issue: 999999999, IssueID: 999999999, IssueRevision: projectVerificationPairSHA([]byte("synthetic declaration"))}
 	if _, err := service.CreateLocalProjectVerificationPairTask(ctx, scope, issue, base); err == nil {
 		t.Fatal("local create accepted Issue source")
 	}

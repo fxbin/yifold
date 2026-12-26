@@ -1,3 +1,8 @@
+// [INPUT]: 隔离工作区与合成运行事实。
+// [OUTPUT]: 模型读取、文件列表、搜索与验证器的行为断言。
+// [POS]: 核对调用边界及 DevProof 私有材料隔离。
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
+
 package tools
 
 import (
@@ -505,5 +510,47 @@ func TestSearchTextReportsLiteralOrRegexMode(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestDevProofToolVisibility 验证模型不可读取私有材料，验证器仍能观察这些文件。
+func TestDevProofToolVisibility(t *testing.T) {
+	root := t.TempDir()
+	ws, err := NewWorkspace(root, nil, 1024, 100, 4096)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{".agents/state/x.txt", "project/.AGENTS/Evidence/x.txt", ".agents/skills/x.txt", ".agents/notes/x.txt"} {
+		p := filepath.Join(root, name)
+		if err := os.MkdirAll(filepath.Dir(p), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte("fixture"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(".agents/state", filepath.Join(root, "alias")); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{".agents/state/x.txt", "project/.AGENTS/Evidence/x.txt", "alias/x.txt"} {
+		req := json.RawMessage(fmt.Sprintf("{\"path\":%q}", name))
+		result := (ReadFile{Workspace: ws}).Execute(context.Background(), req)
+		if result.OK || result.Code != "ignored_path" {
+			t.Fatalf("private read %s: %s", name, result.Code)
+		}
+	}
+	listed := (ListFiles{Workspace: ws}).Execute(context.Background(), json.RawMessage("{}"))
+	searched := (SearchText{Workspace: ws}).Execute(context.Background(), json.RawMessage("{\"query\":\"fixture\"}"))
+	if !listed.OK || !searched.OK {
+		t.Fatalf("list=%s search=%s", listed.Code, searched.Code)
+	}
+	for _, data := range []string{string(listed.Data), string(searched.Data)} {
+		if !strings.Contains(data, ".agents/skills/x.txt") || !strings.Contains(data, ".agents/notes/x.txt") ||
+			strings.Contains(data, "state/x.txt") || strings.Contains(data, "Evidence/x.txt") || strings.Contains(data, "alias/x.txt") {
+			t.Fatalf("unexpected tool visibility: %s", data)
+		}
+	}
+	if !ws.Ignore("nested\\.agents\\evidence\\sample.txt") || ws.Ignore(".agents/skills/x.txt") || ws.Ignore(".agents/notes/x.txt") || ws.ObservationView(nil).Ignore(".agents/state/x.txt") {
+		t.Fatal("tool and observation scopes differ from the declared boundaries")
 	}
 }

@@ -14,9 +14,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/domain"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 var errBoundedApprovalV1 = errors.New("bounded approval unavailable or unconfirmed; stop without retry")

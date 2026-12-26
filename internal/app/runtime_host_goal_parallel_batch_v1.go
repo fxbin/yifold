@@ -13,10 +13,10 @@ import (
 	"os"
 	"slices"
 
-	"github.com/fxbin/cairn/internal/capabilities/task"
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/runtime/artifact"
+	"github.com/fxbin/yifold/internal/capabilities/task"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/runtime/artifact"
 )
 
 // PreviewManualHostPreparedGoalParallelBatchFirstV1 核对已经保存的 A 原准备，含 B 原配置仅供身份复核。

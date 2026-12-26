@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
 )
 
 // RecurringForegroundItem 返回同一前台调用产生的实际任务及工作流事实。

@@ -6,9 +6,9 @@ import (
 	"context"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/app"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 func (api *API) InspectRun(ctx context.Context, request InspectRequest) (RunDetail, error) {

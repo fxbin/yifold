@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 // TestDelegatedEventDraftBuildsParentEvent 锁定草稿写在父 run 且类型正确。

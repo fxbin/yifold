@@ -10,10 +10,10 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/fxbin/cairn/internal/capabilities/task"
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/capabilities/task"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 // GoalParallelTaskCompletionV2 是操作者实际看到的同一 Task、目标与人工门选择；

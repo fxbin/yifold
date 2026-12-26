@@ -1,3 +1,8 @@
+// [INPUT]: 隔离工作区与合成运行事实。
+// [OUTPUT]: 桌面服务、文件预览与审批接口的行为断言。
+// [POS]: 核对调用边界及 DevProof 私有材料隔离。
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
+
 package desktop
 
 import (
@@ -9,10 +14,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fxbin/cairn/internal/app"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/domain"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 // TestMapErrorClassifiesApprovalAndReconcile 验证审批/对账/策略/预算错误码映射。
@@ -501,7 +506,7 @@ func TestStartRunRequestCarriesSessionContinuation(t *testing.T) {
 
 // TestPrefsStoreCreatesRootAndPreservesCorrupt 验证首次保存与损坏偏好保全。
 func TestPrefsStoreCreatesRootAndPreservesCorrupt(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "nested", "cairn")
+	dir := filepath.Join(t.TempDir(), "nested", "yifold")
 	path := filepath.Join(dir, "prefs.json")
 	store := NewPrefsStoreAt(path)
 	workspace := filepath.Join(t.TempDir(), "proj")
@@ -735,5 +740,26 @@ func TestWriteProjectInstructionsAtomic(t *testing.T) {
 	raw, _ = os.ReadFile(filepath.Join(root, "AGENTS.md"))
 	if string(raw) != "# updated\n" {
 		t.Fatalf("update failed: %q", raw)
+	}
+}
+
+// TestDevProofPreview 拒绝直接读取或经别名访问私有证据。
+func TestDevProofPreview(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "nested", ".AGENTS", "evidence")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "check.txt"), []byte("fixture"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(dir, filepath.Join(root, "alias")); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"nested/.AGENTS/evidence/check.txt", "alias/check.txt"} {
+		p, err := PreviewFile(root, name)
+		if err == nil || p.Reason != "sensitive" || p.Text != "" {
+			t.Fatalf("private preview %s: %v", name, err)
+		}
 	}
 }

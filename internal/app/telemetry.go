@@ -16,9 +16,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fxbin/cairn/internal/capabilities/telemetry"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/capabilities/telemetry"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 // 语义观测导出面的状态取值直接来自 telemetry 包的接线判定；doctor 只报告

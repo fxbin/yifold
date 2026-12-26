@@ -13,7 +13,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/fxbin/cairn/internal/app"
+	"github.com/fxbin/yifold/internal/app"
 )
 
 // BuilderDataSeriesRunRequest 固定数据与有限的未来时间窗口。

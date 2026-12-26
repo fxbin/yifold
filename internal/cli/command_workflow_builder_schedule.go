@@ -11,7 +11,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/fxbin/cairn/internal/app"
+	"github.com/fxbin/yifold/internal/app"
 )
 
 // workflowBuilderSchedule 预览定时规则或对其进行假定时间观察。

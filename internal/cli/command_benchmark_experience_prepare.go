@@ -12,8 +12,8 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/fxbin/cairn/internal/app"
-	"github.com/fxbin/cairn/internal/benchmark"
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/benchmark"
 )
 
 // benchmarkPrepareExperience 仅输出准备好的计划及摘要，保留 stdout 给计划文件。

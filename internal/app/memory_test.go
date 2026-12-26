@@ -18,10 +18,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fxbin/cairn/internal/capabilities/memory"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/ports"
-	"github.com/fxbin/cairn/internal/runtime/lock"
+	"github.com/fxbin/yifold/internal/capabilities/memory"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/ports"
+	"github.com/fxbin/yifold/internal/runtime/lock"
 )
 
 // TestMemoryCaptureRecallRevokeAndDoctor 锁定从终态 Journal 派生的 M0/M1

@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 // builderDraftTimeout 限制一次候选生成等待时间，不重试。

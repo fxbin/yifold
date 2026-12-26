@@ -6,7 +6,7 @@ package agent
 import (
 	"testing"
 
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 // TestPlanBatchGroupsReadonly 锁定只读并行与副作用串行。

@@ -9,10 +9,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/domain"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 // projectInstructionsCaptureProvider 记录真实应用装配送入 Provider 的请求，不执行外部服务。

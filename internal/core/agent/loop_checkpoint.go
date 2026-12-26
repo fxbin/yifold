@@ -16,9 +16,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/domain"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 // decisionCheckpointPrefix 标记检查点反馈，便于回放去重与审计检索。

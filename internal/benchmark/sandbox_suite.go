@@ -12,18 +12,18 @@ import (
 	"fmt"
 	"sort"
 
-	"github.com/fxbin/cairn/internal/app"
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/capabilities/memory"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/core/agent"
-	"github.com/fxbin/cairn/internal/runtime/sandboxeval"
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/capabilities/memory"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/core/agent"
+	"github.com/fxbin/yifold/internal/runtime/sandboxeval"
 )
 
 // variantConfigPrefix 是"展开后变体配置指纹"的版本化域前缀：视图由基线配置
 // 指纹、应用后的上下文两值与完整四参规格摘要共同构成，保证任何参数漂移都
 // 会改变冻结身份。
-const variantConfigPrefix = "cairn-sandbox-variant-config-v1"
+const variantConfigPrefix = "yifold-sandbox-variant-config-v1"
 
 // ExpandCompactionVariant 把四项压缩参数完整应用到基线配置副本上，返回
 // 可直接用于执行的变体臂配置；实现委托应用层单一源，评测臂装配与试运行

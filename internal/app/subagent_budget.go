@@ -7,7 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/fxbin/cairn/internal/config"
+	"github.com/fxbin/yifold/internal/config"
 )
 
 // BudgetRemaining 表示可分配的轮次与 token 余量。

@@ -14,7 +14,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
 )
 
 // RecurringStartSlot 是可供人审阅的未来窗口，不含内部领取身份。
@@ -154,7 +154,7 @@ func (service Service) ReviewRecurringForegroundStart(ctx context.Context, scope
 	if err != nil {
 		return RecurringStartReview{}, err
 	}
-	sum := sha256.Sum256(append([]byte("cairn-recurring-start-review-v1\x00"), body...))
+	sum := sha256.Sum256(append([]byte("yifold-recurring-start-review-v1\x00"), body...))
 	view.Digest = fmt.Sprintf("sha256:%x", sum)
 	return view, nil
 }

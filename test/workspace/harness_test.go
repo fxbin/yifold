@@ -19,7 +19,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 // 对照实验的有界规模与常量：四个分支、单次比较，控制在秒级。
@@ -147,7 +147,7 @@ func seedRepository(t *testing.T, root string) {
 	writeFile(t, filepath.Join(root, "deps", "blob.bin"), pseudoRandomBytes(dependencyBlobBytes))
 	runGit(t, root, "init", "-b", "main")
 	runGit(t, root, "config", "user.email", "spike@example.invalid")
-	runGit(t, root, "config", "user.name", "Cairn Spike")
+	runGit(t, root, "config", "user.name", "YiFold Spike")
 	runGit(t, root, "config", "commit.gpgsign", "false")
 	runGit(t, root, "add", "-A")
 	runGit(t, root, "commit", "-m", "seed")
@@ -171,9 +171,9 @@ func gitOutput(dir string, args ...string) (string, error) {
 		"GIT_CONFIG_NOSYSTEM=1",
 		"GIT_TERMINAL_PROMPT=0",
 		"HOME="+dir,
-		"GIT_AUTHOR_NAME=Cairn Spike",
+		"GIT_AUTHOR_NAME=YiFold Spike",
 		"GIT_AUTHOR_EMAIL=spike@example.invalid",
-		"GIT_COMMITTER_NAME=Cairn Spike",
+		"GIT_COMMITTER_NAME=YiFold Spike",
 		"GIT_COMMITTER_EMAIL=spike@example.invalid",
 	)
 	output, err := command.CombinedOutput()

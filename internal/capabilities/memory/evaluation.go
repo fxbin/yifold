@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/canonicaljson"
 )
 
 // evaluationSchemaVersion 是 Evaluation 行的当前合同版本。
@@ -24,11 +24,11 @@ const evaluationSchemaVersion = 1
 const EvaluationSchemaVersion = evaluationSchemaVersion
 
 // evaluationIDPrefix 是 Evaluation 标识的版本化域前缀。
-const evaluationIDPrefix = "cairn-evaluation-v1"
+const evaluationIDPrefix = "yifold-evaluation-v1"
 
 // sourceInvalidationDigestPrefix 是运行中评测因来源失效被受控闭合时的证据
 // 摘要域；摘要只绑定既有候选与评测身份，不携带自由文本或本机路径。
-const sourceInvalidationDigestPrefix = "cairn-evaluation-source-invalidation-v1"
+const sourceInvalidationDigestPrefix = "yifold-evaluation-source-invalidation-v1"
 
 // Evaluation 生命周期的闭合状态词表：running 表示启动事务已提交、评测尚未
 // 达成结论；四个结论态一经写入不可改写，invalid 对应隔离或证据合同的破坏。
@@ -178,7 +178,7 @@ func ConclusionAuditActionForEvaluation(status string) (string, error) {
 }
 
 // EvaluationID 由候选标识、冻结指纹组与比较器版本派生确定性标识：
-// sha256("cairn-evaluation-v1\x00" || canonical_json(五字段))。同一输入恒得
+// sha256("yifold-evaluation-v1\x00" || canonical_json(五字段))。同一输入恒得
 // 同一 ID，崩溃恢复与重复启动都以此为幂等锚点。任一输入为空即拒绝派生，
 // 不给残缺事实生成可用身份。
 func EvaluationID(candidateID, evalSetFingerprint, baselineConfigFingerprint, variantConfigFingerprint, comparatorVersion string) (string, error) {

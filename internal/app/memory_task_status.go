@@ -13,11 +13,11 @@ import (
 	"io/fs"
 	"time"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/capabilities/memory"
-	"github.com/fxbin/cairn/internal/capabilities/task"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/capabilities/memory"
+	"github.com/fxbin/yifold/internal/capabilities/task"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 const (
@@ -147,7 +147,7 @@ func (service Service) ReviewTaskMemoryReference(ctx context.Context, input Task
 		return TaskMemoryReference{}, fmt.Errorf("%w: no active memory for the accepted task", ErrTaskConflict)
 	}
 	view := TaskMemoryReference{Source: source, CandidateID: status.CandidateID, ExpiresAt: *status.ExpiresAt}
-	digest, err := canonicaljson.Fingerprint("cairn.memory.task-reference.v1", struct {
+	digest, err := canonicaljson.Fingerprint("yifold.memory.task-reference.v1", struct {
 		StateDir  string              `json:"state_dir"`
 		Reference TaskMemoryReference `json:"reference"`
 	}{scope.StateDir, view})

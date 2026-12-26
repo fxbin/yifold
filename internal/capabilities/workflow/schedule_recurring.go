@@ -70,11 +70,11 @@ func (spec RecurringScheduleSpec) Slots() ([]RecurringScheduleSlot, error) {
 	if err != nil {
 		return nil, err
 	}
-	seed := sha256.Sum256(append([]byte("cairn-recurring-spec-v1\x00"), body...))
+	seed := sha256.Sum256(append([]byte("yifold-recurring-spec-v1\x00"), body...))
 	slots := make([]RecurringScheduleSlot, spec.Count)
 	for i := range slots {
 		at := spec.FirstAt.Add(time.Duration(i) * spec.Interval)
-		identity := sha256.Sum256([]byte(fmt.Sprintf("cairn-recurring-slot-v1\x00%x\x00%d\x00%s", seed, i+1, at.Format(time.RFC3339Nano))))
+		identity := sha256.Sum256([]byte(fmt.Sprintf("yifold-recurring-slot-v1\x00%x\x00%d\x00%s", seed, i+1, at.Format(time.RFC3339Nano))))
 		slots[i] = RecurringScheduleSlot{Index: i + 1, At: at, ExpiresAt: at.Add(spec.Window), ClaimKey: fmt.Sprintf("sha256:%x", identity)}
 	}
 	return slots, nil

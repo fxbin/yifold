@@ -11,8 +11,8 @@ package main
 import (
 	"context"
 
-	"github.com/fxbin/cairn/internal/app"
-	"github.com/fxbin/cairn/studio/backend"
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/studio/backend"
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 

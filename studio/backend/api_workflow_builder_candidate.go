@@ -10,7 +10,7 @@ import (
 	"context"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/app"
+	"github.com/fxbin/yifold/internal/app"
 )
 
 // BuilderCandidateRequest 只包含明确输入，不从聊天历史或工作区取材。

@@ -23,9 +23,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 // workerDecisionHandoffSQLiteFixtureV1 只是合法的领域形状，不能充当实际 Run 证明。
@@ -186,14 +186,14 @@ func TestWorkerDecisionHandoffSQLiteExactCASV1(t *testing.T) {
 
 func TestWorkerDecisionHandoffSQLiteCommitUnknownV1(t *testing.T) {
 	ctx := context.Background()
-	if os.Getenv("CAIRN_HANDOFF_SQLITE_TEST_CHILD") == "cold-only" {
-		path := os.Getenv("CAIRN_HANDOFF_SQLITE_TEST_PATH")
+	if os.Getenv("YIFOLD_HANDOFF_SQLITE_TEST_CHILD") == "cold-only" {
+		path := os.Getenv("YIFOLD_HANDOFF_SQLITE_TEST_PATH")
 		s, err := OpenWorkerDecisionHandoffStoreV1(ctx, path, true)
 		if err != nil {
 			t.Fatal(err)
 		}
 		v, err := s.ReadWorkerDecisionHandoffV1(ctx, workerDecisionHandoffSQLiteFixtureV1(t))
-		if err != nil || len(v.Events) != 1 || v.Snapshot.Head.Hash != os.Getenv("CAIRN_HANDOFF_SQLITE_TEST_HASH") {
+		if err != nil || len(v.Events) != 1 || v.Snapshot.Head.Hash != os.Getenv("YIFOLD_HANDOFF_SQLITE_TEST_HASH") {
 			t.Fatalf("cold subprocess: %v", err)
 		}
 		if err := s.Close(); err != nil {
@@ -221,7 +221,7 @@ func TestWorkerDecisionHandoffSQLiteCommitUnknownV1(t *testing.T) {
 	childCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(childCtx, executable, "-test.run=^TestWorkerDecisionHandoffSQLiteCommitUnknownV1$", "-test.v")
-	cmd.Env = []string{"HOME=" + filepath.Dir(path), "TMPDIR=" + filepath.Dir(path), "PATH=/usr/bin:/bin", "CAIRN_HANDOFF_SQLITE_TEST_CHILD=cold-only", "CAIRN_HANDOFF_SQLITE_TEST_PATH=" + path, "CAIRN_HANDOFF_SQLITE_TEST_HASH=" + out.Attempted.EventHash}
+	cmd.Env = []string{"HOME=" + filepath.Dir(path), "TMPDIR=" + filepath.Dir(path), "PATH=/usr/bin:/bin", "YIFOLD_HANDOFF_SQLITE_TEST_CHILD=cold-only", "YIFOLD_HANDOFF_SQLITE_TEST_PATH=" + path, "YIFOLD_HANDOFF_SQLITE_TEST_HASH=" + out.Attempted.EventHash}
 	log, err := cmd.CombinedOutput()
 	if err != nil || cmd.ProcessState == nil || cmd.ProcessState.Pid() == os.Getpid() || !strings.Contains(string(log), fmt.Sprintf("COLD_FACT:%d:%s", cmd.ProcessState.Pid(), out.Attempted.EventHash)) {
 		t.Fatalf("separate cold process: %v %s", err, log)

@@ -9,7 +9,7 @@ package desktop
 import (
 	"context"
 
-	"github.com/fxbin/cairn/internal/app"
+	"github.com/fxbin/yifold/internal/app"
 )
 
 // PreviewStudioBuilderArtifactModelInput 核对制品来源、模型目标和确切发送文本，不出站。

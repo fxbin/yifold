@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fxbin/cairn/internal/capabilities/memory"
+	"github.com/fxbin/yifold/internal/capabilities/memory"
 )
 
 // TestStoreCapturesRecallsSupersedesAndRevokes 锁定 M0/M1 的单事务状态机：

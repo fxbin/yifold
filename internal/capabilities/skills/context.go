@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 // SnapshotSource 仅提供通过成功 Journal 回执核验后激活的完整历史快照。

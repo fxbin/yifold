@@ -17,7 +17,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 // appendPlan 投影当前任务与会话链摘要，帮助用户确认“接下来做什么”。

@@ -1,5 +1,5 @@
 # internal/adapters/provider/
-> L2 | Parent: [Cairn](../../../AGENTS.md)
+> L2 | Parent: [YiFold](../../../AGENTS.md)
 
 由 App 装配内置客户端。Core 通过 ports 传递剩余输出额度。适配器不分配尝试编号。
 跨协议发送验证见 [model_send_test.go](../../app/model_send_test.go)。

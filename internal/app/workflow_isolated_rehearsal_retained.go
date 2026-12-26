@@ -17,11 +17,11 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/ports"
-	"github.com/fxbin/cairn/internal/runtime/sandboxeval"
-	"github.com/fxbin/cairn/internal/runtime/userdir"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/ports"
+	"github.com/fxbin/yifold/internal/runtime/sandboxeval"
+	"github.com/fxbin/yifold/internal/runtime/userdir"
 )
 
 // isolatedRehearsalReceiptName 是成功到达人工门后最后写入的索引。
@@ -51,7 +51,7 @@ func newIsolatedRehearsalFixture(ctx context.Context, retain bool, launch string
 	return sandboxeval.NewPrivateWorkflowFixture(ctx, parent, launch)
 }
 
-// retainedIsolatedRehearsalParent 从 Cairn 私有用户根派生，不接受工作区参数。
+// retainedIsolatedRehearsalParent 从 YiFold 私有用户根派生，不接受工作区参数。
 func retainedIsolatedRehearsalParent() (string, error) {
 	p, err := userdir.Path("isolated-rehearsals")
 	if err != nil {

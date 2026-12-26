@@ -10,7 +10,7 @@ package desktop
 import (
 	"context"
 
-	"github.com/fxbin/cairn/internal/app"
+	"github.com/fxbin/yifold/internal/app"
 )
 
 func (api *API) ListProjectInstructions(_ context.Context, workspace string) (ProjectInstructionsView, error) {

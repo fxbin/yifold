@@ -12,7 +12,7 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
 )
 
 // BuilderArtifactModelReview 列出实际来源、目的地和两条出站消息，不暴露普通模型确认摘要。
@@ -67,7 +67,7 @@ func (service Service) reviewBuilderArtifactModel(ctx context.Context, scope Wor
 	if err != nil {
 		return BuilderArtifactModelReview{}, BuilderDataOptions{}, "", err
 	}
-	sum := sha256.Sum256(append([]byte("cairn-builder-artifact-model-input-v1\x00"), body...))
+	sum := sha256.Sum256(append([]byte("yifold-builder-artifact-model-input-v1\x00"), body...))
 	view.Digest = fmt.Sprintf("sha256:%x", sum)
 	return view, data, model.Digest, nil
 }

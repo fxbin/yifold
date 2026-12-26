@@ -13,7 +13,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
 )
 
 const (
@@ -107,7 +107,7 @@ func (service Service) PreviewScheduleForegroundHost(ctx context.Context, scope 
 	if err != nil {
 		return ScheduleForegroundHostPlan{}, err
 	}
-	sum := sha256.Sum256(append([]byte("cairn-schedule-foreground-host-v1\x00"), body...))
+	sum := sha256.Sum256(append([]byte("yifold-schedule-foreground-host-v1\x00"), body...))
 	plan.PlanDigest = fmt.Sprintf("sha256:%x", sum)
 	return plan, nil
 }

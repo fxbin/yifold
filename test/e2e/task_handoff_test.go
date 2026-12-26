@@ -22,10 +22,10 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/fxbin/cairn/internal/app"
-	"github.com/fxbin/cairn/internal/cli"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/cli"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 // handoffObservation 汇总脚本化 Provider 看到的请求：返工请求有几条、其中带交接摘要
@@ -134,7 +134,7 @@ func TestDouble(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	fixture := taskCLI{buildCairnBinary(t), workspace, state, configPath}
+	fixture := taskCLI{buildYiFoldBinary(t), workspace, state, configPath}
 	var created app.TaskView
 	output := fixture.run(t, cli.ExitApproval, "task", "create", "实现 Double 返回整数的两倍", "--accept", "通过 Go 单元测试",
 		"--check", "test", "--criterion-id", "double-behavior", "--autonomous", "--rework-attempts", "1")

@@ -17,13 +17,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fxbin/cairn/internal/adapters/journal/memory"
-	"github.com/fxbin/cairn/internal/adapters/journal/sqlite"
-	"github.com/fxbin/cairn/internal/capabilities/workbench/coding"
-	"github.com/fxbin/cairn/internal/domain"
-	"github.com/fxbin/cairn/internal/ports"
-	"github.com/fxbin/cairn/internal/runtime/policy"
-	"github.com/fxbin/cairn/internal/runtime/tools"
+	"github.com/fxbin/yifold/internal/adapters/journal/memory"
+	"github.com/fxbin/yifold/internal/adapters/journal/sqlite"
+	"github.com/fxbin/yifold/internal/capabilities/workbench/coding"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/ports"
+	"github.com/fxbin/yifold/internal/runtime/policy"
+	"github.com/fxbin/yifold/internal/runtime/tools"
 )
 
 // checkpointFixture 使用真实读取/补丁工具装配隔离工作区，原始任务保持独立消息。

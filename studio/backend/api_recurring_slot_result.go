@@ -10,7 +10,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/fxbin/cairn/internal/app"
+	"github.com/fxbin/yifold/internal/app"
 )
 
 // RecurringSlotResultRequest 固定归属与实际被选中的时隙。

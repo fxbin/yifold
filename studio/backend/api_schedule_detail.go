@@ -9,7 +9,7 @@ package desktop
 import (
 	"context"
 
-	"github.com/fxbin/cairn/internal/app"
+	"github.com/fxbin/yifold/internal/app"
 )
 
 // ScheduleDetailRequest 标识当前工作区内经用户选择的一条登记。

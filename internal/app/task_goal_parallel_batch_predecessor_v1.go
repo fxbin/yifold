@@ -15,11 +15,11 @@ import (
 	"reflect"
 	"slices"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/capabilities/task"
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/capabilities/task"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 const (
@@ -29,9 +29,9 @@ const (
 	goalParallelBatchPredecessorRecipientV1      = "research-a"
 	goalParallelBatchPredecessorMaterialMaxV1    = 4096
 	goalParallelBatchPredecessorReceiptMaxV1     = 8192
-	goalParallelBatchAcceptedProofDomainV1       = "cairn-task-parallel-batch-accepted-proof-v1"
-	goalParallelBatchPredecessorSourceDomainV1   = "cairn-task-parallel-batch-predecessor-source-v1"
-	goalParallelBatchPredecessorMaterialDomainV1 = "cairn-task-parallel-batch-predecessor-material-v1"
+	goalParallelBatchAcceptedProofDomainV1       = "yifold-task-parallel-batch-accepted-proof-v1"
+	goalParallelBatchPredecessorSourceDomainV1   = "yifold-task-parallel-batch-predecessor-source-v1"
+	goalParallelBatchPredecessorMaterialDomainV1 = "yifold-task-parallel-batch-predecessor-material-v1"
 )
 
 // GoalParallelBatchPredecessorSelectionV1 只允许原第一项已验收、原第二项仍未准备的惟一来源选择。

@@ -17,8 +17,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	workflowsqlite "github.com/fxbin/cairn/internal/capabilities/workflow/storage/sqlite"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	workflowsqlite "github.com/fxbin/yifold/internal/capabilities/workflow/storage/sqlite"
 )
 
 // projectVerificationPairReservationsAvailable 在原工作区租约内核对专属库全部历史。

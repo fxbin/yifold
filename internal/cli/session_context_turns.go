@@ -13,9 +13,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/app"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 // sessionContextTurns 展示选择上下文时可引用的关闭事件，不改变运行。

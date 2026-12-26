@@ -16,7 +16,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 const (
@@ -24,7 +24,7 @@ const (
 	residentMiniMaxProbePromptV2        = "Call the contract_probe tool once with value set to 7, then reply with the single word: ok."
 	residentProbeSystem                 = "This is a protocol conformance check. First response: emit the contract_probe tool call with value 7 only, with zero visible text before or after the call. After the tool result, output exactly ok (lowercase, no punctuation, no whitespace). Never include explanations or markdown."
 	residentMiniMaxProbeSchemaV2        = `{"type":"object","properties":{"value":{"type":"integer"}},"required":["value"]}`
-	residentMiniMaxProbeDescriptionV2   = "No-op probe tool used by Cairn to verify the function-call round trip."
+	residentMiniMaxProbeDescriptionV2   = "No-op probe tool used by YiFold to verify the function-call round trip."
 )
 
 // residentMiniMaxStrictProbeProviderV2 在专属两腿探测中先核完整语义再回放，禁止多余发送。

@@ -11,7 +11,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
 )
 
 // Scenario 是用户显式给出的演练条件，不引用受信任的 Run。

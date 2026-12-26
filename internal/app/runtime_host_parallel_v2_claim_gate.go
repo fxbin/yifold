@@ -16,8 +16,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	hostctrl "github.com/fxbin/cairn/internal/app/internal/host"
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
+	hostctrl "github.com/fxbin/yifold/internal/app/internal/host"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
 )
 
 const runtimeHostParallelV2PlanMode = "task-parallel-v2"
@@ -89,7 +89,7 @@ func (gate *RuntimeHostParallelV2ClaimGate) LaunchRecord() workflow.HostLaunchRe
 	if gate == nil || gate.root == nil {
 		return workflow.HostLaunchRecordV1{}
 	}
-	return workflow.HostLaunchRecordV1{LaunchSHA256: fmt.Sprintf("sha256:%x", sha256.Sum256([]byte("cairn-host-launch-v1:"+gate.hostID))), PreparedRevision: gate.selection.Revision}
+	return workflow.HostLaunchRecordV1{LaunchSHA256: fmt.Sprintf("sha256:%x", sha256.Sum256([]byte("yifold-host-launch-v1:"+gate.hostID))), PreparedRevision: gate.selection.Revision}
 }
 
 // check 在领取前与锁内重复核对目录、选择、原 dispatch.lock 和停止标记。

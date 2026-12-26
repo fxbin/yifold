@@ -13,9 +13,9 @@ import (
 	"slices"
 	"time"
 
-	"github.com/fxbin/cairn/internal/capabilities/personal"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/capabilities/personal"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 // AssistantBrief 供 CLI 和长期委托共用相同的观察口径。

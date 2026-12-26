@@ -4,10 +4,10 @@
 package app
 
 import (
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/core/agent"
-	"github.com/fxbin/cairn/internal/runtime/credential"
-	"github.com/fxbin/cairn/internal/runtime/tools"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/core/agent"
+	"github.com/fxbin/yifold/internal/runtime/credential"
+	"github.com/fxbin/yifold/internal/runtime/tools"
 )
 
 // toolsWorkspace 是工作区视图的窄别名，桌面端不直接持有 tools 符号。

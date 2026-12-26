@@ -9,11 +9,11 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/fxbin/cairn/internal/config"
+	"github.com/fxbin/yifold/internal/config"
 )
 
 func TestBearerStaysAtConfiguredOriginAndRedirectsDoNotPropagate(t *testing.T) {
-	t.Setenv("CAIRN_MCP_TEST_BEARER", "offline-bearer")
+	t.Setenv("YIFOLD_MCP_TEST_BEARER", "offline-bearer")
 	var sourceHits, destinationHits atomic.Int32
 	var sourceAuthorization, destinationAuthorization atomic.Value
 	destination := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
@@ -32,7 +32,7 @@ func TestBearerStaysAtConfiguredOriginAndRedirectsDoNotPropagate(t *testing.T) {
 		_, _ = io.WriteString(writer, "ok")
 	}))
 	defer source.Close()
-	client, err := newHTTPClient(config.MCPServerConfig{URL: source.URL, BearerTokenEnv: "CAIRN_MCP_TEST_BEARER"}, 1024)
+	client, err := newHTTPClient(config.MCPServerConfig{URL: source.URL, BearerTokenEnv: "YIFOLD_MCP_TEST_BEARER"}, 1024)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +55,7 @@ func TestBearerStaysAtConfiguredOriginAndRedirectsDoNotPropagate(t *testing.T) {
 	if err == nil || sourceHits.Load() != 2 || destinationHits.Load() != 1 {
 		t.Fatal("重定向导致额外网络请求或 Bearer 传播")
 	}
-	t.Setenv("CAIRN_MCP_TEST_BEARER", "")
+	t.Setenv("YIFOLD_MCP_TEST_BEARER", "")
 	if _, err := client.Get(source.URL); err == nil || sourceHits.Load() != 2 {
 		t.Fatal("缺失 Bearer 时未在发送前失败")
 	}

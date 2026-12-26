@@ -8,7 +8,7 @@ package app
 
 import (
 	"errors"
-	"github.com/fxbin/cairn/internal/runtime/lock"
+	"github.com/fxbin/yifold/internal/runtime/lock"
 	"os"
 )
 

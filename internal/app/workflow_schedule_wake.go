@@ -13,7 +13,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
 )
 
 // scheduleAuthorizationPollInterval 限制等待时对撤销的复查频率。

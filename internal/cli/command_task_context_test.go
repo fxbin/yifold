@@ -8,10 +8,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fxbin/cairn/internal/app"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 // TestTaskContextCommandOutputsHandoffAndNDJSON 锁定 task context 命令：默认输出交接

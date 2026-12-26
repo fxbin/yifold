@@ -12,7 +12,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/app"
+	"github.com/fxbin/yifold/internal/app"
 )
 
 // workflowBuilderAgentTemplate 离线组装预设或显式本案角色，仅输出能经独立确认保存的草案记录。

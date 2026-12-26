@@ -10,7 +10,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
 )
 
 // PreparedTaskBindingAnchor 将查询锁定到界面看到的同一任务和工作流绑定。

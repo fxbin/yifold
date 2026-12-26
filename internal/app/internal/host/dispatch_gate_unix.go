@@ -15,7 +15,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/fxbin/cairn/internal/runtime/lock"
+	"github.com/fxbin/yifold/internal/runtime/lock"
 )
 
 // HostControlDispatchLock 命名监督器下一项入场与停止请求共同使用的私有锁。
@@ -25,7 +25,7 @@ const HostControlDispatchLock = "dispatch.lock"
 func AcquireHostControlDispatchGate(ctx context.Context, root *os.Root, required bool) (func(), error) {
 	info, err := root.Lstat(HostControlDispatchLock)
 	if errors.Is(err, os.ErrNotExist) && !required {
-		// #317 单次服务不创建监督器入场门。
+		// 单次服务不创建监督器入场门。
 		return func() {}, nil
 	}
 	if err != nil {

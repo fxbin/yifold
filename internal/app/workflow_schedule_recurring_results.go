@@ -12,7 +12,7 @@ import (
 	"os"
 	"time"
 
-	workflowsqlite "github.com/fxbin/cairn/internal/capabilities/workflow/storage/sqlite"
+	workflowsqlite "github.com/fxbin/yifold/internal/capabilities/workflow/storage/sqlite"
 )
 
 // RecurringScheduleResults 区分周期确认状态与各时隙的独立执行证据。

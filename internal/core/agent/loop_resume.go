@@ -11,9 +11,9 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/domain"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 // Resume 恢复等待审批或普通运行；返回错误前与 Run 相同地兜底持久化取消。
@@ -24,7 +24,7 @@ func (loop *Loop) Resume(ctx context.Context, input RunInput, approval ports.App
 
 // resume 执行恢复主流程：处理挂起审批、未完成模型尝试与悬挂读操作。
 func (loop *Loop) resume(ctx context.Context, input RunInput, approval ports.Approval) (Result, error) {
-	// 会话前情装配（ADR-0018）：恢复场景下消息组装按创建事件回放补齐，
+	// 会话前情装配：恢复场景下消息组装按创建事件回放补齐，
 	// 输入显式携带仍优先——与 run 的装配语义一致。
 	loop.PriorContext = input.PriorContext
 	loop.PriorContextRef = input.PriorContextRef

@@ -7,7 +7,7 @@
 package task
 
 import (
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/contract"
 	"math"
 	"reflect"
 	"slices"

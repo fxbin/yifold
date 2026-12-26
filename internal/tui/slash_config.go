@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/app"
+	"github.com/fxbin/yifold/internal/app"
 )
 
 // appendConfig 展示当前生效配置摘要。
@@ -28,7 +28,7 @@ func (console *RunConsole) appendConfig() {
 		console.appendLine(dimStyle.Render(fmt.Sprintf("  capability: tool_calls=%v · streaming_usage=%v",
 			cap.ToolCalls, cap.StreamingUsage)))
 	}
-	console.appendLine(dimStyle.Render("  修改请用 /model 或 cairn provider configure"))
+	console.appendLine(dimStyle.Render("  修改请用 /model 或 yifold provider configure"))
 }
 
 // appendBatchPlan 展示最近一次工具批次的并行计划诊断。

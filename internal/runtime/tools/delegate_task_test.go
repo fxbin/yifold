@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"encoding/json"
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 // TestDelegateTaskSpecAndFailClosedExecution 锁定委派工具的声明、副作用

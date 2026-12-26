@@ -2,7 +2,7 @@
 > L2 | Parent: ../../../AGENTS.md
 
 工具执行与工作区基础设施。固定注册表只保存显式工具。
-路径、进程、沙箱和原子发布保留基础边界。能力正文不能改变权限。
+YiFold 用户目录进入工作区排除集合。路径、进程、沙箱和原子发布保留基础边界。能力正文不能改变权限。
 
 ## 成员
 
@@ -15,7 +15,7 @@ apply_patch_test.go: 回归 ApplyPatch 执行绑定旧摘要的单文件原子�
 archive_preview.go: ArchivePreview 有界列举归档条目。不解压到工作区。
 archive_preview_test.go: 回归 ArchivePreview 有界列举归档条目。不解压到工作区。
 browser_tools.go: BrowserTool 消费显式浏览器驱动。工具动作仍受 Policy 约束。
-command_home.go: CommandHome 为命令子进程提供 Cairn 拥有的受控 HOME。第一条命令启动时创建，随装配释放；临时目录不合适时改用平台固定的临时根，显式 HOME 优先；进程级回退按选定的位置登记。
+command_home.go: CommandHome 为命令子进程提供 YiFold 拥有的受控 HOME。第一条命令启动时创建，随装配释放；临时目录不合适时改用平台固定的临时根，显式 HOME 优先；进程级回退按选定的位置登记。
 command_home_regression_test.go: 用真实 go 工具链回归新增的测试文件被验证看到。共用构建缓存也不再假通过。
 command_home_test.go: 回归命令拿到受控 HOME、沙箱内可写且不在工作区之内、位置选择的每条规则、首次使用时创建与释放、回退不复用落在调用者工作区之内的目录；显式 HOME 不被覆盖。
 content_digest.go: ContentDigest 为文本生成稳定 SHA-256。会话与内容比较共用算法。
@@ -65,11 +65,11 @@ projected_program_pair.go: 核对独立视图并控制单次投影命令的启�
 projected_program_pair_test.go: 纯回归离线双命令、容器实际观察形状及旧不支持边界，不启动 Docker。
 projected_worker_fixture.go: 在冻结的 Git-free 单文件合成视图中完成固定读写，只返回清理后的诊断摘要。
 projected_visible_read.go: 从当前冻结库存绑定一个已独立选定的文件，只在对应私有视图内尝试一次有界摘要读取。
-project_instructions.go: ProjectInstructions 从受限来源读取并脱敏规约。快照由合同层绑定和校验。
+project_instructions.go: ProjectInstructions 排除 .agents，读取并脱敏其余受限来源。快照由合同层绑定和校验。
 project_instructions_local_material_test.go: 验证规约发现排除 Git 忽略与运行时材料。
-project_instructions_test.go: 回归 ProjectInstructions 从受限来源读取并脱敏规约。快照由合同层绑定和校验。
+project_instructions_test.go: 回归 ProjectInstructions 排除 .agents，读取并脱敏其余受限来源。快照由合同层绑定和校验。
 read_only.go: ListFiles、ReadFile 和 SearchText 共享工作区边界。输出保持有界。
-read_only_test.go: 回归 ListFiles、ReadFile 和 SearchText 共享工作区边界。输出保持有界。
+read_only_test.go: 核验私有材料与验证器边界。回归 ListFiles、ReadFile 和 SearchText 共享工作区边界。输出保持有界。
 registry.go: Registry 静态注册工具并消费通用模型视图。能力投影由工具元数据声明；固定验证命令的环境核对只落到 exec_command，其余工具恒为就绪。
 registry_model_result_test.go: 验证注册工具的模型视图认领与原始回执。
 registry_test.go: 回归 Registry 静态注册工具并消费通用模型视图。能力投影由工具元数据声明。
@@ -103,11 +103,11 @@ web_search_test.go: 回归 WebSearch 使用显式受限端点查询。结果数�
 verification_environment_test.go: 回归固定验证命令的环境核对：非空的显式 HOME 与 Docker 放行，显式空值、受控目录被释放或没有可用位置时失败关闭；普通命令的环境行为不变。
 worker_pool.go: WorkerPool 有界并发执行已规划任务。返回顺序与提交顺序一致。
 worker_pool_test.go: 回归 WorkerPool 有界并发执行已规划任务。返回顺序与提交顺序一致。
-workspace.go: Workspace 统一路径解析和观察摘要。忽略规则不缩小 verifier 视图。
+workspace.go: Workspace 统一路径解析和观察摘要。工具排除 DevProof 证据和状态。忽略规则不缩小 verifier 视图。
 workspace_read_file.go: ReadBoundedFile 通过根句柄读取普通文件。路径、类型和容量均需校验。
 workspace_read_file_test.go: 回归 ReadBoundedFile 通过根句柄读取普通文件。路径、类型和容量均需校验。
 workspace_read_file_unix_test.go: 验证 FIFO 在打开前被拒绝，避免无限等待。
-workspace_test.go: 回归 Workspace 统一路径解析和观察摘要。忽略规则不缩小 verifier 视图。
+workspace_test.go: 回归 Workspace 统一路径解析和观察摘要。工具排除 DevProof 证据和状态。忽略规则不缩小 verifier 视图。
 workspace_trust.go: WorkspaceTrust 保存显式信任标记。不可信目录禁止敏感写入。
 workspace_trust_test.go: 回归 WorkspaceTrust 保存显式信任标记。不可信目录禁止敏感写入。
 projected_pair_docker.go: 核对本机 Docker、私有配置目录、服务和固定镜像。

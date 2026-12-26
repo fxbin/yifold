@@ -29,7 +29,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 // ProtocolVersion 是本适配器冻结的 Anthropic 版本头。

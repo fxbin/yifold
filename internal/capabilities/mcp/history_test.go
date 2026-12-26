@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 // historySource 仅记录目录投影；额外外部入口用于断言历史回放没有执行或连接。

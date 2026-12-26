@@ -13,7 +13,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/app"
+	"github.com/fxbin/yifold/internal/app"
 )
 
 // inspectSkillSource 只向 App 传递操作者显式选择的技能源路径和可选资源键。
@@ -22,7 +22,7 @@ func (command Command) inspectSkillSource(ctx context.Context, args []string) in
 	flags := flag.NewFlagSet(label, flag.ContinueOnError)
 	flags.SetOutput(command.Stderr)
 	flags.Usage = func() {
-		fmt.Fprintln(command.Stderr, "Usage: cairn skills inspect-source <local-directory> [--compare-content-package [--require-exact-content-package] | --require-text-resource <path> ...] [--json]")
+		fmt.Fprintln(command.Stderr, "Usage: yifold skills inspect-source <local-directory> [--compare-content-package [--require-exact-content-package] | --require-text-resource <path> ...] [--json]")
 		flags.PrintDefaults()
 	}
 	asJSON := flags.Bool("json", false, "write NDJSON to stdout")

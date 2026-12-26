@@ -15,7 +15,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/app"
+	"github.com/fxbin/yifold/internal/app"
 )
 
 // WorkflowStep 传输节点文案、静态参数、前序引用和返工策略。

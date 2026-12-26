@@ -15,10 +15,10 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/fxbin/cairn/internal/capabilities/telemetry"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/domain"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/capabilities/telemetry"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 // telemetryTaskMarker 是测试任务的唯一标记；它绝不允许出现在任何导出内容里。

@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fxbin/cairn/internal/capabilities/memory"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/capabilities/memory"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 // evolutionAppFixture 在同一工作区完成两次同任务运行、捕获并巩固，

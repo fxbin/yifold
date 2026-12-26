@@ -23,7 +23,7 @@ import (
 const fixtureObjectLimit = 2048
 
 // fixtureCommitIdentity 限定内建提交的两行身份，禁止额外父链、头字段或消息。
-var fixtureCommitIdentity = regexp.MustCompile("^author Cairn WorkflowFixture <fixture@example[.]invalid> [0-9]+ [+-][0-9]{4}\ncommitter Cairn WorkflowFixture <fixture@example[.]invalid> [0-9]+ [+-][0-9]{4}$")
+var fixtureCommitIdentity = regexp.MustCompile("^author YiFold WorkflowFixture <fixture@example[.]invalid> [0-9]+ [+-][0-9]{4}\ncommitter YiFold WorkflowFixture <fixture@example[.]invalid> [0-9]+ [+-][0-9]{4}$")
 
 // VerifyFixtureCandidate 校验首轮已保存的确切候选，不以当前 HEAD 反推当时提交。
 // 只核对内建排练的固定目录；不接受外传视图或任意引用，也不接通通用 Git。

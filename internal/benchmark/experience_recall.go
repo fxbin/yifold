@@ -11,9 +11,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/app"
-	"github.com/fxbin/cairn/internal/capabilities/task"
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/capabilities/task"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 // MaxExperienceRecallSources 限制单次主动选择与重核的来源文件数，不执行全库搜索。

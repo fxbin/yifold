@@ -1,3 +1,8 @@
+// [INPUT]: 明确工作区和独立用户根。
+// [OUTPUT]: 按边界发现并脱敏规约。
+// [POS]: YiFold 用户目录和 DevProof 材料不作为项目规约来源。
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
+
 // Package tools 从用户配置目录与显式工作区内有界发现 AGENTS.md；快照的数据
 // 合同、校验与回放归合同层，本文件只负责文件系统读取与脱敏。
 // Author: fxbin
@@ -13,7 +18,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 const (
@@ -161,14 +166,14 @@ func projectInstructionsLocalMaterialDirs(workspace Workspace) map[string]bool {
 	return names
 }
 
-// projectInstructionsIgnored 复用工具可见性，并排除仅供 Cairn 协作留证的运行态目录。
+// projectInstructionsIgnored 复用工具可见性，并排除仅供 YiFold 协作留证的运行态目录。
 func projectInstructionsIgnored(workspace Workspace, relative string) bool {
 	if workspace.Ignore(relative) {
 		return true
 	}
 	for _, segment := range strings.Split(filepath.ToSlash(relative), "/") {
-		switch segment {
-		case ".git", ".agent", ".cairn", ".vidt", "node_modules", "vendor":
+		switch strings.ToLower(segment) {
+		case ".git", ".agent", ".yifold", ".agents", "node_modules", "vendor":
 			return true
 		}
 	}

@@ -3,7 +3,7 @@
 // [POS]: Runtime 基础注册表，不识别高级协议名称。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Package tools 保存 Cairn 的固定工具与通用结果投影元数据。
+// Package tools 保存 YiFold 的固定工具与通用结果投影元数据。
 package tools
 
 import (
@@ -11,9 +11,9 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 // Tool 定义固定工具的模型声明和同步执行契约。
@@ -73,7 +73,7 @@ func (registry *Registry) Specs() []ports.ToolSpec {
 }
 
 // toolRegistryFingerprintPrefix 是固定工具注册表身份的版本化域前缀。
-const toolRegistryFingerprintPrefix = "cairn-tool-registry-v1"
+const toolRegistryFingerprintPrefix = "yifold-tool-registry-v1"
 
 // Fingerprint 以版本化前缀对注册顺序与全部工具规格计算规范化指纹：名称、
 // 描述与参数 schema 任一漂移都会改变身份。评测冻结合同用它钉住模型可见的

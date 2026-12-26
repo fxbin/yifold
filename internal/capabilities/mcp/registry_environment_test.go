@@ -9,8 +9,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/fxbin/cairn/internal/capabilities/mcp"
-	"github.com/fxbin/cairn/internal/runtime/tools"
+	"github.com/fxbin/yifold/internal/capabilities/mcp"
+	"github.com/fxbin/yifold/internal/runtime/tools"
 )
 
 // guardedStatic 在固定注册表之上叠加环境核对端口，记录被转交的次数。

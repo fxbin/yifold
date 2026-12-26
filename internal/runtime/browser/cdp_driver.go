@@ -76,7 +76,7 @@ func LaunchChrome(ctx context.Context, options CDPOptions) (*ChromeCDPDriver, er
 	}
 	userData := options.UserDataDir
 	if userData == "" {
-		temp, err := os.MkdirTemp("", "cairn-chrome-")
+		temp, err := os.MkdirTemp("", "yifold-chrome-")
 		if err != nil {
 			return nil, err
 		}

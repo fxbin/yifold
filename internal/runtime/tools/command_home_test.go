@@ -1,6 +1,6 @@
 //go:build darwin || linux
 
-// command_home_test.go 锁定命令子进程拿到的是 Cairn 拥有的受控 HOME，而不是没有 HOME。
+// command_home_test.go 锁定命令子进程拿到的是 YiFold 拥有的受控 HOME，而不是没有 HOME。
 // 没有 HOME 时部分工具链会给出不完整的结果（go 会沿用主模块的旧文件清单），依赖主目录
 // 的工具行为也不确定；受控 HOME 必须是临时根下的私有目录、在原生沙箱里可写、位置永远
 // 在工作区之外，并且不覆盖用户显式设置的 HOME。
@@ -58,7 +58,7 @@ func assertPrivateDirectoryForTest(t *testing.T, path string) {
 	}
 }
 
-// TestExecCommandProvidesControlledHome 验证命令子进程拿到的是 Cairn 拥有的受控 HOME：
+// TestExecCommandProvidesControlledHome 验证命令子进程拿到的是 YiFold 拥有的受控 HOME：
 // 它是当前进程临时目录下的私有目录，不是宿主 HOME；用户放进白名单或在命令里设置的
 // HOME 原样生效，不会被覆盖。
 func TestExecCommandProvidesControlledHome(t *testing.T) {

@@ -248,9 +248,9 @@ workflow_task_parallel_batch_second_v2.go: 第二项仅原锁内实际准备/历
 workflow_task_parallel_batch_second_v2_roots.go: 第二项仅同一未来完整 Host 链的私有首波，原实例/工作区租约和专属 Host CAS，准确来源只进入 research-a 原 Task、独立 Run 身份及全波绑定后真实只读请求；不提供根单独入口或恢复。
 workflow_task_parallel_batch_second_v2_verification.go: 独立 B 实际任务、双根来源、唯一写入及冻结程序、独立审查报告的严格冷核；不以 A 验收代替 B。
 workflow_task_parallel_batch_second_v2_tail.go: 同一真实 B Host 的私有五 Run 完整链，独立工具决定及真实归属；停人工门，不注册入口、批准或恢复。
-workflow_task_parallel_v2.go: 原 V2 Goal/Task/Host 授权下的专用双根及显式同宿主尾链驱动、真实工作区租约、全装配与全绑定门、Journal 冷读状态；仅固定响应隔离范围。 原入口不接受外部 Provider；专属显式模型实测复用私有双根核。 新 schema5 仅经专属新 App 控制的私有 Run 桥复用原装配/全绑定内核；旧调用不获新模式授权。
+workflow_task_parallel_v2.go: 统一约束 .agents/evidence/ 下的专用根。原 V2 Goal/Task/Host 授权下的专用双根及显式同宿主尾链驱动、真实工作区租约、全装配与全绑定门、Journal 冷读状态；仅固定响应隔离范围。 原入口不接受外部 Provider；专属显式模型实测复用私有双根核。 新 schema5 仅经专属新 App 控制的私有 Run 桥复用原装配/全绑定内核；旧调用不获新模式授权。
 workflow_task_parallel_model_pilot_v1.go: 复核已审双根范围，驱动单次试点并比对 Journal 与物理证据。
-workflow_task_parallel_model_pilot_v1_test.go: 无网络合成验证明确路由、单次物理预算、拒绝普通/V2 混用和诚实间隔观测。
+workflow_task_parallel_model_pilot_v1_test.go: 核对证据目录层级及私有权限。无网络合成验证明确路由、单次物理预算、拒绝普通/V2 混用和诚实间隔观测。
 workflow_task_parallel_v2_tail.go: 同宿主唯一写入者、冻结 Program 及独立审查，实际 pending 请求、原工具审批和显式报告人门逐一核对；不自动批准或接续。 Program 前置与真实待审批共享原工作区根语义与冻结命令字节。 create-only 标记在显式 through-review 的预览、挂接写锁及首领取锁内均确认缺失，不读已有内容。 新 schema5 Writer 在原 Ask 停止且不进入原审批、Program、Reviewer 或人门。
 workflow_task_parallel_v2_writer_evidence.go: 唯一固定 Writer 的真实提议、原 Ask、同操作指纹审批、实际成功事件及内容寻址结果共用冷核验；结算前比对实际标记与工作区观察。
 workflow_task_parallel_v2_run_evidence.go: 冷核实真实 Run 的 V2 领取、反向归属、冻结配置和额度；Program 使用独立媒体并逐字节核对冻结脚本和原领取，旧脚本媒体不变；不派发。
@@ -347,7 +347,7 @@ workflow_project_verification_pair_review.go: 只读核对原领取、独立两�
 workflow_project_verification_pair_status.go: 显式选择领取和原计划摘要，完整双读原私有索引及历史领取/结算制品；区分未观察、未决、已结算或不可用，不核当前项目或判断进程/容器活性，不产生权限。
 workflow_project_verification_pair_status_test.go: 新独立合成 SQLite/制品与实际 CLI 状态入口回归，无 Docker、Provider 或真实项目执行。
 workflow_project_verification_pair_review_test.go: 纯合成证据回归，未知/缺失/错锚/截断/失败关闭，不证明实际运行。
-workflow_project_verification_pair_e2e_test.go: 显式 opt-in 既有本地精确镜像中的合成 Git 工作区双命令实际验收与反例；不拉镜像、访问生产或完成 Task。
+workflow_project_verification_pair_e2e_test.go: 显式绑定本地 Git 基线和精确镜像。双命令验收及反例不依赖 Issue；不拉镜像、访问生产或完成 Task。
 workflow_local_project_verification_pair_e2e_test.go: 显式 opt-in 普通无 Issue 合成任务、精确本地 Git 基线的实际双命令验收与错误运行时身份在领取前拒绝；不拉镜像、不访问生产或完成 Task。
 workflow_verification.go: 连接 Worker、Program、独立审查与报告制品。所有阶段核对同一工作区版本。
 workflow_verification_test.go: 通过真实工具验证程序证据、隔离审查及报告重放。

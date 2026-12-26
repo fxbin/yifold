@@ -10,7 +10,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/fxbin/cairn/internal/app"
+	"github.com/fxbin/yifold/internal/app"
 )
 
 func (command Command) taskDraftGoalNextBatch(ctx context.Context, args []string) int {

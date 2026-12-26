@@ -14,13 +14,13 @@ func TestSessionIdentityHeaders(t *testing.T) {
 		ParentRunID:     "run-0",
 	}
 	headers := identity.HeaderNames()
-	if headers["X-Cairn-Session-Id"] != "sess-1" {
+	if headers["X-YiFold-Session-Id"] != "sess-1" {
 		t.Fatalf("会话头不符: %v", headers)
 	}
-	if headers["X-Cairn-Parent-Session-Id"] != "sess-0" {
+	if headers["X-YiFold-Parent-Session-Id"] != "sess-0" {
 		t.Fatalf("父会话头不符: %v", headers)
 	}
-	if headers["X-Cairn-Run-Id"] != "run-1" || headers["X-Cairn-Parent-Run-Id"] != "run-0" {
+	if headers["X-YiFold-Run-Id"] != "run-1" || headers["X-YiFold-Parent-Run-Id"] != "run-0" {
 		t.Fatalf("运行头不符: %v", headers)
 	}
 }

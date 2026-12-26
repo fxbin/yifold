@@ -13,7 +13,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/canonicaljson"
 )
 
 const (
@@ -22,7 +22,7 @@ const (
 	// MaxVerificationObjects 限制单次验证登记的对象数量。
 	MaxVerificationObjects = 256
 	// verificationScopeDigestPrefix 是范围摘要的版本化域前缀。
-	verificationScopeDigestPrefix = "cairn-verification-scope-v1"
+	verificationScopeDigestPrefix = "yifold-verification-scope-v1"
 	// MaxVerificationVersionBytes 限制对象版本/摘要的字节数。
 	MaxVerificationVersionBytes = 512
 )

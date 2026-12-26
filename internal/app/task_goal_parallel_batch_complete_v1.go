@@ -11,12 +11,12 @@ import (
 	"reflect"
 	"time"
 
-	"github.com/fxbin/cairn/internal/capabilities/task"
-	tasksqlite "github.com/fxbin/cairn/internal/capabilities/task/sqlite"
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	workflowsqlite "github.com/fxbin/cairn/internal/capabilities/workflow/storage/sqlite"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/capabilities/task"
+	tasksqlite "github.com/fxbin/yifold/internal/capabilities/task/sqlite"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	workflowsqlite "github.com/fxbin/yifold/internal/capabilities/workflow/storage/sqlite"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 // GoalParallelBatchExecutionProofAnchorV1 只返回实际专属链、原计划和独立 Review 的证据坐标。

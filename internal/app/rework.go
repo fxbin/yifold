@@ -13,7 +13,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 // ReworkDecision 是一次返工资格决定。只有 Eligible 为真且给了理由时才应

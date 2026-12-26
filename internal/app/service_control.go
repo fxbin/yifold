@@ -15,11 +15,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/core/agent"
-	"github.com/fxbin/cairn/internal/domain"
-	"github.com/fxbin/cairn/internal/ports"
-	"github.com/fxbin/cairn/internal/runtime/lock"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/core/agent"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/ports"
+	"github.com/fxbin/yifold/internal/runtime/lock"
 )
 
 // ErrReconcileBusy 表示对账所需的排他资源正被占用。

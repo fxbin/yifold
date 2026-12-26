@@ -1,3 +1,8 @@
+// [INPUT]: 显式服务器、传输与凭据引用。
+// [OUTPUT]: 校验执行边界并计算 YiFold 服务器指纹。
+// [POS]: 只解析配置，不连接服务器。
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
+
 // Package config 定义显式 MCP 客户端的配置、默认值与执行身份。
 // Author: fxbin
 package config
@@ -11,7 +16,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/canonicaljson"
 )
 
 // MCP 的预算限制目录、协议响应和发现后进入模型的工具数量。
@@ -140,14 +145,14 @@ func cloneMCPStrings(source map[string]string) map[string]string {
 // Fingerprint 将已归一化服务器身份、权限和暴露配置绑定到发现和审批快照。
 func (server MCPServerConfig) Fingerprint() string {
 	value := (MCPConfig{Servers: []MCPServerConfig{server}}).Effective().Servers[0]
-	digest, err := canonicaljson.Fingerprint("cairn-mcp-server-v1", value)
+	digest, err := canonicaljson.Fingerprint("yifold-mcp-server-v1", value)
 	if err != nil {
 		panic(err)
 	}
 	return digest
 }
 
-// mcpFingerprint 保持未配置 MCP 的旧指纹逐位不变。
+// mcpFingerprint 未配置 MCP 时省略该字段。
 func mcpFingerprint(configuration *MCPConfig) *MCPConfig {
 	if configuration == nil {
 		return nil

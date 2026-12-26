@@ -9,7 +9,7 @@ package desktop
 import (
 	"context"
 
-	"github.com/fxbin/cairn/internal/app"
+	"github.com/fxbin/yifold/internal/app"
 )
 
 // SaveBuilderModelArtifactRequest 只接受用户点击保存的当前模型产出正文。

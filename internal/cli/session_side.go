@@ -15,9 +15,9 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/fxbin/cairn/internal/app"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 // sideSessionOutput 包含已持久化的旁路身份，以及允许展示的结果。

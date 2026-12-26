@@ -19,8 +19,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	workflowsqlite "github.com/fxbin/cairn/internal/capabilities/workflow/storage/sqlite"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	workflowsqlite "github.com/fxbin/yifold/internal/capabilities/workflow/storage/sqlite"
 )
 
 // BuilderModelAttemptReview 明确这次选择会保存摘要，并巩固唯一尝试 ID。
@@ -126,7 +126,7 @@ func builderModelAttemptBytes(kind string, record any) (string, []byte, error) {
 	if err != nil {
 		return "", nil, err
 	}
-	sum := sha256.Sum256(append([]byte("cairn-builder-model-attempt-v1:"+kind+"\x00"), body...))
+	sum := sha256.Sum256(append([]byte("yifold-builder-model-attempt-v1:"+kind+"\x00"), body...))
 	return fmt.Sprintf("sha256:%x", sum), body, nil
 }
 

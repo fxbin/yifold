@@ -16,7 +16,7 @@ import (
 const interopRunTimeout = 120 * time.Second
 
 // Usage 是一次运行的 token 用量观测。Reported 区分"外壳报告了用量"与
-// "外壳没有报告任何用量"——两者对 Cairn 的成本口径影响完全不同。
+// "外壳没有报告任何用量"——两者对 YiFold 的成本口径影响完全不同。
 type Usage struct {
 	InputTokens  int
 	OutputTokens int

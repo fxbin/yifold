@@ -1,4 +1,4 @@
-// [INPUT]: 同一操作冻结的非占位摘要与目标、前后任务采样、独立 Run 与 PR/CI 观察。
+// [INPUT]: 固定 CI 身份、同一操作冻结的非占位摘要与目标、前后任务采样、独立 Run 与 PR/CI 观察。
 // [OUTPUT]: 显示状态；无重试、审批、任务完成或合并能力。
 // [POS]: App 只读状态投影，不持久化，不认证证据来源，不连接控制器。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -12,16 +12,16 @@ import (
 	"errors"
 	"strconv"
 
-	"github.com/fxbin/cairn/internal/app/delivery"
-	"github.com/fxbin/cairn/internal/capabilities/task"
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/app/delivery"
+	"github.com/fxbin/yifold/internal/capabilities/task"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 // PRReviewState 仅用于展示，不是审批或授权。
 type PRReviewState string
 
 const (
-	prReviewWorkflowID = 399372773
+	prReviewWorkflowID = contract.GitHubWorkflowID
 	prReviewMaxJobs    = 5
 
 	PRReobserve PRReviewState = "fresh_observation_required"
@@ -91,7 +91,7 @@ type PRReviewSample struct {
 // prAnchorOK 要求外部事先冻结完整目标，禁止根据本轮响应补填身份。
 func prAnchorOK(a PRAuditAnchor) bool {
 	return a.Repository == Repository && a.BaseBranch == "main" && a.Policy == prAuditPolicy &&
-		a.WorkflowID == prReviewWorkflowID && a.Run != 0 && a.Attempt != 0 && a.Issue != 0 && a.Pull != 0 && a.Issue != a.Pull &&
+		prReviewWorkflowID != 0 && a.WorkflowID == prReviewWorkflowID && a.Run != 0 && a.Attempt != 0 && a.Issue != 0 && a.Pull != 0 && a.Issue != a.Pull &&
 		contract.ValidEvidenceDigest(a.IssueRevision) && contract.ValidEvidenceDigest(a.TaskDigest) &&
 		ValidGitObject(a.Base) && ValidGitObject(a.Head) &&
 		ValidGitObject(a.Tree) && ValidGitObject(a.ExpectedIntegration) &&

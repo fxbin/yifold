@@ -1,4 +1,4 @@
-module github.com/fxbin/cairn
+module github.com/fxbin/yifold
 
 go 1.26.4
 

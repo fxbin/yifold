@@ -3,7 +3,7 @@
 // [POS]: 普通运行与脚本步骤共用创建锁。在创建事件绑定分配、验收制品和可选工作流请求上限。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Package app 装配面向 CLI 的 Cairn 运行、恢复与诊断用例。
+// Package app 装配面向 CLI 的 YiFold 运行、恢复与诊断用例。
 package app
 
 import (
@@ -13,13 +13,13 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/fxbin/cairn/internal/adapters/journal/sqlite"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/core/agent"
-	"github.com/fxbin/cairn/internal/domain"
-	"github.com/fxbin/cairn/internal/ports"
-	"github.com/fxbin/cairn/internal/runtime/tools"
+	"github.com/fxbin/yifold/internal/adapters/journal/sqlite"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/core/agent"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/ports"
+	"github.com/fxbin/yifold/internal/runtime/tools"
 )
 
 var (
@@ -67,7 +67,7 @@ type RunOptions struct {
 	Acceptance *contract.AcceptanceContract
 	// DisableUserInstructions 供受控评测排除宿主用户规约；项目规约与历史快照仍保持原合同。
 	DisableUserInstructions bool
-	// 会话链关系（ADR-0018）：显式携带时写入创建事件并注入前情；空值时
+	// 会话链关系：显式携带时写入创建事件并注入前情；空值时
 	// 行为与无会话场景完全一致。前情文本与制品引用由调用方成对提供，或
 	// 由应用层从上一 run 生成（前情卡服务）。
 	SessionID       string

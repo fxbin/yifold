@@ -11,7 +11,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/fxbin/cairn/internal/app"
+	"github.com/fxbin/yifold/internal/app"
 )
 
 // studioContinuationWindow 是桌面对本次人审授权建议的有效期。

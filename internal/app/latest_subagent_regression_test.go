@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/domain"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 func prepareLatestDelegation(t *testing.T) (string, string, config.Config, domain.RunID, domain.RunID) {

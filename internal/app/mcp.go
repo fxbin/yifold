@@ -7,8 +7,8 @@ import (
 	"errors"
 	"io"
 
-	"github.com/fxbin/cairn/internal/adapters/mcpclient"
-	"github.com/fxbin/cairn/internal/config"
+	"github.com/fxbin/yifold/internal/adapters/mcpclient"
+	"github.com/fxbin/yifold/internal/config"
 )
 
 // MCPServerStatus 描述配置和私有凭据存在性，不宣称已连接或工具已验证。

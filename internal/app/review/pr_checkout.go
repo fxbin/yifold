@@ -21,8 +21,8 @@ import (
 )
 
 const (
-	prCheckoutSchema     = "cairn-checkout-v1"
-	prCheckoutFile       = "cairn-checkout.json"
+	prCheckoutSchema     = "yifold-checkout-v1"
+	prCheckoutFile       = "yifold-checkout.json"
 	maxPRCheckoutArchive = 16 << 10
 	maxPRCheckoutReceipt = 1 << 10
 )

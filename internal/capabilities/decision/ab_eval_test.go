@@ -19,7 +19,7 @@ import (
 // 本文件是决策账本的对照评测装置，不是模型行为评测。评测环境没有 Provider
 // 凭据，也没有本地 benchmark 任务集，因此任务与事实都是构造数据：测量对象
 // 是决策账本合同本身的信息含量与引用完整性，而不是模型的调查习惯。
-// 测量口径、样本与边界记录在 docs/decisions 的 ADR 与 Spike 报告中。
+// 测量范围限于本文件的合成样本。
 
 // abFact 是构造世界里的一个事实：Statement 是真实答案，Support 是真正支撑
 // 它的证据定位，Decoy 是只提到同一话题但不足以支撑结论的近期证据。
@@ -279,7 +279,7 @@ func abFindEntry(entries []ContextEntry, factID string) (ContextEntry, bool) {
 	return ContextEntry{}, false
 }
 
-// abRunBaselineArm 跑没有决策账本的对照臂：Cairn 既有的会话前情卡只覆盖
+// abRunBaselineArm 跑没有决策账本的对照臂：YiFold 既有的会话前情卡只覆盖
 // 上一次运行，可信记忆只保存结构化运行结果，两者都不携带带可核查引用的
 // 项目结论，因此每个任务都必须重新调查，并引用调查到的最近一条相关证据。
 func abRunBaselineArm(tasks []abTask, facts map[string]abFact) abMetrics {

@@ -12,7 +12,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
 )
 
 // RecurringDraftAnchor 固定周期所引用的不变草案。全空仅代表原有无草案模式。

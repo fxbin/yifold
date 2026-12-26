@@ -19,12 +19,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/fxbin/cairn/internal/app/internal/pilot"
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/ports"
-	"github.com/fxbin/cairn/internal/runtime/credential"
+	"github.com/fxbin/yifold/internal/app/internal/pilot"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/ports"
+	"github.com/fxbin/yifold/internal/runtime/credential"
 )
 
 const (
@@ -66,7 +66,7 @@ type TaskParallelModelPilotProviderReviewV1 struct {
 // taskParallelModelPilotProviderDigestV1 排除摘要自身后计算版本化审阅指纹。
 func taskParallelModelPilotProviderDigestV1(review TaskParallelModelPilotProviderReviewV1) (string, error) {
 	review.Digest = ""
-	return canonicaljson.Fingerprint("cairn.task-parallel-model-pilot.provider.v1", review)
+	return canonicaljson.Fingerprint("yifold.task-parallel-model-pilot.provider.v1", review)
 }
 
 // taskParallelModelPilotProviderFactsV1 不读取凭据、网络或默认配置。

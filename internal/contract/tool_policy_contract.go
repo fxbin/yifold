@@ -273,10 +273,10 @@ func PatchFailureResult(cause error) ToolResult {
 }
 
 // TrustMarkerFile 是工作区信任标记文件名。
-const TrustMarkerFile = ".cairn-trusted"
+const TrustMarkerFile = ".yifold-trusted"
 
 // UntrustedMarkerFile 显式标记工作区为不信任；无标记视为信任（向后兼容）。
-const UntrustedMarkerFile = ".cairn-untrusted"
+const UntrustedMarkerFile = ".yifold-untrusted"
 
 // IsExplicitlyUntrustedWorkspace 检查是否存在显式拒绝标记。
 func IsExplicitlyUntrustedWorkspace(root string) bool {

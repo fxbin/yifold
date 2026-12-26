@@ -19,9 +19,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	workflowsqlite "github.com/fxbin/cairn/internal/capabilities/workflow/storage/sqlite"
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	workflowsqlite "github.com/fxbin/yifold/internal/capabilities/workflow/storage/sqlite"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 const (

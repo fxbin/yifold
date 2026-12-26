@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# 构建 Cairn 的可选 otelc flavor。工具链、规则集合、依赖树、构建身份和
+# 构建 YiFold 的可选 otelc flavor。工具链、规则集合、依赖树、构建身份和
 # NDJSON 合同全部通过门禁后，才以安全启动器原子发布产物。
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 OTELC_VERSION="${OTELC_VERSION:-v1.1.0}"
 OTELC_BIN="${OTELC_BIN:-$(go env GOPATH)/bin/otelc}"
-OUTPUT="${1:-${REPO_ROOT}/cairn-otelc}"
+OUTPUT="${1:-${REPO_ROOT}/yifold-otelc}"
 GO_PROXY="${GO_PROXY:-https://goproxy.cn,direct}"
-BUILD_PACKAGE="./cmd/cairn"
+BUILD_PACKAGE="./cmd/yifold"
 BUILD_TAGS="otelc"
 BUILD_ROOT=""
 MATCH_FILE=""
@@ -200,7 +200,7 @@ print(digest.hexdigest())
 }
 
 materialize_build_root() {
-  BUILD_ROOT=$(mktemp -d "$(dirname "${REPO_ROOT}")/.cairn-otelc-work.XXXXXX")
+  BUILD_ROOT=$(mktemp -d "$(dirname "${REPO_ROOT}")/.yifold-otelc-work.XXXXXX")
   MATCH_FILE="${BUILD_ROOT}/.otelc-build/matched.json"
   python3 - "${REPO_ROOT}" "${BUILD_ROOT}" <<'PY'
 import json
@@ -231,7 +231,7 @@ for raw in listed.split(b"\0"):
         paths.add(relative)
 
 packages = subprocess.check_output(
-    ["go", "list", "-deps", "-json", "-tags", "otelc", "./cmd/cairn"],
+    ["go", "list", "-deps", "-json", "-tags", "otelc", "./cmd/yifold"],
     cwd=source,
     text=True,
 )
@@ -294,8 +294,8 @@ build_input_digest=$(build_input_fingerprint)
 
 echo "==> 创建只读源的隔离构建镜像"
 materialize_build_root
-TEMP_BINARY=$(mktemp "$(dirname "${OUTPUT}")/.cairn-otelc-bin.XXXXXX")
-TEMP_LAUNCHER=$(mktemp "$(dirname "${OUTPUT}")/.cairn-otelc-launcher.XXXXXX")
+TEMP_BINARY=$(mktemp "$(dirname "${OUTPUT}")/.yifold-otelc-bin.XXXXXX")
+TEMP_LAUNCHER=$(mktemp "$(dirname "${OUTPUT}")/.yifold-otelc-launcher.XXXXXX")
 rm -f "${TEMP_BINARY}"
 canonical_digest() {
   python3 - "${MATCH_FILE}" "${BUILD_ROOT}" <<'PY'
@@ -405,7 +405,7 @@ run_otelc_build() {
   [ -f "${MATCH_FILE}" ] || { echo "本段构建未生成 matched.json" >&2; return 1; }
 }
 
-ldflags="-s -w -buildid= -X github.com/fxbin/cairn/internal/buildinfo.Flavor=otelc -X github.com/fxbin/cairn/internal/buildinfo.ToolchainVersion=${OTELC_VERSION} -X github.com/fxbin/cairn/internal/buildinfo.InstrumentationDigest=${EXPECTED_INSTRUMENTATION_DIGEST} -X github.com/fxbin/cairn/internal/buildinfo.Revision=${revision} -X github.com/fxbin/cairn/internal/buildinfo.Dirty=${dirty}"
+ldflags="-s -w -buildid= -X github.com/fxbin/yifold/internal/buildinfo.Flavor=otelc -X github.com/fxbin/yifold/internal/buildinfo.ToolchainVersion=${OTELC_VERSION} -X github.com/fxbin/yifold/internal/buildinfo.InstrumentationDigest=${EXPECTED_INSTRUMENTATION_DIGEST} -X github.com/fxbin/yifold/internal/buildinfo.Revision=${revision} -X github.com/fxbin/yifold/internal/buildinfo.Dirty=${dirty}"
 echo "==> 第一段：生成并校验正式参数对应的插桩清单"
 run_otelc_build /dev/null -ldflags "${ldflags}"
 digest=$(canonical_digest)
@@ -420,7 +420,7 @@ final_digest=$(canonical_digest)
 rm -rf "${BUILD_ROOT}/.otelc-build"
 
 echo "==> plain 构建健全性（源工作区模块文件始终只读）"
-go build -o /dev/null ./cmd/cairn
+go build -o /dev/null ./cmd/yifold
 
 current_revision=$(git rev-parse HEAD 2>/dev/null || true)
 current_source_digest=$(source_fingerprint)
@@ -431,7 +431,7 @@ if [ "${current_revision}" != "${revision}" ] || [ "${current_source_digest}" !=
 fi
 
 echo "==> NDJSON 纯度与构建身份门"
-PURITY_WORKSPACE=$(mktemp -d "${TMPDIR:-/tmp}/cairn-otelc-doctor.XXXXXX")
+PURITY_WORKSPACE=$(mktemp -d "${TMPDIR:-/tmp}/yifold-otelc-doctor.XXXXXX")
 OTEL_SDK_DISABLED=true OTEL_LOG_LEVEL=error "${TEMP_BINARY}" doctor -json \
   -workspace "${PURITY_WORKSPACE}" -state-dir "${PURITY_WORKSPACE}/state" 2>/dev/null \
   | python3 -c '
@@ -456,13 +456,13 @@ with open(sys.argv[1], "rb") as stream:
 print(digest.hexdigest())
 PY
 )
-payload_name=".cairn-otelc-${binary_digest}.bin"
+payload_name=".yifold-otelc-${binary_digest}.bin"
 payload_path="$(dirname "${OUTPUT}")/${payload_name}"
 cat > "${TEMP_LAUNCHER}" <<LAUNCHER
 #!/usr/bin/env bash
 set -euo pipefail
 SELF_DIR="\$(cd "\$(dirname "\${BASH_SOURCE[0]}")" && pwd)"
-if [ "\${CAIRN_OTEL_PROCESS_FILTER_CONFIRMED:-}" != "true" ]; then
+if [ "\${YIFOLD_OTEL_PROCESS_FILTER_CONFIRMED:-}" != "true" ]; then
   export OTEL_SDK_DISABLED=true
 fi
 exec "\${SELF_DIR}/${payload_name}" "\$@"
@@ -524,4 +524,4 @@ PUBLISHED=true
 NEW_PAYLOAD=""
 
 echo "==> 完成：${OUTPUT}"
-echo "遥测默认关闭；仅在收集器已过滤 process.* 后设置 CAIRN_OTEL_PROCESS_FILTER_CONFIRMED=true 启用。"
+echo "遥测默认关闭；仅在收集器已过滤 process.* 后设置 YIFOLD_OTEL_PROCESS_FILTER_CONFIRMED=true 启用。"

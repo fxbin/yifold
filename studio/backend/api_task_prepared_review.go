@@ -10,7 +10,7 @@ import (
 	"context"
 	"path/filepath"
 
-	"github.com/fxbin/cairn/internal/app"
+	"github.com/fxbin/yifold/internal/app"
 )
 
 // PreparedTaskBindingReviewRequest 定位已选任务的绑定事实，状态目录由 Studio 确定。

@@ -10,9 +10,9 @@ package app
 import (
 	"fmt"
 
-	"github.com/fxbin/cairn/internal/capabilities/hooks"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/core/agent"
+	"github.com/fxbin/yifold/internal/capabilities/hooks"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/core/agent"
 )
 
 // validateHookConfiguration 在执行入口做纯校验，不创建观测、存储或Provider。

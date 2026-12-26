@@ -17,11 +17,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fxbin/cairn/internal/app"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/domain"
-	"github.com/fxbin/cairn/internal/tui"
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/tui"
 	"github.com/mattn/go-isatty"
 )
 
@@ -195,7 +195,7 @@ func (command Command) initCommand(ctx context.Context, arguments []string) int 
 	for _, note := range outcome.ProbeNotes {
 		fmt.Fprintf(command.Stdout, "  %s\n", note)
 	}
-	fmt.Fprintf(command.Stdout, "\n下一步:\n  cairn run \"你的任务\"\n  密钥两种方式任选: export %s=<密钥>，或重跑 cairn tui 在向导内配置\n", outcome.APIKeyEnv)
+	fmt.Fprintf(command.Stdout, "\n下一步:\n  yifold run \"你的任务\"\n  密钥两种方式任选: export %s=<密钥>，或重跑 yifold tui 在向导内配置\n", outcome.APIKeyEnv)
 	return ExitOK
 }
 
@@ -459,8 +459,7 @@ func (command Command) resolveTrialActivation(ctx context.Context, requested boo
 	return resolved, nil
 }
 
-// loadConfig 解析默认工作区与配置路径（缺省时按工作区→用户级回退，ADR-
-// 0016），再加载合并后的运行配置。
+// loadConfig 解析默认工作区与配置路径（缺省时按工作区→用户级回退），再加载合并后的运行配置。
 func (command Command) loadConfig(workspace, configuredPath string, overrides config.Overrides) (config.Config, error) {
 	if workspace == "" {
 		current, err := os.Getwd()
@@ -475,8 +474,7 @@ func (command Command) loadConfig(workspace, configuredPath string, overrides co
 	return config.Load(configuredPath, overrides)
 }
 
-// bareCommand 处理裸命令：交互终端下未配置（工作区与用户级皆缺，ADR-0016
-// 回退链两处无配置）直接进入配置向导，已配置则装载配置并进入单任务运行
+// bareCommand 处理裸命令：交互终端下未配置（工作区与用户级皆缺）直接进入配置向导，已配置则装载配置并进入单任务运行
 // 主界面——对齐同类工具"裸命令进入交互界面"的默认。非交互终端输出使用
 // 说明，脚本永不因裸命令挂起；配置装载失败如实报错并指引 doctor，
 // help/-h 永远纯文本。
@@ -495,7 +493,7 @@ func (command Command) bareCommand(ctx context.Context) int {
 	}
 	configuration, err := command.loadConfig(workspace, "", config.Overrides{})
 	if err != nil {
-		fmt.Fprintln(command.Stderr, "配置装载失败（可运行 cairn doctor 诊断）:", err)
+		fmt.Fprintln(command.Stderr, "配置装载失败（可运行 yifold doctor 诊断）:", err)
 		return ExitUsage
 	}
 	consoleInput := tui.RunConsoleInput{Workspace: workspace, StateDir: app.DefaultStateDir(), Config: configuration, Service: command.Service}

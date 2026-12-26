@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fxbin/cairn/internal/capabilities/memory"
+	"github.com/fxbin/yifold/internal/capabilities/memory"
 )
 
 // TestConsolidateCommitsPersistsAndRecomputes 锁定 M3 退出门的基线：事务提交、

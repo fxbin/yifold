@@ -4,7 +4,7 @@ package tui
 
 import (
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 func (console RunConsole) relayWizardKey(message tea.KeyMsg) (tea.Model, tea.Cmd) {

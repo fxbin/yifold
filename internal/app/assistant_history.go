@@ -15,10 +15,10 @@ import (
 	"sort"
 	"time"
 
-	"github.com/fxbin/cairn/internal/adapters/journal/sqlite"
-	"github.com/fxbin/cairn/internal/capabilities/workbench/assistant"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/adapters/journal/sqlite"
+	"github.com/fxbin/yifold/internal/capabilities/workbench/assistant"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 // AssistantTurn 是助手工作台消费的已核验问答。

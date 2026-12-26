@@ -13,10 +13,10 @@ import (
 	"reflect"
 	"time"
 
-	"github.com/fxbin/cairn/internal/app/internal/parallelcompat"
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	workflowsqlite "github.com/fxbin/cairn/internal/capabilities/workflow/storage/sqlite"
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/app/internal/parallelcompat"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	workflowsqlite "github.com/fxbin/yifold/internal/capabilities/workflow/storage/sqlite"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 // taskParallelExecutionStateFromSecondV2 只桥接专属领域投影，不构造旧 Snapshot 或改变创建模式。

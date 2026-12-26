@@ -5,7 +5,7 @@ package app
 
 import (
 	"context"
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/domain"
 	"testing"
 )
 

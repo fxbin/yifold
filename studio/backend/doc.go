@@ -1,4 +1,4 @@
-// Package desktop 是 Cairn GUI 的桌面适配层：把 internal/app 用例投影为
+// Package desktop 是 YiFold 的桌面适配层：把 internal/app 用例投影为
 // Wails 可绑定的请求/响应/事件，并维持异步运行与审批唤醒。
 //
 // 边界：

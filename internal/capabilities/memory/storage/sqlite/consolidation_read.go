@@ -17,7 +17,7 @@ import (
 
 	"time"
 
-	"github.com/fxbin/cairn/internal/capabilities/memory"
+	"github.com/fxbin/yifold/internal/capabilities/memory"
 )
 
 // lookupConsolidation 按标识查找巩固事务行；不存在不是错误。

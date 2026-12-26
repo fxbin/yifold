@@ -10,7 +10,7 @@ package agent
 import (
 	"encoding/json"
 
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 type contextScheduleAction uint8

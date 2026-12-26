@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 // TestRebuildSubagentStatesRejectsRedelegation 锁定重开后已委派不可再派。

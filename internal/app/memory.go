@@ -18,11 +18,11 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/fxbin/cairn/internal/capabilities/memory"
-	memstoresqlite "github.com/fxbin/cairn/internal/capabilities/memory/storage/sqlite"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/capabilities/memory"
+	memstoresqlite "github.com/fxbin/yifold/internal/capabilities/memory/storage/sqlite"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 // MemoryCaptureOptions 描述从一个已校验终态 Run 生成固定 run_outcome 候选的输入。

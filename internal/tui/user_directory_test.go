@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fxbin/cairn/internal/app"
-	"github.com/fxbin/cairn/internal/config"
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/config"
 )
 
 // TestUserRootWizardPreservesScope 用户配置保持用户级编辑入口，读写共用统一目标。

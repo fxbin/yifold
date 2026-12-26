@@ -23,8 +23,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/fxbin/cairn/internal/app"
-	"github.com/fxbin/cairn/internal/config"
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/config"
 	"golang.org/x/sys/unix"
 )
 
@@ -129,7 +129,7 @@ func residentChildEnvironment() []string {
 
 // residentChildExecEnvironment 增加内部 FD 约定版本，避免独立误调用触碰进程内部描述符；不是授权。
 func residentChildExecEnvironment() []string {
-	return append(residentChildEnvironment(), "CAIRN_RESIDENT_CHILD_FDS_V1=1")
+	return append(residentChildEnvironment(), "YIFOLD_RESIDENT_CHILD_FDS_V1=1")
 }
 
 // residentOpenedDirectory 用父进程实际打开的目录固定物理对象，子进程必须核对同一对象。
@@ -230,7 +230,7 @@ func (command Command) runtimeHostResidentStartSelected(ctx context.Context, arg
 	return command.launchResidentChild(ctx, request, control)
 }
 
-// launchResidentChild 只运行当前 Cairn 本体，独立会话、封闭标准流，父进程退出不取消子进程。
+// launchResidentChild 只运行当前 YiFold 本体，独立会话、封闭标准流，父进程退出不取消子进程。
 func (command Command) launchResidentChild(ctx context.Context, request residentStartRequest, control app.RuntimeHostControlScope) int {
 	digest, err := app.ResidentHostLaunchDigest(request.Attempt)
 	if err != nil {
@@ -353,7 +353,7 @@ func (command Command) runtimeHostResidentChild(ctx context.Context, args []stri
 	if len(args) != 0 {
 		return ExitUsage
 	}
-	if os.Getenv("CAIRN_RESIDENT_CHILD_FDS_V1") != "1" {
+	if os.Getenv("YIFOLD_RESIDENT_CHILD_FDS_V1") != "1" {
 		return ExitDenied
 	}
 	input, err := residentInheritedPipe(3, unix.O_RDONLY)
@@ -531,7 +531,7 @@ func (command Command) runtimeHostResidentMiniMaxCommand(ctx context.Context, ki
 	if kind == "minimax-start" {
 		return command.runtimeHostResidentStartSelected(ctx, args, true)
 	}
-	flags := command.appFlags("runtime-host service "+kind, "Usage: cairn runtime-host service "+kind+" [flags] [task]")
+	flags := command.appFlags("runtime-host service "+kind, "Usage: yifold runtime-host service "+kind+" [flags] [task]")
 	probe := kind == "minimax-probe" || kind == "minimax-probe-review"
 	var credential, digest string
 	var rev, defRev *uint64

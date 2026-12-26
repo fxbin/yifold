@@ -16,7 +16,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 // addedFailingGoTestMarker 是新增测试必然失败时输出的标记：输出里出现它，说明这个

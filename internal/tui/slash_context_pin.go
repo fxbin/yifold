@@ -12,8 +12,8 @@ import (
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/fxbin/cairn/internal/app"
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 // contextPinResult 记录明确目标，防止后台回执被误读为新 Run 的状态。

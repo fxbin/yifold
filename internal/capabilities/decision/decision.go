@@ -9,7 +9,7 @@
 // 当前状态：合同脚手架，尚无运行时消费方（Agent Loop、CLI 与 Journal 均未
 // 接线）。决策账本不是运行事实源，不授予权限，不决定运行终态；注入上下文的
 // 项目知识位于 Policy 之下，不能覆盖上层授权。生产接入前需先打通授权链并
-// 补齐模型级评测（ADR-0023）。
+// 补齐模型级评测。
 //
 // Author: fxbin
 package decision
@@ -22,7 +22,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/canonicaljson"
 )
 
 const (
@@ -31,9 +31,9 @@ const (
 	// recordIDPrefix 是决策记录标识的固定前缀。
 	recordIDPrefix = "dec_"
 	// contentFingerprintPrefix 是决策正文内容指纹的版本化域前缀。
-	contentFingerprintPrefix = "cairn-decision-content-v1"
+	contentFingerprintPrefix = "yifold-decision-content-v1"
 	// recordFingerprintPrefix 是决策记录标识派生所用的版本化域前缀。
-	recordFingerprintPrefix = "cairn-decision-record-v1"
+	recordFingerprintPrefix = "yifold-decision-record-v1"
 )
 
 // 决策种类：区分权威项目决策、未验证观察与个人偏好。三者的可信等级不同，

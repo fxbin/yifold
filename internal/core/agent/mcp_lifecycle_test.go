@@ -12,10 +12,10 @@ import (
 	"time"
 
 	"encoding/json"
-	"github.com/fxbin/cairn/internal/adapters/journal/memory"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/domain"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/adapters/journal/memory"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 type lifecycleCatalog struct {
@@ -195,7 +195,7 @@ func TestMCPLifecycleIsInvisibleToModelAndProgress(t *testing.T) {
 	turnID, operationID := domain.NewTurnID(), domain.NewOperationID()
 	events := []domain.Event{
 		{Seq: 1, Type: domain.EventTurnOpened, TurnID: &turnID},
-		{Seq: 2, Type: domain.EventToolCallProposed, TurnID: &turnID, OperationID: &operationID, Payload: mustJSON(toolCallPayload{CallID: "cairn-mcp-close-test", ToolName: contract.MCPQuiesceTool, Arguments: json.RawMessage(`{}`)})},
+		{Seq: 2, Type: domain.EventToolCallProposed, TurnID: &turnID, OperationID: &operationID, Payload: mustJSON(toolCallPayload{CallID: "yifold-mcp-close-test", ToolName: contract.MCPQuiesceTool, Arguments: json.RawMessage(`{}`)})},
 		{Seq: 3, Type: domain.EventPolicyDecided, TurnID: &turnID, OperationID: &operationID, Payload: json.RawMessage(`{"fingerprint":"cleanup"}`)},
 		{Seq: 4, Type: domain.EventToolResultAppended, TurnID: &turnID, OperationID: &operationID, Payload: mustJSON(contract.ToolSuccess(struct{}{}, "closed", 0, "", false))},
 	}

@@ -40,7 +40,7 @@ func ConfineArgv(options SeatbeltOptions, argv []string) (wrapped []string, clea
 			return nil, nil, newSandboxConfinementError(SandboxConfinementTempDir, "no temporary directory outside the read-only workspace is available")
 		}
 	}
-	file, err := os.CreateTemp(profileDir, "cairn-seatbelt-*.sb")
+	file, err := os.CreateTemp(profileDir, "yifold-seatbelt-*.sb")
 	if err != nil {
 		return nil, nil, err
 	}
@@ -63,5 +63,5 @@ func ConfineArgv(options SeatbeltOptions, argv []string) (wrapped []string, clea
 }
 
 // newSandboxTermination 表示 macOS 不需要包装层取消投递：sandbox-exec 以 exec
-// 方式直接运行目标命令，cairn 的直接子进程就是 workload，取消沿用进程组信号。
+// 方式直接运行目标命令，yifold 的直接子进程就是 workload，取消沿用进程组信号。
 func newSandboxTermination() (*sandboxTermination, error) { return nil, nil }

@@ -1,11 +1,16 @@
+// [INPUT]: 解析计划和 YiFold 构建身份。
+// [OUTPUT]: 计划敏感性和构建指纹断言。
+// [POS]: 约束冻结器与运行事件的身份一致性。
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
+
 package benchmark
 
 import (
 	"strings"
 	"testing"
 
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 // TestResolvedExecutionPlanDigestSensitivity 锁定解析计划摘要合同：空计划拒
@@ -46,16 +51,14 @@ func TestResolvedExecutionPlanDigestSensitivity(t *testing.T) {
 	}
 }
 
-// TestBuildIdentityComputeFingerprintMatchesLegacyShape 锁定构建身份摘要：与
-// 既有 Run 冻结事实同式同值，dirty 三态之外的身份变化都会改变摘要。
-func TestBuildIdentityComputeFingerprintMatchesLegacyShape(t *testing.T) {
+// TestYiFoldBuildIdentityFingerprint 验证冻结器使用 YiFold 构建身份域。
+func TestYiFoldBuildIdentityFingerprint(t *testing.T) {
 	identity := domain.BuildIdentity{Revision: "abc123", Dirty: "false", Flavor: "plain"}
 	first := identity.ComputeFingerprint()
-	// legacyBuildIdentityFixtureGolden 是按既有 Run 冻结事实的公式独立预计算
-	// 的锚定值：公式或字段序静默漂移都会在此立即失败。
-	const legacyBuildIdentityFixtureGolden = "sha256:26d81a221b5790c0ce969fac0bf2d42386993c7519d498e98a7ed2e39589dee4"
-	if first != legacyBuildIdentityFixtureGolden {
-		t.Fatalf("fingerprint must stay pinned to the legacy formula: %q vs %q", first, legacyBuildIdentityFixtureGolden)
+	// 固定修订、工作区状态与构建类型。字段顺序变化时必须失败。
+	const expectedBuildFingerprint = "sha256:1f2c403f0cf4441bb016b0bc0e69098c6b0a28817826f428394d24855f5baa21"
+	if first != expectedBuildFingerprint {
+		t.Fatalf("fingerprint must stay pinned to the YiFold build identity: %q vs %q", first, expectedBuildFingerprint)
 	}
 	if !strings.HasPrefix(first, "sha256:") || len(first) != len("sha256:")+64 {
 		t.Fatalf("fingerprint shape invalid: %q", first)

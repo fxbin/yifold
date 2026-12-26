@@ -10,7 +10,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/fxbin/cairn/internal/app/review"
+	"github.com/fxbin/yifold/internal/app/review"
 )
 
 // CheckTaskIssueDelivery 在两次严格本地绑定核对之间复读公开 Issue。
@@ -34,7 +34,7 @@ func (service Service) CheckTaskIssueDelivery(ctx context.Context, scope TaskSco
 	if err := ctx.Err(); err != nil {
 		return empty, err
 	}
-	issue, err := review.ObserveCairnIssue(ctx, source.Issue)
+	issue, err := review.ObserveYiFoldIssue(ctx, source.Issue)
 	if err != nil {
 		return empty, err
 	}

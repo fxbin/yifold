@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fxbin/cairn/internal/capabilities/memory"
+	"github.com/fxbin/yifold/internal/capabilities/memory"
 )
 
 // readyCandidateDigest 系列是评测事务测试共用的形态合法摘要。
@@ -35,7 +35,7 @@ func readyEvolutionFixture(t *testing.T) (*Store, memory.EvolutionCandidate, tim
 
 // newEvaluationFor 为候选派生合法 running 评测行。
 func newEvaluationFor(candidate memory.EvolutionCandidate) (memory.Evaluation, error) {
-	id, err := memory.EvaluationID(candidate.ID, evalSetFrozen, candidate.BaselineFingerprint, evalCandidateFingerprint, "cairn-comparator-v1")
+	id, err := memory.EvaluationID(candidate.ID, evalSetFrozen, candidate.BaselineFingerprint, evalCandidateFingerprint, "yifold-comparator-v1")
 	if err != nil {
 		return memory.Evaluation{}, err
 	}
@@ -43,7 +43,7 @@ func newEvaluationFor(candidate memory.EvolutionCandidate) (memory.Evaluation, e
 		ID: id, SchemaVersion: 1, CandidateID: candidate.ID,
 		EvalSetFingerprint:        evalSetFrozen,
 		BaselineConfigFingerprint: candidate.BaselineFingerprint, VariantConfigFingerprint: evalCandidateFingerprint,
-		ComparatorVersion: "cairn-comparator-v1", Status: memory.EvaluationStatusRunning,
+		ComparatorVersion: "yifold-comparator-v1", Status: memory.EvaluationStatusRunning,
 	}, nil
 }
 

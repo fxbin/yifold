@@ -69,7 +69,7 @@ func withValidTestProvider(configuration Config) Config {
 	configuration.Version = CurrentVersion
 	configuration.Provider.BaseURL = "https://provider.test/v1"
 	configuration.Provider.Model = "test-model"
-	configuration.Provider.APIKeyEnv = "CAIRN_TEST_KEY"
+	configuration.Provider.APIKeyEnv = "YIFOLD_TEST_KEY"
 	configuration.Provider.Admission = ProviderAdmissionOptional
 	configuration.Provider.RequestTimeout = "30s"
 	return configuration

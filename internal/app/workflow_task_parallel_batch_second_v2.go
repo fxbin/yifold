@@ -16,12 +16,12 @@ import (
 	"slices"
 	"time"
 
-	"github.com/fxbin/cairn/internal/capabilities/task"
-	tasksqlite "github.com/fxbin/cairn/internal/capabilities/task/sqlite"
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	workflowsqlite "github.com/fxbin/cairn/internal/capabilities/workflow/storage/sqlite"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/capabilities/task"
+	tasksqlite "github.com/fxbin/yifold/internal/capabilities/task/sqlite"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	workflowsqlite "github.com/fxbin/yifold/internal/capabilities/workflow/storage/sqlite"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 // taskParallelBatchSecondRawArtifactsV2 只传递已由专属来源读取入口取得的原四制品。

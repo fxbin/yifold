@@ -11,7 +11,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/fxbin/cairn/internal/app"
+	"github.com/fxbin/yifold/internal/app"
 )
 
 const runtimeHostGoalUsage = runtimeHostRunUsage + " --goal-handoff <file> --sequence-digest <digest>"

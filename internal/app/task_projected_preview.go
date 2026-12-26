@@ -17,18 +17,18 @@ import (
 	"regexp"
 	"runtime"
 
-	"github.com/fxbin/cairn/internal/runtime/lock"
-	"github.com/fxbin/cairn/internal/runtime/tools"
+	"github.com/fxbin/yifold/internal/runtime/lock"
+	"github.com/fxbin/yifold/internal/runtime/tools"
 )
 
 var (
 	errProjectedPreview        = errors.New("projected view preview unavailable")
 	errProjectedPreviewCleanup = errors.New("projected view preview cleanup failed")
-	previewParentName          = regexp.MustCompile(`^cairn-preview-[0-9]+$`)
+	previewParentName          = regexp.MustCompile(`^yifold-preview-[0-9]+$`)
 )
 
 // PreviewProjectedRunView 在既有工作区锁内只读核对冷库中保存的计划，独立观察临时副本后立即清理。
-// 调用方分配独立代次，并独占源和以 os.MkdirTemp("/tmp", "cairn-preview-") 创建的父目录
+// 调用方分配独立代次，并独占源和以 os.MkdirTemp("/tmp", "yifold-preview-") 创建的父目录
 // （含 ACL、挂载和同身份进程）；父目录由调用方释放。代次及摘要均不授予权限。
 func (service Service) PreviewProjectedRunView(ctx context.Context, scope TaskScope, id TaskID, anchor TaskPlanReviewAnchor, generation uint64, privateParent string) (digest string, err error) {
 	if err := ctx.Err(); err != nil {

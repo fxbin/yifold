@@ -16,7 +16,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/app"
+	"github.com/fxbin/yifold/internal/app"
 )
 
 // boundedNativePresentation 只承载完整的审阅显示输入，不表示用户已同意或取得认证。
@@ -37,7 +37,7 @@ func boundedNativeReviewText(review boundedNativePresentation) (string, string, 
 	if err != nil || ce != nil || len(challenge) != 32 || hex.EncodeToString(challenge) != review.ChallengeID ||
 		fmt.Sprintf("sha256:%x", sha256.Sum256(challenge)) != review.Scope.ChallengeSHA256 || digest != review.ReviewDigest ||
 		!app.ValidRuntimeHostControlID(review.HostID) ||
-		fmt.Sprintf("sha256:%x", sha256.Sum256([]byte("cairn-host-launch-v1:"+review.HostID))) != review.Scope.HostLaunch.LaunchSHA256 ||
+		fmt.Sprintf("sha256:%x", sha256.Sum256([]byte("yifold-host-launch-v1:"+review.HostID))) != review.Scope.HostLaunch.LaunchSHA256 ||
 		fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(review.Workspace))) != review.Scope.WorkspaceHash ||
 		!filepath.IsAbs(review.Workspace) || filepath.Clean(review.Workspace) != review.Workspace ||
 		strings.ContainsRune(review.Workspace, 0) || (review.Intent != "grant" && review.Intent != "revoke") {

@@ -11,8 +11,8 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/capabilities/task"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/capabilities/task"
 )
 
 // goalRevisionMode 区分替换、显式指定标准以及从冻结合同推导标准的续批。

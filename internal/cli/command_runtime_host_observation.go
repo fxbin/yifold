@@ -11,8 +11,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/fxbin/cairn/internal/app"
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 // inspectRuntimeHost 读取本地运行，不启动外部服务或输出 Journal 正文。

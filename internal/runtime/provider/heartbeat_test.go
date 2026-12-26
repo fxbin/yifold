@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 // TestHeartbeatNotConfigured 锁定未装配 ping 时失败分类。

@@ -12,9 +12,9 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/domain"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 // repairIncompleteVerification 从既有命令终态继续冻结验证；已执行命令绝不

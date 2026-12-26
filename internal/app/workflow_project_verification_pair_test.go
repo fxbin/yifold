@@ -13,10 +13,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/runtime/tools"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/runtime/tools"
 )
 
 // TestProjectVerificationPairApprovalExactOrder 验证仅作声明的顺序摘要，不启动 Worker。

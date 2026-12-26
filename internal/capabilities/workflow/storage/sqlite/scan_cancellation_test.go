@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
 )
 
 // workflowScanFixture 创建真实事件行，不替换数据库或扫描实现。

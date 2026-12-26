@@ -15,8 +15,8 @@ package main
 #include <stdlib.h>
 #include <stddef.h>
 
-int cairnBoundedNativeBegin(void* window, const char* detail, size_t detailLength, const char* reason, size_t reasonLength, uint64_t token, int revoke);
-void cairnBoundedNativeCancel(uint64_t token);
+int yifoldBoundedNativeBegin(void* window, const char* detail, size_t detailLength, const char* reason, size_t reasonLength, uint64_t token, int revoke);
+void yifoldBoundedNativeCancel(uint64_t token);
 */
 import "C"
 
@@ -51,7 +51,7 @@ func authenticateBoundedNativeWindow(ctx context.Context, window *application.We
 	}
 	defer boundedNativeAuthSessions.retire(token)
 	cancelNative := func() {
-		application.InvokeAsync(func() { C.cairnBoundedNativeCancel(C.uint64_t(token)) })
+		application.InvokeAsync(func() { C.yifoldBoundedNativeCancel(C.uint64_t(token)) })
 	}
 	// 在受信 AppKit 主线程显示清单，不使用 WebView。
 	application.InvokeAsync(func() {
@@ -71,7 +71,7 @@ func authenticateBoundedNativeWindow(ctx context.Context, window *application.We
 		if revoke {
 			revoking = 1
 		}
-		started := C.cairnBoundedNativeBegin(handle, a, C.size_t(len(detail)), b, C.size_t(len(reason)), C.uint64_t(token), revoking)
+		started := C.yifoldBoundedNativeBegin(handle, a, C.size_t(len(detail)), b, C.size_t(len(reason)), C.uint64_t(token), revoking)
 		if started != 1 {
 			boundedNativeAuthSessions.deliver(token, boundedNativeResult{outcome: 3})
 		}
@@ -92,8 +92,8 @@ func authenticateBoundedNativeWindow(ctx context.Context, window *application.We
 	}
 }
 
-//export cairnBoundedConsentFinished
-func cairnBoundedConsentFinished(token C.uint64_t, outcome C.int, uid C.uint32_t) {
+//export yifoldBoundedConsentFinished
+func yifoldBoundedConsentFinished(token C.uint64_t, outcome C.int, uid C.uint32_t) {
 	// 只有原生桥调用该符号，不注册为 Wails 方法。
 	boundedNativeAuthSessions.deliver(uint64(token), boundedNativeResult{outcome: int(outcome), uid: uint32(uid)})
 }

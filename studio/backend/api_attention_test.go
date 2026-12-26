@@ -6,7 +6,7 @@
 package desktop
 
 import (
-	"github.com/fxbin/cairn/internal/app"
+	"github.com/fxbin/yifold/internal/app"
 	"testing"
 )
 

@@ -11,12 +11,12 @@ import (
 	"fmt"
 	"reflect"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/capabilities/task"
-	tasksqlite "github.com/fxbin/cairn/internal/capabilities/task/sqlite"
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/runtime/artifact"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/capabilities/task"
+	tasksqlite "github.com/fxbin/yifold/internal/capabilities/task/sqlite"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/runtime/artifact"
 )
 
 // GoalParallelBatchPreparedLocationV1 只观察新批第一项原准备，不提供任何实际首启权。

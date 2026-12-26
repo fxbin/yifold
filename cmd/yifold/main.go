@@ -3,7 +3,7 @@
 // [POS]: 个人助手跳过工作区凭据预加载。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Package main 提供 Cairn CLI 进程入口：建立可取消根上下文，并将两次中断
+// Package main 提供 YiFold CLI 进程入口：建立可取消根上下文，并将两次中断
 // 分别映射为优雅取消和强制退出；只读观察、离线核对及居留握手入口不预加载本地凭据。
 //
 // Author: fxbin
@@ -15,8 +15,8 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/fxbin/cairn/internal/app"
-	"github.com/fxbin/cairn/internal/cli"
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/cli"
 )
 
 // main 建立可取消根上下文，并将两次中断分别映射为优雅取消和强制退出。

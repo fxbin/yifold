@@ -23,8 +23,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	"github.com/fxbin/cairn/internal/config"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/config"
 )
 
 type projectPairStatusFixture struct {
@@ -44,7 +44,7 @@ func newProjectPairStatusFixture(t *testing.T, failed bool) projectPairStatusFix
 	cfg.Provider.BaseURL = "https://offline.invalid/v1"
 	cfg.Provider.Model = "synthetic-status-model"
 	cfg.Provider.Protocol = config.ProtocolOpenAIChatCompletions
-	cfg.Provider.APIKeyEnv = "CAIRN_STATUS_UNUSED_KEY"
+	cfg.Provider.APIKeyEnv = "YIFOLD_STATUS_UNUSED_KEY"
 	cfg.Policy.EnvAllow = nil
 	cfg.Verification.VolatilePaths = nil
 	cfg.Sandbox.Backend = "docker"
@@ -386,7 +386,7 @@ func TestProjectVerificationPairStatusOtherUnconfirmedV1(t *testing.T) {
 // against this test's newly created synthetic private scope. No Docker/Provider command is run.
 func projectPairStatusTestRealCLI(t *testing.T, f projectPairStatusFixture, want ProjectVerificationPairStatus, unavailable bool) {
 	t.Helper()
-	bin := os.Getenv("CAIRN_PROJECT_VERIFY_STATUS_TEST_CLI")
+	bin := os.Getenv("YIFOLD_PROJECT_VERIFY_STATUS_TEST_CLI")
 	if bin == "" {
 		return
 	}

@@ -11,8 +11,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/app"
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 func (command Command) workflowBuilderAgent(ctx context.Context, action string, args []string) int {

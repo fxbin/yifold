@@ -12,12 +12,12 @@ package benchmark
 import (
 	"fmt"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/config"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/config"
 )
 
 // resolvedExecutionPlanPrefix 是解析计划摘要的版本化域前缀。
-const resolvedExecutionPlanPrefix = "cairn-resolved-execution-plan-v1"
+const resolvedExecutionPlanPrefix = "yifold-resolved-execution-plan-v1"
 
 // ResolvedExecutionPlanDigest 以规范化 JSON 计算解析计划摘要：全部"字段→值→
 // 来源"记录参与指纹，覆盖实际生效的轮次、工具调用、输入/输出 token、墙钟与

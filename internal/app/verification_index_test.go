@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 // addedGoTestMarker 是新增测试必然失败时输出的标记：运行的事件里出现它，说明这个测试

@@ -12,7 +12,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/fxbin/cairn/internal/app"
+	"github.com/fxbin/yifold/internal/app"
 )
 
 // workflowScheduleRegister 显式传递所有审阅锚点与时间规则。

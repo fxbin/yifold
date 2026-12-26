@@ -5,7 +5,7 @@ package tui
 
 import (
 	"fmt"
-	"github.com/fxbin/cairn/internal/app"
+	"github.com/fxbin/yifold/internal/app"
 )
 
 // UsageWarning 是一条用量告警及其修复动作。

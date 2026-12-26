@@ -11,7 +11,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
 )
 
 // PreparedTaskFirstStartOptions 锚定用户看到的任务版本和已准备的计划。
@@ -97,7 +97,7 @@ func checkPreparedTaskFirstStart(ctx context.Context, scope TaskScope, hash stri
 	if options.goal != nil {
 		// 此时仅有与任务绑定匹配的创建事件，不能把本次提供的目标摘要当作当时的授权。
 		return fmt.Errorf("%w: workflow created but task not attached; original goal authorization is not recorded; "+
-			"inspect with cairn workflow status %s using the same --workspace, --state-dir and config; do not resume from this status", ErrTaskConflict, binding.WorkflowID)
+			"inspect with yifold workflow status %s using the same --workspace, --state-dir and config; do not resume from this status", ErrTaskConflict, binding.WorkflowID)
 	}
 	return fmt.Errorf("%w: prepared workflow instance already exists; inspect it before continuing", ErrTaskConflict)
 }

@@ -11,8 +11,8 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 // projectedEventAnchor 使用预先确定的位置；不能把包含引用的事件自身哈希写回引用。

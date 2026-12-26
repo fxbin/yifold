@@ -13,7 +13,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
 )
 
 // BuilderScheduleOptions 固定一个明确的草案版本与操作员独立指定的时窗。
@@ -79,7 +79,7 @@ func (service Service) PreviewBuilderSchedule(ctx context.Context, scope Workflo
 	if err != nil {
 		return BuilderSchedulePreview{}, err
 	}
-	digest := sha256.Sum256(append([]byte("cairn-builder-schedule-preview-v1\x00"), body...))
+	digest := sha256.Sum256(append([]byte("yifold-builder-schedule-preview-v1\x00"), body...))
 	return BuilderSchedulePreview{DraftID: stored.ID, Revision: stored.Revision, DraftDigest: stored.Review.Digest,
 		Name: stored.Review.Draft.Name, Schedule: spec, Slots: slots, Digest: fmt.Sprintf("sha256:%x", digest), ReviewOnly: true}, nil
 }

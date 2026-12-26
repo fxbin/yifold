@@ -11,7 +11,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 // RecoveryFenceObservation 是一个具体进程操作的本地 Journal 证据，不是运行或恢复许可。

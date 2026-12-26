@@ -15,15 +15,15 @@ import (
 	"os"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/domain"
-	"github.com/fxbin/cairn/internal/ports"
-	"github.com/fxbin/cairn/internal/runtime/artifact"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/ports"
+	"github.com/fxbin/yifold/internal/runtime/artifact"
 )
 
-const workflowRunLinkMediaType = "application/vnd.cairn.workflow-run+json"
+const workflowRunLinkMediaType = "application/vnd.yifold.workflow-run+json"
 
 // workflowRunLink 锚定 Agent Run 的工作流身份。脚本类 Run 自带冻结计划引用。
 type workflowRunLink struct {

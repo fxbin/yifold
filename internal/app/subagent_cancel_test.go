@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fxbin/cairn/internal/domain"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 // cancelMemJournal 是同包测试用追加式 Journal。

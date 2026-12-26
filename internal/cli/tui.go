@@ -13,9 +13,9 @@ import (
 
 	"github.com/mattn/go-isatty"
 
-	"github.com/fxbin/cairn/internal/app"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/tui"
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/tui"
 )
 
 // tuiCommand 解析薄 TUI 旗标并启动模型配置向导：固定生成 v2 配置，
@@ -37,7 +37,7 @@ func (command Command) tuiCommand(ctx context.Context, arguments []string) int {
 		return ExitUsage
 	}
 	if !isatty.IsTerminal(os.Stdin.Fd()) || !isatty.IsTerminal(os.Stdout.Fd()) {
-		fmt.Fprintln(command.Stderr, "tui 需要交互式终端；无 TTY 场景请使用 cairn provider configure")
+		fmt.Fprintln(command.Stderr, "tui 需要交互式终端；无 TTY 场景请使用 yifold provider configure")
 		return ExitUsage
 	}
 	input := app.SetupInput{

@@ -18,8 +18,8 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 const (
@@ -33,8 +33,8 @@ const (
 	TaskParallelBatchGateDecidedV1     EventType = "task_parallel_batch_gate_decided_v1"
 	TaskParallelBatchFinishedV1        EventType = "task_parallel_batch_finished_v1"
 	taskParallelBatchPlanMaxBytesV1              = 8192
-	taskParallelBatchPlanDomainV1                = "cairn.task.goal-parallel-batch.v1"
-	taskParallelBatchTargetDomainV1              = "cairn.task.goal-parallel-batch-target.v1"
+	taskParallelBatchPlanDomainV1                = "yifold.task.goal-parallel-batch.v1"
+	taskParallelBatchTargetDomainV1              = "yifold.task.goal-parallel-batch-target.v1"
 )
 
 // TaskParallelBatchTargetPinV1 是批计划的规范目标声明，不解释其命令字节为执行权。
@@ -210,7 +210,7 @@ func ValidateTaskParallelBatchPlanArtifactV1(ref contract.Ref, digest string, ra
 // TaskParallelBatchExecutionDigestV1 锚定新模式完整创建声明；不证明 Task/Run 或执行许可。
 func TaskParallelBatchExecutionDigestV1(wid ID, workspace string, p TaskParallelBatchCreatedPayloadV1) (string, error) {
 	p.ExecutionDigest = ""
-	return canonicaljson.Fingerprint("cairn-task-parallel-batch-execution-v1", struct {
+	return canonicaljson.Fingerprint("yifold-task-parallel-batch-execution-v1", struct {
 		Workflow  ID
 		Workspace string
 		Created   TaskParallelBatchCreatedPayloadV1
@@ -357,7 +357,7 @@ func (s *TaskParallelBatchSnapshotV1) WaveDigestV1(p TaskParallelBatchWavePayloa
 		return "", err
 	}
 	p.ClaimDigest = ""
-	return canonicaljson.Fingerprint("cairn-task-parallel-batch-wave-v1", struct {
+	return canonicaljson.Fingerprint("yifold-task-parallel-batch-wave-v1", struct {
 		Workflow  ID
 		Workspace string
 		Seq       uint64
@@ -376,7 +376,7 @@ func (s *TaskParallelBatchSnapshotV1) GateDigestV1(p TaskParallelBatchGatePayloa
 		return "", err
 	}
 	p.ReviewDigest = ""
-	return canonicaljson.Fingerprint("cairn-task-parallel-batch-human-gate-v1", struct {
+	return canonicaljson.Fingerprint("yifold-task-parallel-batch-human-gate-v1", struct {
 		Workflow  ID
 		Workspace string
 		Seq       uint64

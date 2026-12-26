@@ -10,7 +10,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 // ResolvedFacts 是组装 ResolvedProviderProfile 所需的全部显式事实；能力
@@ -25,7 +25,7 @@ type ResolvedFacts struct {
 }
 
 // ResolveResolvedProfile 由事实组装 run 启动身份合同：selection 经注册表
-// 派生；能力指纹复算自能力卡合同（cairn-provider-capability-v1）；生成参数
+// 派生；能力指纹复算自能力卡合同（yifold-provider-capability-v1）；生成参数
 // 走契约层两态解析；凭据槽位引用形状非法失败关闭。任何事实缺失或非法都
 // 在此失败关闭，调用方不得以部分事实构造。
 func ResolveResolvedProfile(facts ResolvedFacts) (contract.ResolvedProviderProfile, error) {

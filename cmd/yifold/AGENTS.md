@@ -1,4 +1,4 @@
-# cmd/cairn/
+# cmd/yifold/
 > L2 | Parent: ../../AGENTS.md
 
 main.go: 建立信号上下文，分发 CLI。助手不预载工作区凭据。

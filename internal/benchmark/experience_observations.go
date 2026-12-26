@@ -13,9 +13,9 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/fxbin/cairn/internal/app"
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/runtime/sandboxeval"
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/runtime/sandboxeval"
 )
 
 // ProjectExperienceObservationsPreparation 固定已选计划和独立记录的两份本地声明。

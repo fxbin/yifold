@@ -17,7 +17,7 @@ import (
 )
 
 // SchemaVersion 是事件信封的当前全局版本；payload 级扩展以可选字段推进，
-// 不递增本值（见 ADR-0007）。
+// 不递增本值。
 const SchemaVersion uint32 = 1
 
 // GenesisHash 是哈希链起点之前的空摘要占位。
@@ -161,7 +161,7 @@ var payloadSchemas = map[EventType]map[string]struct{}{
 	EventToolResultAppended:           {"payload_version": {}, "ok": {}, "code": {}, "data": {}, "preview": {}, "truncated": {}, "bytes": {}, "sha256": {}, "result_ref": {}, "is_error": {}},
 	EventAssistantMessageAppended:     {"payload_version": {}, "text": {}, "message_ref": {}},
 	EventVerificationFeedbackAppended: {"payload_version": {}, "text": {}},
-	// 证据字段（ADR-0007）：全部可选，旧事件缺省合法；retained_turn_ids 在
+	// 证据字段：全部可选，旧事件缺省合法；retained_turn_ids 在
 	// v1 摘要格式下恒为空（不保留任何完整轮次），compacted_turn_ids 与
 	// through_seq 共同界定检查点替代的轮次区间。
 	EventContextCompactionRequested:      {"payload_version": {}, "through_seq": {}, "through_event_hash": {}},

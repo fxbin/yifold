@@ -13,10 +13,10 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/fxbin/cairn/internal/capabilities/task"
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/capabilities/task"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 // scheduleContinuationPreviewLimit 限制首步后另行审阅的时间窗口，不延长原启动授权。
@@ -100,7 +100,7 @@ func encodeScheduleContinuationTerms(terms WorkflowScheduleContinuationTerms) ([
 	if err != nil {
 		return nil, "", err
 	}
-	digest := sha256.Sum256(append([]byte("cairn-schedule-continuation-preview-v1\x00"), body...))
+	digest := sha256.Sum256(append([]byte("yifold-schedule-continuation-preview-v1\x00"), body...))
 	return body, fmt.Sprintf("sha256:%x", digest), nil
 }
 

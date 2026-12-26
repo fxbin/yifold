@@ -17,8 +17,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 const (
@@ -148,7 +148,7 @@ func RestoreBuilderDraft(workspaceHash, intentDigest string, raw []byte) (Review
 	if err != nil {
 		return ReviewedBuilderDraft{}, err
 	}
-	digest := sha256.Sum256(append([]byte("cairn-builder-graph-v1\x00"+workspaceHash+"\x00"+strings.TrimPrefix(intentDigest, "sha256:")+"\x00"), body...))
+	digest := sha256.Sum256(append([]byte("yifold-builder-graph-v1\x00"+workspaceHash+"\x00"+strings.TrimPrefix(intentDigest, "sha256:")+"\x00"), body...))
 	return ReviewedBuilderDraft{Draft: draft, Waves: waves, Digest: fmt.Sprintf("sha256:%x", digest), IntentDigest: intentDigest, ReviewOnly: true}, nil
 }
 

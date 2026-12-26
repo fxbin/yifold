@@ -19,9 +19,9 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 const (
@@ -495,7 +495,7 @@ func (s *TaskParallelSnapshotV2) WaveDigestV2(p TaskParallelWavePayloadV2) (stri
 		return "", err
 	}
 	p.ClaimDigest = ""
-	return canonicaljson.Fingerprint("cairn-task-parallel-wave-v2", struct {
+	return canonicaljson.Fingerprint("yifold-task-parallel-wave-v2", struct {
 		Workflow  ID
 		Workspace string
 		Seq       uint64
@@ -622,7 +622,7 @@ func (s *TaskParallelSnapshotV2) GateDigestV2(p TaskParallelGatePayloadV2) (stri
 		return "", err
 	}
 	p.ReviewDigest = ""
-	return canonicaljson.Fingerprint("cairn-task-parallel-human-gate-v2", struct {
+	return canonicaljson.Fingerprint("yifold-task-parallel-human-gate-v2", struct {
 		Workflow  ID
 		Workspace string
 		Seq       uint64

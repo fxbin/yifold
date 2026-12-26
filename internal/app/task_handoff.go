@@ -15,8 +15,8 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 // ErrTaskHandoffUntrusted 表示任务上下文里有不可信的字段，拒绝在它之上启动 Worker。

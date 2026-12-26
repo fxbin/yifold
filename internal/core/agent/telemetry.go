@@ -4,7 +4,7 @@ package agent
 import (
 	"encoding/json"
 
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 // TelemetrySink 是早期语义遥测的窄端口：只消费已经成功追加到事件日志的领域
@@ -39,7 +39,7 @@ type SemanticTelemetry struct {
 	Completed      bool
 }
 
-// NewSemanticTelemetry 创建以 cairn.run.id 关联的语义遥测记录器；run id 用于
+// NewSemanticTelemetry 创建以 yifold.run.id 关联的语义遥测记录器；run id 用于
 // span 关联而非维度标签，避免高基数。
 func NewSemanticTelemetry(runID string) *SemanticTelemetry {
 	return &SemanticTelemetry{RunID: runID, OperationsByID: make(map[int]string)}

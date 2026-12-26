@@ -19,16 +19,16 @@ type SessionIdentity struct {
 func (identity SessionIdentity) HeaderNames() map[string]string {
 	headers := make(map[string]string, 4)
 	if identity.SessionID != "" {
-		headers["X-Cairn-Session-Id"] = identity.SessionID
+		headers["X-YiFold-Session-Id"] = identity.SessionID
 	}
 	if identity.ParentSessionID != "" {
-		headers["X-Cairn-Parent-Session-Id"] = identity.ParentSessionID
+		headers["X-YiFold-Parent-Session-Id"] = identity.ParentSessionID
 	}
 	if identity.RunID != "" {
-		headers["X-Cairn-Run-Id"] = identity.RunID
+		headers["X-YiFold-Run-Id"] = identity.RunID
 	}
 	if identity.ParentRunID != "" {
-		headers["X-Cairn-Parent-Run-Id"] = identity.ParentRunID
+		headers["X-YiFold-Parent-Run-Id"] = identity.ParentRunID
 	}
 	return headers
 }

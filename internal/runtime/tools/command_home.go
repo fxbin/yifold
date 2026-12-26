@@ -1,4 +1,4 @@
-// command_home.go 为宿主与原生沙箱后端的命令子进程提供 Cairn 拥有的受控 HOME。
+// command_home.go 为宿主与原生沙箱后端的命令子进程提供 YiFold 拥有的受控 HOME。
 // 环境白名单不继承宿主 HOME，子进程此前完全没有 HOME：依赖主目录的工具行为因此不
 // 确定，go 的模块索引还会在这种环境下沿用主模块的旧文件清单，让新增的测试文件被静默
 // 忽略。受控目录落在沙箱已经放行的临时位置下：平台固定的临时根，或沙箱规则本来就为
@@ -26,7 +26,7 @@ import (
 const commandHomeEnv = "HOME"
 
 // commandHomePrefix 是受控 HOME 目录名的前缀。
-const commandHomePrefix = "cairn-home-"
+const commandHomePrefix = "yifold-home-"
 
 // CommandHome 是一次装配为命令子进程拥有的受控主目录：空的私有目录，在第一条命令
 // 启动时创建，随装配释放。从不启动命令的装配不会在文件系统上留下任何东西。只能经

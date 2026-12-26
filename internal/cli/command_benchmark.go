@@ -10,9 +10,9 @@ import (
 	"os"
 	"time"
 
-	"github.com/fxbin/cairn/internal/app"
-	"github.com/fxbin/cairn/internal/benchmark"
-	"github.com/fxbin/cairn/internal/config"
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/benchmark"
+	"github.com/fxbin/yifold/internal/config"
 )
 
 func (command Command) benchmark(ctx context.Context, arguments []string) int {
@@ -142,9 +142,9 @@ func (command Command) benchmarkRun(ctx context.Context, arguments []string) int
 	configPath := flags.String("config", "", "override the frozen non-secret Agent configuration path")
 	resultsRoot := flags.String("results-dir", "", "override the ignored benchmark results directory")
 	workspacesRoot := flags.String("workspaces-dir", "", "override the ignored disposable clone directory")
-	stateRoot := flags.String("state-dir", "", "override the ignored Cairn state directory")
+	stateRoot := flags.String("state-dir", "", "override the ignored YiFold state directory")
 	privateRoot := flags.String("private-dir", "", "override the ignored private verifier directory")
-	cairnRoot := flags.String("cairn-root", "", "Cairn repository used to record the source revision")
+	yifoldRoot := flags.String("yifold-root", "", "YiFold repository used to record the source revision")
 	attempts := flags.Int("attempts", 0, "attempts per selected task; defaults to the task contract")
 	prepareTimeout := flags.String("prepare-timeout", "", "override maximum clone, verifier, and bootstrap time per attempt")
 	prepareProxy := flags.String("prepare-proxy", "", "override credential-free loopback HTTP proxy for clone only")
@@ -163,8 +163,8 @@ func (command Command) benchmarkRun(ctx context.Context, arguments []string) int
 		fmt.Fprintln(command.Stderr, "resolve current directory:", err)
 		return ExitFailed
 	}
-	if *cairnRoot == "" {
-		*cairnRoot = root
+	if *yifoldRoot == "" {
+		*yifoldRoot = root
 	}
 	if *localConfigPath == "" {
 		fmt.Fprintln(command.Stderr, "benchmark run requires --local-config for Git-ignored local evaluation assets")
@@ -206,7 +206,7 @@ func (command Command) benchmarkRun(ctx context.Context, arguments []string) int
 	}
 	localAssets := append([]string{*localConfigPath}, localConfiguration.AssetPaths()...)
 	localAssets = append(localAssets, *manifestPath, *configPath, *resultsRoot, *workspacesRoot, *stateRoot, *privateRoot)
-	if err := benchmark.EnsureLocalAssetsIgnored(*cairnRoot, localAssets...); err != nil {
+	if err := benchmark.EnsureLocalAssetsIgnored(*yifoldRoot, localAssets...); err != nil {
 		fmt.Fprintln(command.Stderr, "local benchmark asset boundary error:", err)
 		return ExitUsage
 	}
@@ -220,7 +220,7 @@ func (command Command) benchmarkRun(ctx context.Context, arguments []string) int
 		fmt.Fprintln(command.Stderr, "benchmark manifest error:", err)
 		return ExitUsage
 	}
-	report, err := (benchmark.Runner{Service: command.Service}).Run(ctx, benchmark.RunOptions{Pack: pack, TaskIDs: taskIDs, Attempts: *attempts, Configuration: configuration, ResultsRoot: *resultsRoot, WorkspacesRoot: *workspacesRoot, StateRoot: *stateRoot, PrivateRoot: *privateRoot, CairnRoot: *cairnRoot, PrepareTimeout: prepareDuration, PrepareProxy: *prepareProxy, PrepareOnly: *prepareOnly})
+	report, err := (benchmark.Runner{Service: command.Service}).Run(ctx, benchmark.RunOptions{Pack: pack, TaskIDs: taskIDs, Attempts: *attempts, Configuration: configuration, ResultsRoot: *resultsRoot, WorkspacesRoot: *workspacesRoot, StateRoot: *stateRoot, PrivateRoot: *privateRoot, YiFoldRoot: *yifoldRoot, PrepareTimeout: prepareDuration, PrepareProxy: *prepareProxy, PrepareOnly: *prepareOnly})
 	if err != nil {
 		fmt.Fprintln(command.Stderr, "benchmark failed:", err)
 		return ExitFailed
@@ -254,7 +254,7 @@ func (command Command) benchmarkFreezeEvalSet(ctx context.Context, arguments []s
 	suiteMaxWall := flags.String("suite-max-wall", "", "policy cap on total suite wall time (required)")
 	comparatorVersion := flags.String("comparator-version", "", "preregistered comparator version label (required)")
 	outDir := flags.String("out-dir", "", "ignored output directory for the frozen files (required)")
-	cairnRoot := flags.String("cairn-root", "", "Cairn repository used for asset boundary checks")
+	yifoldRoot := flags.String("yifold-root", "", "YiFold repository used for asset boundary checks")
 	maxPromptTokens := flags.Int("max-prompt-tokens", 0, "variant max prompt tokens (required)")
 	maxSummaryBytes := flags.Int("max-summary-bytes", 0, "variant max summary bytes (required)")
 	inventoryPercent := flags.Int("inventory-percent", 0, "variant inventory budget percent (required)")
@@ -279,8 +279,8 @@ func (command Command) benchmarkFreezeEvalSet(ctx context.Context, arguments []s
 		fmt.Fprintln(command.Stderr, "resolve current directory:", err)
 		return ExitFailed
 	}
-	if *cairnRoot == "" {
-		*cairnRoot = root
+	if *yifoldRoot == "" {
+		*yifoldRoot = root
 	}
 	localConfiguration, err := benchmark.LoadLocalConfig(*localConfigPath)
 	if err != nil {
@@ -289,7 +289,7 @@ func (command Command) benchmarkFreezeEvalSet(ctx context.Context, arguments []s
 	}
 	freezeAssets := append([]string{*localConfigPath}, localConfiguration.AssetPaths()...)
 	freezeAssets = append(freezeAssets, *outDir)
-	if err := benchmark.EnsureLocalAssetsIgnored(*cairnRoot, freezeAssets...); err != nil {
+	if err := benchmark.EnsureLocalAssetsIgnored(*yifoldRoot, freezeAssets...); err != nil {
 		fmt.Fprintln(command.Stderr, "freeze asset boundary error:", err)
 		return ExitUsage
 	}

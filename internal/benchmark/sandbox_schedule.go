@@ -19,12 +19,12 @@ import (
 
 	"strings"
 
-	"github.com/fxbin/cairn/internal/app"
+	"github.com/fxbin/yifold/internal/app"
 
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/domain"
 
-	"github.com/fxbin/cairn/internal/runtime/sandboxeval"
+	"github.com/fxbin/yifold/internal/runtime/sandboxeval"
 )
 
 // scheduleAbort 承载必须以 invalid 收敛的即时停止信号：触发名进入套件结果，
@@ -159,7 +159,7 @@ func (executor SandboxExecutor) executeScheduledStep(ctx context.Context, option
 		WorkspacesRoot: options.WorkspacesRoot,
 		StateRoot:      options.StateRoot,
 		PrivateRoot:    options.PrivateRoot,
-		CairnRoot:      options.CairnRoot,
+		YiFoldRoot:     options.YiFoldRoot,
 		PrepareTimeout: options.PrepareTimeout,
 		PrepareProxy:   options.PrepareProxy,
 	}

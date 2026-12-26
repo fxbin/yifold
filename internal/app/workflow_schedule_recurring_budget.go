@@ -13,9 +13,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fxbin/cairn/internal/capabilities/task"
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	workflowsqlite "github.com/fxbin/cairn/internal/capabilities/workflow/storage/sqlite"
+	"github.com/fxbin/yifold/internal/capabilities/task"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	workflowsqlite "github.com/fxbin/yifold/internal/capabilities/workflow/storage/sqlite"
 )
 
 // limitedRecurringPrefix 保留有限额时隙的实例身份，不能拿一般工作流 ID 代用。
@@ -23,7 +23,7 @@ const limitedRecurringPrefix = "wf_recurring_slot_"
 
 // limitedRecurringWorkflowID 仅公开域分离后的实例摘要，不以领取键或确认摘要充当实例标识。
 func limitedRecurringWorkflowID(planDigest string) string {
-	sum := sha256.Sum256([]byte("cairn-limited-recurring-instance-v1\x00" + planDigest))
+	sum := sha256.Sum256([]byte("yifold-limited-recurring-instance-v1\x00" + planDigest))
 	return fmt.Sprintf("%s%x", limitedRecurringPrefix, sum)
 }
 
@@ -37,7 +37,7 @@ func recurringChildPlan(child task.Task, consent RecurringScheduleView, slot wor
 	if err := validateReviewedTaskExecutionDefinition(child, plan.Definition); err != nil {
 		return TaskPlan{}, err
 	}
-	material := fmt.Sprintf("cairn-recurring-limited-plan-v1\x00%s\x00%s\x00%s\x00%d", plan.Digest, consent.Digest, slot.ClaimKey, plan.Definition.MaxModelRequests)
+	material := fmt.Sprintf("yifold-recurring-limited-plan-v1\x00%s\x00%s\x00%s\x00%d", plan.Digest, consent.Digest, slot.ClaimKey, plan.Definition.MaxModelRequests)
 	plan.Digest = fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(material)))
 	return plan, nil
 }

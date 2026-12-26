@@ -12,14 +12,14 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/fxbin/cairn/internal/app"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/runtime/credential"
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/runtime/credential"
 )
 
 func TestDesktopProviderCredentialIsolationAndAdmission(t *testing.T) {
 	reviewHome(t)
-	const keyName = "CAIRN_DESKTOP_TEST_KEY"
+	const keyName = "YIFOLD_DESKTOP_TEST_KEY"
 	t.Setenv(keyName, "")
 	var calls atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -153,7 +153,7 @@ func TestDesktopProviderCredentialIsolationAndAdmission(t *testing.T) {
 
 func TestDesktopProviderCredentialPathEscapeRejected(t *testing.T) {
 	reviewHome(t)
-	const key = "CAIRN_DESKTOP_ESCAPE_KEY"
+	const key = "YIFOLD_DESKTOP_ESCAPE_KEY"
 	t.Setenv(key, "")
 	workspace, external := t.TempDir(), t.TempDir()
 	reviewConfig(t, workspace)

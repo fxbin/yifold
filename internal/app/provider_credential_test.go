@@ -8,12 +8,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fxbin/cairn/internal/runtime/credential"
-	"github.com/fxbin/cairn/internal/runtime/modelcatalog"
+	"github.com/fxbin/yifold/internal/runtime/credential"
+	"github.com/fxbin/yifold/internal/runtime/modelcatalog"
 )
 
 func TestSetupUsesWorkspaceCredentialWithoutExport(t *testing.T) {
-	const key = "CAIRN_SETUP_FILE_KEY"
+	const key = "YIFOLD_SETUP_FILE_KEY"
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv(key, "")
 	workspace := t.TempDir()

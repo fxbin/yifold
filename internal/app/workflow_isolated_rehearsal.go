@@ -14,11 +14,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/ports"
-	"github.com/fxbin/cairn/internal/runtime/sandboxeval"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/ports"
+	"github.com/fxbin/yifold/internal/runtime/sandboxeval"
 )
 
 // isolatedRehearsalDefinition 是一期合成定义的固定标识。
@@ -316,7 +316,7 @@ func newIsolatedRehearsalApproval(fixture *sandboxeval.WorkflowFixture, workspac
 // isolatedRehearsalConfig 构造固定范围配置，绝不继承用户配置或模型凭据。
 func isolatedRehearsalConfig() config.Config {
 	c := config.Defaults()
-	c.Provider.BaseURL = "https://cairn-fixture.invalid/v1"
+	c.Provider.BaseURL = "https://yifold-fixture.invalid/v1"
 	c.Provider.Model = "isolated-fixture"
 	c.Provider.Admission = config.ProviderAdmissionOptional
 	c.Provider.Capability = &config.ProviderCapabilityConfig{ToolCalls: true, StreamingUsage: true}

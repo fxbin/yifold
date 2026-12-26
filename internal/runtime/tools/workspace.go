@@ -1,4 +1,4 @@
-// [INPUT]: 依赖规范化工作区、忽略规则和文件内容。
+// [INPUT]: 依赖规范化工作区、YiFold 用户目录和 DevProof 私有材料排除规则和文件内容。
 // [OUTPUT]: 暴露受限文件系统视图，并为普通观察和本地交付核对复用同一摘要格式。
 // [POS]: 工具级忽略项不影响 verifier 观察范围。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -23,6 +23,7 @@ import (
 
 // Workspace 是经过规范化和边界检查的工具可见文件系统视图。
 type Workspace struct {
+	observation    bool
 	Root           string
 	ignored        map[string]struct{}
 	MaxReadBytes   int64
@@ -38,14 +39,14 @@ func NewWorkspace(root string, ignored []string, maxReadBytes int64, maxSearchFi
 // ObservationView 从已规范化的工具视图派生 verifier 视图；它不会失败，
 // 从而避免策略配置与使用之间重新打开或重新规范化路径。
 func (workspace Workspace) ObservationView(volatile []string) Workspace {
-	ignored := map[string]struct{}{".git": {}, ".agent": {}, ".cairn": {}}
+	ignored := map[string]struct{}{".git": {}, ".agent": {}, ".yifold": {}}
 	for _, entry := range volatile {
 		entry = filepath.Clean(entry)
 		if entry != "." && !filepath.IsAbs(entry) && !strings.HasPrefix(entry, ".."+string(filepath.Separator)) && entry != ".." {
 			ignored[entry] = struct{}{}
 		}
 	}
-	return Workspace{Root: workspace.Root, ignored: ignored, MaxReadBytes: workspace.MaxReadBytes, MaxSearchFiles: workspace.MaxSearchFiles, MaxSearchBytes: workspace.MaxSearchBytes}
+	return Workspace{Root: workspace.Root, observation: true, ignored: ignored, MaxReadBytes: workspace.MaxReadBytes, MaxSearchFiles: workspace.MaxSearchFiles, MaxSearchBytes: workspace.MaxSearchBytes}
 }
 
 // newWorkspace 执行工作区路径规范化、目录确认、容量默认值和忽略集构建。
@@ -77,7 +78,7 @@ func newWorkspace(root string, ignored []string, maxReadBytes int64, maxSearchFi
 	if maxSearchBytes <= 0 {
 		maxSearchBytes = 64 * 1024 * 1024
 	}
-	ignoreSet := map[string]struct{}{".git": {}, ".agent": {}, ".cairn": {}}
+	ignoreSet := map[string]struct{}{".git": {}, ".agent": {}, ".yifold": {}}
 	if includeToolDefaults {
 		ignoreSet["node_modules"] = struct{}{}
 		ignoreSet["vendor"] = struct{}{}
@@ -154,9 +155,20 @@ func resolveWithMissingTail(candidate string) (string, error) {
 	return resolved, nil
 }
 
+// privateAgentMaterial 在任意层级排除 DevProof 进度和原始证据。共享技能和决策沿用普通规则。
+func privateAgentMaterial(relative string) bool {
+	parts := strings.Split(filepath.ToSlash(filepath.Clean(strings.ReplaceAll(relative, "\\", "/"))), "/")
+	for i := 1; i < len(parts); i++ {
+		if strings.EqualFold(parts[i-1], ".agents") && (strings.EqualFold(parts[i], "state") || strings.EqualFold(parts[i], "evidence")) {
+			return true
+		}
+	}
+	return false
+}
+
 // Ignore 判断路径是否因敏感性或工作区忽略规则而不可被工具访问。
 func (workspace Workspace) Ignore(relative string) bool {
-	if sensitivePath(relative) {
+	if sensitivePath(relative) || (!workspace.observation && privateAgentMaterial(relative)) {
 		return true
 	}
 	for current := filepath.Clean(relative); current != "." && current != string(filepath.Separator); current = filepath.Dir(current) {

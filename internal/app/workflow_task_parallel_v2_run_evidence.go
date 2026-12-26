@@ -13,11 +13,11 @@ import (
 	"fmt"
 	"reflect"
 
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/domain"
-	"github.com/fxbin/cairn/internal/runtime/artifact"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/runtime/artifact"
 )
 
 // taskParallelV2RunLink 保留每个真实 Run 的独立反向归属与冻结预算。
@@ -85,7 +85,7 @@ func expectedTaskParallelExecutionLinkV1(stateDir string, s *taskParallelExecuti
 }
 
 // taskParallelProgramPlanMediaTypeV2 独立于旧脚本媒体，普通 Run 控制不得借此恢复或回退至模型。
-const taskParallelProgramPlanMediaTypeV2 = "application/vnd.cairn.task-parallel-program-v2+json"
+const taskParallelProgramPlanMediaTypeV2 = "application/vnd.yifold.task-parallel-program-v2+json"
 
 // taskParallelProgramPlanV2 在同一创建制品内封闭实际 Program 的逐 Run 归属和冻结脚本。
 // 旧 workflowScriptPlan 类型和旧媒体字节保持不变。

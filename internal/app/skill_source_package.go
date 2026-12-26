@@ -13,8 +13,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/capabilities/skills"
-	"github.com/fxbin/cairn/internal/runtime/tools"
+	"github.com/fxbin/yifold/internal/capabilities/skills"
+	"github.com/fxbin/yifold/internal/runtime/tools"
 )
 
 // SkillSourcePackageComparison 仅描述两个已校验来源的覆盖，不代替安装或兼容性检查。

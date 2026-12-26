@@ -10,8 +10,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/fxbin/cairn/internal/capabilities/task"
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/capabilities/task"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
 )
 
 // GoalNextPreparation 是操作者从独立审阅中固定的选择；交接文件本身不能授予准备权限。

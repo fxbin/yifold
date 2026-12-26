@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/domain"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 // TestQueueProjectionThreeStates 锁定 pending → linked/cancelled 三态与顺序约束。

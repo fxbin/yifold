@@ -5,7 +5,7 @@
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 // events.go 定义工作流执行链的事件、哈希链与重放投影：与运行事件 Journal
-// 分离的追加式事实源（ADR-0021），内存状态只是缓存，权威投影始终来自重放。
+// 分离的追加式事实源，内存状态只是缓存，权威投影始终来自重放。
 // Author: fxbin
 package workflow
 
@@ -20,7 +20,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 // SchemaVersion 是工作流事件链的当前模式版本；读取端只拒绝更新版本。
@@ -202,7 +202,7 @@ func ComputeEventHash(event Event) (string, error) {
 		return "", fmt.Errorf("previous workflow event hash must decode to %d bytes", sha256.Size)
 	}
 	var body bytes.Buffer
-	body.WriteString("cairn-workflow-event-v1\x00")
+	body.WriteString("yifold-workflow-event-v1\x00")
 	writeUint32(&body, event.SchemaVersion)
 	writeString(&body, event.EventID)
 	writeString(&body, string(event.WorkflowID))

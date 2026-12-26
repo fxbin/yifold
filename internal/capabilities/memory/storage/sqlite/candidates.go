@@ -17,7 +17,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fxbin/cairn/internal/capabilities/memory"
+	"github.com/fxbin/yifold/internal/capabilities/memory"
 )
 
 // Capture 原子写入候选、证据和审计行；同一 workspace/run 的相同重试返回原候选，

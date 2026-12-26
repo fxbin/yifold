@@ -15,8 +15,8 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 func proposalLines(toolName string, arguments json.RawMessage) []string {
@@ -252,7 +252,7 @@ func (console RunConsole) maxTurnsBudget() int {
 	return 0
 }
 
-// headerLine 构建主视图顶栏标题，展示 Cairn 标识、当前运行模式徽标与会话分支线索。
+// headerLine 构建主视图顶栏标题，展示 YiFold 标识、当前运行模式徽标与会话分支线索。
 func (console RunConsole) headerLine() string {
 	modeLabel := "单任务运行"
 	switch console.mode {
@@ -277,7 +277,7 @@ func (console RunConsole) headerLine() string {
 	} else if console.sessionPrev != "" {
 		chainHint = dimStyle.Render("  · 续链 " + shortRun(console.sessionPrev))
 	}
-	return titleStyle.Render("◆ Cairn") + "  " + badgeStyle.Render(modeLabel) + chainHint
+	return titleStyle.Render("◆ YiFold") + "  " + badgeStyle.Render(modeLabel) + chainHint
 }
 
 // View 渲染主界面：输入态聚焦任务框，运行态滚动事件摘要与统计行，审批态
@@ -374,7 +374,7 @@ func (console RunConsole) welcomeBlock() string {
 	lines := []string{
 		badgeStyle.Render("会话基线") + "  " + itemStyle.Render(fmt.Sprintf("模型 %s · %s", model, hostOf(console.input.Config.Provider.BaseURL))),
 		dimStyle.Render(fmt.Sprintf("工作区 %s · 轮次预算 %s · 主题 %s", console.statusWorkspace(), turns, currentThemeLabel())),
-		dimStyle.Render("运行全程事件可审计（cairn inspect <run-id> 查证）· 密钥仅环境与本机凭据文件"),
+		dimStyle.Render("运行全程事件可审计（yifold inspect <run-id> 查证）· 密钥仅环境与本机凭据文件"),
 		"",
 		dimStyle.Render("输入任务开始 · /help 查看命令 · /theme 切换主题"),
 		"",

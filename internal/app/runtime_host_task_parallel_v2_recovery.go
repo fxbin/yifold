@@ -1,4 +1,4 @@
-// [INPUT]: 宿主控制用例提供本机身份核验。显式 V2 Task/Goal/Host 锚点、独立状态目录和冻结配置。
+// [INPUT]: DevProof 本地证据目录。宿主控制用例提供本机身份核验。显式 V2 Task/Goal/Host 锚点、独立状态目录和冻结配置。
 // [OUTPUT]: 两轮一致的原领取、Journal 与控制回执只读观察；不判定宿主活性或推进权限。
 // [POS]: 独立冷查；不装配 Provider、不取得执行租约、不修复或恢复。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -17,9 +17,9 @@ import (
 	"reflect"
 	"slices"
 
-	hostctrl "github.com/fxbin/cairn/internal/app/internal/host"
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	"github.com/fxbin/cairn/internal/domain"
+	hostctrl "github.com/fxbin/yifold/internal/app/internal/host"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 var ErrTaskParallelRecoveryChangedV2 = errors.New("task parallel V2 recovery observations changed; inspect again")
@@ -116,7 +116,7 @@ func (service Service) readTaskParallelRecoveryObservationV2(ctx context.Context
 	workspace, state := scope.Workspace, scope.StateDir
 	parent := filepath.Dir(workspace)
 	if !filepath.IsAbs(workspace) || !filepath.IsAbs(state) || filepath.Clean(workspace) != workspace || filepath.Clean(state) != state ||
-		filepath.Base(workspace) != "workspace" || filepath.Base(filepath.Dir(parent)) != "task-parallel-v2-proof" || filepath.Base(filepath.Dir(filepath.Dir(parent))) != ".vidt" ||
+		filepath.Base(workspace) != "workspace" || !taskParallelProofRoot(filepath.Dir(parent)) ||
 		query.DetachedEvidenceCopy == (state == filepath.Join(parent, "state")) {
 		return taskParallelRecoveryObservationV2{}, ErrTaskConflict
 	}
@@ -246,7 +246,7 @@ func (service Service) observeTaskParallelRecoveryV2(ctx context.Context, scope 
 		if q.ExpectedHead != nil && *q.ExpectedHead != head {
 			return no, ErrTaskConflict
 		}
-		if q.HostID == "" || c.HostLaunch.LaunchSHA256 != taskParallelEvidenceDigestV2([]byte("cairn-host-launch-v1:"+q.HostID)) || c.HostLaunch.PreparedRevision != c.PreparedRevision {
+		if q.HostID == "" || c.HostLaunch.LaunchSHA256 != taskParallelEvidenceDigestV2([]byte("yifold-host-launch-v1:"+q.HostID)) || c.HostLaunch.PreparedRevision != c.PreparedRevision {
 			return no, ErrTaskConflict
 		}
 		seq = c.PreparedRevision

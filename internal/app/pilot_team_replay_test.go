@@ -17,8 +17,8 @@ import (
 	"path/filepath"
 	"sync"
 
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	"github.com/fxbin/cairn/internal/runtime/tools"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/runtime/tools"
 )
 
 // runDynamicTeamTransportOfflineV1 是私有合成验收入口；源只能是固定公开夹具，全部调用经 SSE 内存响应。

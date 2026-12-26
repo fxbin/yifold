@@ -15,9 +15,9 @@ import (
 	"time"
 
 	"encoding/json"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/runtime/tools"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/runtime/tools"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"os/signal"
 	"path/filepath"
@@ -36,7 +36,7 @@ type helperObservation struct {
 
 // TestMCPStdioHelperProcess 只在显式映射的测试环境中作为真实子进程服务器运行。
 func TestMCPStdioHelperProcess(t *testing.T) {
-	mode := os.Getenv("CAIRN_MCP_HELPER")
+	mode := os.Getenv("YIFOLD_MCP_HELPER")
 	if mode == "" {
 		return
 	}
@@ -49,7 +49,7 @@ func TestMCPStdioHelperProcess(t *testing.T) {
 		}
 		cwd, _ := os.Getwd()
 		aliasesPresent := os.Getenv("AUTH") != "" && os.Getenv("AUTHORIZATION") != "" && os.Getenv("DOCS_AUTH") != ""
-		err = json.NewEncoder(file).Encode(helperObservation{stage, os.Getpid(), cwd, os.Getenv("MCP_TEST_VALUE"), os.Getenv("CAIRN_MCP_UNALLOWLISTED"), calls.Load(), aliasesPresent})
+		err = json.NewEncoder(file).Encode(helperObservation{stage, os.Getpid(), cwd, os.Getenv("MCP_TEST_VALUE"), os.Getenv("YIFOLD_MCP_UNALLOWLISTED"), calls.Load(), aliasesPresent})
 		closeErr := file.Close()
 		if err != nil || closeErr != nil {
 			os.Exit(2)
@@ -138,12 +138,12 @@ func stdioContractManagerWithInherited(t *testing.T, mode, timeout string, inher
 		t.Fatal(err)
 	}
 	observations := filepath.Join(workspace.Root, "observations.jsonl")
-	t.Setenv("CAIRN_MCP_HELPER_MODE", mode)
-	t.Setenv("CAIRN_MCP_TEST_LOG_PATH", observations)
-	t.Setenv("CAIRN_MCP_TEST_VALUE_SOURCE", "mapped-value")
-	t.Setenv("CAIRN_MCP_UNALLOWLISTED", "must-not-inherit")
+	t.Setenv("YIFOLD_MCP_HELPER_MODE", mode)
+	t.Setenv("YIFOLD_MCP_TEST_LOG_PATH", observations)
+	t.Setenv("YIFOLD_MCP_TEST_VALUE_SOURCE", "mapped-value")
+	t.Setenv("YIFOLD_MCP_UNALLOWLISTED", "must-not-inherit")
 	server := config.MCPServerConfig{Name: "offline", Transport: config.MCPTransportStdio, Command: executable, Args: []string{"-test.run=^TestMCPStdioHelperProcess$"}, CWD: ".", Exposure: config.MCPExposureDirect, StartupTimeout: "2s", ToolTimeout: timeout, Env: map[string]string{
-		"CAIRN_MCP_HELPER": "CAIRN_MCP_HELPER_MODE", "MCP_OBSERVATIONS": "CAIRN_MCP_TEST_LOG_PATH", "MCP_TEST_VALUE": "CAIRN_MCP_TEST_VALUE_SOURCE",
+		"YIFOLD_MCP_HELPER": "YIFOLD_MCP_HELPER_MODE", "MCP_OBSERVATIONS": "YIFOLD_MCP_TEST_LOG_PATH", "MCP_TEST_VALUE": "YIFOLD_MCP_TEST_VALUE_SOURCE",
 	}}
 	for _, environment := range additionalEnvironment {
 		for key, source := range environment {
@@ -260,7 +260,7 @@ func TestCachedStdioEnvironmentDriftFailsClosedUntilExplicitRediscovery(t *testi
 	if !result.OK || result.Preview != "helper complete:1" {
 		t.Fatalf("环境漂移前的基线调用失败：%#v", result)
 	}
-	t.Setenv("CAIRN_MCP_TEST_VALUE_SOURCE", "new-mapped-value")
+	t.Setenv("YIFOLD_MCP_TEST_VALUE_SOURCE", "new-mapped-value")
 	for range 2 {
 		result = manager.Execute(t.Context(), alias, json.RawMessage(`{}`))
 		if result.OK || result.Code == contract.CodeTerminationUnconfirmed {
@@ -291,8 +291,8 @@ func TestCachedStdioEnvironmentDriftFailsClosedUntilExplicitRediscovery(t *testi
 func TestStdioOpaqueAUTHIsRedactedWithoutChangingOrdinaryLogLevelSchema(t *testing.T) {
 	const secret = "unstructuredPrivateGrantValue"
 	t.Setenv("DOCS_AUTH", secret)
-	t.Setenv("CAIRN_MCP_LOG_LEVEL_SOURCE", "info")
-	manager, _ := stdioContractManager(t, "credential", "2s", map[string]string{"AUTH": "DOCS_AUTH", "MCP_LOG_LEVEL": "CAIRN_MCP_LOG_LEVEL_SOURCE"})
+	t.Setenv("YIFOLD_MCP_LOG_LEVEL_SOURCE", "info")
+	manager, _ := stdioContractManager(t, "credential", "2s", map[string]string{"AUTH": "DOCS_AUTH", "MCP_LOG_LEVEL": "YIFOLD_MCP_LOG_LEVEL_SOURCE"})
 	discovery, snapshot := discoverContract(t, manager)
 	if strings.Contains(string(discovery.Data), secret) || strings.Contains(discovery.Preview, secret) {
 		t.Fatal("AUTH 精确凭据回显泄漏到目录结果")

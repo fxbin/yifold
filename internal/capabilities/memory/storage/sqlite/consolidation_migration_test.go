@@ -1,5 +1,5 @@
 // [INPUT]: 依赖真实SQLite与父能力结构化合同。
-// [OUTPUT]: 提供历史v2拒绝、升级原子性与不变字节回归。
+// [OUTPUT]: 提供合成 v2 拒绝、升级原子性与不变字节回归。
 // [POS]: 能力存储回归，保留原全部安全与恢复断言。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -16,10 +16,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fxbin/cairn/internal/capabilities/memory"
+	"github.com/fxbin/yifold/internal/capabilities/memory"
 )
 
-// TestMigrationRejectsPersistentV2 锁定真实历史 v2 fixture 在可写与只读入口均被
+// TestMigrationRejectsPersistentV2 锁定YiFold 合成 v2 样本 在可写与只读入口均被
 // 明确拒绝；预检必须先校验 v1/v2 摘要，且任一拒绝都不留下任何数据库写入。
 func TestMigrationRejectsPersistentV2(t *testing.T) {
 	t.Run("authenticated v2 consolidation is incompatible without writes", func(t *testing.T) {

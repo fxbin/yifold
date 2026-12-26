@@ -22,7 +22,7 @@ import (
 
 	_ "modernc.org/sqlite"
 
-	"github.com/fxbin/cairn/internal/capabilities/task"
+	"github.com/fxbin/yifold/internal/capabilities/task"
 )
 
 const schemaVersion = 1

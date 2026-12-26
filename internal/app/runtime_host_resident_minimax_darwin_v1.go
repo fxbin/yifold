@@ -23,10 +23,10 @@ import (
 	"strings"
 	"time"
 
-	hostctrl "github.com/fxbin/cairn/internal/app/internal/host"
-	"github.com/fxbin/cairn/internal/capabilities/task"
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	"github.com/fxbin/cairn/internal/runtime/credential"
+	hostctrl "github.com/fxbin/yifold/internal/app/internal/host"
+	"github.com/fxbin/yifold/internal/capabilities/task"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/runtime/credential"
 )
 
 // residentMiniMaxCredentialIdentityV1 检查明确文件的物理身份和权限；不读取其内容。
@@ -372,7 +372,7 @@ func (service Service) startResidentMiniMaxWorkerV1(ctx context.Context, scope T
 	service.isolatedRehearsal = true
 	service.NewProvider = runtime.provider
 	options := PreparedTaskFirstStartOptions{Revision: selection.Revision, WorkflowID: workflow.ID(selection.Workflow), DefinitionRevision: selection.DefinitionRevision,
-		manualHost: true, hostLaunchDigest: fmt.Sprintf("sha256:%x", sha256.Sum256([]byte("cairn-host-launch-v1:"+attempt.HostID)))}
+		manualHost: true, hostLaunchDigest: fmt.Sprintf("sha256:%x", sha256.Sum256([]byte("yifold-host-launch-v1:"+attempt.HostID)))}
 	scope, hash, err := scope.resolve()
 	if err != nil {
 		return TaskView{}, err

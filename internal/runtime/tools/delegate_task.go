@@ -8,8 +8,8 @@ import (
 	"context"
 
 	"encoding/json"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 // DelegateRequest 是模型可见的委派参数；仅封闭字段，不含工具子集或令牌额度。

@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/domain"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 // classifiedTestError 是实现 ports.ClassifiedError 的测试错误，可选地携带

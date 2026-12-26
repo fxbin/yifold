@@ -1,6 +1,6 @@
 //go:build darwin || linux
 
-// [INPUT]: 全新私有 V2 夹具、进程内确定性测试 Provider、显式审阅选择。
+// [INPUT]: DevProof 本地证据目录。全新私有 V2 夹具、进程内确定性测试 Provider、显式审阅选择。
 // [OUTPUT]: 实际成功双根 Journal 上的 Q/D1/D2 持久链、冷进程复查及失败关闭。
 // [POS]: 不接网络/真实模型，不创建真实用户批准或消费、派发、Task 完成。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -23,13 +23,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fxbin/cairn/internal/capabilities/task"
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/domain"
-	"github.com/fxbin/cairn/internal/ports"
-	"github.com/fxbin/cairn/internal/runtime/provider"
+	"github.com/fxbin/yifold/internal/capabilities/task"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/ports"
+	"github.com/fxbin/yifold/internal/runtime/provider"
 )
 
 const workerDecisionQuestionTestV1 = "Which fixture?"
@@ -110,7 +110,7 @@ type workerDecisionHandoffColdRequestV1 struct {
 
 // Actual distinct process re-runs public Inspect, with no provider construction and no recovery.
 func TestWorkerDecisionHandoffV1AppColdChild(t *testing.T) {
-	path := os.Getenv("CAIRN_TEST_WORKER_DECISION_HANDOFF_COLD")
+	path := os.Getenv("YIFOLD_TEST_WORKER_DECISION_HANDOFF_COLD")
 	if path == "" {
 		return
 	}
@@ -283,7 +283,7 @@ func TestWorkerDecisionHandoffV1AppActualRoots(t *testing.T) {
 	}
 	// Optional explicit private proof root for a fresh independently auditable test fixture.
 	// Normal test runs use t.TempDir. No existing fixture can be reopened.
-	if preserved := os.Getenv("CAIRN_TEST_WORKER_DECISION_HANDOFF_FIXTURE_PARENT"); preserved != "" {
+	if preserved := os.Getenv("YIFOLD_TEST_WORKER_DECISION_HANDOFF_FIXTURE_PARENT"); preserved != "" {
 		if _, err := projectVerificationPairPrivateDir(preserved); err != nil {
 			t.Fatal("private proof parent", err)
 		}
@@ -292,7 +292,7 @@ func TestWorkerDecisionHandoffV1AppActualRoots(t *testing.T) {
 			t.Fatal("exclusive new fixture", err)
 		}
 	}
-	root := filepath.Join(parent, ".vidt", "task-parallel-v2-proof", "decision-handoff")
+	root := filepath.Join(parent, ".agents", "evidence", "task-parallel-v2-proof", "decision-handoff")
 	scope := TaskScope{Workspace: filepath.Join(root, "workspace"), StateDir: filepath.Join(root, "state")}
 	for _, p := range []string{scope.Workspace, scope.StateDir} {
 		if err := os.MkdirAll(p, 0700); err != nil {
@@ -542,7 +542,7 @@ func TestWorkerDecisionHandoffV1AppActualRoots(t *testing.T) {
 		t.Fatal(err)
 	}
 	cmd := exec.CommandContext(ctx, exe, "-test.run=^TestWorkerDecisionHandoffV1AppColdChild$", "-test.v")
-	cmd.Env = append(os.Environ(), "CAIRN_TEST_WORKER_DECISION_HANDOFF_COLD="+reqFile)
+	cmd.Env = append(os.Environ(), "YIFOLD_TEST_WORKER_DECISION_HANDOFF_COLD="+reqFile)
 	stdout, err := cmd.CombinedOutput()
 	if err != nil || !bytes.Contains(stdout, []byte("separate cold reader pid=")) {
 		t.Fatalf("cold process %v: %s", err, stdout)

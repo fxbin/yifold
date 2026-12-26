@@ -16,11 +16,11 @@ import (
 	"path/filepath"
 	"strings"
 
-	hostctrl "github.com/fxbin/cairn/internal/app/internal/host"
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/capabilities/task"
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	"github.com/fxbin/cairn/internal/contract"
+	hostctrl "github.com/fxbin/yifold/internal/app/internal/host"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/capabilities/task"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 const runtimeHostParallelBatchSelectionFileV1 = "selected-parallel-batch-first-v1.json"
@@ -194,7 +194,7 @@ func (gate *RuntimeHostParallelBatchV1ClaimGate) LaunchRecord() workflow.HostLau
 	if gate == nil || gate.root == nil {
 		return workflow.HostLaunchRecordV1{}
 	}
-	return workflow.HostLaunchRecordV1{LaunchSHA256: taskParallelEvidenceDigestV2([]byte("cairn-host-launch-v1:" + gate.hostID)), PreparedRevision: gate.selection.Task.Revision}
+	return workflow.HostLaunchRecordV1{LaunchSHA256: taskParallelEvidenceDigestV2([]byte("yifold-host-launch-v1:" + gate.hostID)), PreparedRevision: gate.selection.Task.Revision}
 }
 
 func (gate *RuntimeHostParallelBatchV1ClaimGate) sameControlFiles() bool {

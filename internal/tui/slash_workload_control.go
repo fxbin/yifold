@@ -14,8 +14,8 @@ import (
 	"unicode"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/fxbin/cairn/internal/app"
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 // createTaskSlash 将目标与显式验收项交给任务门面。

@@ -16,8 +16,8 @@ import (
 	"path/filepath"
 	"slices"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/runtime/sandboxeval"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/runtime/sandboxeval"
 )
 
 type maskedReview struct {

@@ -3,7 +3,7 @@
 // [POS]: 持久化适配器，已观察取消先于行解码。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Package sqlite 用SQLite持久化Cairn追加式事件Journal。
+// Package sqlite 用SQLite持久化YiFold追加式事件Journal。
 // Author: fxbin
 package sqlite
 
@@ -20,8 +20,8 @@ import (
 	modernsqlite "modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
 
-	"github.com/fxbin/cairn/internal/domain"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 // ErrConflict 表示追加时观察到的日志头序号与调用方预期不一致；与 ports
@@ -200,13 +200,13 @@ func (journal *Journal) migrate(ctx context.Context) error {
 		return fmt.Errorf("create journal schema: %w", err)
 	}
 	const migrationName = "001_event_journal_v1"
-	const migrationHash = "cairn-schema-v1-event-journal"
+	const migrationHash = "yifold-schema-v1-event-journal"
 	var currentVersion int
 	if err := transaction.QueryRowContext(ctx, "PRAGMA user_version").Scan(&currentVersion); err != nil {
 		return fmt.Errorf("read SQLite user_version: %w", err)
 	}
 	if currentVersion > 1 {
-		return fmt.Errorf("journal schema version %d is newer than this Cairn binary", currentVersion)
+		return fmt.Errorf("journal schema version %d is newer than this YiFold binary", currentVersion)
 	}
 	var recordedHash string
 	err = transaction.QueryRowContext(ctx, "SELECT sha256 FROM schema_migrations WHERE version = 1").Scan(&recordedHash)

@@ -1,3 +1,8 @@
+// [INPUT]: 隔离工作区和本地规约。
+// [OUTPUT]: 规约来源与排除断言。
+// [POS]: 阻止本地证据成为项目指令。
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
+
 package tools
 
 import (
@@ -75,9 +80,9 @@ func TestProjectInstructionsSkipGitIgnoredLocalMaterial(t *testing.T) {
 // 时的既有行为：发现范围不受影响，仍受运行态目录名单约束。
 func TestProjectInstructionsIgnoreLocalMaterialWithoutGitignore(t *testing.T) {
 	root := writeProjectInstructionsFixture(t, map[string]string{
-		"AGENTS.md":               "# 项目规约\n",
-		"benchmarks/AGENTS.md":    "# 别的目录规约\n",
-		".vidt/scratch/AGENTS.md": "# 运行态目录规约\n",
+		"AGENTS.md":                  "# 项目规约\n",
+		"benchmarks/AGENTS.md":       "# 别的目录规约\n",
+		".agents/evidence/AGENTS.md": "# 运行态目录规约\n",
 	})
 	workspace, err := NewWorkspace(root, nil, 1024, 100, 4096)
 	if err != nil {
@@ -88,7 +93,7 @@ func TestProjectInstructionsIgnoreLocalMaterialWithoutGitignore(t *testing.T) {
 		t.Fatalf("加载项目规约失败: %v", err)
 	}
 	for _, document := range snapshot.Documents {
-		if strings.HasPrefix(document.Path, ".vidt/") {
+		if strings.HasPrefix(document.Path, ".agents/") {
 			t.Fatalf("运行态目录的规约被注入: %s", document.Path)
 		}
 	}

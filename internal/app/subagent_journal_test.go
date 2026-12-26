@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fxbin/cairn/internal/adapters/journal/memory"
-	"github.com/fxbin/cairn/internal/adapters/journal/sqlite"
-	"github.com/fxbin/cairn/internal/domain"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/adapters/journal/memory"
+	"github.com/fxbin/yifold/internal/adapters/journal/sqlite"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 func seedSubagentParent(t *testing.T, journal ports.Journal) {

@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 // collectEvents 收集端口事件供断言。

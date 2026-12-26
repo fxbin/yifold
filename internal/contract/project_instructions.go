@@ -31,7 +31,7 @@ const (
 // ProjectInstructionSource 区分用户全局来源与工作区来源；空值兼容旧版项目快照。
 type ProjectInstructionSource string
 
-// ProjectInstructionUser 标记从 Cairn 用户配置目录读取、优先级低于项目规则的来源。
+// ProjectInstructionUser 标记从 YiFold 用户配置目录读取、优先级低于项目规则的来源。
 const ProjectInstructionUser ProjectInstructionSource = "user"
 
 // ProjectInstruction 保存逻辑来源与目录作用域；SHA256 绑定脱敏正文，SourceSHA256 记录读取时的原文摘要。

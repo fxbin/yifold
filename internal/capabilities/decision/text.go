@@ -16,7 +16,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 // 凭据形态模式：常见服务提供商的固定前缀与固定长度格式。这些形态不依赖

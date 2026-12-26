@@ -10,7 +10,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/fxbin/cairn/internal/app"
+	"github.com/fxbin/yifold/internal/app"
 )
 
 // BuilderModelAttemptRequest 不接受其他工作区或隐式最近尝试。

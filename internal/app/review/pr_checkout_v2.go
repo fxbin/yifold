@@ -15,8 +15,8 @@ import (
 )
 
 const (
-	prCheckoutSchemaV2    = "cairn-checkout-v2"
-	prCheckoutBindV2      = "cairn-bind-v2"
+	prCheckoutSchemaV2    = "yifold-checkout-v2"
+	prCheckoutBindV2      = "yifold-bind-v2"
 	prCheckoutJobCount    = 4
 	maxPRCheckoutSteps    = 128
 	maxPRCheckoutStepName = 512
@@ -104,7 +104,7 @@ func matchesPRCheckoutUploadV2(steps []PRCheckoutStepV2, artifact PRCheckoutArti
 		if step.Number <= prev || step.Number > math.MaxInt64 || len(step.Name) > maxPRCheckoutStepName {
 			return false
 		}
-		if step.Name == want[0] || step.Name == want[1] || strings.HasPrefix(step.Name, "cairn-bind-") {
+		if step.Name == want[0] || step.Name == want[1] || strings.HasPrefix(step.Name, "yifold-bind-") {
 			if matched == len(want) || step.Name != want[matched] || step.Status != "completed" || step.Conclusion != "success" ||
 				matched > 0 && step.Number != prev+1 {
 				return false

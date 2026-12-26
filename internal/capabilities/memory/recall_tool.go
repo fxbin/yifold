@@ -13,8 +13,8 @@ import (
 	"time"
 
 	"encoding/json"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 // MemoryRecallRequest 是模型可见的召回参数；不含工作区、正文或自由文本。

@@ -29,7 +29,7 @@ func DefaultCachePath() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(cacheDir, "cairn", "models-catalog.json"), nil
+	return filepath.Join(cacheDir, "yifold", "models-catalog.json"), nil
 }
 
 // catalogTTL 是磁盘缓存的刷新间隔；目录仅在首跑向导时消费，24 小时的

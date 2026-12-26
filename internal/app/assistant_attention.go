@@ -15,8 +15,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fxbin/cairn/internal/capabilities/personal"
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/capabilities/personal"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 // AttentionItem 只保存展示文本、来源编号和状态。引用不能启动任务。

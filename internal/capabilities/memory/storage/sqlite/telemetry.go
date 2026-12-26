@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fxbin/cairn/internal/capabilities/memory"
+	"github.com/fxbin/yifold/internal/capabilities/memory"
 )
 
 // RecallTelemetryRecord 是一次召回调用的聚合事实；调用方只提供计数与策

@@ -1,4 +1,4 @@
-//go:build (darwin || linux) && cairn_project_verification_pair_e2e
+//go:build (darwin || linux) && yifold_project_verification_pair_e2e
 
 // [INPUT]: 与既有真实 E2E 相同的显式本机 Docker 身份，独立普通任务和合成 Git 仓库。
 // [OUTPUT]: 局部项目模式的真实双检查、冷读复核及已知运行边界错误在领取前失败关闭。
@@ -18,10 +18,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 type localPairE2EFixture struct {
@@ -33,7 +33,7 @@ type localPairE2EFixture struct {
 	source   map[string]string
 }
 
-// 本地项目使用真实普通 Task 和明确保存的普通任务计划，而不是虚构 Cairn Issue 来源。
+// 本地项目使用真实普通 Task 和明确保存的普通任务计划，而不是虚构 YiFold Issue 来源。
 func newLocalPairE2EFixture(t *testing.T, ctx context.Context, program ProjectVerificationPairProgram, failed bool) localPairE2EFixture {
 	t.Helper()
 	root, base := projectPairE2ERepo(t, ctx)
@@ -43,7 +43,7 @@ func newLocalPairE2EFixture(t *testing.T, ctx context.Context, program ProjectVe
 	cfg.Provider.BaseURL = "https://offline-fixture.example.invalid/v1"
 	cfg.Provider.Model = "offline-verification-unused"
 	cfg.Provider.Protocol = config.ProtocolOpenAIChatCompletions
-	cfg.Provider.APIKeyEnv = "CAIRN_PROJECT_VERIFY_UNUSED_KEY"
+	cfg.Provider.APIKeyEnv = "YIFOLD_PROJECT_VERIFY_UNUSED_KEY"
 	cfg.Policy.Exec = "ask"
 	cfg.Policy.Write = "ask"
 	cfg.Policy.EnvAllow = nil

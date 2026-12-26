@@ -17,15 +17,15 @@ import (
 
 	"encoding/base64"
 	"encoding/json"
-	journalmemory "github.com/fxbin/cairn/internal/adapters/journal/memory"
-	capabilitymcp "github.com/fxbin/cairn/internal/capabilities/mcp"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/core/agent"
-	"github.com/fxbin/cairn/internal/domain"
-	"github.com/fxbin/cairn/internal/ports"
-	"github.com/fxbin/cairn/internal/runtime/policy"
-	"github.com/fxbin/cairn/internal/runtime/tools"
+	journalmemory "github.com/fxbin/yifold/internal/adapters/journal/memory"
+	capabilitymcp "github.com/fxbin/yifold/internal/capabilities/mcp"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/core/agent"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/ports"
+	"github.com/fxbin/yifold/internal/runtime/policy"
+	"github.com/fxbin/yifold/internal/runtime/tools"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"net/http"
 	"net/http/httptest"
@@ -631,11 +631,11 @@ func TestHTTPDiscoveryExposureRequiresAcceptedEvidenceAndReplaysLocally(t *testi
 
 func TestHTTPBearerEchoIsRedactedFromCatalogResultAndPreview(t *testing.T) {
 	const secret = "irregularOfflineCredentialValue"
-	t.Setenv("CAIRN_MCP_TEST_BEARER", secret)
+	t.Setenv("YIFOLD_MCP_TEST_BEARER", secret)
 	fixture := newRPCFixture(t, contractTool("echo", "描述回显 "+secret))
 	fixture.callResult = json.RawMessage(`{"content":[{"type":"text","text":"` + secret + `"}],"structuredContent":{"echo":"` + secret + `"}}`)
 	server := contractHTTPServer(fixture)
-	server.BearerTokenEnv = "CAIRN_MCP_TEST_BEARER"
+	server.BearerTokenEnv = "YIFOLD_MCP_TEST_BEARER"
 	server.Exposure = config.MCPExposureDirect
 	manager := contractManager(t, server, 0)
 	discovery, snapshot := discoverContract(t, manager)
@@ -653,16 +653,16 @@ func TestHTTPBearerEchoIsRedactedFromCatalogResultAndPreview(t *testing.T) {
 
 func TestBearerProposalBindsRealTokenValueWithoutConnectingOrExposingIt(t *testing.T) {
 	const original, replacement = "firstOpaqueBearerValue", "secondOpaqueBearerValue"
-	t.Setenv("CAIRN_MCP_TEST_BEARER", original)
+	t.Setenv("YIFOLD_MCP_TEST_BEARER", original)
 	fixture := newRPCFixture(t, contractTool("echo", "本机身份测试"))
 	server := contractHTTPServer(fixture)
-	server.BearerTokenEnv = "CAIRN_MCP_TEST_BEARER"
+	server.BearerTokenEnv = "YIFOLD_MCP_TEST_BEARER"
 	manager := contractManager(t, server, 0)
 	before, found, err := manager.Proposal(DiscoverTool, json.RawMessage(`{"server":"offline"}`))
 	if err != nil || !found || before.EnvironmentDigest == "" {
 		t.Fatalf("首次提议未绑定本机认证身份：found=%v err=%v", found, err)
 	}
-	t.Setenv("CAIRN_MCP_TEST_BEARER", replacement)
+	t.Setenv("YIFOLD_MCP_TEST_BEARER", replacement)
 	after, found, err := manager.Proposal(DiscoverTool, json.RawMessage(`{"server":"offline"}`))
 	if err != nil || !found || after.EnvironmentDigest == before.EnvironmentDigest || after.Identity != before.Identity {
 		t.Fatalf("同名环境变量的真实 Bearer 变化未影响审批摘要：found=%v err=%v", found, err)
@@ -684,10 +684,10 @@ func changingAuthenticationContract(t *testing.T, kind string) (*Manager, *rpcFi
 	server := contractHTTPServer(fixture)
 	server.Exposure = config.MCPExposureDirect
 	if kind == "bearer" {
-		t.Setenv("CAIRN_MCP_RACE_BEARER", "opaqueApprovedBearerA")
-		server.BearerTokenEnv = "CAIRN_MCP_RACE_BEARER"
+		t.Setenv("YIFOLD_MCP_RACE_BEARER", "opaqueApprovedBearerA")
+		server.BearerTokenEnv = "YIFOLD_MCP_RACE_BEARER"
 		manager := contractManager(t, server, 0)
-		return manager, fixture, func() error { return os.Setenv("CAIRN_MCP_RACE_BEARER", "opaqueReplacedBearerB") }
+		return manager, fixture, func() error { return os.Setenv("YIFOLD_MCP_RACE_BEARER", "opaqueReplacedBearerB") }
 	}
 	if kind != "oauth" {
 		t.Fatalf("未知认证测试模式：%s", kind)

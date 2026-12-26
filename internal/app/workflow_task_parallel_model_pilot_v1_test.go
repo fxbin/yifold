@@ -1,4 +1,4 @@
-// [INPUT]: 合成请求与试点专用传输观测。
+// [INPUT]: DevProof 本地证据目录。合成请求与试点专用传输观测。
 // [OUTPUT]: 验证路由、重复发送、物理预算和延迟回调。
 // [POS]: 不访问真实网络。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -25,12 +25,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fxbin/cairn/internal/adapters/provider/anthropicmessages"
-	"github.com/fxbin/cairn/internal/adapters/provider/openaicompat"
-	"github.com/fxbin/cairn/internal/app/internal/pilot"
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/adapters/provider/anthropicmessages"
+	"github.com/fxbin/yifold/internal/adapters/provider/openaicompat"
+	"github.com/fxbin/yifold/internal/app/internal/pilot"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 func modelPilotScopeForTest(t *testing.T, route string) TaskScope {
@@ -39,9 +39,9 @@ func modelPilotScopeForTest(t *testing.T, route string) TaskScope {
 	if err != nil {
 		t.Fatal(err)
 	}
-	root := filepath.Join(base, ".vidt", "task-parallel-v2-proof", "case")
+	root := filepath.Join(base, ".agents", "evidence", "task-parallel-v2-proof", "case")
 	scope := TaskScope{Workspace: filepath.Join(root, "workspace"), StateDir: filepath.Join(root, "state"), Config: config.Defaults()}
-	for _, d := range []string{filepath.Join(base, ".vidt"), filepath.Dir(root), root, scope.Workspace, scope.StateDir} {
+	for _, d := range []string{filepath.Join(base, ".agents"), filepath.Join(base, ".agents", "evidence"), filepath.Dir(root), root, scope.Workspace, scope.StateDir} {
 		if err := os.Mkdir(d, 0700); err != nil {
 			t.Fatal(err)
 		}
@@ -53,7 +53,7 @@ func modelPilotScopeForTest(t *testing.T, route string) TaskScope {
 	cfg.Provider.Capability = &config.ProviderCapabilityConfig{ToolCalls: true, StreamingUsage: true}
 	cap := 128
 	cfg.Provider.Generation = &config.ProviderGenerationConfig{MaxOutputTokens: &cap}
-	cfg.Provider.APIKeyEnv = "CAIRN_TEST_MODEL_PILOT_ONLY"
+	cfg.Provider.APIKeyEnv = "YIFOLD_TEST_MODEL_PILOT_ONLY"
 	cfg.Provider.Protocol = config.ProtocolAnthropicMessages
 	cfg.Provider.BaseURL = "https://minimax.example.invalid/anthropic"
 	cfg.Verification.VolatilePaths = nil
@@ -786,6 +786,41 @@ func TestTaskParallelModelPilotTLSHandshakeCapV1(t *testing.T) {
 			}
 			if len(audit.snapshot()) != 0 {
 				t.Fatal("factory construction unexpectedly recorded transport attempts")
+			}
+		})
+	}
+}
+
+// TestTaskParallelEvidenceScope 锁定目录层级、大小写和私有权限，防止误认普通工作区。
+func TestTaskParallelEvidenceScope(t *testing.T) {
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, name := range []string{".agents/evidence", ".agents/state", "evidence", ".Agents/evidence", ".agents/Evidence", ".agents/evidence/nested"} {
+		t.Run(name, func(t *testing.T) {
+			root := filepath.Join(base, fmt.Sprintf("scope-%d", i), filepath.FromSlash(name), "task-parallel-v2-proof", "case")
+			scope := TaskScope{Workspace: filepath.Join(root, "workspace"), StateDir: filepath.Join(root, "state"), Config: config.Defaults()}
+			for _, d := range []string{scope.Workspace, scope.StateDir} {
+				if err := os.MkdirAll(d, 0700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			_, _, err := taskParallelDisposableScopeV2(scope)
+			if name != ".agents/evidence" {
+				if !errors.Is(err, ErrTaskConflict) {
+					t.Fatalf("invalid evidence root: %v", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chmod(scope.StateDir, 0755); err != nil {
+				t.Fatal(err)
+			}
+			if _, _, err := taskParallelDisposableScopeV2(scope); !errors.Is(err, ErrTaskConflict) {
+				t.Fatal("non-private state accepted", err)
 			}
 		})
 	}

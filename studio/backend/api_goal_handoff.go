@@ -11,7 +11,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/fxbin/cairn/internal/app"
+	"github.com/fxbin/yifold/internal/app"
 )
 
 // GoalHandoffInspectionRequest 仅接受明确工作区和文件内容，不接受文件路径或其他状态目录。

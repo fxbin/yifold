@@ -11,8 +11,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 // 清单的定位文本与离散范围保持有界；被省略的范围不能被宣称为已覆盖。

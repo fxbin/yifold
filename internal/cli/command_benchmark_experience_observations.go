@@ -12,7 +12,7 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/fxbin/cairn/internal/benchmark"
+	"github.com/fxbin/yifold/internal/benchmark"
 )
 
 // benchmarkPrepareExperienceObservations 只装配并校验调用方声明。
@@ -21,7 +21,7 @@ func (command Command) benchmarkPrepareExperienceObservations(ctx context.Contex
 	flags := flag.NewFlagSet(label, flag.ContinueOnError)
 	flags.SetOutput(command.Stderr)
 	flags.Usage = func() {
-		fmt.Fprintln(command.Stderr, "Usage: cairn "+label+" --plan <plan.json> --expect-plan-sha256 <sha256:hex> (--review-sheet <filled.json> | --baseline <baseline.json> --variant <variant.json>) [--json]")
+		fmt.Fprintln(command.Stderr, "Usage: yifold "+label+" --plan <plan.json> --expect-plan-sha256 <sha256:hex> (--review-sheet <filled.json> | --baseline <baseline.json> --variant <variant.json>) [--json]")
 		flags.PrintDefaults()
 	}
 	input := bindExperienceDecisionFlags(flags)

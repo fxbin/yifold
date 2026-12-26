@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 // SubagentResumeState 是重开后从事件流重建的子运行状态。

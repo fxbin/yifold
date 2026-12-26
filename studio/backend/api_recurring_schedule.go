@@ -10,7 +10,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/fxbin/cairn/internal/app"
+	"github.com/fxbin/yifold/internal/app"
 )
 
 // RecurringScheduleLookup 锚定当前工作区和用户写入的系列 ID。

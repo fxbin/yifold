@@ -16,8 +16,8 @@ import (
 const (
 	BoundedApprovalSourceV1       = "bounded-user-grant"
 	BoundedApprovalPolicyRuleV1   = "approved_bounded_once"
-	BoundedApprovalRunMediaV1     = "application/vnd.cairn.task-parallel-decision-through-review-bounded-run-v3+json"
-	BoundedApprovalProgramMediaV1 = "application/vnd.cairn.task-parallel-decision-through-review-bounded-program-v3+json"
+	BoundedApprovalRunMediaV1     = "application/vnd.yifold.task-parallel-decision-through-review-bounded-run-v3+json"
+	BoundedApprovalProgramMediaV1 = "application/vnd.yifold.task-parallel-decision-through-review-bounded-program-v3+json"
 )
 
 // BoundedApprovalGrantedPayloadV1 只记录原已消费预授权及真实工作流/Run 锚点。

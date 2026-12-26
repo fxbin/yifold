@@ -14,10 +14,10 @@ import (
 	"slices"
 	"time"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/capabilities/task"
-	tasksqlite "github.com/fxbin/cairn/internal/capabilities/task/sqlite"
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/capabilities/task"
+	tasksqlite "github.com/fxbin/yifold/internal/capabilities/task/sqlite"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
 )
 
 // WorkerDecisionDeliveryBoundedPreparationReviewV3 仅冻结新模式的明确 Task/Goal 和原计划。
@@ -50,7 +50,7 @@ type workerDecisionDeliveryBoundedTaskArtifactsV3 struct {
 
 func decisionDeliveryBoundedReviewDigestV3(r WorkerDecisionDeliveryBoundedPreparationReviewV3) (string, error) {
 	r.ReviewDigest = ""
-	return canonicaljson.Fingerprint("cairn.app.worker-decision-delivery.bounded.prepare-review.v3", r)
+	return canonicaljson.Fingerprint("yifold.app.worker-decision-delivery.bounded.prepare-review.v3", r)
 }
 
 func decisionDeliveryBoundedTaskPinV3(p workflow.BoundedWorkflowOperationGrantPinV2) task.WorkerDecisionDeliveryBoundedConsentPinV3 {

@@ -14,7 +14,7 @@ import (
 )
 
 // Resumer 是可凭外部会话句柄恢复一次运行的外壳。恢复语义是兼容性矩阵的
-// 独立一行：Cairn 的恢复是带外命令，外部 CLI 的恢复是同一条命令的子命令。
+// 独立一行：YiFold 的恢复是带外命令，外部 CLI 的恢复是同一条命令的子命令。
 type Resumer interface {
 	// Resume 凭会话句柄恢复一次运行。
 	Resume(ctx context.Context, run HarnessRun, handle string) (HarnessResult, error)
@@ -82,7 +82,7 @@ func UnavailableObservations(cli string, reason string) []Observation {
 
 // probeWorkspace 为一次探测准备独立工作区，并返回工作区与快照根。
 func probeWorkspace(harness Harness) (string, string, error) {
-	root, err := os.MkdirTemp("", "cairn-interop-probe-")
+	root, err := os.MkdirTemp("", "yifold-interop-probe-")
 	if err != nil {
 		return "", "", fmt.Errorf("create probe root: %w", err)
 	}
@@ -259,7 +259,7 @@ func probeApproval(ctx context.Context, harness Harness, stub *Stub) Observation
 // describeApprovalSurface 把不同外壳的授权面归纳成一句可比结论。
 func describeApprovalSurface(name string, result HarnessResult) string {
 	switch name {
-	case "cairn-native":
+	case "yifold-native":
 		roundTrips := result.Extra["approval_round_trips"]
 		return fmt.Sprintf("审批为带外流程：运行以退出码 6 停在待审批态，由独立命令按指纹放行，本次往返 %s 次", roundTrips)
 	case "codex":
@@ -370,7 +370,7 @@ func countFailureEvents(name string, events []string) int {
 	count := 0
 	for _, event := range events {
 		switch name {
-		case "cairn-native":
+		case "yifold-native":
 			if event == "operation_failed" || event == "run_failed" {
 				count++
 			}
@@ -528,7 +528,7 @@ func probeFileModificationEvent(ctx context.Context, harness Harness, stub *Stub
 // describeFileEventSurface 归纳文件修改的事件表达。
 func describeFileEventSurface(name string, result HarnessResult) string {
 	switch name {
-	case "cairn-native":
+	case "yifold-native":
 		return "有独立的 operation_started/operation_succeeded 副作用事件，带操作标识"
 	case "codex":
 		return "文件修改混在命令执行事件里，没有独立的文件变更事件"

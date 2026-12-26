@@ -10,7 +10,7 @@ package agent
 import (
 	"errors"
 
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 // RequestScope 由同一授权端口实例实现；快照只用于收紧判定，不改变执行事实。

@@ -11,11 +11,11 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/capabilities/mcp"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/ports"
-	"github.com/fxbin/cairn/internal/runtime/tools"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/capabilities/mcp"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/ports"
+	"github.com/fxbin/yifold/internal/runtime/tools"
 )
 
 type plainTool struct{ name string }
@@ -167,7 +167,7 @@ func TestRegistrySharesCatalogStateWithoutParallelAdmission(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	expected, err := canonicaljson.Fingerprint("cairn-tool-registry-v1", struct {
+	expected, err := canonicaljson.Fingerprint("yifold-tool-registry-v1", struct {
 		Tools []ports.ToolSpec `json:"tools"`
 	}{Tools: registry.Specs()})
 	if err != nil || expected != before {

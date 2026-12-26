@@ -15,11 +15,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fxbin/cairn/internal/capabilities/memory"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/domain"
-	"github.com/fxbin/cairn/internal/runtime/sandboxeval"
+	"github.com/fxbin/yifold/internal/capabilities/memory"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/runtime/sandboxeval"
 )
 
 // sandboxFixtureDigest 是测试中形态合法的占位 sha256 摘要。
@@ -150,7 +150,7 @@ func buildSandboxSetup(t *testing.T, mutate func(*sandboxeval.EvalSet)) sandboxS
 		ProviderRequestProfile:      profile,
 		PricingSnapshot:             pricing,
 		CredentialPolicyFingerprint: policyFingerprint,
-		ComparatorContract:          sandboxeval.PreregisteredComparatorContract("cairn-fixture-comparator"),
+		ComparatorContract:          sandboxeval.PreregisteredComparatorContract("yifold-fixture-comparator"),
 	}
 	if mutate != nil {
 		mutate(&evalSet)
@@ -178,7 +178,7 @@ func (setup sandboxSetup) executorOptions(t *testing.T, candidateID string, dryR
 		StateRoot:      filepath.Join(output, "state"),
 		WorkspacesRoot: filepath.Join(output, "workspaces"),
 		PrivateRoot:    filepath.Join(output, "private"),
-		CairnRoot:      repositoryRoot(t),
+		YiFoldRoot:     repositoryRoot(t),
 		PrepareTimeout: time.Minute,
 		DryRun:         dryRun,
 	}

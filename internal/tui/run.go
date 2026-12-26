@@ -20,11 +20,11 @@ import (
 
 	"github.com/charmbracelet/bubbles/textarea"
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/fxbin/cairn/internal/app"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/domain"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 // consoleMode 是运行主界面的模式全集：任务输入、运行中、等待审批、终态、
@@ -68,7 +68,7 @@ type RunConsoleInput struct {
 	Config    config.Config
 	Service   app.Service
 	// ReloadConfig 在向导提交新配置后由调用方提供热重载（重新走同一配置
-	// 解析链）；缺省时新配置对后续 cairn 进程生效，当前界面如实提示。
+	// 解析链）；缺省时新配置对后续 yifold 进程生效，当前界面如实提示。
 	ReloadConfig func() (config.Config, error)
 }
 
@@ -220,7 +220,7 @@ type RunConsole struct {
 	side                sideConsoleState
 	sessionPromptTokens int64
 	sessionOutputTokens int64
-	// 会话链状态（ADR-0018）：首个任务生成会话标识开链，后续任务自动以
+	// 会话链状态：首个任务生成会话标识开链，后续任务自动以
 	// 前一运行为前置续链；/new 断链后回到无前情状态。
 	sessionID           string
 	sessionPrev         domain.RunID
@@ -744,7 +744,7 @@ func (console RunConsole) receiveResult(finished runFinishedMsg) (tea.Model, tea
 	}
 	console.appendLine(console.verdictLine())
 	if console.result != nil && console.result.ID != "" {
-		console.appendLine(dimStyle.Render("run " + string(console.result.ID) + "（cairn inspect 查证）"))
+		console.appendLine(dimStyle.Render("run " + string(console.result.ID) + "（yifold inspect 查证）"))
 	}
 	return console, nil
 }
@@ -778,7 +778,7 @@ func (console RunConsole) receiveReconcilePause(finished runFinishedMsg) (tea.Mo
 	}
 	console.appendLine(dimStyle.Render("对账动作: " + contract.ReconcileActionHint))
 	if console.result != nil && console.result.ID != "" {
-		console.appendLine(dimStyle.Render("run " + string(console.result.ID) + "（cairn inspect 查证）"))
+		console.appendLine(dimStyle.Render("run " + string(console.result.ID) + "（yifold inspect 查证）"))
 	}
 	return console, noMessageCmd
 }
@@ -812,7 +812,7 @@ func (console RunConsole) receiveRewindResult(finished rewindFinishedMsg) (tea.M
 		console.appendLine(okStyle.Render(fmt.Sprintf("● 工作区回退完成（界面已观察到反放 %d 个补丁操作；逐项持久化；对话链与前情未变）", applied)))
 	}
 	if console.result != nil && console.result.ID != "" {
-		console.appendLine(dimStyle.Render("回退 run " + string(console.result.ID) + "（cairn inspect 查证）"))
+		console.appendLine(dimStyle.Render("回退 run " + string(console.result.ID) + "（yifold inspect 查证）"))
 	}
 	return console, nil
 }

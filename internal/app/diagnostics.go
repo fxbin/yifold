@@ -3,7 +3,7 @@
 // [POS]: 应用装配门面，保持工具规格顺序、隔离宿主禁用工作区工具和只读诊断。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Package app 装配面向 CLI 的 Cairn 运行、恢复与诊断用例。
+// Package app 装配面向 CLI 的 YiFold 运行、恢复与诊断用例。
 package app
 
 import (
@@ -11,17 +11,17 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/fxbin/cairn/internal/capabilities/memory"
+	"github.com/fxbin/yifold/internal/capabilities/memory"
 	"io/fs"
 	"os/exec"
 	"runtime/debug"
 
-	"github.com/fxbin/cairn/internal/buildinfo"
-	"github.com/fxbin/cairn/internal/capabilities/telemetry"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/domain"
-	"github.com/fxbin/cairn/internal/runtime/tools"
+	"github.com/fxbin/yifold/internal/buildinfo"
+	"github.com/fxbin/yifold/internal/capabilities/telemetry"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/runtime/tools"
 )
 
 // ProviderHealth 汇总 Provider 的非敏感运行前提：端点、模型与密钥环境变量的
@@ -109,7 +109,7 @@ type PolicyHealth struct {
 }
 
 // TelemetryHealth 如实报告遥测的真实接线状态。Status 是记忆体系的只读
-// 聚合快照（cairn memory telemetry）+ 召回聚合采集点状态：snapshot_available
+// 聚合快照（yifold memory telemetry）+ 召回聚合采集点状态：snapshot_available
 // 表示只读聚合与召回采集可用；disabled 表示该面未接线。OTLP 是构建形态维度
 // 的运行级导出状态：unavailable 表示 plain 无探针；disabled 表示 SDK 全局
 // 关闭或 exporter 全部为 none；otlp 表示至少一个 OTLP exporter；enabled 表示

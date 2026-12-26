@@ -13,8 +13,8 @@ import (
 	"reflect"
 	"slices"
 
-	"github.com/fxbin/cairn/internal/capabilities/task"
-	"github.com/fxbin/cairn/internal/config"
+	"github.com/fxbin/yifold/internal/capabilities/task"
+	"github.com/fxbin/yifold/internal/config"
 )
 
 // boundedRuntimeHostBatchSecondOriginalInputsV2 拒绝在复制或解析前的空白或超限原输入。

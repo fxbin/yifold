@@ -6,9 +6,9 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 const (
@@ -118,7 +118,7 @@ func attachWorkflowArtifactReferences(view *WorkflowNodeEvidence) error {
 // newWorkflowArtifactReference 保持原引用域，同一上游尝试在输出、下游依赖和历史查询中得到相同 ID。
 func newWorkflowArtifactReference(view WorkflowNodeEvidence, storage, node string, attempt int, run domain.RunID, digest string) (WorkflowArtifactReference, error) {
 	ref := WorkflowArtifactReference{Version: 1, Storage: storage, Source: view.Source, SourceID: view.SourceID, WorkspaceHash: view.WorkspaceHash, DefinitionID: view.DefinitionID, Revision: view.Revision, DefinitionDigest: view.DefinitionDigest, NodeID: node, Attempt: attempt, RunID: run, OutputDigest: digest}
-	id, err := canonicaljson.Fingerprint("cairn-workflow-artifact-reference-v1", ref)
+	id, err := canonicaljson.Fingerprint("yifold-workflow-artifact-reference-v1", ref)
 	if err != nil {
 		return WorkflowArtifactReference{}, err
 	}

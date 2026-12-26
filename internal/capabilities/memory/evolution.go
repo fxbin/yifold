@@ -158,7 +158,7 @@ func VariantFingerprint(targetKind string, variant CompactionParamsVariant) (str
 	if err != nil {
 		return "", err
 	}
-	sum := sha256.Sum256([]byte("cairn-evolution-variant-v1\x00" + targetKind + "\x00" + string(encoded)))
+	sum := sha256.Sum256([]byte("yifold-evolution-variant-v1\x00" + targetKind + "\x00" + string(encoded)))
 	return "sha256:" + hex.EncodeToString(sum[:]), nil
 }
 
@@ -178,7 +178,7 @@ func VariantSpecDigest(variant CompactionParamsVariant) (string, error) {
 // EvolutionCandidateID 由工作区、来源复合键、目标类型与变体指纹派生；
 // 同一组合的重试恒命中同一候选，天然幂等。
 func EvolutionCandidateID(workspaceHash string, source EvolutionSourceRef, targetKind, variantFingerprint string) string {
-	sum := sha256.Sum256([]byte("cairn-evolution-candidate-v1\x00" + workspaceHash + "\x00" + source.DerivedID + "\x00" + source.ConsolidationID + "\x00" + targetKind + "\x00" + variantFingerprint))
+	sum := sha256.Sum256([]byte("yifold-evolution-candidate-v1\x00" + workspaceHash + "\x00" + source.DerivedID + "\x00" + source.ConsolidationID + "\x00" + targetKind + "\x00" + variantFingerprint))
 	return candidateIDPrefix + hex.EncodeToString(sum[:])
 }
 

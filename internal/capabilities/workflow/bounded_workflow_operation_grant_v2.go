@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/canonicaljson"
 )
 
 const (
@@ -69,7 +69,7 @@ func (s BoundedWorkflowOperationGrantScopeV2) ReviewDigest() (string, error) {
 	if err := s.Validate(); err != nil {
 		return "", err
 	}
-	return canonicaljson.Fingerprint("cairn-bounded-workflow-operation-review-v2", s)
+	return canonicaljson.Fingerprint("yifold-bounded-workflow-operation-review-v2", s)
 }
 
 // BoundedWorkflowOperationGrantV2 是新独立同意信封；App 必须来自同一活进程的一次可信交互。
@@ -99,7 +99,7 @@ func (g BoundedWorkflowOperationGrantV2) Digest() (string, error) {
 	if err := g.Validate(); err != nil {
 		return "", err
 	}
-	return canonicaljson.Fingerprint("cairn-bounded-workflow-operation-grant-v2", g)
+	return canonicaljson.Fingerprint("yifold-bounded-workflow-operation-grant-v2", g)
 }
 
 // BoundedWorkflowOperationGrantPinV2 固定实际同意、创建原库物理身份、原准备和时限。
@@ -190,7 +190,7 @@ type BoundedWorkflowOperationConsumptionV2 struct {
 
 // Digest 固定精确实际消费声明，用于独立 workflow/Core 事件交叉核验。
 func (c BoundedWorkflowOperationConsumptionV2) Digest() (string, error) {
-	return canonicaljson.Fingerprint("cairn-bounded-workflow-operation-consumption-v2", c)
+	return canonicaljson.Fingerprint("yifold-bounded-workflow-operation-consumption-v2", c)
 }
 
 func (c BoundedWorkflowOperationConsumptionV2) validate(g BoundedWorkflowOperationGrantV2) error {
@@ -303,7 +303,7 @@ type BoundedWorkflowOperationGrantEventV2 struct {
 
 func boundedGrantEventHashV2(e BoundedWorkflowOperationGrantEventV2) (string, error) {
 	e.EventHash = ""
-	d, err := canonicaljson.Fingerprint("cairn-bounded-workflow-operation-event-v2", e)
+	d, err := canonicaljson.Fingerprint("yifold-bounded-workflow-operation-event-v2", e)
 	return strings.TrimPrefix(d, "sha256:"), err
 }
 func EncodeBoundedWorkflowOperationGrantEventV2(e BoundedWorkflowOperationGrantEventV2) ([]byte, error) {

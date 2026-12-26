@@ -15,16 +15,16 @@ import (
 	"reflect"
 	"slices"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/capabilities/task"
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	workflowsqlite "github.com/fxbin/cairn/internal/capabilities/workflow/storage/sqlite"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/domain"
-	"github.com/fxbin/cairn/internal/ports"
-	"github.com/fxbin/cairn/internal/runtime/artifact"
-	"github.com/fxbin/cairn/internal/runtime/lock"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/capabilities/task"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	workflowsqlite "github.com/fxbin/yifold/internal/capabilities/workflow/storage/sqlite"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/ports"
+	"github.com/fxbin/yifold/internal/runtime/artifact"
+	"github.com/fxbin/yifold/internal/runtime/lock"
 )
 
 // WorkerDecisionThroughReviewLaunchReviewV2 冻结原单项准备和实际准入；两个审批范围不是实际同意。
@@ -96,7 +96,7 @@ type WorkerDecisionThroughReviewExecutionV2 struct {
 
 func decisionThroughReviewLaunchDigestV2(v WorkerDecisionThroughReviewLaunchReviewV2) (string, error) {
 	v.Digest = ""
-	return canonicaljson.Fingerprint("cairn-app-decision-through-review-launch-v2", v)
+	return canonicaljson.Fingerprint("yifold-app-decision-through-review-launch-v2", v)
 }
 
 // 仅从已确认实际准入和新独立准备生成本次审阅，不读取凭据。
@@ -637,7 +637,7 @@ func (service Service) readDecisionThroughReviewHistoryV3(ctx context.Context, s
 			if _, e = verifyTaskParallelOutputV2(a.Scope.StateDir, a.WorkspaceHash, run, events, role, &report.Report, *n.Output); e != nil {
 				return zero, e
 			}
-			digest, e := canonicaljson.Fingerprint("cairn-decision-through-review-provenance-v2", report.Delivery)
+			digest, e := canonicaljson.Fingerprint("yifold-decision-through-review-provenance-v2", report.Delivery)
 			if e != nil || digest != n.ResearchProvenanceDigest || n.VerificationDigest != s.ReviewerObserved.ReportRef.SHA256 {
 				return zero, ErrStateCorrupt
 			}

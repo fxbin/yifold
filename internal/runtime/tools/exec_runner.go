@@ -1,6 +1,6 @@
 // exec_runner.go 定义执行边界策略（Strategy）：host、seatbelt、docker
 // 三种 Runner 共享同一 exec_command 合同；ExecCommand 只负责解析与选择。
-// 宿主与原生沙箱后端为命令补上 Cairn 拥有的受控 HOME，显式 HOME 优先。
+// 宿主与原生沙箱后端为命令补上 YiFold 拥有的受控 HOME，显式 HOME 优先。
 // [INPUT]: 已解析 argv、工作区、白名单、HOME 与诊断运行要求。
 // [OUTPUT]: 受控启动和回收。可按工具合同投影已结束的进程输出。
 // [POS]: 普通命令、测试与语言诊断共享进程边界。
@@ -20,7 +20,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 // ExecRunRequest 是 Runner 的统一执行输入。
@@ -96,7 +96,7 @@ func (HostRunner) Run(ctx context.Context, request ExecRunRequest) contract.Tool
 }
 
 // commandEnvironment 构造宿主与原生沙箱后端的子进程环境：白名单继承与显式覆盖按
-// mergedEnvironment 合并；两者都没有给出 HOME 时补上 Cairn 拥有的受控 HOME。用户放进
+// mergedEnvironment 合并；两者都没有给出 HOME 时补上 YiFold 拥有的受控 HOME。用户放进
 // 白名单或在命令里设置的 HOME 原样生效，不会被覆盖。
 func commandEnvironment(request ExecRunRequest) ([]string, error) {
 	environment := mergedEnvironment(request.EnvAllow, request.Arguments.Env)

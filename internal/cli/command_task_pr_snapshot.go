@@ -17,9 +17,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/app"
-	"github.com/fxbin/cairn/internal/app/review"
-	"github.com/fxbin/cairn/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/app/review"
+	"github.com/fxbin/yifold/internal/canonicaljson"
 )
 
 type pullSnapshotInput struct {
@@ -28,7 +28,7 @@ type pullSnapshotInput struct {
 	Run    review.PRAuditRunSnapshot
 }
 
-// taskPRSnapshotCheck 只从 Cairn 现查严格交付证据，外部输入不能提供任务回执。
+// taskPRSnapshotCheck 只从 YiFold 现查严格交付证据，外部输入不能提供任务回执。
 func (command Command) taskPRSnapshotCheck(ctx context.Context, args []string) int {
 	return command.taskPRSnapshotCheckWithEvidence(ctx, args, os.Stdin, command.Service.GetTask, command.Service.CheckTaskDelivery)
 }
@@ -178,7 +178,7 @@ func (command Command) taskPRSnapshotCheckWithEvidence(ctx context.Context, args
 	fmt.Fprintln(command.Stdout, report.Status, "(offline inputs, no GitHub authority)")
 	fmt.Fprintf(command.Stdout, "Snapshot: issue #%d, PR #%d, run %d, attempt %d; task digest %s\n",
 		report.Issue, report.Pull, report.Run, report.Attempt, report.TaskDigest)
-	fmt.Fprintf(command.Stdout, "Optional read-only GitHub check (not run):\n  cairn task pr-ci-observe --pr %d --run %d --expect-head %s --check-runs --expect-base %s --expect-attempt %d --premerge\n",
+	fmt.Fprintf(command.Stdout, "Optional read-only GitHub check (not run):\n  yifold task pr-ci-observe --pr %d --run %d --expect-head %s --check-runs --expect-base %s --expect-attempt %d --premerge\n",
 		report.Pull, report.Run, local.Head, local.Parent, report.Attempt)
 	return ExitOK
 }
@@ -278,7 +278,7 @@ func (command Command) taskPRCIObserve(ctx context.Context, args []string) int {
 			return nil
 		}
 	}
-	flags.Func("pr", "exact Cairn PR number", number(&pull))
+	flags.Func("pr", "exact YiFold PR number", number(&pull))
 	flags.Func("run", "exact Actions run ID", number(&run))
 	flags.Func("expect-attempt", "exact Actions run attempt for --check-runs", number(&attempt))
 	flags.Func("expect-base", "expected base SHA-1 for --check-runs", func(value string) error {
@@ -326,9 +326,9 @@ func (command Command) taskPRCIObserve(ctx context.Context, args []string) int {
 			}
 			return command.taskPRCheckoutCatalogObserve(ctx, label, pull, run, attempt, head, base, premerge, checkoutEvidence, flags.jsonOutput)
 		}
-		observe := review.ObserveCairnPRCheckRuns
+		observe := review.ObserveYiFoldPRCheckRuns
 		if premerge {
-			observe = review.ObserveCairnPRPremerge
+			observe = review.ObserveYiFoldPRPremerge
 		}
 		obs, err := observe(ctx, pull, run, attempt, head, base)
 		if err != nil {
@@ -346,7 +346,7 @@ func (command Command) taskPRCIObserve(ctx context.Context, args []string) int {
 		fmt.Fprintln(command.Stderr, label+" --expect-base and --expect-attempt are only valid with --check-runs")
 		return ExitUsage
 	}
-	obs, err := review.ObserveCairnPRCI(ctx, pull, run, head)
+	obs, err := review.ObserveYiFoldPRCI(ctx, pull, run, head)
 	if err != nil {
 		fmt.Fprintln(command.Stderr, label+" failed:", err)
 		return ExitFailed
@@ -354,15 +354,15 @@ func (command Command) taskPRCIObserve(ctx context.Context, args []string) int {
 	if flags.jsonOutput {
 		return command.writeJSONOutput(label, obs)
 	}
-	writeCairnPRCIObservation(command.Stdout, obs)
+	writeYiFoldPRCIObservation(command.Stdout, obs)
 	return ExitOK
 }
 
 // taskPRCheckoutCatalogObserve 只显示同次比对过的目录信息，不推断归档内容或授予权限。
 func (command Command) taskPRCheckoutCatalogObserve(ctx context.Context, label string, pull, run, attempt uint64, head, base string, premerge, checkoutEvidence, jsonOutput bool) int {
-	observe := review.ObserveCairnPRCheckoutCatalog
+	observe := review.ObserveYiFoldPRCheckoutCatalog
 	if checkoutEvidence {
-		observe = review.ObserveCairnPRCheckoutEvidence
+		observe = review.ObserveYiFoldPRCheckoutEvidence
 	}
 	obs, err := observe(ctx, pull, run, attempt, head, base, premerge)
 	if err != nil {
@@ -380,8 +380,8 @@ func (command Command) taskPRCheckoutCatalogObserve(ctx context.Context, label s
 	return ExitOK
 }
 
-// writeCairnPRCIObservation 在只读摘要后定位已结束的非成功作业，不改变证据或授权判定。
-func writeCairnPRCIObservation(out io.Writer, obs review.PRCIObservation) {
+// writeYiFoldPRCIObservation 在只读摘要后定位已结束的非成功作业，不改变证据或授权判定。
+func writeYiFoldPRCIObservation(out io.Writer, obs review.PRCIObservation) {
 	fmt.Fprintf(out, "PR #%d run=%d attempt=%d: %s/%s; PR association verified=%t; tested checkout unverified; no merge authorization\n",
 		obs.Pull, obs.Run, obs.Attempt, obs.Status, obs.Conclusion, obs.RunAssociationVerified)
 	if obs.Status != "completed" || obs.Conclusion == "success" {
@@ -393,7 +393,7 @@ func writeCairnPRCIObservation(out io.Writer, obs review.PRCIObservation) {
 		}
 		switch job.Conclusion {
 		case "failure", "timed_out", "startup_failure", "cancelled", "action_required":
-			fmt.Fprintf(out, "  job %s: %s https://github.com/fxbin/cairn/actions/runs/%d/job/%d\n",
+			fmt.Fprintf(out, "  job %s: %s https://github.com/fxbin/yifold/actions/runs/%d/job/%d\n",
 				job.Name, job.Conclusion, obs.Run, job.ID)
 		}
 	}

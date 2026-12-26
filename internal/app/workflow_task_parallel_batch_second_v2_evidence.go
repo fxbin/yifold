@@ -16,22 +16,22 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/fxbin/cairn/internal/app/internal/parallelcompat"
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/app/internal/parallelcompat"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 const (
-	taskParallelBatchSecondRunMediaTypeV2     = "application/vnd.cairn.task-parallel-batch-second-run-v2+json"
-	taskParallelBatchSecondProgramMediaTypeV2 = "application/vnd.cairn.task-parallel-batch-second-program-v2+json"
+	taskParallelBatchSecondRunMediaTypeV2     = "application/vnd.yifold.task-parallel-batch-second-run-v2+json"
+	taskParallelBatchSecondProgramMediaTypeV2 = "application/vnd.yifold.task-parallel-batch-second-program-v2+json"
 
 	taskParallelBatchSecondMaterialMaxBytesV2 = 4096
 	taskParallelBatchSecondRootTaskMaxBytesV2 = 16 * 1024
 	taskParallelBatchSecondRunLinkMaxBytesV2  = 16 * 1024
-	taskParallelBatchSecondHistoryOpenV2      = "[CAIRN_PREDECESSOR_MATERIAL_V1"
-	taskParallelBatchSecondHistoryCloseV2     = "[/CAIRN_PREDECESSOR_MATERIAL_V1]"
+	taskParallelBatchSecondHistoryOpenV2      = "[YIFOLD_PREDECESSOR_MATERIAL_V1"
+	taskParallelBatchSecondHistoryCloseV2     = "[/YIFOLD_PREDECESSOR_MATERIAL_V1]"
 )
 
 func isTaskParallelBatchSecondRunMediaV2(media string) bool {
@@ -150,7 +150,7 @@ func taskParallelBatchSecondExpectedRootTaskV2(identity workflow.TaskParallelBat
 		index = 1
 	}
 	base := d.Nodes[index].Prompt
-	if d.Nodes[index].ID != stepID || !d.Nodes[index].ReadOnly || strings.Contains(base, "CAIRN_PREDECESSOR_MATERIAL_V1") || !taskParallelBatchSecondExactTaskTextV2(base) {
+	if d.Nodes[index].ID != stepID || !d.Nodes[index].ReadOnly || strings.Contains(base, "YIFOLD_PREDECESSOR_MATERIAL_V1") || !taskParallelBatchSecondExactTaskTextV2(base) {
 		return "", nil, ErrStateCorrupt
 	}
 	if index == 1 {

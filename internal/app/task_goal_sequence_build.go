@@ -10,7 +10,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/fxbin/cairn/internal/capabilities/task"
+	"github.com/fxbin/yifold/internal/capabilities/task"
 )
 
 // GoalSequenceItem 明确选择目标标准、子任务及其计划的两级修订；不自动采用较新的版本。

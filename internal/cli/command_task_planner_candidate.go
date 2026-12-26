@@ -12,7 +12,7 @@ import (
 	"io"
 	"os"
 
-	"github.com/fxbin/cairn/internal/app"
+	"github.com/fxbin/yifold/internal/app"
 )
 
 // taskPlannerCandidate 解析本地规划候选并核对精确任务版本。

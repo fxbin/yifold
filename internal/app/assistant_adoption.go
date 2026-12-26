@@ -13,9 +13,9 @@ import (
 	"os"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/capabilities/workbench/assistant"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/capabilities/workbench/assistant"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 // loadDiscovery 在任何读取操作前要求外部编号与存储身份、原输入摘要一致。

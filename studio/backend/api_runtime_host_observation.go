@@ -10,9 +10,9 @@ import (
 	"context"
 	"path/filepath"
 
-	"github.com/fxbin/cairn/internal/app"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 // RuntimeHostObservationRequest 只定位 Studio 默认状态根内已存在的运行。

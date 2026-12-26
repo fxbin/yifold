@@ -14,8 +14,8 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 // probeEvidenceSchemaVersion 是 ProviderProbeEvidence 的当前合同版本。
@@ -31,7 +31,7 @@ const probeContractVersion = 1
 const CurrentProbeContractVersion = probeContractVersion
 
 // evidenceFingerprintPrefix 是探测证据内容指纹的版本化域前缀。
-const evidenceFingerprintPrefix = "cairn-provider-probe-evidence-v1"
+const evidenceFingerprintPrefix = "yifold-provider-probe-evidence-v1"
 
 // 观测三态与结果词表（D12）：not_observed 表示本次探测未检验该维度，绝不
 // 与"实测为假"混淆。

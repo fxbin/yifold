@@ -39,8 +39,7 @@ func normalizePayload(eventType EventType, raw json.RawMessage) (json.RawMessage
 }
 
 // validatePayload 拒绝未知事件种类、版本不符、schema 外字段或类型与语义
-// 不合法的 payload。信封版本策略为单一 SchemaVersion + 可选字段演进
-// （ADR-0007），不按 payload_version 分叉实现。
+// 不合法的 payload。信封版本策略为单一 SchemaVersion + 可选字段演进，不按 payload_version 分叉实现。
 func validatePayload(eventType EventType, raw json.RawMessage) error {
 	object, _, err := validatePayloadShape(eventType, raw)
 	if err != nil {

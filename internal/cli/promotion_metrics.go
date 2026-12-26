@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"sort"
 
-	"github.com/fxbin/cairn/internal/app"
-	"github.com/fxbin/cairn/internal/benchmark"
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/benchmark"
 )
 
 // extractSuiteMetricSummary 从字节摘要校验过的套件结果正文提取闭合指标比

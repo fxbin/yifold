@@ -11,7 +11,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/fxbin/cairn/internal/app"
+	"github.com/fxbin/yifold/internal/app"
 )
 
 // workflowBuilderDataSeries 预览精确数据周期或明确启动一次有限前台等待。

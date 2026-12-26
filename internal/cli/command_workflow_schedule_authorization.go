@@ -12,7 +12,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/fxbin/cairn/internal/app"
+	"github.com/fxbin/yifold/internal/app"
 )
 
 // workflowScheduleAuthorizationPreview 展示待审阅的一次性范围，明确不执行。

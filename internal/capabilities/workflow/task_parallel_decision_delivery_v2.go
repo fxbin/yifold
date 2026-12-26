@@ -16,9 +16,9 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 const (
@@ -81,7 +81,7 @@ func TaskParallelDecisionDeliveryWorkflowIDV2(i TaskParallelDecisionDeliveryIden
 		i.Definition.Validate() != nil || i.Definition.ID != DefinitionID(TaskParallelPlanDefinitionPrefix+i.TaskID) || i.Definition.Artifact.Bytes <= 0 || i.Definition.Artifact.Bytes > MaxDefinitionArtifactBytes {
 		return "", errDecisionDeliveryV2
 	}
-	d, e := canonicaljson.Fingerprint("cairn-task-parallel-decision-delivery-identity-v2", i)
+	d, e := canonicaljson.Fingerprint("yifold-task-parallel-decision-delivery-identity-v2", i)
 	if e != nil {
 		return "", e
 	}
@@ -114,7 +114,7 @@ func (p TaskParallelDecisionDeliveryCreatedPayloadV2) IdentityV2(workspace strin
 // TaskParallelDecisionDeliveryExecutionDigestV2 固定本世代创建声明及 Host epoch。
 func TaskParallelDecisionDeliveryExecutionDigestV2(wid ID, workspace string, p TaskParallelDecisionDeliveryCreatedPayloadV2) (string, error) {
 	p.ExecutionDigest = ""
-	return canonicaljson.Fingerprint("cairn-task-parallel-decision-delivery-execution-v2", struct {
+	return canonicaljson.Fingerprint("yifold-task-parallel-decision-delivery-execution-v2", struct {
 		Workflow  ID
 		Workspace string
 		Created   TaskParallelDecisionDeliveryCreatedPayloadV2
@@ -144,7 +144,7 @@ func (s WorkerDecisionDeliverySourceV2) Digest() (string, error) {
 	if s.Roots[0].RunID == s.Roots[1].RunID || s.Roots[0].Output.SHA256 == s.Roots[1].Output.SHA256 {
 		return "", errDecisionDeliveryV2
 	}
-	return canonicaljson.Fingerprint("cairn-task-parallel-decision-delivery-source-v2", s)
+	return canonicaljson.Fingerprint("yifold-task-parallel-decision-delivery-source-v2", s)
 }
 
 // TaskParallelDecisionDeliveryQuestionPayloadV2 只记录已从原研究输出独立核实的问题。
@@ -685,7 +685,7 @@ func (s *TaskParallelDecisionDeliverySnapshotV2) WaveDigestV2(p TaskParallelDeci
 		return "", errDecisionDeliveryV2
 	}
 	p.ClaimDigest = ""
-	return canonicaljson.Fingerprint("cairn-task-parallel-decision-delivery-wave-v2", struct {
+	return canonicaljson.Fingerprint("yifold-task-parallel-decision-delivery-wave-v2", struct {
 		Workflow        ID
 		Workspace       string
 		Sequence        uint64
@@ -731,7 +731,7 @@ func TaskParallelDecisionDeliveryApprovalScopeDigestV2(step string) (string, err
 		return "", err
 	}
 	h, n := TaskParallelDecisionDeliveryExpectedMarkerV2()
-	return canonicaljson.Fingerprint("cairn-task-parallel-decision-delivery-approval-scope-v2", struct {
+	return canonicaljson.Fingerprint("yifold-task-parallel-decision-delivery-approval-scope-v2", struct {
 		Step, Arguments, TargetSHA256 string
 		TargetBytes                   int64
 	}{step, decisionDeliveryHashV2(raw), h, n})
@@ -742,7 +742,7 @@ func TaskParallelDecisionDeliveryApprovalDigestV2(d TaskParallelDecisionDelivery
 	if !d.Approve || !taskParallelReasonV2(d.Reason) {
 		return "", errDecisionDeliveryV2
 	}
-	return canonicaljson.Fingerprint("cairn-task-parallel-decision-delivery-approval-v2", d)
+	return canonicaljson.Fingerprint("yifold-task-parallel-decision-delivery-approval-v2", d)
 }
 
 // receiptUniqueV2 保留每次已观察物理制品独立身份。

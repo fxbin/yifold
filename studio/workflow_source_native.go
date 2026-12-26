@@ -11,10 +11,10 @@ package main
 import (
 	"os"
 
-	desktop "github.com/fxbin/cairn/studio/backend"
+	desktop "github.com/fxbin/yifold/studio/backend"
 )
 
 // newStudioService 只允许原生模式显式启用指定的候选与数据预设。
 func newStudioService(api *desktop.API) *desktop.Service {
-	return desktop.NewServiceWithNamedBuilderAgentSource(api, os.Getenv("CAIRN_STUDIO_DRAFT_PROVIDER"), os.Getenv("CAIRN_STUDIO_MODEL_DATA_PROVIDER"), os.Getenv("CAIRN_STUDIO_AGENT_PROVIDER"))
+	return desktop.NewServiceWithNamedBuilderAgentSource(api, os.Getenv("YIFOLD_STUDIO_DRAFT_PROVIDER"), os.Getenv("YIFOLD_STUDIO_MODEL_DATA_PROVIDER"), os.Getenv("YIFOLD_STUDIO_AGENT_PROVIDER"))
 }

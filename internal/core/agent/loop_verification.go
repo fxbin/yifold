@@ -13,12 +13,12 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/domain"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
-const automaticVerificationResponse = "Cairn runtime: frozen verification passed after successful apply_patch."
+const automaticVerificationResponse = "YiFold runtime: frozen verification passed after successful apply_patch."
 
 // VerificationCommand 是 Loop 在完成前按配置执行的冻结命令。
 type VerificationCommand struct {
@@ -81,7 +81,7 @@ func (loop *Loop) runVerification(ctx context.Context, projection *domain.RunPro
 		}
 		return nil
 	}
-	// 冻结计划无命令时一律以 OK:false 完成（ADR-0017：完成与可信分离）。
+	// 冻结计划无命令时一律以 OK:false 完成（完成与可信分离）。
 	// 有命令时必须真实执行，包括 last_mutation_seq==0：零变更不能跳过验证，
 	// 否则模型可在未修复时拿到可信完成（发布阻断）。
 	if len(loop.Verification) == 0 {
@@ -108,7 +108,7 @@ func (loop *Loop) runVerification(ctx context.Context, projection *domain.RunPro
 	return loop.runVerificationCommands(ctx, projection, input, turnID, verificationID, planRef, plan.CommandsFingerprint, 0, observation, projection.LastMutationSeq)
 }
 
-// finishUnverifiedRun 处理"有工作区变更但未配置验证命令"的完成（ADR-0017）：
+// finishUnverifiedRun 处理"有工作区变更但未配置验证命令"的完成：
 // 完成事实与可信等级分离——如实发出零命令验证的 started 与 finished
 // {OK:false}（变更未经验证），随后按既有路径落 run_completed。完成可信
 // 判定公式将自动把该完成归为不可信，证据等级不弱化。
@@ -496,7 +496,7 @@ func (loop *Loop) completeAutomaticVerification(ctx context.Context, projection 
 }
 
 // completionResponse 返回已持久化的模型最终消息；自动验证没有模型最终文本时，
-// 返回可辨识的 Cairn 运行时结论。
+// 返回可辨识的 YiFold 运行时结论。
 func (loop *Loop) completionResponse(projection domain.RunProjection) string {
 	if strings.TrimSpace(projection.LastAssistantMessage) != "" {
 		return projection.LastAssistantMessage

@@ -17,8 +17,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 const (
@@ -30,7 +30,7 @@ const (
 	ProjectVerificationPairMaxCommandsV1  = 2
 	ProjectVerificationPairMaxPlanBytesV1 = 128 << 10
 
-	projectVerificationPairDomainV1          = "cairn.workflow.offline-project-verification-pair.v1"
+	projectVerificationPairDomainV1          = "yifold.workflow.offline-project-verification-pair.v1"
 	projectVerificationPairMaxFilesV1        = 64
 	projectVerificationPairMaxArgvV1         = 64
 	projectVerificationPairMaxArgBytesV1     = 4 << 10

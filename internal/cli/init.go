@@ -14,7 +14,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/app"
+	"github.com/fxbin/yifold/internal/app"
 )
 
 // defaultProviderKeyEnv 是向导的密钥环境变量名默认值：语义中性，不预设厂

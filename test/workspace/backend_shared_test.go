@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 // sharedVersion 是共享目录后端的一个版本视图。

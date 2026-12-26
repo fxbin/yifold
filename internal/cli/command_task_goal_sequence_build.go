@@ -13,7 +13,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/app"
+	"github.com/fxbin/yifold/internal/app"
 )
 
 // taskBuildGoalSequence 向 stdout 输出既有已保存计划的有序版本锚点，可在同一调用中按原交接入口复核并导出。

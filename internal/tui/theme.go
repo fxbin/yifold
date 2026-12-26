@@ -15,7 +15,7 @@ type themeName struct {
 	label string
 }
 
-// builtinThemes 是内置主题清单（切换顺序即清单顺序）：default 采用与 Cairn
+// builtinThemes 是内置主题清单（切换顺序即清单顺序）：default 采用与 YiFold
 // Studio 一致的 Paper Stone / Basalt Night 自适应色板；classic 保留基础 ANSI
 // 调色板；mono 去色保留排版强调，适配无色终端与抓屏管道；light 针对浅色终端提升对比度。
 var builtinThemes = []themeName{

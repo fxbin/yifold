@@ -14,7 +14,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/app"
+	"github.com/fxbin/yifold/internal/app"
 )
 
 // workflowIsolatedRehearsal 只接收离线排练选项，拒绝任何工作区或 Provider 参数。
@@ -63,9 +63,9 @@ func (command Command) workflowIsolatedRehearsal(ctx context.Context, arguments 
 	} else if *retain {
 		if result.Candidate != nil {
 			fmt.Fprintf(command.Stdout, "Synthetic candidate %s (tree %s, parent %s); no human acceptance or publication.\n", result.Candidate.Commit, result.Candidate.Tree, result.Candidate.ParentCommit)
-			fmt.Fprintf(command.Stdout, "To recheck this candidate: cairn workflow isolated-candidate-status %s\n", result.LaunchID)
+			fmt.Fprintf(command.Stdout, "To recheck this candidate: yifold workflow isolated-candidate-status %s\n", result.LaunchID)
 		}
-		fmt.Fprintf(command.Stdout, "Offline rehearsal %s reached %s. To inspect it, run: cairn workflow isolated-status %s\n", result.LaunchID, result.Phase, result.LaunchID)
+		fmt.Fprintf(command.Stdout, "Offline rehearsal %s reached %s. To inspect it, run: yifold workflow isolated-status %s\n", result.LaunchID, result.Phase, result.LaunchID)
 	} else {
 		fmt.Fprintf(command.Stdout, "Offline synthetic workflow %s reached %s; no human acceptance was recorded. Temporary workspace removed.\n", result.WorkflowID, result.Phase)
 	}

@@ -11,7 +11,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
 )
 
 // BuilderScheduleDryRun 固定一个虚拟时段与它的只读图演练。

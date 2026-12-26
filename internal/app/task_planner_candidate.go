@@ -12,7 +12,7 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/fxbin/cairn/internal/app/internal/taskplan"
+	"github.com/fxbin/yifold/internal/app/internal/taskplan"
 )
 
 const TaskPlannerCandidateMaxBytes = taskplan.MaxBytes
@@ -41,7 +41,7 @@ func (service Service) PreviewTaskPlannerCandidate(ctx context.Context, scope Ta
 	if err != nil {
 		return TaskPlannerCandidate{}, err
 	}
-	sum := sha256.Sum256(append([]byte("cairn-task-planner-draft-v1\x00"), body...))
+	sum := sha256.Sum256(append([]byte("yifold-task-planner-draft-v1\x00"), body...))
 	candidate.CandidateDigest = fmt.Sprintf("sha256:%x", sum)
 	return candidate, nil
 }

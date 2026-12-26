@@ -17,8 +17,8 @@ import (
 	"os"
 	"time"
 
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	workflowsqlite "github.com/fxbin/cairn/internal/capabilities/workflow/storage/sqlite"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	workflowsqlite "github.com/fxbin/yifold/internal/capabilities/workflow/storage/sqlite"
 )
 
 const (
@@ -41,7 +41,7 @@ func sealBuilderAgentSeriesExit(exit builderAgentSeriesExit) (string, []byte, er
 	if err != nil {
 		return "", nil, err
 	}
-	sum := sha256.Sum256(append([]byte("cairn-builder-agent-series-exit-v1\x00"), raw...))
+	sum := sha256.Sum256(append([]byte("yifold-builder-agent-series-exit-v1\x00"), raw...))
 	return fmt.Sprintf("sha256:%x", sum), raw, nil
 }
 

@@ -13,7 +13,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/canonicaljson"
 )
 
 const (
@@ -26,7 +26,7 @@ const (
 	// MaxAcceptanceStatementBytes 限制单条标准正文的字节数。
 	MaxAcceptanceStatementBytes = 2 << 10
 	// acceptanceDigestPrefix 是合同摘要的版本化域前缀。
-	acceptanceDigestPrefix = "cairn-acceptance-contract-v1"
+	acceptanceDigestPrefix = "yifold-acceptance-contract-v1"
 )
 
 var acceptanceIdentifier = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`)

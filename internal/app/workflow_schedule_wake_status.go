@@ -13,8 +13,8 @@ import (
 	"fmt"
 	"time"
 
-	workflowsqlite "github.com/fxbin/cairn/internal/capabilities/workflow/storage/sqlite"
-	"github.com/fxbin/cairn/internal/config"
+	workflowsqlite "github.com/fxbin/yifold/internal/capabilities/workflow/storage/sqlite"
+	"github.com/fxbin/yifold/internal/config"
 )
 
 // WorkflowScheduleWakeStatus 是诊断快照，不携带授权摘要，也不保证当前任务仍可执行。

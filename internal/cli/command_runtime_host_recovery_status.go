@@ -8,8 +8,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/fxbin/cairn/internal/app"
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 const runtimeHostRecoveryStatusUsage = "<run-id> --operation <id> (--started-hash <sha256> | --locate-start) --workspace <path> --state-dir <path>"
@@ -18,7 +18,7 @@ const runtimeHostRecoveryStatusUsage = "<run-id> --operation <id> (--started-has
 func (command Command) runtimeHostRecovery(ctx context.Context, args []string) int {
 	const label = "runtime-host recovery status"
 	if len(args) == 0 || args[0] != "status" {
-		fmt.Fprintf(command.Stderr, "Usage: cairn %s %s [--json]\n", label, runtimeHostRecoveryStatusUsage)
+		fmt.Fprintf(command.Stderr, "Usage: yifold %s %s [--json]\n", label, runtimeHostRecoveryStatusUsage)
 		return ExitUsage
 	}
 	flags := command.appFlags(label, runtimeHostRecoveryStatusUsage)

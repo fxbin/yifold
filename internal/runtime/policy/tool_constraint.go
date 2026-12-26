@@ -10,7 +10,7 @@ package policy
 import (
 	"errors"
 
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 // ToolConstraint 只观察工具名和当前效果，不接收审批身份或执行能力。

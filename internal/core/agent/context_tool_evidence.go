@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	"encoding/json"
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 // checkpointReadEvidence 是成功读取回执中的历史字节定位，不从正文长度推断范围。

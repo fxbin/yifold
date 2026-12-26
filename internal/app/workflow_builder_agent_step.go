@@ -13,7 +13,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
 )
 
 // BuilderAgentStepReview 绑定下一未派发只读 Worker 的目标、输入与当前实例位置，不展示产物正文。

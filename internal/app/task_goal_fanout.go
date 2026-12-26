@@ -20,9 +20,9 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 const (
@@ -30,7 +30,7 @@ const (
 	GoalFanoutMaxLanes     = 6
 	goalFanoutRequestLimit = 60
 	// goalFanoutNoCredential 是准入身份占位符，扇出运行绝不从该引用读取密钥。
-	goalFanoutNoCredential = "CAIRN_LOCAL_FANOUT_NO_KEY"
+	goalFanoutNoCredential = "YIFOLD_LOCAL_FANOUT_NO_KEY"
 )
 
 // GoalFanoutItem 指明独立工作区的一个原目标交接。交接本身不授权启动。
@@ -208,7 +208,7 @@ func (service Service) prepareGoalFanout(ctx context.Context, items []GoalFanout
 	if err != nil {
 		return GoalFanoutReview{}, nil, err
 	}
-	review.Digest = fmt.Sprintf("sha256:%x", sha256.Sum256(append([]byte("cairn-goal-first-worker-fanout-v1\x00"), raw...)))
+	review.Digest = fmt.Sprintf("sha256:%x", sha256.Sum256(append([]byte("yifold-goal-first-worker-fanout-v1\x00"), raw...)))
 	return review, lanes, nil
 }
 

@@ -12,8 +12,8 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 // ReplayContributor 以固定事件顺序恢复能力投影；初始化和逐事件接纳都不得执行工具或连接外部服务。

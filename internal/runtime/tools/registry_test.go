@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	"encoding/json"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 // staticSpecTool 是返回固定规格的测试替身工具，执行路径不在本测试覆盖面。

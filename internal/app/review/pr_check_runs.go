@@ -1,4 +1,4 @@
-// [INPUT]: 固定的 Cairn PR、运行、尝试及 PR 两端的提交。
+// [INPUT]: 固定的 YiFold PR、运行、尝试及 PR 两端的提交。
 // [OUTPUT]: 匿名 GitHub 元数据中的作业与检查关联；不认证检出提交、工作流内容或合并资格。
 // [POS]: 只读取固定公开仓库，不读凭据、日志或制品。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -29,13 +29,13 @@ type PRCheckRunObservation struct {
 	Checks       []PRCheckRunLink `json:"checks"`
 }
 
-// ObserveCairnPRCheckRuns 只在匿名元数据可完整核对时返回四个检查关联，沿用已有的 PR 关联状态。
-func ObserveCairnPRCheckRuns(ctx context.Context, pull, run, attempt uint64, head, base string) (PRCheckRunObservation, error) {
-	return observeCairnPRChecks(ctx, pull, run, attempt, head, base, false, nil)
+// ObserveYiFoldPRCheckRuns 只在匿名元数据可完整核对时返回四个检查关联，沿用已有的 PR 关联状态。
+func ObserveYiFoldPRCheckRuns(ctx context.Context, pull, run, attempt uint64, head, base string) (PRCheckRunObservation, error) {
+	return observeYiFoldPRChecks(ctx, pull, run, attempt, head, base, false, nil)
 }
 
-// observeCairnPRChecks 复用同一轮作业与检查读取，可选收紧合并前的身份要求。
-func observeCairnPRChecks(ctx context.Context, pull, run, attempt uint64, head, base string, premerge bool, catalog func(func(string, any) error, auditActionsRun, []auditActionsJob, []PRCheckRunLink) error) (PRCheckRunObservation, error) {
+// observeYiFoldPRChecks 复用同一轮作业与检查读取，可选收紧合并前的身份要求。
+func observeYiFoldPRChecks(ctx context.Context, pull, run, attempt uint64, head, base string, premerge bool, catalog func(func(string, any) error, auditActionsRun, []auditActionsJob, []PRCheckRunLink) error) (PRCheckRunObservation, error) {
 	var out PRCheckRunObservation
 	if pull == 0 || run == 0 || attempt == 0 || pull > math.MaxInt64 || run > math.MaxInt64 || attempt > math.MaxInt64 ||
 		!ValidGitObject(head) || !ValidGitObject(base) || head == base {
@@ -45,13 +45,13 @@ func observeCairnPRChecks(ctx context.Context, pull, run, attempt uint64, head, 
 	if premerge || catalog != nil {
 		expected = &prCIExpectation{base: base, attempt: attempt, premerge: premerge}
 	}
-	observation, err := observeCairnPRCI(ctx, pull, run, head, expected, func(get func(string, any) error, pr auditPullRef, rr auditActionsRun, jobs []auditActionsJob) error {
+	observation, err := observeYiFoldPRCI(ctx, pull, run, head, expected, func(get func(string, any) error, pr auditPullRef, rr auditActionsRun, jobs []auditActionsJob) error {
 		if pr.Base.SHA != base || rr.Attempt != attempt {
 			return prCIError{ErrPRCIStale, "base or attempt differs from check-run anchors"}
 		}
 		var err error
 		out.CheckSuiteID = rr.CheckSuite
-		out.Checks, err = collectCairnCheckRunLinks(get, rr, jobs)
+		out.Checks, err = collectYiFoldCheckRunLinks(get, rr, jobs)
 		if err != nil || catalog == nil {
 			return err
 		}
@@ -80,8 +80,8 @@ type auditCheckRun struct {
 	} `json:"check_suite"`
 }
 
-// collectCairnCheckRunLinks 从固定端点核对同轮四个必需检查。
-func collectCairnCheckRunLinks(get func(string, any) error, rr auditActionsRun, jobs []auditActionsJob) ([]PRCheckRunLink, error) {
+// collectYiFoldCheckRunLinks 从固定端点核对同轮四个必需检查。
+func collectYiFoldCheckRunLinks(get func(string, any) error, rr auditActionsRun, jobs []auditActionsJob) ([]PRCheckRunLink, error) {
 	missing := prCIError{ErrPRCIUnverified, "incomplete GitHub check-run identity"}
 	mismatch := prCIError{ErrPRCIStale, "GitHub check-run identity mismatch"}
 	if rr.CheckSuite == 0 || rr.CheckSuite > math.MaxInt64 || rr.Status != "completed" || rr.Conclusion != "success" {
@@ -90,7 +90,7 @@ func collectCairnCheckRunLinks(get func(string, any) error, rr auditActionsRun, 
 	pending := map[string]bool{"gate": true, "frontend": true, "desktop": true, "bwrap-e2e": true}
 	checkIDs := map[uint64]bool{}
 	links := make([]PRCheckRunLink, 0, len(pending))
-	const prefix = "https://api.github.com/repos/fxbin/cairn/check-runs/"
+	const prefix = "https://api.github.com/repos/fxbin/yifold/check-runs/"
 	extended := false
 	for _, job := range jobs {
 		if job.Name == "extended" {
@@ -116,7 +116,7 @@ func collectCairnCheckRunLinks(get func(string, any) error, rr auditActionsRun, 
 		}
 		if check.ID != id || check.Name != job.Name || check.Head != job.Head || check.Status != job.Status ||
 			check.Conclusion != job.Conclusion || check.App.Slug != "github-actions" || check.CheckSuite.ID != rr.CheckSuite ||
-			check.Details != fmt.Sprintf("https://github.com/fxbin/cairn/actions/runs/%d/job/%d", rr.ID, job.ID) {
+			check.Details != fmt.Sprintf("https://github.com/fxbin/yifold/actions/runs/%d/job/%d", rr.ID, job.ID) {
 			return nil, mismatch
 		}
 		delete(pending, job.Name)

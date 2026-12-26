@@ -10,8 +10,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/app"
-	"github.com/fxbin/cairn/internal/config"
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/config"
 )
 
 // generationUnsupportedText 是摘要中表达全块未声明的固定文本。

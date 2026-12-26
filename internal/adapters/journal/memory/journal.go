@@ -6,8 +6,8 @@ import (
 	"sort"
 	"sync"
 
-	"github.com/fxbin/cairn/internal/domain"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 // Journal 是用于测试和进程内运行的并发安全内存事件日志。

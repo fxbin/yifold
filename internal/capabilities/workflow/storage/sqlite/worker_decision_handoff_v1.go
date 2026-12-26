@@ -19,8 +19,8 @@ import (
 	"path/filepath"
 	"syscall"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
 )
 
 const (

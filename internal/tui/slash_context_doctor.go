@@ -10,8 +10,8 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
-	"github.com/fxbin/cairn/internal/app"
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 // appendContextBudget 投影上下文预算与压缩策略（只读配置，不触发压缩）。
@@ -96,9 +96,9 @@ func (console *RunConsole) appendSecurityPolicy() {
 		return
 	}
 	if app.IsWorkspaceExplicitlyUntrusted(root) {
-		console.appendLine(warnStyle.Render("  工作区信任: 显式拒绝（.cairn-untrusted 存在）"))
+		console.appendLine(warnStyle.Render("  工作区信任: 显式拒绝（.yifold-untrusted 存在）"))
 	} else if app.IsWorkspaceTrusted(root) {
-		console.appendLine(dimStyle.Render("  工作区信任: 显式信任（.cairn-trusted）"))
+		console.appendLine(dimStyle.Render("  工作区信任: 显式信任（.yifold-trusted）"))
 	} else {
 		console.appendLine(dimStyle.Render("  工作区信任: 默认信任（无显式标记）"))
 	}

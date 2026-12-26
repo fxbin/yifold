@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fxbin/cairn/internal/app"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 type reviewProvider func(context.Context, ports.ModelRequest, func(ports.ModelEvent) error) error

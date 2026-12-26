@@ -10,8 +10,8 @@ import (
 	"context"
 	"fmt"
 
-	goalview "github.com/fxbin/cairn/internal/app/internal/goal"
-	"github.com/fxbin/cairn/internal/capabilities/task"
+	goalview "github.com/fxbin/yifold/internal/app/internal/goal"
+	"github.com/fxbin/yifold/internal/capabilities/task"
 )
 
 // GoalCriterionCoverage 保留每项标准的只读计数。

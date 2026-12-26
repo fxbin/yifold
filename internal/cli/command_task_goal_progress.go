@@ -10,7 +10,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/fxbin/cairn/internal/app"
+	"github.com/fxbin/yifold/internal/app"
 )
 
 // taskGoalProgress 展示已核验前缀、当前待复核或阻塞项及尚未核验的后续项。

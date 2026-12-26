@@ -19,9 +19,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/app/delivery"
-	"github.com/fxbin/cairn/internal/capabilities/task"
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/app/delivery"
+	"github.com/fxbin/yifold/internal/capabilities/task"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
 )
 
 // TaskPlan 是供用户审阅的标准化模板。摘要绑定工作区、任务及模板版本。
@@ -239,7 +239,7 @@ func reviewedTaskPlan(current task.Task, revision uint64, definition WorkflowDef
 		if err := definition.ValidateTaskParallelV2(); err != nil {
 			return TaskPlan{}, err
 		}
-		body = append([]byte("cairn-task-plan-parallel-v2\x00"), body...)
+		body = append([]byte("yifold-task-plan-parallel-v2\x00"), body...)
 	}
 	plan.Digest = fmt.Sprintf("sha256:%x", sha256.Sum256(body))
 	return plan, nil

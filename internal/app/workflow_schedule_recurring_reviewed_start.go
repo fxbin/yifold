@@ -10,8 +10,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	"github.com/fxbin/cairn/internal/config"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/config"
 )
 
 // ReviewedRecurringStartOptions 固定周期归属和两种独立的摘要。

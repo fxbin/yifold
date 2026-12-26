@@ -16,11 +16,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fxbin/cairn/internal/capabilities/memory"
-	"github.com/fxbin/cairn/internal/capabilities/task"
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/capabilities/memory"
+	"github.com/fxbin/yifold/internal/capabilities/task"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 // AcceptedTaskCriterion 锚定通过的标准与独立审查证据，不能用来证明经验收益。
@@ -134,7 +134,7 @@ func (service Service) reviewTaskMemory(ctx context.Context, scope TaskScope, ha
 	raw, err := json.Marshal(struct {
 		Domain, StateDir string
 		Review           TaskMemoryReview
-	}{"cairn-accepted-task-run-memory-v1", scope.StateDir, view})
+	}{"yifold-accepted-task-run-memory-v1", scope.StateDir, view})
 	if err != nil {
 		return TaskMemoryReview{}, memory.Candidate{}, err
 	}

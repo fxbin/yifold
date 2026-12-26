@@ -17,9 +17,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 // TestAssembleBootReleasesLockOnContention 锁定生命周期顺序：第二个 Boot 在锁
@@ -160,7 +160,7 @@ func TestCapabilityManifestIsSingleProjection(t *testing.T) {
 		t.Fatal(err)
 	}
 	configPath := filepath.Join(workspace, ".agent", "config.yaml")
-	yaml := "version: 2\nprovider:\n  id: custom\n  admission: optional\n  base_url: https://provider.test/v1\n  model: m1\n  api_key_env: CAIRN_AB3_KEY\n  capability:\n    tool_calls: true\n    streaming_usage: true\n  request_timeout: 30s\nsandbox:\n  backend: docker\n  docker_image: alpine:3.21\nverification:\n  commands:\n    - argv: [\"/usr/bin/true\"]\n"
+	yaml := "version: 2\nprovider:\n  id: custom\n  admission: optional\n  base_url: https://provider.test/v1\n  model: m1\n  api_key_env: YIFOLD_AB3_KEY\n  capability:\n    tool_calls: true\n    streaming_usage: true\n  request_timeout: 30s\nsandbox:\n  backend: docker\n  docker_image: alpine:3.21\nverification:\n  commands:\n    - argv: [\"/usr/bin/true\"]\n"
 	if err := os.WriteFile(configPath, []byte(yaml), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -241,23 +241,23 @@ func TestCompositionRootDependencyDirection(t *testing.T) {
 		return imports
 	}
 	for _, imported := range collectImports("../domain") {
-		if strings.HasPrefix(imported, "github.com/fxbin/cairn/internal/") {
+		if strings.HasPrefix(imported, "github.com/fxbin/yifold/internal/") {
 			t.Fatalf("domain must not depend on internal packages, found %q", imported)
 		}
 	}
 	allowedAdapters := map[string]bool{
-		"github.com/fxbin/cairn/internal/adapters/mcpclient":                  true,
-		"github.com/fxbin/cairn/internal/adapters/journal/sqlite":             true,
-		"github.com/fxbin/cairn/internal/adapters/provider/openaicompat":      true,
-		"github.com/fxbin/cairn/internal/adapters/provider/anthropicmessages": true,
-		"github.com/fxbin/cairn/internal/adapters/provider/openairesponses":   true,
-		"github.com/fxbin/cairn/internal/adapters/provider/geminigen":         true,
+		"github.com/fxbin/yifold/internal/adapters/mcpclient":                  true,
+		"github.com/fxbin/yifold/internal/adapters/journal/sqlite":             true,
+		"github.com/fxbin/yifold/internal/adapters/provider/openaicompat":      true,
+		"github.com/fxbin/yifold/internal/adapters/provider/anthropicmessages": true,
+		"github.com/fxbin/yifold/internal/adapters/provider/openairesponses":   true,
+		"github.com/fxbin/yifold/internal/adapters/provider/geminigen":         true,
 	}
 	for _, imported := range collectImports(".") {
-		if strings.HasPrefix(imported, "github.com/fxbin/cairn/internal/adapters/") && !allowedAdapters[imported] {
+		if strings.HasPrefix(imported, "github.com/fxbin/yifold/internal/adapters/") && !allowedAdapters[imported] {
 			t.Fatalf("composition root references non-allowlisted adapter %q", imported)
 		}
-		if strings.HasPrefix(imported, "github.com/fxbin/cairn/internal/cli") {
+		if strings.HasPrefix(imported, "github.com/fxbin/yifold/internal/cli") {
 			t.Fatalf("app must not depend on the CLI package, found %q", imported)
 		}
 	}

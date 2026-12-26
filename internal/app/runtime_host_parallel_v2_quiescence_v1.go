@@ -18,12 +18,12 @@ import (
 	"reflect"
 	"slices"
 
-	hostctrl "github.com/fxbin/cairn/internal/app/internal/host"
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/capabilities/task"
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	"github.com/fxbin/cairn/internal/domain"
-	"github.com/fxbin/cairn/internal/runtime/lock"
+	hostctrl "github.com/fxbin/yifold/internal/app/internal/host"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/capabilities/task"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/runtime/lock"
 )
 
 const runtimeHostV2QuiescenceFile = "quiesced-evidence-v1.json"
@@ -147,7 +147,7 @@ func (service Service) readRuntimeHostV2QuiescenceFacts(ctx context.Context, sco
 	}
 	s := read.Snapshot
 	// 当前首段只接受原两研究根无重试成功的精确六事件链，绝不把其他分支读作静止。
-	if s.HeadSeq != 6 || s.Finished || s.Created.HostLaunch.LaunchSHA256 != taskParallelEvidenceDigestV2([]byte("cairn-host-launch-v1:"+hostID)) ||
+	if s.HeadSeq != 6 || s.Finished || s.Created.HostLaunch.LaunchSHA256 != taskParallelEvidenceDigestV2([]byte("yifold-host-launch-v1:"+hostID)) ||
 		s.Created.HostLaunch.PreparedRevision+1 != revision || s.Created.GoalSequenceDigest != goalSeq || s.HeadHash != v.Workflow.ParallelV2.HeadHash || v.Workflow.Sequence != s.HeadSeq ||
 		!slices.Equal(s.ReadyNodes, []string{"worker"}) || len(s.Nodes) != 6 || !validIssueDigest(s.RootObservation) {
 		return empty, ErrTaskConflict

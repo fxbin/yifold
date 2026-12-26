@@ -9,8 +9,8 @@ import (
 	"os"
 	"testing"
 
-	"github.com/fxbin/cairn/internal/domain"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 // TestOperationLivenessNeedsExactEvidence 检查启动锚点、范围与持久终态的优先级。

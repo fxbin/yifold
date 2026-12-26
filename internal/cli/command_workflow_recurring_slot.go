@@ -10,7 +10,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/fxbin/cairn/internal/app"
+	"github.com/fxbin/yifold/internal/app"
 )
 
 // workflowRecurringSlot 区分只读检查与显式准备；失败时保留已有持久领取提示。

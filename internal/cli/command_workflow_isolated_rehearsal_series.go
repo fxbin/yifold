@@ -13,7 +13,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/fxbin/cairn/internal/app"
+	"github.com/fxbin/yifold/internal/app"
 )
 
 // isolatedRehearsalSlotApproval 把本次冻结清单与前台时隙一同展示。

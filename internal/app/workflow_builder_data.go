@@ -12,7 +12,7 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
 )
 
 // BuilderDataParallelLimit 是调用端可展示的本地数据并行上限。
@@ -118,7 +118,7 @@ func (service Service) compileBuilderDataWaves(ctx context.Context, scope Workfl
 		return BuilderDataReview{}, workflow.BuilderDataPlan{}, err
 	}
 	review.MaxParallel = limit
-	review.Digest, err = builderDataReviewDigest("cairn-builder-local-waves-v1", review)
+	review.Digest, err = builderDataReviewDigest("yifold-builder-local-waves-v1", review)
 	return review, plan, err
 }
 
@@ -148,7 +148,7 @@ func (service Service) compileBuilderDataMode(ctx context.Context, scope Workflo
 		}
 		view.Steps = append(view.Steps, row)
 	}
-	view.Digest, err = builderDataReviewDigest("cairn-builder-data-review-v1", view)
+	view.Digest, err = builderDataReviewDigest("yifold-builder-data-review-v1", view)
 	return view, plan, err
 }
 

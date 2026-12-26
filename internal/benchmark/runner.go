@@ -13,9 +13,9 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/fxbin/cairn/internal/app"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 // Runner 在独立 clone 中依次运行本地任务，并把每次尝试写入忽略的结果目录。
@@ -38,7 +38,7 @@ type RunOptions struct {
 	WorkspacesRoot string
 	StateRoot      string
 	PrivateRoot    string
-	CairnRoot      string
+	YiFoldRoot     string
 	PrepareTimeout time.Duration
 	PrepareProxy   string
 	PrepareOnly    bool
@@ -53,7 +53,7 @@ type SuiteResult struct {
 	Outcome             string                `json:"outcome,omitempty"`
 	EnvironmentValid    bool                  `json:"environment_valid"`
 	TaskPackFingerprint string                `json:"task_pack_fingerprint"`
-	CairnRevision       string                `json:"cairn_revision"`
+	YiFoldRevision      string                `json:"yifold_revision"`
 	Qualifications      []QualificationResult `json:"qualifications,omitempty"`
 	Preparations        []PreparationResult   `json:"preparations,omitempty"`
 	Results             []AttemptResult       `json:"results"`
@@ -185,11 +185,11 @@ func (runner Runner) Run(ctx context.Context, options RunOptions) (SuiteResult, 
 	if err := os.MkdirAll(resultDirectory, 0o700); err != nil {
 		return SuiteResult{}, fmt.Errorf("create result directory: %w", err)
 	}
-	revision, err := cairnRevision(options.CairnRoot)
+	revision, err := yifoldRevision(options.YiFoldRoot)
 	if err != nil {
 		return SuiteResult{}, err
 	}
-	report := SuiteResult{SchemaVersion: 2, SuiteRunID: suiteID, StartedAt: now, TaskPackFingerprint: options.Pack.Fingerprint(), CairnRevision: revision, Results: make([]AttemptResult, 0)}
+	report := SuiteResult{SchemaVersion: 2, SuiteRunID: suiteID, StartedAt: now, TaskPackFingerprint: options.Pack.Fingerprint(), YiFoldRevision: revision, Results: make([]AttemptResult, 0)}
 	qualificationsValid := true
 	for _, task := range tasks {
 		for attempt := 1; attempt <= options.Attempts; attempt++ {

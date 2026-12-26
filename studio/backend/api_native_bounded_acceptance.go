@@ -12,8 +12,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/fxbin/cairn/internal/app"
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 // NativeBoundedAcceptanceRequest 仅明确接受本次冷核的原 Task3 报告。
@@ -62,7 +62,7 @@ type studioBoundedAcceptanceAnchor struct {
 // boundedAcceptanceView 只在 App 已冷核真实报告、五个 Run 和原关闭宿主后投影。
 func boundedAcceptanceView(req NativeBoundedRunReadRequest, launch app.WorkerDecisionThroughReviewBoundedLaunchReviewV3, r app.WorkerDecisionThroughReviewBoundedAcceptanceReviewV3) (NativeBoundedAcceptanceView, error) {
 	var zero NativeBoundedAcceptanceView
-	expected := app.HostLaunchRecordV1{LaunchSHA256: fmt.Sprintf("sha256:%x", sha256.Sum256([]byte("cairn-host-launch-v1:"+req.HostID))), PreparedRevision: 2}
+	expected := app.HostLaunchRecordV1{LaunchSHA256: fmt.Sprintf("sha256:%x", sha256.Sum256([]byte("yifold-host-launch-v1:"+req.HostID))), PreparedRevision: 2}
 	ref, ok := studioDecisionRef(r.ReportRef)
 	if r.Version != 3 || r.VisibleStatus != "waiting_human" || r.TaskRevision != 3 || r.GoalRevision != 1 ||
 		string(r.TaskID) != launch.Prepared.Identity.TaskID || string(r.GoalID) != launch.Prepared.Identity.GoalID || r.WorkflowID != launch.Prepared.WorkflowID ||

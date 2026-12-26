@@ -13,9 +13,9 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 // StaticRegistry 是目录组合实际消费的固定工具端口；不会创建外部连接。
@@ -88,7 +88,7 @@ func (registry *Registry) Names() []string {
 }
 
 // toolRegistryFingerprintPrefix 保留既有组合工具面的版本化指纹域。
-const toolRegistryFingerprintPrefix = "cairn-tool-registry-v1"
+const toolRegistryFingerprintPrefix = "yifold-tool-registry-v1"
 
 // Fingerprint 使用原 Tools 字段与规范编码，防止迁移改变冻结身份。
 func (registry *Registry) Fingerprint() (string, error) {

@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fxbin/cairn/internal/app"
+	"github.com/fxbin/yifold/internal/app"
 )
 
 // TestBridgeStreamEventDTORoundTrip 锁定 StreamEvent JSON 字段名稳定。

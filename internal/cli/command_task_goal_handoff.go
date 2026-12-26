@@ -13,7 +13,7 @@ import (
 	"os"
 	"strconv"
 
-	"github.com/fxbin/cairn/internal/app"
+	"github.com/fxbin/yifold/internal/app"
 )
 
 // taskGoalHandoff 适配交接导出和重核入口；留存文件由操作者自行选择。
@@ -243,7 +243,7 @@ func (command Command) printGoalStartArguments(label string, flags *appCommandFl
 		fmt.Fprintln(command.Stderr, label+" failed: working directory unavailable")
 		return ExitFailed
 	}
-	argv := []string{"cairn", "task", "start-goal-next", "--goal-handoff", flags.Arg(0),
+	argv := []string{"yifold", "task", "start-goal-next", "--goal-handoff", flags.Arg(0),
 		"--sequence-digest", loc.SequenceDigest, "--revision", strconv.FormatUint(loc.TaskRevision, 10),
 		"--workflow-id", loc.WorkflowID, "--definition-revision", strconv.FormatUint(loc.Plan.DefinitionRevision, 10),
 		"--workspace", flags.workspace, "--state-dir", flags.stateDir}

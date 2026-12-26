@@ -7,7 +7,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/fxbin/cairn/internal/config"
+	"github.com/fxbin/yifold/internal/config"
 )
 
 // TestDeductWithinRemaining 锁定扣减成功与余量递减。

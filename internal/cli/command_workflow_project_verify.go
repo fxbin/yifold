@@ -22,9 +22,9 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/fxbin/cairn/internal/app"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 const (
@@ -301,7 +301,7 @@ func readProjectVerificationEnvelope(phase string, reader io.Reader) (projectVer
 // workflowProjectVerify 仅在操作者明确选择阶段及 --stdin 后接入新的 App 门面，不调用常规配置或执行入口。
 func (command Command) workflowProjectVerify(ctx context.Context, args []string) int {
 	if len(args) != 2 || !projectVerificationPhase(args[0]) || args[1] != "--stdin" {
-		fmt.Fprintln(command.Stderr, "usage: cairn workflow project-verify <local-create|local-plan|local-save-plan|preview|run|review|status> --stdin")
+		fmt.Fprintln(command.Stderr, "usage: yifold workflow project-verify <local-create|local-plan|local-save-plan|preview|run|review|status> --stdin")
 		fmt.Fprintln(command.Stderr, "Supply version 1 compact typed JSON with explicit workspace, state_dir, configuration, config_fingerprint and matching phase. Local preparation uses distinct local_create/local_plan/local_save_plan with exact local_base and reviewed Task identity; ordinary plan is not yet a Git-bound verification approval. Preview and run require request with local_base for local Tasks (omit for legacy Issue mode), one exact criterion_id and 1..64 explicit sorted relative file_paths as evidence pins (not a read ACL; full visible projection); run also requires exact approval; review requires review only. Status requires status with exact launch_id and expected_plan_digest only; history is not current acceptance or owner liveness. Status exit success indicates observation, not check success; unavailable is nonzero. NDJSON output; no config files, defaults, credentials, task acceptance or automatic retry.")
 		fmt.Fprintln(command.Stderr, "Preprovision private canonical directories before any phase: state_dir, state_dir/workspaces, and state_dir/workspaces/sha256:<lowercase hex SHA-256 of the exact canonical absolute workspace path bytes, without a trailing newline>. On the supported macOS/Linux platforms the prefix and colon are part of the directory name. All three directories must already exist, be owned by the caller and have mode 0700; state_dir and workspace must be disjoint. Use the symlink-resolved physical workspace path as the explicit input, not a Git commit or content hash. No default state or directory creation; a fresh empty state_dir alone is insufficient.")
 		return ExitUsage

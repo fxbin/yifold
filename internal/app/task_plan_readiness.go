@@ -14,8 +14,8 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/fxbin/cairn/internal/app/internal/taskplan"
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/app/internal/taskplan"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
 )
 
 // TaskPlanReviewAnchor 与目标清单共享原任务和计划修订。

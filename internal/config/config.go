@@ -1,9 +1,9 @@
-// [INPUT]: 工作区配置字段与安全默认值。
+// [INPUT]: 工作区配置字段与YiFold 目录的安全默认值。
 // [OUTPUT]: Provider、Policy、隔离预设、运行时定义及显式只读授权。
 // [POS]: App 使用同一配置合同冻结各类运行。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Package config 读取 Cairn 小型、不可包含密钥的仓库配置。
+// Package config 读取 YiFold 小型、不可包含密钥的仓库配置。
 package config
 
 import (
@@ -16,8 +16,8 @@ import (
 
 	yaml "gopkg.in/yaml.v3"
 
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/runtime/userdir"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/runtime/userdir"
 )
 
 const (
@@ -29,7 +29,7 @@ const (
 	ComplexMaxTurns = 80
 )
 
-// Config 汇集一次 Cairn 运行的全部非敏感配置。
+// Config 汇集一次 YiFold 运行的全部非敏感配置。
 type Config struct {
 	// AssistantAccess 只取自本次显式操作。定义和连接配置不能自行授权。
 	AssistantAccess []contract.AgentCapability `yaml:"-" json:"-"`
@@ -235,7 +235,7 @@ func ProviderGenerationDeclaration(configuration Config) *contract.ProviderGener
 // ProviderCapabilityConfig 是 provider.capability 显式能力声明块：
 // 为所用模型声明工具调用、流式 usage 与可选的上下文/输出上限；能力事实
 // 只来自配置，编译期不携带模型目录。
-// ToolCalls 与 StreamingUsage 必须显式为 true——Cairn 唯一生产路径依赖两者，
+// ToolCalls 与 StreamingUsage 必须显式为 true——YiFold 唯一生产路径依赖两者，
 // 省缺即假值会在配置校验时失败关闭；上限 0 表示未声明。
 type ProviderCapabilityConfig struct {
 	ToolCalls           bool     `yaml:"tool_calls"`
@@ -348,7 +348,7 @@ const DefaultGuardPeriodicTurnWindow = 6
 const DefaultGuardNoProgressTurnLimit = 6
 
 // PricingConfig 必须显式启用；只有输入与输出 token 价格都给出时，成本预算
-// 才合法，Cairn 不会静默采用虚构的成本估计。
+// 才合法，YiFold 不会静默采用虚构的成本估计。
 type PricingConfig struct {
 	InputTokenUSD  float64 `yaml:"input_token_usd"`
 	OutputTokenUSD float64 `yaml:"output_token_usd"`
@@ -502,8 +502,8 @@ func Defaults() Config {
 			APIKeyEnv: "AGENT_API_KEY", RequestTimeout: "120s",
 			ID: contract.ProviderIDCustom, Admission: ProviderAdmissionRequired,
 		},
-		Workspace: WorkspaceConfig{Ignore: []string{".git", ".agent", ".cairn", "node_modules", "vendor"}, MaxReadBytes: 1024 * 1024, MaxSearchFiles: 10_000, MaxSearchBytes: 64 * 1024 * 1024},
-		Policy:    PolicyConfig{Write: "ask", Exec: "ask", ProtectedPaths: []string{".git", ".agent", ".cairn", ".env", ".env.*", "**/*credential*"}, EnvAllow: []string{"PATH", "LANG", "TERM", "TMPDIR", "GOFLAGS"}},
+		Workspace: WorkspaceConfig{Ignore: []string{".git", ".agent", ".yifold", "node_modules", "vendor"}, MaxReadBytes: 1024 * 1024, MaxSearchFiles: 10_000, MaxSearchBytes: 64 * 1024 * 1024},
+		Policy:    PolicyConfig{Write: "ask", Exec: "ask", ProtectedPaths: []string{".git", ".agent", ".yifold", ".env", ".env.*", "**/*credential*"}, EnvAllow: []string{"PATH", "LANG", "TERM", "TMPDIR", "GOFLAGS"}},
 		Budget: BudgetConfig{
 			MaxTurns: DefaultMaxTurns, MaxToolCalls: 100, MaxInputTokens: 500_000,
 			MaxOutputTokens: 100_000, MaxWallTime: "30m",
@@ -561,7 +561,7 @@ const resolutionUnsupportedValue = "unsupported"
 // 与 default 来源。该块没有 Profile 预设、环境变量或 CLI 覆盖路径。
 func DefaultPath(workspace string) string { return filepath.Join(workspace, ".agent", "config.yaml") }
 
-// UserConfigPath 返回 ~/.cairn/config.yaml，供用户配置读取与写入共用。
+// UserConfigPath 返回 ~/.yifold/config.yaml，供用户配置读取与写入共用。
 func UserConfigPath() (string, error) {
 	return userdir.Path("config.yaml")
 }

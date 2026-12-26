@@ -7,8 +7,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/fxbin/cairn/internal/domain"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 // SubagentMessage 是父子消息投影，含明确身份。

@@ -10,8 +10,8 @@ package desktop
 import (
 	"context"
 
-	"github.com/fxbin/cairn/internal/app"
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 // Service 是注册到 Wails 的前端门面：只暴露 UI 需要的用例方法。

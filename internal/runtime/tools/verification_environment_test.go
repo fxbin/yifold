@@ -14,7 +14,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 // rootWorkspaceForTest 返回以文件系统根为工作区的视图：任何位置都落在它之内，平台固定

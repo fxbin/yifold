@@ -11,7 +11,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
 )
 
 // BuilderFixedJoinTargetInspection 是仅供核对的来源与目标投影，没有执行确认字段。

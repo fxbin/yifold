@@ -8,7 +8,7 @@ package desktop
 
 import (
 	"context"
-	"github.com/fxbin/cairn/internal/app"
+	"github.com/fxbin/yifold/internal/app"
 )
 
 // ReadAttention 不向 HTTP 客户端暴露个人资料。

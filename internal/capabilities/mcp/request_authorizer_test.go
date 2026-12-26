@@ -11,8 +11,8 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 // requestPolicy 记录同一底层 Policy 的输入与输出，不具备执行工具或网络能力。

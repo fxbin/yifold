@@ -16,9 +16,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/fxbin/cairn/internal/app"
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/config"
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/config"
 )
 
 // NativeBoundedConsentBundleRequest 仅承载明确选择的原冻结包，不接受 Host 或权力声明。
@@ -158,7 +158,7 @@ func studioNativeBoundedReviewValid(r app.NativeBoundedConsentReviewV2, workspac
 	challenge, ce := hex.DecodeString(r.ChallengeID)
 	return err == nil && ce == nil && len(challenge) == 32 &&
 		r.Scope.ChallengeSHA256 == fmt.Sprintf("sha256:%x", sha256.Sum256(challenge)) &&
-		r.Scope.HostLaunch.LaunchSHA256 == fmt.Sprintf("sha256:%x", sha256.Sum256([]byte("cairn-host-launch-v1:"+host))) &&
+		r.Scope.HostLaunch.LaunchSHA256 == fmt.Sprintf("sha256:%x", sha256.Sum256([]byte("yifold-host-launch-v1:"+host))) &&
 		r.Scope.WorkspaceHash == fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(workspace))) && d == r.ReviewDigest && studioDecisionHash(r.ChallengeID) && r.Workspace == workspace &&
 		r.HostID == host && app.ValidRuntimeHostControlID(host) && r.Intent == "grant" &&
 		r.Scope.Identity == launch.Prepared.Identity && r.Scope.WorkflowID == launch.Prepared.WorkflowID && r.Scope.LaunchReviewDigest == launch.Digest &&

@@ -18,8 +18,8 @@ import (
 	"path/filepath"
 	"sort"
 
-	"github.com/fxbin/cairn/internal/capabilities/memory"
-	"github.com/fxbin/cairn/internal/runtime/sandboxeval"
+	"github.com/fxbin/yifold/internal/capabilities/memory"
+	"github.com/fxbin/yifold/internal/runtime/sandboxeval"
 )
 
 const sandboxEvidenceSchemaVersion = 1

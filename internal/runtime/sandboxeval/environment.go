@@ -8,12 +8,12 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/runtime/credential"
+	"github.com/fxbin/yifold/internal/runtime/credential"
 )
 
 // forbiddenUserDirectoryNames 是不得进入评测子进程的用户目录变量：它们会把
-// 宿主用户身份与个人配置面暴露给评测进程。这条禁令只针对 Cairn 评测进程自身的环境；
-// 它启动的任务命令不继承本进程环境，由工具层提供 Cairn 拥有的受控主目录（见
+// 宿主用户身份与个人配置面暴露给评测进程。这条禁令只针对 YiFold 评测进程自身的环境；
+// 它启动的任务命令不继承本进程环境，由工具层提供 YiFold 拥有的受控主目录（见
 // internal/runtime/tools/command_home.go），不暴露宿主的用户目录。
 var forbiddenUserDirectoryNames = map[string]struct{}{
 	"HOME": {}, "HOMEPATH": {}, "USERPROFILE": {},
@@ -25,7 +25,7 @@ const proxySuffix = "_PROXY"
 
 // EvaluationChildMarkerEnv 标识当前进程由可信父进程以空环境重启；执行器仅
 // 在正式评测时接受该标记，dry-run 冻结自检不需要它。
-const EvaluationChildMarkerEnv = "CAIRN_SANDBOX_EVALUATION_CHILD"
+const EvaluationChildMarkerEnv = "YIFOLD_SANDBOX_EVALUATION_CHILD"
 
 // EvaluationProcessAllowlist 返回可信父进程可从宿主复制的最小非敏感环境
 // 名单；返回副本防止调用方改写全局策略。
@@ -100,7 +100,7 @@ func AuditEvaluationEnvironment(environ []string) []string {
 }
 
 // TaskEnvironmentViolation 报告任务进程（exec_command）环境是否可见沙箱 Key：
-// Provider 网络调用发生在 Cairn 评测进程，任务子进程的注入名单中出现沙箱
+// Provider 网络调用发生在 YiFold 评测进程，任务子进程的注入名单中出现沙箱
 // Key 即为隔离破坏，必须在执行前失败关闭。
 func TaskEnvironmentViolation(injected []string) error {
 	for _, name := range injected {

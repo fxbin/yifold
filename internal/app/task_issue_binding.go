@@ -14,8 +14,8 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/fxbin/cairn/internal/app/review"
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/app/review"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 // TaskIssueAnchor 由调用者独立选定，不从 PR 快照、任务正文或 Git 地址推断。
@@ -87,7 +87,7 @@ func (service Service) checkTaskIssueBinding(ctx context.Context, scope TaskScop
 	if err != nil {
 		return empty, err
 	}
-	sum := sha256.Sum256(append([]byte("cairn/task-issue-candidate/v1\x00"), data...))
+	sum := sha256.Sum256(append([]byte("yifold/task-issue-candidate/v1\x00"), data...))
 	digest := "sha256:" + hex.EncodeToString(sum[:])
 	status := "offline_issue_binding_candidate_human_review_required"
 	if expected != "" {

@@ -1,3 +1,8 @@
+// [INPUT]: YiFold 默认配置与预设开关。
+// [OUTPUT]: 最小权限检查与六组固定指纹。
+// [POS]: 锁定配置变更对运行身份的影响。
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
+
 package config
 
 import (
@@ -76,20 +81,19 @@ func TestMinimalPresetRejectsAdvancedCapabilities(t *testing.T) {
 	}
 }
 
-// TestMinimalPresetPreservesLegacyFingerprints 对照修改前冻结的六组指纹，
-// 确保新增预设没有改变旧预设或既有 opt-in 工具配置的恢复身份。
-func TestMinimalPresetPreservesLegacyFingerprints(t *testing.T) {
+// TestYiFoldPresetFingerprints 锁定三种预设在网页工具开关下的六组执行身份。
+func TestYiFoldPresetFingerprints(t *testing.T) {
 	for _, test := range []struct {
 		preset string
 		web    bool
 		want   string
 	}{
-		{PresetCoding, false, "sha256:ab4e699d0d51dd3cb30d59d62966a903cf023094e4500037d465f6a43f93e0be"},
-		{PresetCoding, true, "sha256:485b11eab8a66a03e65bfc871aa295c3c447a54b873d55a6476f7b2f4d02bec5"},
-		{PresetReadOnly, false, "sha256:6812fbb4942a54d64aec124a2bfdf7eaa51af78a14b403d2043ed797b5c0d307"},
-		{PresetReadOnly, true, "sha256:8655c65ad20068d27e0ffbbbcd07c7e21be9ac403e1ec0a50ed49234bf5f2375"},
-		{PresetBenchmark, false, "sha256:4c87b70f373f12bf02f371d6769d148cdbca9618ed274945fece42929c88a13c"},
-		{PresetBenchmark, true, "sha256:e826c204a0e71144837a41a7baa5c43c7bb54e0474814f04791ecb0096304be0"},
+		{PresetCoding, false, "sha256:1d3b0df178633180278619ee455fbb6eb397ca94cea43fe1788f1e62c3ee5d9d"},
+		{PresetCoding, true, "sha256:5b3b2f8906b2f9dc0c789215fbee4b38dced83491039afbcab816782207c7e17"},
+		{PresetReadOnly, false, "sha256:e079f05ab89f82e03235254d2745a33cd638a479b800cba7a431c737adc7bd87"},
+		{PresetReadOnly, true, "sha256:1a26882b42a5f09965a00843cf84d82a2e9ec8c0f5b6df5c4c9d35f90559ca1c"},
+		{PresetBenchmark, false, "sha256:bbe8bc960c1d39c454cdffe88f803970f19eb975a72991ac29b4a28de3200817"},
+		{PresetBenchmark, true, "sha256:de50e75b6fceafdc9f931783383b5dc3e50a1c989237d25521f3415d1ef1ad03"},
 	} {
 		configuration := validDefaults()
 		configuration.Preset, configuration.Tools.Web = test.preset, test.web

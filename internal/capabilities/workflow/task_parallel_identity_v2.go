@@ -19,7 +19,7 @@ func TaskParallelWorkflowIDV2(reviewedPlanDigest, artifactSHA256, configFingerpr
 	if !validDefinitionDigest(reviewedPlanDigest) || !validDefinitionDigest(artifactSHA256) || !validDefinitionDigest(configFingerprint) || total == 0 {
 		return "", errors.New("task parallel V2 workflow identity requires precise reviewed digests and finite budget")
 	}
-	material := fmt.Sprintf("cairn-task-parallel-v2\x00%s\x00%s\x00%s\x00%d", reviewedPlanDigest, artifactSHA256, configFingerprint, total)
+	material := fmt.Sprintf("yifold-task-parallel-v2\x00%s\x00%s\x00%s\x00%d", reviewedPlanDigest, artifactSHA256, configFingerprint, total)
 	return ID(fmt.Sprintf("%s%x", TaskParallelWorkflowIDPrefixV2, sha256.Sum256([]byte(material)))), nil
 }
 

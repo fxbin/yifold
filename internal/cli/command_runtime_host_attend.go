@@ -20,8 +20,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/app"
-	"github.com/fxbin/cairn/internal/config"
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/config"
 	"github.com/mattn/go-isatty"
 )
 
@@ -37,7 +37,7 @@ func (command Command) runtimeHostAttend(ctx context.Context, args []string) int
 	const label = "runtime-host attend"
 	const usage = "--workspace <path> --state-dir <path> [--config <path>]"
 	if len(args) == 1 && (args[0] == "--help" || args[0] == "-h" || args[0] == "help") {
-		fmt.Fprintf(command.Stdout, "Usage: cairn %s %s\n", label, usage)
+		fmt.Fprintf(command.Stdout, "Usage: yifold %s %s\n", label, usage)
 		return ExitOK
 	}
 	flags := command.appFlags(label, usage)

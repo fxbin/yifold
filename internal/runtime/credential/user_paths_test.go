@@ -12,10 +12,10 @@ func TestUserRootCredentials(t *testing.T) {
 	for _, key := range []string{"HOME", "USERPROFILE", "APPDATA", "XDG_CONFIG_HOME"} {
 		t.Setenv(key, home)
 	}
-	const key = "CAIRN_USER_ROOT_TEST_KEY"
+	const key = "YIFOLD_USER_ROOT_TEST_KEY"
 	t.Setenv(key, "")
 	path, err := UserKeysPath()
-	if err != nil || path != filepath.Join(home, ".cairn", "keys.env") {
+	if err != nil || path != filepath.Join(home, ".yifold", "keys.env") {
 		t.Fatalf("unexpected keys path: %v", err)
 	}
 	writeKeysFile(t, path, 0600, key+"=local-test-value\n")

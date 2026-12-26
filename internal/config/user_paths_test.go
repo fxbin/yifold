@@ -17,7 +17,7 @@ func TestUserRootConfigSelection(t *testing.T) {
 		t.Fatal("missing config should resolve to workspace target")
 	}
 	userPath, err := UserConfigPath()
-	if err != nil || userPath != filepath.Join(home, ".cairn", "config.yaml") {
+	if err != nil || userPath != filepath.Join(home, ".yifold", "config.yaml") {
 		t.Fatalf("unexpected user config path: %v", err)
 	}
 	if err := os.MkdirAll(filepath.Dir(userPath), 0700); err != nil {

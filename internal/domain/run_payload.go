@@ -1,6 +1,6 @@
 // [INPUT]: 构建身份、会话来源与运行事件字段。
 // [OUTPUT]: 构建指纹及创建、验证、压缩和终态载荷。
-// [POS]: 保留既有 JSON 字段顺序与历史兼容。
+// [POS]: 固定 YiFold 构建域及 JSON 字段顺序。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // Author: fxbin
@@ -30,11 +30,11 @@ type BuildIdentity struct {
 }
 
 // buildIdentityFingerprintPrefix 是构建身份摘要的版本化域前缀。
-const buildIdentityFingerprintPrefix = "cairn-build-identity-v1"
+const buildIdentityFingerprintPrefix = "yifold-build-identity-v1"
 
 // ComputeFingerprint 为身份事实计算稳定的版本化摘要：覆盖可公开的修订、
 // dirty、flavor 与可选工具链事实，不读取环境变量、配置或任何凭据；可选字段
-// 缺省不进入编码，plain 身份摘要与历史二进制逐字节一致。派生方在装配时把
+// 缺省不进入编码，普通构建使用 YiFold 独立摘要。派生方在装配时把
 // 结果写回 Fingerprint 字段。方法名刻意区别于同名字段。
 func (identity BuildIdentity) ComputeFingerprint() string {
 	view := struct {
@@ -113,7 +113,7 @@ type RunCreatedPayload struct {
 	Workspace         string         `json:"workspace"`
 	ConfigFingerprint string         `json:"config_fingerprint,omitempty"`
 	Build             *BuildIdentity `json:"build,omitempty"`
-	// 会话链关系为可选字段（ADR-0018）：session 是 run 链的投影，旧事件
+	// 会话链关系为可选字段：session 是 run 链的投影，旧事件
 	// 无字段合法，replay 不引入新规则；prior_context_ref 指向前情卡制品，
 	// resume 按其回放注入会话前情。
 	SessionID       string          `json:"session_id,omitempty"`
@@ -153,7 +153,7 @@ type VerificationFinishedPayload struct {
 }
 
 // ContextCompactedPayload 保存一次可重放的对话检查点及其压缩范围。V1.3 起
-// 追加可选证据字段（ADR-0007）：摘要格式版本、触发原因、估算器身份、最近
+// 追加可选证据字段：摘要格式版本、触发原因、估算器身份、最近
 // 实际 Provider 输入计数、被替代与被完整保留的 turn 清单；旧事件缺省合法。
 // retained_turn_ids 不带 omitempty——v1 摘要格式不保留任何完整轮次，该空
 // 清单是显式设计事实，必须随新事件写入。

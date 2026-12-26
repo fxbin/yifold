@@ -1,4 +1,4 @@
-// Package tui 承载 Cairn 的薄终端交互层：模型配置向导与后续切片的单任务
+// Package tui 承载 YiFold 的薄终端交互层：模型配置向导与后续切片的单任务
 // 运行闭环。本包只做展示与输入——配置生成、能力预填、实测探测与原子落盘
 // 全部复用 internal/app 的 SetupService；密钥永不显示，UI 退出或中断不改变
 // 任何既有事实，向导失败不会留下半配置。
@@ -19,9 +19,9 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
-	"github.com/fxbin/cairn/internal/app"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 // wizardStep 是配置向导的步骤序数；转换只经 advance 与 retreat，禁止跳步，
@@ -910,7 +910,7 @@ func envPresent(name string) bool {
 // View 渲染向导当前步骤的全屏内容。
 func (wizard ConfigWizard) View() string {
 	var sections []string
-	sections = append(sections, titleStyle.Render("Cairn 模型配置向导")+dimStyle.Render("  (ctrl+c 退出)"))
+	sections = append(sections, titleStyle.Render("YiFold 模型配置向导")+dimStyle.Render("  (ctrl+c 退出)"))
 	if wizard.existingConfigTip != "" {
 		sections = append(sections, warnStyle.Render(wizard.existingConfigTip))
 	}
@@ -1031,7 +1031,7 @@ func (wizard ConfigWizard) viewAPIKeyEnv() string {
 	lines := []string{wizard.apiKeyEnvInput.View()}
 	name := strings.TrimSpace(wizard.apiKeyEnvInput.Value())
 	if name == "" {
-		lines = append(lines, dimStyle.Render("只接受环境变量名——Cairn 永不读取或显示密钥值。"))
+		lines = append(lines, dimStyle.Render("只接受环境变量名——YiFold 永不读取或显示密钥值。"))
 	} else if envPresent(name) {
 		lines = append(lines, okStyle.Render(envStatusPresent))
 	} else {
@@ -1126,7 +1126,7 @@ func (wizard ConfigWizard) viewDone() string {
 	}
 	lines = append(lines, "")
 	if envPresent(wizard.outcome.APIKeyEnv) {
-		lines = append(lines, dimStyle.Render(`下一步: cairn run "你的任务" 即可开始使用`))
+		lines = append(lines, dimStyle.Render(`下一步: yifold run "你的任务" 即可开始使用`))
 	} else {
 		lines = append(lines, warnStyle.Render(fmt.Sprintf("尚未配置密钥（%s）——重跑向导粘贴，或 export 该变量后直接使用", wizard.outcome.APIKeyEnv)))
 	}

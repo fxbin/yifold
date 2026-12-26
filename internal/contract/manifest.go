@@ -12,8 +12,8 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 // manifestSchemaVersion 是当前 RunManifest 产品合同版本，包含 ProviderSelection
@@ -29,7 +29,7 @@ const frozenAgentConfigVersion = 2
 const frozenRunConfigSchemaVersion = 1
 
 // frozenRunConfigProjectionPrefix 隔离冻结配置投影摘要与其他 sha256 指纹域。
-const frozenRunConfigProjectionPrefix = "cairn-frozen-run-config-projection-v1"
+const frozenRunConfigProjectionPrefix = "yifold-frozen-run-config-projection-v1"
 
 // ProviderKindOpenAICompatible 是历史 Provider 线协议标识。
 const ProviderKindOpenAICompatible = "openai_compatible"

@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/runtime/sandboxeval"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/runtime/sandboxeval"
 )
 
 // frozenFakeImageDigest 是镜像自省替身返回的自描述摘要，形态须与真实 docker
@@ -60,7 +60,7 @@ func TestFreezeEvaluationAssetsProducesSelfCheckedArtifacts(t *testing.T) {
 		Pack: pack, TaskIDs: []string{pack.Tasks[0].ID, pack.Tasks[1].ID, pack.Tasks[2].ID}, AttemptsPerTask: sandboxeval.FirstEvalAttemptsPerTask,
 		BaselineConfig:           baselineConfig,
 		Variant:                  sandboxVariant(),
-		ComparatorVersion:        "cairn-freeze-fixture-comparator",
+		ComparatorVersion:        "yifold-freeze-fixture-comparator",
 		PolicyProfileID:          "sandbox-profile",
 		SuiteMaxWallMilliseconds: (24 * time.Hour).Milliseconds(),
 		MinRequests:              100, MinInputTokens: 1 << 20,

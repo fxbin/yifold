@@ -12,12 +12,12 @@ import (
 	"slices"
 	"time"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/capabilities/memory"
-	"github.com/fxbin/cairn/internal/capabilities/task"
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/capabilities/memory"
+	"github.com/fxbin/yifold/internal/capabilities/task"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 // TaskParallelMemorySelectionV2 只选择原已验收 V2 任务及精确标准；不能自报来源 Run 或验收证据。
@@ -189,7 +189,7 @@ func (service Service) PreviewTaskParallelMemoryV2(ctx context.Context, input Ta
 		candidate.ID != memory.CandidateID(hash, string(source.ReviewRunID)) {
 		return empty, fmt.Errorf("%w: V2 review candidate differs from the original independent Review", ErrStateCorrupt)
 	}
-	proposedDigest, err := canonicaljson.Fingerprint("cairn.memory.task-parallel-v2.proposed-run-outcome.v1", candidate)
+	proposedDigest, err := canonicaljson.Fingerprint("yifold.memory.task-parallel-v2.proposed-run-outcome.v1", candidate)
 	if err != nil {
 		return empty, err
 	}
@@ -206,7 +206,7 @@ func (service Service) PreviewTaskParallelMemoryV2(ctx context.Context, input Ta
 		ExpiresAt: candidate.ExpiresAt, CandidateTrustedVerification: candidate.TrustedVerification, ProposedCandidateDigest: proposedDigest,
 		ReviewOnly: true, PersistedByThisReview: false,
 	}
-	digest, err := canonicaljson.Fingerprint("cairn.memory.task-parallel-v2.source-review.v1", struct {
+	digest, err := canonicaljson.Fingerprint("yifold.memory.task-parallel-v2.source-review.v1", struct {
 		StateDir string                     `json:"state_dir"`
 		Review   TaskParallelMemoryReviewV2 `json:"review"`
 	}{scope.StateDir, review})

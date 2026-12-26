@@ -12,9 +12,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fxbin/cairn/internal/capabilities/workbench/assistant"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/capabilities/workbench/assistant"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 // discoveryFixture 为两个角色提供不同的结构化回执，记录模型实际收到的内容。

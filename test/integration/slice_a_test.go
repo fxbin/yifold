@@ -9,9 +9,9 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/fxbin/cairn/internal/app"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 // withTestProvider 为测试配置补齐能力卡所需的模型与显式声明。
@@ -41,7 +41,7 @@ func TestSliceARealHTTPProviderSQLiteAndReadTools(t *testing.T) {
 	}))
 	defer server.Close()
 	workspace := t.TempDir()
-	if err := os.WriteFile(filepath.Join(workspace, "README.md"), []byte("Cairn is an event-sourced coding agent.\n"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(workspace, "README.md"), []byte("YiFold is an event-sourced coding agent.\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	configuration := withTestProvider(config.Defaults())

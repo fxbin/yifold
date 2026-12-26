@@ -13,7 +13,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/fxbin/cairn/internal/app"
+	"github.com/fxbin/yifold/internal/app"
 )
 
 // NativeBoundedRunReadRequest 仅定位原冻结包和实际宿主，不承载授权。
@@ -225,7 +225,7 @@ func boundedHostMatches(v app.RuntimeHostServiceStatus, req NativeBoundedRunRead
 
 // boundedRunEvidenceView 只有实际 App 全链冷核与原 Host 绑定同时成立时才投影已验证待验收。
 func boundedRunEvidenceView(out *NativeBoundedRunView, e app.WorkerDecisionThroughReviewBoundedEvidenceV3, req NativeBoundedRunReadRequest, launch app.WorkerDecisionThroughReviewBoundedLaunchReviewV3) bool {
-	expected := app.HostLaunchRecordV1{LaunchSHA256: fmt.Sprintf("sha256:%x", sha256.Sum256([]byte("cairn-host-launch-v1:"+req.HostID))), PreparedRevision: 2}
+	expected := app.HostLaunchRecordV1{LaunchSHA256: fmt.Sprintf("sha256:%x", sha256.Sum256([]byte("yifold-host-launch-v1:"+req.HostID))), PreparedRevision: 2}
 	if !out.CloseRecorded || out.StopRequestRecorded || e.Version != 3 || e.WorkflowID != launch.Prepared.WorkflowID || string(e.TaskID) != out.TaskID || e.TaskRevision != 3 ||
 		string(e.GoalID) != out.GoalID || e.GoalRevision != 1 || e.Sequence != 29 || !studioDecisionHash(e.HeadHash) ||
 		e.Phase != "waiting_human" || e.HumanAccepted || e.TaskCompleted || e.GoalAdvanced || e.ActualModelRequests != 6 || len(e.Runs) != 5 ||

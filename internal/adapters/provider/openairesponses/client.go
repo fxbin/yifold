@@ -27,7 +27,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 // Client 将 OpenAI Responses SSE 响应适配为 Provider 端口。

@@ -7,20 +7,20 @@ package app
 
 import (
 	"context"
-	journalmemory "github.com/fxbin/cairn/internal/adapters/journal/memory"
-	mcpcap "github.com/fxbin/cairn/internal/capabilities/mcp"
-	"github.com/fxbin/cairn/internal/domain"
-	"github.com/fxbin/cairn/internal/runtime/policy"
-	"github.com/fxbin/cairn/internal/runtime/tools"
+	journalmemory "github.com/fxbin/yifold/internal/adapters/journal/memory"
+	mcpcap "github.com/fxbin/yifold/internal/capabilities/mcp"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/runtime/policy"
+	"github.com/fxbin/yifold/internal/runtime/tools"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
 
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/core/agent"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/core/agent"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 // TestMCPBootAndStatusAreLazy 构造与查询不能连接远端或提前暴露未发现工具。

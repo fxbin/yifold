@@ -12,7 +12,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/fxbin/cairn/internal/capabilities/task"
+	"github.com/fxbin/yifold/internal/capabilities/task"
 )
 
 // GoalRemainingPlanCheck 表示一次后续计划锚点观察，不是任务状态或运行准入。

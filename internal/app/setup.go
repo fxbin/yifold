@@ -21,12 +21,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fxbin/cairn/internal/adapters/provider/openaicompat"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/ports"
-	"github.com/fxbin/cairn/internal/runtime/credential"
-	"github.com/fxbin/cairn/internal/runtime/modelcatalog"
+	"github.com/fxbin/yifold/internal/adapters/provider/openaicompat"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/ports"
+	"github.com/fxbin/yifold/internal/runtime/credential"
+	"github.com/fxbin/yifold/internal/runtime/modelcatalog"
 )
 
 // setupProbeRequestTimeout 是向导零期望探测的单次请求与总超时。
@@ -64,7 +64,7 @@ type SetupInput struct {
 	// 最小配置。
 	OverwriteExisting bool
 	// ScopeUserConfig 把写入目标从工作区 .agent/config.yaml 切换到用户级
-	// 配置（ADR-0016 回退层）：供"一次配置、多工作区可用"的向导默认路径；
+	// 配置（用户级回退）：供"一次配置、多工作区可用"的向导默认路径；
 	// 用户级目录不可解析时失败关闭，不回退写工作区。
 	ScopeUserConfig bool
 }
@@ -117,7 +117,7 @@ func probeEndpointBehavior(ctx context.Context, baseURL, model, apiKey string) (
 		Messages: []ports.Message{{Role: "user", Content: "Call the contract_probe tool once with value set to 7, then reply with the single word: ok."}},
 		Tools: []ports.ToolSpec{{
 			Name:        "contract_probe",
-			Description: "No-op probe tool used by Cairn to verify the function-call round trip.",
+			Description: "No-op probe tool used by YiFold to verify the function-call round trip.",
 			Parameters:  []byte(`{"type":"object","properties":{"value":{"type":"integer"}},"required":["value"]}`),
 		}},
 	}
@@ -213,7 +213,7 @@ func (service *SetupService) Run(ctx context.Context, input SetupInput) (*SetupO
 	if catalog, err := service.CatalogLoader(options); err == nil {
 		candidates := catalog.Lookup(input.Model)
 		if len(candidates) == 0 {
-			outcome.Notes = append(outcome.Notes, "目录未命中该模型，写入 Cairn 生产所需能力声明（尚未由目录确认，上下文/输出上限跳过预算对照）")
+			outcome.Notes = append(outcome.Notes, "目录未命中该模型，写入 YiFold 生产所需能力声明（尚未由目录确认，上下文/输出上限跳过预算对照）")
 		} else {
 			if len(candidates) > 1 {
 				// 同名模型常被多家网关转售，命中数可能很大；只展示前几个名字
@@ -238,10 +238,10 @@ func (service *SetupService) Run(ctx context.Context, input SetupInput) (*SetupO
 				entry.Name, entry.ContextTokens, entry.OutputTokens, entry.InputUSDPerMillion, entry.OutputUSDPerMillion))
 		}
 	} else {
-		outcome.Notes = append(outcome.Notes, fmt.Sprintf("目录不可用（%v），写入 Cairn 生产所需能力声明（尚未由目录确认）", err))
+		outcome.Notes = append(outcome.Notes, fmt.Sprintf("目录不可用（%v），写入 YiFold 生产所需能力声明（尚未由目录确认）", err))
 	}
 	if !capability.ToolCalls || !capability.StreamingUsage {
-		return nil, errors.New("该模型/端点缺少工具调用或流式 usage 能力，不满足 Cairn 生产配置的硬性要求；向导终止且未写入配置文件")
+		return nil, errors.New("该模型/端点缺少工具调用或流式 usage 能力，不满足 YiFold 生产配置的硬性要求；向导终止且未写入配置文件")
 	}
 
 	// 实测探测按环境与本机凭据文件解析密钥，不修改进程环境。
@@ -267,7 +267,7 @@ func (service *SetupService) Run(ctx context.Context, input SetupInput) (*SetupO
 			}
 		}
 	} else {
-		outcome.Notes = append(outcome.Notes, "密钥未设置，配置仅声明 Cairn 生产所需能力，尚未实测确认——请设置变量后运行 cairn provider probe --probe-tools")
+		outcome.Notes = append(outcome.Notes, "密钥未设置，配置仅声明 YiFold 生产所需能力，尚未实测确认——请设置变量后运行 yifold provider probe --probe-tools")
 	}
 
 	configPath := config.DefaultPath(input.Workspace)
@@ -319,7 +319,7 @@ func (service *SetupService) Run(ctx context.Context, input SetupInput) (*SetupO
 // 命中目录时的 pricing 段），其余全部走安全默认值；密钥只以环境变量名引用。
 func RenderMinimalConfig(input SetupInput, capability config.ProviderCapabilityConfig, pricing *config.PricingConfig) string {
 	var builder strings.Builder
-	builder.WriteString("# Cairn 配置——由 cairn init/provider configure 生成；只写了 Provider 段，其余全部使用安全默认值。\n")
+	builder.WriteString("# YiFold 配置——由 yifold init/provider configure 生成；只写了 Provider 段，其余全部使用安全默认值。\n")
 	builder.WriteString("# 模型密钥只经环境变量名引用，从显式环境或本机凭据文件读取，绝不写入本文件。\n")
 	fmt.Fprintf(&builder, "version: %d\n\n", config.CurrentVersion)
 	builder.WriteString("provider:\n")

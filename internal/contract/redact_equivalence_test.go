@@ -7,8 +7,8 @@ package contract_test
 import (
 	"testing"
 
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/runtime/credential"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/runtime/credential"
 )
 
 // TestSensitiveKeyVocabulary 锁定合同层词表的命中与放行边界，覆盖连字符

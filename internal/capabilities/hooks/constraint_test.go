@@ -8,7 +8,7 @@ package hooks
 import (
 	"testing"
 
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 // TestConstraintValidatesAndFreezesRules 外部修改不能撤销已冻结的拒绝规则。

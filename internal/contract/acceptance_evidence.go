@@ -29,8 +29,8 @@ const (
 	EvidenceKindWorkspace = "workspace"
 	// EvidenceProducerEngine 是验证引擎生产者的标识类型。
 	EvidenceProducerEngine = "verification_engine"
-	// EvidenceProducerID 是 Cairn 验证引擎的稳定身份。
-	EvidenceProducerID = "cairn"
+	// EvidenceProducerID 是 YiFold 验证引擎的稳定身份。
+	EvidenceProducerID = "yifold"
 )
 
 // EvidenceSubject 绑定证据校验的工作区及其版本。ID 是工作区哈希，Version

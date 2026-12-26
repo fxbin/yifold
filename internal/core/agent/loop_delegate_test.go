@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 // TestClassifyBatchSpecialError 锁定批次错误的特殊分类：结果落盘失败与对账

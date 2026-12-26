@@ -15,8 +15,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/runtime/userdir"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/runtime/userdir"
 	"gopkg.in/yaml.v3"
 )
 

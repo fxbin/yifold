@@ -11,8 +11,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 // SubagentBudget 上限由父运行裁剪；超限失败关闭，不静默扩大。

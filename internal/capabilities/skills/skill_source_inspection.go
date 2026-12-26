@@ -13,7 +13,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 // SkillSourceInspection 是逐文件非原子核对的作者视图；提示不是安装、激活或运行权限。

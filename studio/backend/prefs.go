@@ -15,7 +15,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/fxbin/cairn/internal/app"
+	"github.com/fxbin/yifold/internal/app"
 )
 
 // 本文件实现桌面端异步运行控制器：初始化快照 + 增量事件，以 runID 会话隔离，

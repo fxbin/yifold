@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 // maxRetryRecords 限制保留的重试记录条数。

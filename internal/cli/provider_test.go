@@ -5,7 +5,7 @@ import (
 
 	"context"
 	"encoding/json"
-	"github.com/fxbin/cairn/internal/config"
+	"github.com/fxbin/yifold/internal/config"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -14,14 +14,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fxbin/cairn/internal/app"
-	"github.com/fxbin/cairn/internal/runtime/provider"
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/runtime/provider"
 )
 
 // offlineCatalogFlags 返回指向立即拒绝端点的目录旗标，保证向导语义离线
 // 降级而不等待网络超时。
 func offlineCatalogFlags() []string {
-	return []string{"--catalog-url", "http://127.0.0.1:1", "--catalog-cache", filepath.Join(os.TempDir(), "cairn-test-no-catalog.json")}
+	return []string{"--catalog-url", "http://127.0.0.1:1", "--catalog-cache", filepath.Join(os.TempDir(), "yifold-test-no-catalog.json")}
 }
 
 // TestProviderListOutputsRegistry 锁定注册表展示：闭合成员经 NDJSON 输出。

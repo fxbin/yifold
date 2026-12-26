@@ -10,7 +10,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/fxbin/cairn/internal/app"
+	"github.com/fxbin/yifold/internal/app"
 )
 
 // BuilderReviewLookup 指定工作区内不可变草案版本，不接收“最新”哨兵。

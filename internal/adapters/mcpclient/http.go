@@ -14,7 +14,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/fxbin/cairn/internal/config"
+	"github.com/fxbin/yifold/internal/config"
 )
 
 // MCP 网络预算限制连接、TLS 握手和响应头等待；响应体另受操作预算约束。

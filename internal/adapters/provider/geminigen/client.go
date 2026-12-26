@@ -29,7 +29,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 // geminiStreamCounter 是进程内流级唯一计数器，配合时间戳生成工具调用 ID 前缀。

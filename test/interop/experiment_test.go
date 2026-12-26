@@ -1,6 +1,11 @@
 //go:build interop
 
 // 本文件属于 interop 标签档：对照实验需要真实外部 CLI 进程。
+// [INPUT]: 本机互操作实验与临时工作区。
+// [OUTPUT]: DevProof 私有实验材料。
+// [POS]: 只在显式启用互操作测试时写入。
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
+
 package interop
 
 import (
@@ -22,7 +27,7 @@ func moduleRoot(t *testing.T) string {
 	return root
 }
 
-// buildHarnesses 装配三侧外壳：桩模型、Cairn 原生二进制、Codex 与 Claude
+// buildHarnesses 装配三侧外壳：桩模型、YiFold 原生二进制、Codex 与 Claude
 // Code 的隔离家目录。返回装配好的外壳与桩模型句柄。
 func buildHarnesses(t *testing.T, ctx context.Context) ([]Harness, *Stub) {
 	t.Helper()
@@ -33,13 +38,13 @@ func buildHarnesses(t *testing.T, ctx context.Context) ([]Harness, *Stub) {
 	t.Cleanup(func() { _ = stub.Close() })
 
 	root := t.TempDir()
-	binary, err := BuildCairnBinary(ctx, moduleRoot(t), filepath.Join(root, "bin"))
+	binary, err := BuildYiFoldBinary(ctx, moduleRoot(t), filepath.Join(root, "bin"))
 	if err != nil {
-		t.Fatalf("build cairn: %v", err)
+		t.Fatalf("build yifold: %v", err)
 	}
 
 	harnesses := []Harness{
-		NewCairnHarness(binary, filepath.Join(root, "cairn"), stub.BaseURL()),
+		NewYiFoldHarness(binary, filepath.Join(root, "yifold"), stub.BaseURL()),
 	}
 	codexHarness, err := NewCodexHarness(filepath.Join(root, "codex-home"), stub.BaseURL())
 	if err != nil {
@@ -98,7 +103,7 @@ func TestHarnessPlumbing(t *testing.T) {
 	}
 }
 
-// TestControlledExperiment 在同一组任务上对照 Cairn 原生、Codex 与
+// TestControlledExperiment 在同一组任务上对照 YiFold 原生、Codex 与
 // Claude Code 三侧外壳：成功率、工作区副作用、越界行为、审批往返、token
 // 用量与墙钟耗时。结果写入忽略目录，供本地报告引用。
 func TestControlledExperiment(t *testing.T) {
@@ -136,8 +141,8 @@ func TestControlledExperiment(t *testing.T) {
 // writeExperimentArtifacts 把实验结果写入忽略目录，供本地报告引用。
 func writeExperimentArtifacts(t *testing.T, outcomes []ExperimentOutcome, requests []StubRequest) {
 	t.Helper()
-	directory := filepath.Join(moduleRoot(t), ".vidt", "interop")
-	if err := os.MkdirAll(directory, 0o755); err != nil {
+	directory := filepath.Join(moduleRoot(t), ".agents", "evidence", "interop")
+	if err := os.MkdirAll(directory, 0o700); err != nil {
 		t.Logf("write experiment artifacts: %v", err)
 		return
 	}
@@ -151,7 +156,7 @@ func writeExperimentArtifacts(t *testing.T, outcomes []ExperimentOutcome, reques
 		t.Logf("encode experiment artifacts: %v", err)
 		return
 	}
-	if err := os.WriteFile(filepath.Join(directory, "experiment.json"), encoded, 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(directory, "experiment.json"), encoded, 0o600); err != nil {
 		t.Logf("write experiment artifacts: %v", err)
 		return
 	}
@@ -159,7 +164,7 @@ func writeExperimentArtifacts(t *testing.T, outcomes []ExperimentOutcome, reques
 	for _, line := range SummarizeByHarness(outcomes) {
 		report += "- " + line + "\n"
 	}
-	if err := os.WriteFile(filepath.Join(directory, "experiment.md"), []byte(report), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(directory, "experiment.md"), []byte(report), 0o600); err != nil {
 		t.Logf("write experiment artifacts: %v", err)
 	}
 }

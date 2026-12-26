@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 func TestMandateColdReadAndRevocation(t *testing.T) {

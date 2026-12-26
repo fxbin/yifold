@@ -14,17 +14,17 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/domain"
-	"github.com/fxbin/cairn/internal/runtime/tools"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/runtime/tools"
 )
 
 const (
 	// 不与旧脚本/Agent 媒体混读，也不承认其他批次模式。
-	taskParallelBatchRunMediaTypeV1     = "application/vnd.cairn.task-parallel-batch-run-v1+json"
-	taskParallelBatchProgramMediaTypeV1 = "application/vnd.cairn.task-parallel-batch-program-v1+json"
+	taskParallelBatchRunMediaTypeV1     = "application/vnd.yifold.task-parallel-batch-run-v1+json"
+	taskParallelBatchProgramMediaTypeV1 = "application/vnd.yifold.task-parallel-batch-program-v1+json"
 )
 
 // taskParallelExecutionStateV1 桥接三个明确的原重放类型；第二项目前只用于私有 ledger，不能进入旧执行/证据路径。
@@ -155,7 +155,7 @@ func taskParallelBatchResearchDigestV1(report *WorkflowVerificationReport) (stri
 	if report == nil || report.ResearchProvenance != nil || report.BatchSecondResearchProvenance != nil || report.BatchResearchProvenance == nil || report.BatchResearchProvenance.PlanMode != workflow.TaskParallelBatchModeV1 || report.BatchResearchProvenance.Version != 1 {
 		return "", ErrStateCorrupt
 	}
-	return canonicaljson.Fingerprint("cairn-task-parallel-batch-research-provenance-v1", report.BatchResearchProvenance)
+	return canonicaljson.Fingerprint("yifold-task-parallel-batch-research-provenance-v1", report.BatchResearchProvenance)
 }
 
 // taskParallelExecutionResearchDigestV1 只选择当前真实世代对应的报告摘要。

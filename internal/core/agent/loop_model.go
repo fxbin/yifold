@@ -13,9 +13,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/domain"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 // modelResponsePayload 是写入 model_response_finished 事件的响应内容；
@@ -211,7 +211,7 @@ func containsSensitiveToolCall(call ports.ToolCall) bool {
 func (loop *Loop) prompt() string {
 	prompt := loop.SystemPrompt
 	if strings.TrimSpace(prompt) == "" {
-		prompt = "You are Cairn, a general-purpose assistant. Follow the user’s task within the granted permissions. Use only the available tools, distinguish observations from assumptions, and report unverified outcomes clearly."
+		prompt = "You are YiFold, a general-purpose assistant. Follow the user’s task within the granted permissions. Use only the available tools, distinguish observations from assumptions, and report unverified outcomes clearly."
 	}
 	if len(loop.projectInstructions.Documents) != 0 {
 		prompt += "\n" + projectInstructionsPolicy

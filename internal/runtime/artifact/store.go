@@ -13,7 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 // Open 读取并校验一个已存在制品：内容 SHA-256 必须与引用一致，否则失败
@@ -139,7 +139,7 @@ func (store *Store) Put(content []byte, mediaType string) (contract.Ref, error) 
 	} else if !os.IsNotExist(err) {
 		return contract.Ref{}, fmt.Errorf("read existing artifact: %w", err)
 	}
-	temporary, err := os.CreateTemp(directory, ".cairn-artifact-*")
+	temporary, err := os.CreateTemp(directory, ".yifold-artifact-*")
 	if err != nil {
 		return contract.Ref{}, fmt.Errorf("create artifact temp file: %w", err)
 	}

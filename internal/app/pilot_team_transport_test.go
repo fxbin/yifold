@@ -18,13 +18,13 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/fxbin/cairn/internal/adapters/provider/anthropicmessages"
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/ports"
-	"github.com/fxbin/cairn/internal/runtime/provider"
-	"github.com/fxbin/cairn/internal/runtime/tools"
+	"github.com/fxbin/yifold/internal/adapters/provider/anthropicmessages"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/ports"
+	"github.com/fxbin/yifold/internal/runtime/provider"
+	"github.com/fxbin/yifold/internal/runtime/tools"
 )
 
 const teamTransportOutputV1 = 2048
@@ -148,7 +148,7 @@ func teamTransportOpenedRootPinV1(root *os.Root, path string) (syntheticTeamDire
 // teamTransportScopeDigestV1 固定首次审阅的物理身份与基线，准入结算不改变原范围。
 func teamTransportScopeDigestV1(s teamTransportScopeV1) (string, error) {
 	s.Evidence, s.Decision = "", ""
-	return canonicaljson.Fingerprint("cairn.dynamic-team-offline.scope.v1", s)
+	return canonicaljson.Fingerprint("yifold.dynamic-team-offline.scope.v1", s)
 }
 
 // teamTransportCheckScopeV1 每次实际发送前核对已持久化范围与当前物理目录；业务另复核原准入。
@@ -365,7 +365,7 @@ func teamTransportAdmissionV1(ctx context.Context, cfg config.Config, s *teamTra
 		return workflow.ErrConflict
 	}
 	s.Evidence = result.EvidenceFingerprint
-	digest, err := canonicaljson.Fingerprint("cairn.dynamic-team-offline.admission.v1", *s)
+	digest, err := canonicaljson.Fingerprint("yifold.dynamic-team-offline.admission.v1", *s)
 	if err != nil || !review(ctx, "admission", digest) {
 		return workflow.ErrConflict
 	}

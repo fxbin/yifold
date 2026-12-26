@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 func TestStoreRedactsBeforePersistingAndUsesStrictPermissions(t *testing.T) {
@@ -290,7 +290,7 @@ func TestPublishArtifactPreservesTargetOnTemporaryFailure(t *testing.T) {
 				} else if err := os.MkdirAll(directory, 0o700); err != nil {
 					t.Fatal(err)
 				}
-				file, err := os.CreateTemp(directory, ".cairn-artifact-*")
+				file, err := os.CreateTemp(directory, ".yifold-artifact-*")
 				if err != nil {
 					t.Fatal(err)
 				}

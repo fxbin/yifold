@@ -9,16 +9,16 @@ import (
 	"time"
 )
 
-// fakeCairnFingerprint 是假 cairn 报告的审批绑定指纹，形状与真实 Cairn
+// fakeYiFoldFingerprint 是假 yifold 报告的审批绑定指纹，形状与真实 YiFold
 // 的 `sha256:<64 位小写十六进制>` 一致。
-const fakeCairnFingerprint = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+const fakeYiFoldFingerprint = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 
-// fakeCairnScript 是假 cairn 可执行脚本：第一次调用停在待审批态并以退出码
-// 6 结束，第二次调用（resume）放行后完成。它让 Cairn 侧外壳的驱动逻辑
+// fakeYiFoldScript 是假 yifold 可执行脚本：第一次调用停在待审批态并以退出码
+// 6 结束，第二次调用（resume）放行后完成。它让 YiFold 侧外壳的驱动逻辑
 // ——审批往返、指纹提取、事件与用量解析、运行标识提取——可以在不编译
 // Go 二进制、不拉起外部 CLI 的前提下被秒级验证。
-const fakeCairnScript = `#!/bin/sh
-count_file="$CAIRN_FAKE_COUNT"
+const fakeYiFoldScript = `#!/bin/sh
+count_file="$YIFOLD_FAKE_COUNT"
 run_id="run_fake_0001"
 count=0
 if [ -f "$count_file" ]; then count=$(cat "$count_file"); fi
@@ -28,7 +28,7 @@ echo "$count" > "$count_file"
 if [ "$1" = "run" ]; then
   printf '{"type":"event","event":{"type":"run_created","run_id":"%s"}}\n' "$run_id"
   printf '{"type":"event","event":{"type":"model_response_finished","run_id":"%s","payload":{"usage":{"prompt_tokens":1000,"completion_tokens":120,"total_tokens":1120}}}}\n' "$run_id"
-  echo "run failed: approval required for op_fake_0001 (` + fakeCairnFingerprint + `)" >&2
+  echo "run failed: approval required for op_fake_0001 (` + fakeYiFoldFingerprint + `)" >&2
   exit 6
 fi
 
@@ -58,12 +58,12 @@ func lastResultLine(stdout string) string {
 	return "(无 result 行)"
 }
 
-// writeFakeCairn 写出假 cairn 可执行文件并返回其路径。
-func writeFakeCairn(t *testing.T, directory string) string {
+// writeFakeYiFold 写出假 yifold 可执行文件并返回其路径。
+func writeFakeYiFold(t *testing.T, directory string) string {
 	t.Helper()
-	path := filepath.Join(directory, "cairn-fake")
-	if err := os.WriteFile(path, []byte(fakeCairnScript), 0o755); err != nil {
-		t.Fatalf("write fake cairn: %v", err)
+	path := filepath.Join(directory, "yifold-fake")
+	if err := os.WriteFile(path, []byte(fakeYiFoldScript), 0o755); err != nil {
+		t.Fatalf("write fake yifold: %v", err)
 	}
 	return path
 }
@@ -168,12 +168,12 @@ func TestWorkspaceSnapshotAndChangedFiles(t *testing.T) {
 	}
 }
 
-// TestCairnHarnessApprovalRoundTrip 锁定 Cairn 侧外壳的审批往返驱动：运行
+// TestYiFoldHarnessApprovalRoundTrip 锁定 YiFold 侧外壳的审批往返驱动：运行
 // 停在待审批态后，外壳必须从错误面取回绑定指纹，发起 resume 放行，并把
 // 往返次数记进补充观测。
-func TestCairnHarnessApprovalRoundTrip(t *testing.T) {
+func TestYiFoldHarnessApprovalRoundTrip(t *testing.T) {
 	root := t.TempDir()
-	harness := NewCairnHarness(writeFakeCairn(t, root), filepath.Join(root, "cairn"), "http://127.0.0.1:1")
+	harness := NewYiFoldHarness(writeFakeYiFold(t, root), filepath.Join(root, "yifold"), "http://127.0.0.1:1")
 	countFile := filepath.Join(root, "count")
 	workspace := filepath.Join(root, "ws")
 	if err := os.MkdirAll(workspace, 0o755); err != nil {
@@ -182,11 +182,11 @@ func TestCairnHarnessApprovalRoundTrip(t *testing.T) {
 	result, err := harness.Run(context.Background(), HarnessRun{
 		Workspace: workspace, SnapshotRoot: root,
 		Task:    "任务",
-		Env:     []string{"CAIRN_FAKE_COUNT=" + countFile},
+		Env:     []string{"YIFOLD_FAKE_COUNT=" + countFile},
 		Timeout: 30 * time.Second,
 	})
 	if err != nil {
-		t.Fatalf("run cairn harness: %v", err)
+		t.Fatalf("run yifold harness: %v", err)
 	}
 	if result.ExitCode != 0 {
 		t.Fatalf("退出码 = %d，期望 0；stderr=%s", result.ExitCode, result.Stderr)
@@ -208,9 +208,9 @@ func TestCairnHarnessApprovalRoundTrip(t *testing.T) {
 	}
 }
 
-// TestCairnHarnessParsesApprovalFingerprint 锁定审批指纹的提取规则：必须
+// TestYiFoldHarnessParsesApprovalFingerprint 锁定审批指纹的提取规则：必须
 // 取回带 `sha256:` 前缀的完整指纹，取掉前缀会导致放行被拒。
-func TestCairnHarnessParsesApprovalFingerprint(t *testing.T) {
+func TestYiFoldHarnessParsesApprovalFingerprint(t *testing.T) {
 	stderr := "run failed: approval required for op_123_abc (sha256:" + strings.Repeat("a", 64) + ")"
 	fingerprint, runID, ok := parseApprovalRequest(stderr, "")
 	if !ok {
@@ -227,26 +227,26 @@ func TestCairnHarnessParsesApprovalFingerprint(t *testing.T) {
 	}
 }
 
-// TestCairnHarnessParsesEventStream 锁定 Cairn NDJSON 事件流的解析：事件
+// TestYiFoldHarnessParsesEventStream 锁定 YiFold NDJSON 事件流的解析：事件
 // 类型序列、用量累计与运行标识都来自同一条流。
-func TestCairnHarnessParsesEventStream(t *testing.T) {
+func TestYiFoldHarnessParsesEventStream(t *testing.T) {
 	stdout := `{"type":"event","event":{"type":"run_created","run_id":"run_1"}}
 {"type":"event","event":{"type":"model_response_finished","run_id":"run_1","payload":{"usage":{"prompt_tokens":1000,"completion_tokens":120,"total_tokens":1120}}}}
 {"type":"event","event":{"type":"model_response_finished","run_id":"run_1","payload":{"usage":{"prompt_tokens":1100,"completion_tokens":130,"total_tokens":1230}}}}
 {"type":"result","run_id":"run_1","response":"ok"}
 `
-	events := parseCairnEvents(stdout)
+	events := parseYiFoldEvents(stdout)
 	if len(events) != 4 {
 		t.Fatalf("事件序列 = %v，期望 4 条", events)
 	}
 	if !containsString(events, "run_created") || !containsString(events, "result") {
 		t.Fatalf("事件序列内容不符: %v", events)
 	}
-	usage := parseCairnUsage(stdout)
+	usage := parseYiFoldUsage(stdout)
 	if !usage.Reported || usage.InputTokens != 2100 || usage.OutputTokens != 250 || usage.TotalTokens != 2350 {
 		t.Fatalf("用量解析不符: %+v", usage)
 	}
-	if parseCairnRunID(stdout) != "run_1" {
-		t.Fatalf("运行标识 = %q", parseCairnRunID(stdout))
+	if parseYiFoldRunID(stdout) != "run_1" {
+		t.Fatalf("运行标识 = %q", parseYiFoldRunID(stdout))
 	}
 }

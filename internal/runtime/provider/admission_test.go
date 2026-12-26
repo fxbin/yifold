@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 // testSelection 构造测试用身份选择；基址形态合法且可规范化。

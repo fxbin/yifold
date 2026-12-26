@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"encoding/json"
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/contract"
 	"path/filepath"
 	"unicode/utf8"
 )
@@ -23,8 +23,8 @@ func TestExecCommandUsesArgvAndEnforcesEnvironmentAllowlist(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tool := ExecCommand{Workspace: workspace, EnvAllow: map[string]struct{}{"CAIRN_TEST": {}}}
-	result := tool.Execute(context.Background(), json.RawMessage(`{"argv":["/bin/echo","hello"],"cwd":".","env":{"CAIRN_TEST":"1"}}`))
+	tool := ExecCommand{Workspace: workspace, EnvAllow: map[string]struct{}{"YIFOLD_TEST": {}}}
+	result := tool.Execute(context.Background(), json.RawMessage(`{"argv":["/bin/echo","hello"],"cwd":".","env":{"YIFOLD_TEST":"1"}}`))
 	if !result.OK || result.Code != "ok" {
 		t.Fatalf("result = %#v", result)
 	}
@@ -51,14 +51,14 @@ func TestExecCommandAcceptsWorkspaceAlias(t *testing.T) {
 }
 
 func TestExecCommandDoesNotInheritUnallowlistedEnvironment(t *testing.T) {
-	t.Setenv("CAIRN_SHOULD_NOT_LEAK", "private-value")
+	t.Setenv("YIFOLD_SHOULD_NOT_LEAK", "private-value")
 	workspace, err := NewWorkspace(t.TempDir(), nil, 1024, 100, 4096)
 	if err != nil {
 		t.Fatal(err)
 	}
 	tool := ExecCommand{Workspace: workspace, EnvAllow: map[string]struct{}{}}
 	result := tool.Execute(context.Background(), json.RawMessage(`{"argv":["/usr/bin/env"]}`))
-	if !result.OK || strings.Contains(result.Preview, "CAIRN_SHOULD_NOT_LEAK") || strings.Contains(result.Preview, "private-value") {
+	if !result.OK || strings.Contains(result.Preview, "YIFOLD_SHOULD_NOT_LEAK") || strings.Contains(result.Preview, "private-value") {
 		t.Fatalf("environment isolation failed: %#v", result)
 	}
 }
@@ -74,7 +74,7 @@ func TestExecCommandDockerBuildsRestrictedInvocationWithoutHostEnvironment(t *te
 	if err != nil {
 		t.Fatal(err)
 	}
-	command := tool.dockerCommand("/fake/docker", arguments, "subdir", "cairn-test")
+	command := tool.dockerCommand("/fake/docker", arguments, "subdir", "yifold-test")
 	joined := strings.Join(command.Args, "\n")
 	for _, required := range []string{
 		"--pull\nnever", "--network\nnone", "--read-only", "--cap-drop\nALL", "--security-opt\nno-new-privileges",
@@ -180,7 +180,7 @@ func TestExecCommandDockerTimeoutAttemptsContainerCleanup(t *testing.T) {
 		t.Fatalf("result = %#v", result)
 	}
 	content, err := os.ReadFile(cleanupMarker)
-	if err != nil || !strings.HasPrefix(string(content), "rm --force cairn-") {
+	if err != nil || !strings.HasPrefix(string(content), "rm --force yifold-") {
 		t.Fatalf("cleanup = %q, %v", content, err)
 	}
 }
@@ -252,10 +252,10 @@ func TestExecCommandDockerCancellationRequiresContainerTerminationConfirmation(t
 			if test.removeCode == 0 {
 				wantRemovals = 1
 			}
-			if got := strings.Count(string(calls), "rm --force cairn-"); got != wantRemovals {
+			if got := strings.Count(string(calls), "rm --force yifold-"); got != wantRemovals {
 				t.Fatalf("remove calls = %d, want %d: %q", got, wantRemovals, calls)
 			}
-			queryRan := strings.Contains(string(calls), "container ls --all --quiet --no-trunc --filter name=cairn-")
+			queryRan := strings.Contains(string(calls), "container ls --all --quiet --no-trunc --filter name=yifold-")
 			if queryRan != test.wantQuery {
 				t.Fatalf("query ran = %t, want %t: %q", queryRan, test.wantQuery, calls)
 			}
@@ -264,9 +264,9 @@ func TestExecCommandDockerCancellationRequiresContainerTerminationConfirmation(t
 }
 
 func TestExecCommandDockerRuntimeWithExplicitLocalImage(t *testing.T) {
-	image := os.Getenv("CAIRN_DOCKER_TEST_IMAGE")
+	image := os.Getenv("YIFOLD_DOCKER_TEST_IMAGE")
 	if image == "" {
-		t.Skip("set CAIRN_DOCKER_TEST_IMAGE to an already-local image to exercise Docker runtime")
+		t.Skip("set YIFOLD_DOCKER_TEST_IMAGE to an already-local image to exercise Docker runtime")
 	}
 	workspace, err := NewWorkspace(t.TempDir(), nil, 1024, 100, 4096)
 	if err != nil {
@@ -342,7 +342,7 @@ func TestDockerRunArgumentsMapHostUser(t *testing.T) {
 	tool := ExecCommand{Workspace: workspace, Backend: "docker", DockerImage: "alpine:3.21", DockerMaxPIDs: 16}
 	arguments := ExecArguments{Argv: []string{"/bin/true"}, CWD: ".", TimeoutMS: 1000, MaxOutputBytes: 4096}
 	want := "--user\n" + fmt.Sprint(os.Getuid()) + ":" + fmt.Sprint(os.Getgid())
-	joined := strings.Join(tool.dockerRunArguments(arguments, ".", "cairn-test"), "\n")
+	joined := strings.Join(tool.dockerRunArguments(arguments, ".", "yifold-test"), "\n")
 	if !strings.Contains(joined, want) {
 		t.Fatalf("docker args missing host user mapping %q: %q", want, joined)
 	}

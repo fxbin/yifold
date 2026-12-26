@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fxbin/cairn/internal/app"
+	"github.com/fxbin/yifold/internal/app"
 )
 
 func (command Command) workflowBuilderAgentSeries(ctx context.Context, action string, args []string) int {
@@ -123,10 +123,10 @@ func (command Command) workflowBuilderAgentSeriesStatus(ctx context.Context, arg
 		if slot.WorkflowID == "" {
 			fmt.Fprintln(command.Stdout, "  Claim recorded; workflow not confirmed. Reconcile the claim; do not retry dispatch.")
 			if slot.ClaimedLaunchID != "" {
-				fmt.Fprintf(command.Stdout, "  Inspect: cairn workflow builder-agent-status %s (use the same workspace and state directory)\n", slot.ClaimedLaunchID)
+				fmt.Fprintf(command.Stdout, "  Inspect: yifold workflow builder-agent-status %s (use the same workspace and state directory)\n", slot.ClaimedLaunchID)
 			}
 		} else {
-			fmt.Fprintf(command.Stdout, "  Inspect: cairn workflow status %s (use the same workspace and state directory)\n", slot.WorkflowID)
+			fmt.Fprintf(command.Stdout, "  Inspect: yifold workflow status %s (use the same workspace and state directory)\n", slot.WorkflowID)
 		}
 	}
 	return ExitOK

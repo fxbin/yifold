@@ -13,7 +13,7 @@ import (
 	"encoding/json"
 	"fmt"
 
-	workflowsqlite "github.com/fxbin/cairn/internal/capabilities/workflow/storage/sqlite"
+	workflowsqlite "github.com/fxbin/yifold/internal/capabilities/workflow/storage/sqlite"
 )
 
 // BuilderFixedRootOutput 仅显示有持久回执的本机根产出摘要。

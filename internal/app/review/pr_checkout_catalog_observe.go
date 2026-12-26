@@ -20,33 +20,33 @@ type PRCheckoutCatalogObservation struct {
 	Jobs      []PRCheckoutJobV2        `json:"jobs,omitempty"`
 }
 
-// ObserveCairnPRCheckoutCatalog 在同一轮公开读取内核对第 1 次尝试的四项目录，不发起下载。
-func ObserveCairnPRCheckoutCatalog(ctx context.Context, pull, run, attempt uint64, head, base string, premerge bool) (PRCheckoutCatalogObservation, error) {
-	return observeCairnPRCheckoutCatalog(ctx, pull, run, attempt, head, base, premerge, false)
+// ObserveYiFoldPRCheckoutCatalog 在同一轮公开读取内核对第 1 次尝试的四项目录，不发起下载。
+func ObserveYiFoldPRCheckoutCatalog(ctx context.Context, pull, run, attempt uint64, head, base string, premerge bool) (PRCheckoutCatalogObservation, error) {
+	return observeYiFoldPRCheckoutCatalog(ctx, pull, run, attempt, head, base, premerge, false)
 }
 
-// ObserveCairnPRCheckoutEvidence 在既有目录核对中保留四项作业的 v2 最小步骤，不增加网络读取。
-func ObserveCairnPRCheckoutEvidence(ctx context.Context, pull, run, attempt uint64, head, base string, premerge bool) (PRCheckoutCatalogObservation, error) {
-	return observeCairnPRCheckoutCatalog(ctx, pull, run, attempt, head, base, premerge, true)
+// ObserveYiFoldPRCheckoutEvidence 在既有目录核对中保留四项作业的 v2 最小步骤，不增加网络读取。
+func ObserveYiFoldPRCheckoutEvidence(ctx context.Context, pull, run, attempt uint64, head, base string, premerge bool) (PRCheckoutCatalogObservation, error) {
+	return observeYiFoldPRCheckoutCatalog(ctx, pull, run, attempt, head, base, premerge, true)
 }
 
-// observeCairnPRCheckoutCatalog 仅在同一读取窗口完整通过后返回目录及可选作业观测。
-func observeCairnPRCheckoutCatalog(ctx context.Context, pull, run, attempt uint64, head, base string, premerge, includeJobs bool) (PRCheckoutCatalogObservation, error) {
+// observeYiFoldPRCheckoutCatalog 仅在同一读取窗口完整通过后返回目录及可选作业观测。
+func observeYiFoldPRCheckoutCatalog(ctx context.Context, pull, run, attempt uint64, head, base string, premerge, includeJobs bool) (PRCheckoutCatalogObservation, error) {
 	var out PRCheckoutCatalogObservation
 	if attempt != 1 {
 		return out, prCIError{ErrPRCIUnverified, "checkout catalog supports only attempt 1"}
 	}
 	anchor := PRAuditAnchor{Repository: Repository, BaseBranch: "main", Policy: prAuditPolicy,
 		Pull: pull, Run: run, Attempt: attempt, WorkflowID: prReviewWorkflowID, Head: head, Base: base}
-	checks, err := observeCairnPRChecks(ctx, pull, run, attempt, head, base, premerge,
+	checks, err := observeYiFoldPRChecks(ctx, pull, run, attempt, head, base, premerge,
 		func(get func(string, any) error, rr auditActionsRun, jobs []auditActionsJob, links []PRCheckRunLink) error {
-			artifacts, candidates, err := collectCairnCheckoutCatalog(get, anchor, rr, jobs, links)
+			artifacts, candidates, err := collectYiFoldCheckoutCatalog(get, anchor, rr, jobs, links)
 			if err != nil {
 				return err
 			}
 			out.Artifacts = artifacts
 			if includeJobs {
-				out.Jobs, err = projectCairnCheckoutEvidenceJobs(candidates)
+				out.Jobs, err = projectYiFoldCheckoutEvidenceJobs(candidates)
 			}
 			return err
 		})
@@ -57,9 +57,9 @@ func observeCairnPRCheckoutCatalog(ctx context.Context, pull, run, attempt uint6
 	return out, nil
 }
 
-// collectCairnCheckoutCatalog 只投影已核对作业的步骤，并单独从固定目录端点取得编号及摘要。
-func collectCairnCheckoutCatalog(get func(string, any) error, anchor PRAuditAnchor, rr auditActionsRun, jobs []auditActionsJob, links []PRCheckRunLink) ([]PRCheckoutCatalogEntry, []PRCheckoutJobV2, error) {
-	if rr.Repository.ID != cairnPRRepositoryID || rr.Attempt != 1 {
+// collectYiFoldCheckoutCatalog 只投影已核对作业的步骤，并单独从固定目录端点取得编号及摘要。
+func collectYiFoldCheckoutCatalog(get func(string, any) error, anchor PRAuditAnchor, rr auditActionsRun, jobs []auditActionsJob, links []PRCheckRunLink) ([]PRCheckoutCatalogEntry, []PRCheckoutJobV2, error) {
+	if rr.Repository.ID != yifoldPRRepositoryID || rr.Attempt != 1 {
 		return nil, nil, prCIError{ErrPRCIUnverified, "incomplete public checkout catalog run identity"}
 	}
 	ids := make(map[uint64]uint64, len(links))
@@ -92,8 +92,8 @@ func collectCairnCheckoutCatalog(get func(string, any) error, anchor PRAuditAnch
 	return out, candidates, nil
 }
 
-// projectCairnCheckoutEvidenceJobs 保留已核对的检出、核验、上传、绑定及原始初始化步骤。
-func projectCairnCheckoutEvidenceJobs(candidates []PRCheckoutJobV2) ([]PRCheckoutJobV2, error) {
+// projectYiFoldCheckoutEvidenceJobs 保留已核对的检出、核验、上传、绑定及原始初始化步骤。
+func projectYiFoldCheckoutEvidenceJobs(candidates []PRCheckoutJobV2) ([]PRCheckoutJobV2, error) {
 	const requiredSteps = 5
 	jobs := make([]PRCheckoutJobV2, 0, len(candidates))
 	for _, job := range candidates {

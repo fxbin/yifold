@@ -12,8 +12,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 func projectedPairTestProfileV1(t *testing.T) (ProjectedProgramPairProfileV1, []contract.VerificationCommandSpec) {
@@ -136,7 +136,7 @@ func projectedPairTestContainerV1(t *testing.T) (projectedPairContainerV1, Proje
 		t.Fatal(err)
 	}
 	id := strings.Repeat("c", 64)
-	name := "cairn-project-pair-fixture"
+	name := "yifold-project-pair-fixture"
 	root := "/tmp/projected-view"
 	raw := `{"Id":"` + id + `","Name":"/` + name + `","Image":"` + p.ImageID + `","Path":"/bin/cat","Args":["readme.txt"],"Config":{"User":"501:20","WorkingDir":"/workspace","Image":"` + p.ImageID + `","Entrypoint":["/bin/cat"],"Cmd":["readme.txt"],"Env":["HOME=/tmp","TMPDIR=/tmp","` + projectedPairDefaultPATHV1 + `"],"Labels":{"` + projectedPairOwnerLabelV1 + `":"` + name + `"},"Healthcheck":{"Test":["NONE"]}},"HostConfig":{"ReadonlyRootfs":true,"NetworkMode":"none","IpcMode":"private","CgroupnsMode":"private","Runtime":"runc","PidsLimit":64,"CapDrop":["ALL"],"SecurityOpt":["no-new-privileges"],"RestartPolicy":{"Name":"no"},"Tmpfs":{"/tmp":"rw,nosuid,nodev,size=64m"},"Mounts":[{"Type":"bind","Source":"` + root + `","Target":"/workspace","ReadOnly":true,"BindOptions":{"Propagation":"rprivate","ReadOnlyForceRecursive":true}}]},"Mounts":[{"Type":"bind","Source":"` + root + `","Destination":"/workspace","RW":false,"Propagation":"rprivate"}],"NetworkSettings":{"Networks":{"none":{}}},"State":{"Status":"created","StartedAt":"0001-01-01T00:00:00Z","FinishedAt":"0001-01-01T00:00:00Z"}}`
 	var v projectedPairContainerV1

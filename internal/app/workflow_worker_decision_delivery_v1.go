@@ -17,15 +17,15 @@ import (
 	"slices"
 	"strings"
 
-	hostctrl "github.com/fxbin/cairn/internal/app/internal/host"
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	workflowsqlite "github.com/fxbin/cairn/internal/capabilities/workflow/storage/sqlite"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/domain"
-	"github.com/fxbin/cairn/internal/ports"
-	"github.com/fxbin/cairn/internal/runtime/lock"
+	hostctrl "github.com/fxbin/yifold/internal/app/internal/host"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	workflowsqlite "github.com/fxbin/yifold/internal/capabilities/workflow/storage/sqlite"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/ports"
+	"github.com/fxbin/yifold/internal/runtime/lock"
 )
 
 // WorkerDecisionDeliveryLaunchReviewV1 仅审阅确定的本地合成替代策略及三次有界模型派发。
@@ -81,7 +81,7 @@ type WorkerDecisionDeliveryExecutionV1 struct {
 
 func decisionDeliveryLaunchDigestV1(v WorkerDecisionDeliveryLaunchReviewV1) (string, error) {
 	v.Digest = ""
-	return canonicaljson.Fingerprint("cairn.worker-decision-delivery.launch-review.v1", v)
+	return canonicaljson.Fingerprint("yifold.worker-decision-delivery.launch-review.v1", v)
 }
 
 func decisionDeliveryLaunchFromPreparedV1(a workerDecisionDeliveryTaskArtifactsV1, provider TaskParallelModelPilotProviderReviewV1) (WorkerDecisionDeliveryLaunchReviewV1, error) {

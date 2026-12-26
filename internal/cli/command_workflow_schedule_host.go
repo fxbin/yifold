@@ -16,7 +16,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/fxbin/cairn/internal/app"
+	"github.com/fxbin/yifold/internal/app"
 )
 
 // scheduleHostManifestLimit 限制读入的清单字节；条目进一步由 App 按数量约束。

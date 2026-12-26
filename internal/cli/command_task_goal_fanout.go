@@ -15,8 +15,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/fxbin/cairn/internal/app"
-	"github.com/fxbin/cairn/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/canonicaljson"
 )
 
 const (
@@ -47,7 +47,7 @@ func (command Command) taskGoalFanoutPreview(ctx context.Context, args []string)
 	flags.SetOutput(command.Stderr)
 	jsonOutput := flags.Bool("json", false, "write one NDJSON review record")
 	flags.Usage = func() {
-		fmt.Fprintf(command.Stderr, "Usage: cairn %s <manifest.json> [--json]\n", label)
+		fmt.Fprintf(command.Stderr, "Usage: yifold %s <manifest.json> [--json]\n", label)
 		fmt.Fprintf(command.Stderr, "Manifest: version 1; 2–%d lanes; each has absolute workspace, state_dir, config and handoff paths.\n", app.GoalFanoutMaxLanes)
 		fmt.Fprintln(command.Stderr, "Preview only. Each lane needs a prepared next task, non-overlapping directories, and an admitted no-key loopback Worker.")
 		flags.PrintDefaults()

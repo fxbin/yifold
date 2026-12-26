@@ -9,7 +9,7 @@ package app
 import (
 	"context"
 
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
 )
 
 // BuilderAgentWaveView 不携带启动命令，冻结序号只标识这次观察。

@@ -13,7 +13,7 @@ import (
 
 const (
 	// fixtureProject 是测试使用的项目作用域标识。
-	fixtureProject = "proj_cairn"
+	fixtureProject = "proj_yifold"
 	// fixtureOwner 是测试使用的提出者标识。
 	fixtureOwner = "user_owner"
 	// fixtureApprover 是测试使用的确认人标识。

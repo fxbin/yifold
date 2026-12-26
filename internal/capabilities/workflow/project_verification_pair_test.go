@@ -1,5 +1,5 @@
 // [INPUT]: 合成的类型声明和已知错误的计划 JSON，不读取实际仓库或运行命令。
-// [OUTPUT]: 规范编码、审阅摘要和失败关闭回归。
+// [OUTPUT]: YiFold 双模式规范编码、独立审阅摘要和拒绝回归。
 // [POS]: 纯领域测试；不证明实际沙箱、进程或授权。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -15,8 +15,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 func projectVerificationPairTestDigestV1(c string) string {
@@ -257,36 +257,36 @@ func TestProjectVerificationPairPlanV1RejectsNoncanonicalRaw(t *testing.T) {
 	}
 }
 
-// TestProjectVerificationPairPlanV1LocalModeCompatibility 冻结原 a579e37 合成计划的
-// 规范字节 SHA 和域摘要；本地模式只改变明确的 Mode 字段，不能继承旧审阅摘要。
-func TestProjectVerificationPairPlanV1LocalModeCompatibility(t *testing.T) {
-	legacy := projectVerificationPairTestPlanV1(t)
-	if legacy.Mode != "offline-project-verification-pair-v1" {
-		t.Fatal("legacy mode changed")
+// TestProjectVerificationPairPlanV1ModeDigests 锁定 YiFold 两种模式的规范编码和审阅摘要。
+// 两种计划只允许模式字段不同。审阅摘要不能跨模式复用。
+func TestProjectVerificationPairPlanV1ModeDigests(t *testing.T) {
+	issue := projectVerificationPairTestPlanV1(t)
+	if issue.Mode != "offline-project-verification-pair-v1" {
+		t.Fatal("issue mode changed")
 	}
-	legacyRaw, err := EncodeProjectVerificationPairPlanV1(legacy)
+	issueRaw, err := EncodeProjectVerificationPairPlanV1(issue)
 	if err != nil {
 		t.Fatal(err)
 	}
-	oldSHA := sha256.Sum256(legacyRaw)
-	oldDigest, err := legacy.Digest()
-	if err != nil || hex.EncodeToString(oldSHA[:]) != "e86c96bf203d93512adb6d520a42f626c35ea3dd8e056d73874f282913e05993" ||
-		oldDigest != "sha256:849bcda1366127db41fff3b60f484c52e49700e955b293b465359e8866fad08a" {
-		t.Fatal("legacy exact canonical wire or review digest changed", err)
+	issueSHA := sha256.Sum256(issueRaw)
+	issueDigest, err := issue.Digest()
+	if err != nil || hex.EncodeToString(issueSHA[:]) != "e86c96bf203d93512adb6d520a42f626c35ea3dd8e056d73874f282913e05993" ||
+		issueDigest != "sha256:da5e3b2fe53c87b52a8430514f2e2d896f6fb84bd1f309d34e3af7ecc3f698f1" {
+		t.Fatal("issue exact canonical wire or review digest changed", err)
 	}
-	local := legacy
+	local := issue
 	local.Mode = ProjectVerificationPairLocalModeV1
 	localRaw, err := EncodeProjectVerificationPairPlanV1(local)
 	if err != nil {
 		t.Fatal(err)
 	}
-	newSHA := sha256.Sum256(localRaw)
-	newDigest, err := local.Digest()
-	if err != nil || newDigest == oldDigest || hex.EncodeToString(newSHA[:]) != "a0f4801818a7459d0dbbbd59abd75915cdd2c9209bed864467ee0d12fef74253" ||
-		newDigest != "sha256:b1f3ef8fe449f5d988e512cea156d8a4c7226a8ed3806a1dc270a8d4f13aab56" {
+	localSHA := sha256.Sum256(localRaw)
+	localDigest, err := local.Digest()
+	if err != nil || localDigest == issueDigest || hex.EncodeToString(localSHA[:]) != "a0f4801818a7459d0dbbbd59abd75915cdd2c9209bed864467ee0d12fef74253" ||
+		localDigest != "sha256:0bfdbe359dce35fbf386d662bb939063708731feb3c32c6ef63237ee2be86281" {
 		t.Fatal("local mode digest not independently pinned", err)
 	}
-	expectedRaw := bytes.Replace(legacyRaw, []byte(`"mode":"offline-project-verification-pair-v1"`),
+	expectedRaw := bytes.Replace(issueRaw, []byte(`"mode":"offline-project-verification-pair-v1"`),
 		[]byte(`"mode":"offline-project-verification-local-pair-v1"`), 1)
 	if !bytes.Equal(localRaw, expectedRaw) {
 		t.Fatal("local scope altered fields besides mode")
@@ -296,8 +296,8 @@ func TestProjectVerificationPairPlanV1LocalModeCompatibility(t *testing.T) {
 		mode   string
 		digest string
 	}{
-		{legacyRaw, ProjectVerificationPairModeV1, oldDigest},
-		{localRaw, ProjectVerificationPairLocalModeV1, newDigest},
+		{issueRaw, ProjectVerificationPairModeV1, issueDigest},
+		{localRaw, ProjectVerificationPairLocalModeV1, localDigest},
 	} {
 		decoded, err := DecodeProjectVerificationPairPlanV1(item.raw)
 		if err != nil || decoded.Mode != item.mode {
@@ -309,7 +309,7 @@ func TestProjectVerificationPairPlanV1LocalModeCompatibility(t *testing.T) {
 		}
 	}
 	for _, mode := range []string{"", "offline-project-verification-local-pair-v2", "offline-project-verification-local-pair-v1 ", "task-parallel-v2"} {
-		bad := legacy
+		bad := issue
 		bad.Mode = mode
 		raw, err := canonicaljson.Marshal(bad)
 		if err != nil {

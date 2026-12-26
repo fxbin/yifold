@@ -13,9 +13,9 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/domain"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 // contextBytesPerEstimatedToken 统一请求估算与摘要空间换算的字节口径。
@@ -62,7 +62,7 @@ func ProbeContextCompaction(maximumBytes, inventoryBudgetPercent int) Compaction
 }
 
 // compactContextIfNeeded 在安全恢复边界把过长对话替换为持久化检查点。
-// 证据字段（ADR-0007）在压缩时刻从事件流一次性派生：被替代的 turn 清单、
+// 证据字段在压缩时刻从事件流一次性派生：被替代的 turn 清单、
 // 最近一次实际 Provider 输入计数与上一检查点切点都取自日志，不做 Loop 内存
 // 状态，因此 resume 后立即压缩也能产出正确证据。
 func (loop *Loop) compactContextIfNeeded(ctx context.Context, projection *domain.RunProjection, input RunInput, messages []ports.Message) ([]ports.Message, error) {

@@ -80,7 +80,7 @@ func TestApplyPatchSpecRequiresExpectedSHA256(t *testing.T) {
 }
 
 // TestApplyPatchSweepsStaleTemporaries 锁定崩溃残留清扫：成功的补丁会清掉
-// 历史遗留的 .cairn-patch-* 临时文件。
+// 历史遗留的 .yifold-patch-* 临时文件。
 func TestApplyPatchSweepsStaleTemporaries(t *testing.T) {
 	root := t.TempDir()
 	workspace, err := NewWorkspace(root, nil, 1024, 100, 4096)
@@ -91,7 +91,7 @@ func TestApplyPatchSweepsStaleTemporaries(t *testing.T) {
 	if err := os.WriteFile(target, []byte("v1"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	stale := filepath.Join(root, ".cairn-patch-stale")
+	stale := filepath.Join(root, ".yifold-patch-stale")
 	if err := os.WriteFile(stale, []byte("leftover"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -158,7 +158,7 @@ func TestPublishPatchPreservesTargetOnTemporaryFailure(t *testing.T) {
 						t.Fatal(err)
 					}
 				}
-				file, err := os.CreateTemp(root, ".cairn-patch-*")
+				file, err := os.CreateTemp(root, ".yifold-patch-*")
 				if err != nil {
 					t.Fatal(err)
 				}

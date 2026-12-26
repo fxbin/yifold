@@ -14,9 +14,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/ports"
-	"github.com/fxbin/cairn/internal/runtime/tools"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/ports"
+	"github.com/fxbin/yifold/internal/runtime/tools"
 )
 
 // TestBootOwnsCommandHomeAndReleasesIt 验证受控 HOME 随装配选定、第一次使用时创建、

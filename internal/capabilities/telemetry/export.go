@@ -569,7 +569,7 @@ type otlpNumberDataPoint struct {
 }
 
 // otlpScopeName 是导出观测的作用域名。
-const otlpScopeName = "github.com/fxbin/cairn/internal/runtime/telemetry"
+const otlpScopeName = "github.com/fxbin/yifold/internal/runtime/telemetry"
 
 // encodeTraceRequest 把快照编码为 OTLP/JSON trace 请求体。
 func encodeTraceRequest(snapshot Snapshot) ([]byte, error) {
@@ -628,8 +628,8 @@ func snapshotExportTime(snapshot Snapshot) time.Time {
 // otlpResourceAttributes 给出资源级属性；它们是常量，不含任何运行内容。
 func otlpResourceAttributes() []otlpKeyValue {
 	return []otlpKeyValue{
-		{Key: "service.name", Value: otlpAnyValue{StringValue: "cairn"}},
-		{Key: "cairn.telemetry.source", Value: otlpAnyValue{StringValue: "journal"}},
+		{Key: "service.name", Value: otlpAnyValue{StringValue: "yifold"}},
+		{Key: "yifold.telemetry.source", Value: otlpAnyValue{StringValue: "journal"}},
 	}
 }
 

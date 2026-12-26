@@ -14,9 +14,9 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
-	"github.com/fxbin/cairn/internal/app"
-	"github.com/fxbin/cairn/internal/runtime/credential"
-	"github.com/fxbin/cairn/internal/runtime/modelcatalog"
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/runtime/credential"
+	"github.com/fxbin/yifold/internal/runtime/modelcatalog"
 )
 
 // testCatalogEntries 构造足够超过建议上限的目录条目，验证截断与光标循环。
@@ -170,15 +170,15 @@ func TestApplyProviderChoicePrefills(t *testing.T) {
 
 // TestEnvPresentReflectsProcessEnv 验证存在性结论只依赖环境变量是否设置。
 func TestEnvPresentReflectsProcessEnv(t *testing.T) {
-	t.Setenv("CAIRN_TUI_TEST_KEY", "")
-	if envPresent("CAIRN_TUI_TEST_KEY") {
+	t.Setenv("YIFOLD_TUI_TEST_KEY", "")
+	if envPresent("YIFOLD_TUI_TEST_KEY") {
 		t.Fatal("已设置为空串的变量应判定为未设置")
 	}
-	t.Setenv("CAIRN_TUI_TEST_KEY", "non-empty")
-	if !envPresent("CAIRN_TUI_TEST_KEY") {
+	t.Setenv("YIFOLD_TUI_TEST_KEY", "non-empty")
+	if !envPresent("YIFOLD_TUI_TEST_KEY") {
 		t.Fatal("非空变量应判定为已设置")
 	}
-	if envPresent("CAIRN_TUI_TEST_ABSENT") {
+	if envPresent("YIFOLD_TUI_TEST_ABSENT") {
 		t.Fatal("未定义变量应判定为未设置")
 	}
 }
@@ -193,8 +193,8 @@ func TestConfirmLinesCarriesNonSecretSummary(t *testing.T) {
 			t.Fatalf("确认摘要缺少 %q:\n%s", want, joined)
 		}
 	}
-	t.Setenv("CAIRN_TUI_TEST_KEY", "secret-value")
-	v2Lines := confirmLines("u", "m", "CAIRN_TUI_TEST_KEY", app.SetupInput{Admission: "optional"})
+	t.Setenv("YIFOLD_TUI_TEST_KEY", "secret-value")
+	v2Lines := confirmLines("u", "m", "YIFOLD_TUI_TEST_KEY", app.SetupInput{Admission: "optional"})
 	joinedV2 := strings.Join(v2Lines, "\n")
 	if !strings.Contains(joinedV2, "2（optional）") {
 		t.Fatalf("version 2 摘要应展示显式准入语义:\n%s", joinedV2)
@@ -343,25 +343,25 @@ func TestEnvStepPrefillsDefault(t *testing.T) {
 // TestSecretStepPersistsCredential 验证密钥值输入在提交时写入本机凭据文件、
 // 注入进程环境，且环境已存在时不覆盖文件之外的来源；使用临时目录隔离。
 func TestSecretStepPersistsCredential(t *testing.T) {
-	t.Cleanup(func() { os.Unsetenv("CAIRN_TUI_TEST_SECRET_KEY") })
+	t.Cleanup(func() { os.Unsetenv("YIFOLD_TUI_TEST_SECRET_KEY") })
 	workspace := t.TempDir()
 	wizard := NewConfigWizard(context.Background(), app.SetupInput{Workspace: workspace})
 	wizard.step = stepConfirm
-	wizard.apiKeyEnvInput.SetValue("CAIRN_TUI_TEST_SECRET_KEY")
+	wizard.apiKeyEnvInput.SetValue("YIFOLD_TUI_TEST_SECRET_KEY")
 	wizard.apiKeySecretInput.SetValue("test-secret-value")
 	model, _ := wizard.Update(keyPress(tea.KeyEnter))
 	wizard = model.(ConfigWizard)
 	if wizard.step != stepCommitting {
 		t.Fatalf("带密钥提交应进入提交步，得到 %d（err=%v）", wizard.step, wizard.commitErr)
 	}
-	if got := os.Getenv("CAIRN_TUI_TEST_SECRET_KEY"); got != "test-secret-value" {
+	if got := os.Getenv("YIFOLD_TUI_TEST_SECRET_KEY"); got != "test-secret-value" {
 		t.Fatalf("密钥应注入当前进程环境，得到 %q", got)
 	}
 	content, err := os.ReadFile(filepath.Join(workspace, credential.KeysFileName))
 	if err != nil {
 		t.Fatalf("凭据文件应已写入: %v", err)
 	}
-	if !strings.Contains(string(content), "CAIRN_TUI_TEST_SECRET_KEY=") {
+	if !strings.Contains(string(content), "YIFOLD_TUI_TEST_SECRET_KEY=") {
 		t.Fatalf("凭据文件应包含变量名行:\n%s", content)
 	}
 	if strings.Contains(string(content), "test-secret-value\n") && strings.Count(string(content), "test-secret-value") > 1 {
@@ -428,13 +428,13 @@ func TestWizardCommitResultTransitions(t *testing.T) {
 
 // TestViewRendersEachStep 验证每一步的渲染输出非空且不含密钥值。
 func TestViewRendersEachStep(t *testing.T) {
-	t.Setenv("CAIRN_TUI_TEST_KEY", "secret-value")
+	t.Setenv("YIFOLD_TUI_TEST_KEY", "secret-value")
 	wizard := NewConfigWizard(context.Background(), app.SetupInput{})
-	wizard.apiKeyEnvInput.SetValue("CAIRN_TUI_TEST_KEY")
+	wizard.apiKeyEnvInput.SetValue("YIFOLD_TUI_TEST_KEY")
 	for step := wizardStep(0); step <= stepDone; step++ {
 		wizard.step = step
 		if step == stepDone {
-			wizard.outcome = &app.SetupOutcome{ConfigPath: ".agent/config.yaml", APIKeyEnv: "CAIRN_TUI_TEST_KEY"}
+			wizard.outcome = &app.SetupOutcome{ConfigPath: ".agent/config.yaml", APIKeyEnv: "YIFOLD_TUI_TEST_KEY"}
 		}
 		rendered := wizard.View()
 		if strings.TrimSpace(rendered) == "" {

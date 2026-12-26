@@ -3,7 +3,7 @@ package app
 import (
 	"testing"
 
-	"github.com/fxbin/cairn/internal/buildinfo"
+	"github.com/fxbin/yifold/internal/buildinfo"
 )
 
 // TestBuildIdentityReflectsBuildInfo 锁定构建身份与编译期事实的接线：flavor、

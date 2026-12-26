@@ -10,7 +10,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
 )
 
 // PreviewProjectedTaskPlan 仅按调用方独立确认的完整基线生成审阅计划，不回退到当前 HEAD。

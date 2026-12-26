@@ -18,9 +18,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/runtime/lock"
-	"github.com/fxbin/cairn/internal/runtime/userdir"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/runtime/lock"
+	"github.com/fxbin/yifold/internal/runtime/userdir"
 	"golang.org/x/oauth2"
 )
 
@@ -43,7 +43,7 @@ type tokenRecord struct {
 	Token        *oauth2.Token    `json:"token"`
 }
 
-// CredentialDirectory 返回 ~/.cairn/mcp-auth，令牌与工作区存储保持隔离。
+// CredentialDirectory 返回 ~/.yifold/mcp-auth，令牌与工作区存储保持隔离。
 func CredentialDirectory() (string, error) {
 	return userdir.Path("mcp-auth")
 }
@@ -67,7 +67,7 @@ func credentialIdentity(server config.MCPServerConfig) string {
 		Issuer    string
 		Scopes    []string
 	}{server.Name, server.URL, clientID, secretEnv, issuer, scopes})
-	digest := sha256.Sum256(append([]byte("cairn-mcp-oauth-v1\x00"), encoded...))
+	digest := sha256.Sum256(append([]byte("yifold-mcp-oauth-v1\x00"), encoded...))
 	return hex.EncodeToString(digest[:])
 }
 

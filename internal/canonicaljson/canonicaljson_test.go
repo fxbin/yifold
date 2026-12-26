@@ -116,18 +116,18 @@ func TestMarshalStableOutputAcrossRuns(t *testing.T) {
 // 输出携带算法标识、语义不同的输入不碰撞。
 func TestFingerprintUsesPrefixAndDeterminism(t *testing.T) {
 	value := map[string]any{"task_ids": []any{"FixtureCharlie", "FixtureBravo"}, "attempts": 3}
-	first, err := Fingerprint("cairn-eval-set-v1", value)
+	first, err := Fingerprint("yifold-eval-set-v1", value)
 	if err != nil {
 		t.Fatalf("fingerprint: %v", err)
 	}
-	second, err := Fingerprint("cairn-eval-set-v1", value)
+	second, err := Fingerprint("yifold-eval-set-v1", value)
 	if err != nil {
 		t.Fatalf("fingerprint again: %v", err)
 	}
 	if first != second {
 		t.Fatalf("fingerprint not deterministic: %s vs %s", first, second)
 	}
-	other, err := Fingerprint("cairn-other-domain-v1", value)
+	other, err := Fingerprint("yifold-other-domain-v1", value)
 	if err != nil {
 		t.Fatalf("prefixed fingerprint: %v", err)
 	}

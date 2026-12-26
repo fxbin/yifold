@@ -11,7 +11,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/fxbin/cairn/internal/app"
+	"github.com/fxbin/yifold/internal/app"
 )
 
 // workflowRecurringSchedule 以同一组审阅参数预览和确认，不复用一次性调度的权限。

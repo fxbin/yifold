@@ -14,9 +14,9 @@ import (
 	"runtime"
 	"time"
 
-	"github.com/fxbin/cairn/internal/capabilities/personal"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/capabilities/personal"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 var errMandateChanged = errors.New("委托授权已调整，原值守结束")

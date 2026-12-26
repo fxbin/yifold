@@ -1,4 +1,4 @@
-// keysfile 承载 ADR-0015 定义的本机凭据文件：0600 的 KEY=VALUE 文件装载
+// keysfile 承载本机凭据文件：0600 的 KEY=VALUE 文件装载
 // 与合并写入。密钥值只在本文件与进程环境间流动，永不进入配置 YAML、事
 // 件、制品、遥测或错误信息；错误文本只携带行号与变量名定位，不携带值。
 //
@@ -12,14 +12,14 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/runtime/userdir"
+	"github.com/fxbin/yifold/internal/runtime/userdir"
 )
 
 // KeysFileName 是工作区内凭据文件的固定相对路径段；文件位于 .agent/ 目
 // 录下，与配置文件同目录且同样被 Git 忽略。
 const KeysFileName = ".agent/keys.env"
 
-// UserKeysPath 返回 ~/.cairn/keys.env，供用户凭据读取与写入共用。
+// UserKeysPath 返回 ~/.yifold/keys.env，供用户凭据读取与写入共用。
 func UserKeysPath() (string, error) {
 	return userdir.Path("keys.env")
 }

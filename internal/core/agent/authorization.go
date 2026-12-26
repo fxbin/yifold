@@ -13,7 +13,7 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 // AuthorizationEffect 是授权判定结果的闭合词表。

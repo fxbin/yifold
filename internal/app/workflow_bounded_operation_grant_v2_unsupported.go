@@ -13,7 +13,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
 )
 
 func NewNativeBoundedConsentControllerV2(NativeBoundedConsentAuthenticateV2) (*NativeBoundedConsentControllerV2, error) {

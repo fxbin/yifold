@@ -1,6 +1,6 @@
 //go:build e2e
 
-// Package e2e exercises the four offline-rebuildable Cairn V0 fixture flows.
+// Package e2e exercises the four offline-rebuildable YiFold V0 fixture flows.
 // 该套件按 AGENTS.md 的验证流程显式启用：go test ./test/e2e -tags=e2e。
 package e2e_test
 
@@ -15,17 +15,17 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fxbin/cairn/internal/adapters/journal/sqlite"
-	"github.com/fxbin/cairn/internal/app"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/core/agent"
-	"github.com/fxbin/cairn/internal/domain"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/adapters/journal/sqlite"
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/core/agent"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/ports"
 
 	"fmt"
-	"github.com/fxbin/cairn/internal/runtime/artifact"
-	"github.com/fxbin/cairn/internal/runtime/tools"
+	"github.com/fxbin/yifold/internal/runtime/artifact"
+	"github.com/fxbin/yifold/internal/runtime/tools"
 )
 
 // withTestProvider 为测试配置补齐能力卡所需的模型与显式声明。
@@ -143,7 +143,7 @@ func providerService(provider ports.Provider) app.Service {
 
 func TestFixtureReadOnlyRepositoryQuestion(t *testing.T) {
 	workspace, stateDir := t.TempDir(), t.TempDir()
-	if err := os.WriteFile(filepath.Join(workspace, "answer.txt"), []byte("Cairn keeps an event journal.\n"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(workspace, "answer.txt"), []byte("YiFold keeps an event journal.\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	provider := &scriptedProvider{scripts: [][]ports.ModelEvent{

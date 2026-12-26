@@ -19,8 +19,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/runtime/tools"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/runtime/tools"
 )
 
 func applyPrivateVerifier(ctx context.Context, workspace, privateRoot, taskID string) (string, error) {

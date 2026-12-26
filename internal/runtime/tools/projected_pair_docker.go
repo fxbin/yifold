@@ -25,7 +25,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 // projectedPairDockerV1 拥有一个私有空 Docker 配置目录及固定的本机端点身份。
@@ -120,7 +120,7 @@ func newProjectedPairDockerV1(privateParent string, profile ProjectedProgramPair
 		_ = parent.Close()
 		return nil, errProjectedPairDockerV1
 	}
-	name := ".cairn-pair-docker-" + rand.Text()
+	name := ".yifold-pair-docker-" + rand.Text()
 	if err := parent.Mkdir(name, 0700); err != nil {
 		_ = parent.Close()
 		return nil, errProjectedPairDockerV1

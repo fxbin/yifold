@@ -7,10 +7,10 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/runtime/artifact"
-	"github.com/fxbin/cairn/internal/runtime/tools"
-	"github.com/fxbin/cairn/internal/runtime/userdir"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/runtime/artifact"
+	"github.com/fxbin/yifold/internal/runtime/tools"
+	"github.com/fxbin/yifold/internal/runtime/userdir"
 )
 
 // freezeProjectInstructions 保存已脱敏的完整项目规约；没有有效文档时不生成引用，不改变旧运行合同。

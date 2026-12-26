@@ -14,9 +14,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/runtime/credential"
-	"github.com/fxbin/cairn/internal/runtime/provider"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/runtime/credential"
+	"github.com/fxbin/yifold/internal/runtime/provider"
 )
 
 // Validate 校验完整执行配置及静态能力组合，冲突声明在任何运行资源创建前失败关闭。

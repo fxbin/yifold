@@ -11,7 +11,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/fxbin/cairn/internal/app"
+	"github.com/fxbin/yifold/internal/app"
 )
 
 // hostCloseWaitResult 只描述本次等待的观察结果，不推断宿主、任务或工作流的状态。

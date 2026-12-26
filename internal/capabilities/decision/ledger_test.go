@@ -404,12 +404,12 @@ func TestVerifyEvidenceDetectsUnresolvedCitation(t *testing.T) {
 // 依赖 Policy、工具或配置层，因此项目知识无法覆盖上层授权。
 func TestDecisionPackageDoesNotDependOnPolicyLayer(t *testing.T) {
 	forbidden := []string{
-		"github.com/fxbin/cairn/internal/runtime/policy",
-		"github.com/fxbin/cairn/internal/runtime/tools",
-		"github.com/fxbin/cairn/internal/config",
-		"github.com/fxbin/cairn/internal/core/agent",
-		"github.com/fxbin/cairn/internal/app",
-		"github.com/fxbin/cairn/internal/cli",
+		"github.com/fxbin/yifold/internal/runtime/policy",
+		"github.com/fxbin/yifold/internal/runtime/tools",
+		"github.com/fxbin/yifold/internal/config",
+		"github.com/fxbin/yifold/internal/core/agent",
+		"github.com/fxbin/yifold/internal/app",
+		"github.com/fxbin/yifold/internal/cli",
 	}
 	packages, err := parser.ParseDir(token.NewFileSet(), ".", func(info fs.FileInfo) bool {
 		return !strings.HasSuffix(info.Name(), "_test.go")

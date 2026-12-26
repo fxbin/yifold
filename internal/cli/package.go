@@ -9,7 +9,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/app"
+	"github.com/fxbin/yifold/internal/app"
 )
 
 // packageCommand 管理本地内容包：inspect/install/list/enable/disable。
@@ -27,7 +27,7 @@ func (command Command) packageCommand(ctx context.Context, arguments []string) i
 	}
 	flags := flag.NewFlagSet("package "+action, flag.ContinueOnError)
 	flags.SetOutput(command.Stderr)
-	root := flags.String("root", "", "package store directory (defaults to ~/.cairn/packages)")
+	root := flags.String("root", "", "package store directory (defaults to ~/.yifold/packages)")
 	source := flags.String("source", "", "local package source directory")
 	jsonOutput := flags.Bool("json", false, "write NDJSON to stdout")
 	if err := flags.Parse(normalizeFlagsThenPositionals(arguments[1:], map[string]struct{}{"--root": {}, "--source": {}})); err != nil {

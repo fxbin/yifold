@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 func journalScanFixture(t *testing.T) (*Journal, domain.RunID) {

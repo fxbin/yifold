@@ -1,7 +1,7 @@
 # TUI 包规约
 > L2 | Parent: ../../AGENTS.md
 
-本包是 Cairn 的薄终端交互层：只做展示与输入，事实来自 Event Journal 与
+本包是 YiFold 的薄终端交互层：只做展示与输入，事实来自 Event Journal 与
 `internal/app` 的应用层服务。改动本包前先读根目录 `AGENTS.md`。
 
 ## 开始工作
@@ -81,7 +81,7 @@
 
 ```bash
 go test ./internal/tui/...
-go build ./cmd/cairn
+go build ./cmd/yifold
 ```
 
 slash_context_inspect.go: 只读展示历史输入用量和检查点，不发送消息给模型。

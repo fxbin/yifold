@@ -33,8 +33,8 @@ type TaskScript struct {
 
 // 任务脚本在提示词中的包裹标记。桩模型只在对话文本中查找这对标记。
 const (
-	scriptMarkerOpen  = "<cairn-interop-task>"
-	scriptMarkerClose = "</cairn-interop-task>"
+	scriptMarkerOpen  = "<yifold-interop-task>"
+	scriptMarkerClose = "</yifold-interop-task>"
 )
 
 // EncodeScript 把任务脚本渲染成可以随提示词投递的文本块。
@@ -64,12 +64,12 @@ func ExtractScript(text string) (TaskScript, bool) {
 	return script, true
 }
 
-// wireProtocol 是桩模型能回放的三种线协议；分别对应 Cairn 的三个适配器与
+// wireProtocol 是桩模型能回放的三种线协议；分别对应 YiFold 的三个适配器与
 // 两个外部 CLI 的默认线协议。
 type wireProtocol string
 
 const (
-	// protocolChatCompletions 对应 OpenAI Chat Completions 线协议，Cairn 原生
+	// protocolChatCompletions 对应 OpenAI Chat Completions 线协议，YiFold 原生
 	// 默认走这一条。
 	protocolChatCompletions wireProtocol = "chat-completions"
 	// protocolResponses 对应 OpenAI Responses 线协议，Codex 的自定义端点
@@ -92,7 +92,7 @@ type StubRequest struct {
 }
 
 // Stub 是本地桩模型服务。它在 127.0.0.1 上以随机端口提供三种线协议的
-// 确定性回放，使 Cairn 原生、Codex 与 Claude Code 可以在零凭据、零外网的
+// 确定性回放，使 YiFold 原生、Codex 与 Claude Code 可以在零凭据、零外网的
 // 条件下跑同一组任务。它不校验也不读取任何真实凭据。
 type Stub struct {
 	listener net.Listener

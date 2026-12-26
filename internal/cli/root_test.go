@@ -1,3 +1,8 @@
+// [INPUT]: 根命令、临时工作区与评测独立 Git 基线。
+// [OUTPUT]: 退出码、结构化结果与诊断断言。
+// [POS]: 覆盖命令分发和评测失败报告。
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
+
 package cli
 
 import (
@@ -6,15 +11,16 @@ import (
 	"database/sql"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/fxbin/cairn/internal/app"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/domain"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 // withTestProvider 为 CLI 测试配置补齐能力卡所需的模型与显式声明。
@@ -91,7 +97,7 @@ func TestHelpMatchesSupportedCommandsAndExitContract(t *testing.T) {
 		t.Fatalf("help exit=%d", exit)
 	}
 	usage := stderr.String()
-	for _, required := range []string{"cairn run", "--max-tool-calls", "--max-input-tokens", "--max-output-tokens", "--max-wall-time", "--max-cost-usd", "cairn resume", "--note <text>", "--evidence <ref>", "--abort-run --reason", "cairn inspect", "cairn evidence", "cairn doctor", "cairn memory capture", "memory revoke", "cairn benchmark run", "--local-config <path>", "--prepare-timeout", "--prepare-proxy", "0 completed", "8 state corrupt"} {
+	for _, required := range []string{"yifold run", "--max-tool-calls", "--max-input-tokens", "--max-output-tokens", "--max-wall-time", "--max-cost-usd", "yifold resume", "--note <text>", "--evidence <ref>", "--abort-run --reason", "yifold inspect", "yifold evidence", "yifold doctor", "yifold memory capture", "memory revoke", "yifold benchmark run", "--local-config <path>", "--prepare-timeout", "--prepare-proxy", "0 completed", "8 state corrupt"} {
 		if !strings.Contains(usage, required) {
 			t.Fatalf("usage omitted %q: %s", required, usage)
 		}
@@ -225,6 +231,16 @@ func TestBenchmarkRunRequiresExplicitLocalConfig(t *testing.T) {
 // TestBenchmarkPrepareOnlyEnvironmentInvalidReturnsFailed 锁定 CLI 在环境资格失败时
 // 仍输出完整报告，但不能把 prepare-only 请求误报为成功。
 func TestBenchmarkPrepareOnlyEnvironmentInvalidReturnsFailed(t *testing.T) {
+	// 临时提交只为评测提供源码身份。开发者仓库可以尚无提交。
+	repo := t.TempDir()
+	for _, args := range [][]string{{"init", "--template=" + t.TempDir()}, {"commit", "--allow-empty", "-m", "fixture"}} {
+		cmd := exec.Command("git", args...)
+		cmd.Dir = repo
+		cmd.Env = []string{"HOME=" + repo, "PATH=" + os.Getenv("PATH"), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_AUTHOR_NAME=YiFold", "GIT_AUTHOR_EMAIL=fixture@example.invalid", "GIT_COMMITTER_NAME=YiFold", "GIT_COMMITTER_EMAIL=fixture@example.invalid"}
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+	}
 	assets := t.TempDir()
 	manifestPath := filepath.Join(assets, "tasks.yaml")
 	agentConfigPath := filepath.Join(assets, "agent.yaml")
@@ -277,7 +293,7 @@ execution_contract:
 
 	var stdout, stderr bytes.Buffer
 	command := Command{Stdout: &stdout, Stderr: &stderr}
-	exit := command.Run(context.Background(), []string{"benchmark", "run", "--prepare-only", "--local-config", localConfigPath})
+	exit := command.Run(context.Background(), []string{"benchmark", "run", "--prepare-only", "--yifold-root", repo, "--local-config", localConfigPath})
 	if exit != ExitFailed {
 		t.Fatalf("exit=%d want=%d stdout=%q stderr=%q", exit, ExitFailed, stdout.String(), stderr.String())
 	}
@@ -345,13 +361,13 @@ func TestDoctorWritesOnlyNDJSONToStdout(t *testing.T) {
 // TestHumanDiagnosticsExposeTheSameOperationalFacts 锁定人类视图不会丢失 JSON
 // 中的关键诊断事实，且只显示密钥环境变量名而不显示其值。
 func TestHumanDiagnosticsExposeTheSameOperationalFacts(t *testing.T) {
-	t.Setenv("CAIRN_CLI_DIAGNOSTIC_KEY", "cli-secret-sentinel-value")
+	t.Setenv("YIFOLD_CLI_DIAGNOSTIC_KEY", "cli-secret-sentinel-value")
 	workspace, stateDir := t.TempDir(), t.TempDir()
 	configPath := config.DefaultPath(workspace)
 	if err := os.MkdirAll(filepath.Dir(configPath), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(configPath, []byte("version: 2\nprovider:\n  base_url: https://provider.test/v1\n  model: test-model\n  api_key_env: CAIRN_CLI_DIAGNOSTIC_KEY\n  capability:\n    tool_calls: true\n    streaming_usage: true\n"), 0o600); err != nil {
+	if err := os.WriteFile(configPath, []byte("version: 2\nprovider:\n  base_url: https://provider.test/v1\n  model: test-model\n  api_key_env: YIFOLD_CLI_DIAGNOSTIC_KEY\n  capability:\n    tool_calls: true\n    streaming_usage: true\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	var doctorOut, doctorErr bytes.Buffer
@@ -423,7 +439,7 @@ func TestEvidenceCommandProjectsUnifiedResult(t *testing.T) {
 	if err := json.Unmarshal([]byte(strings.TrimSpace(jsonOut.String())), &projected); err != nil {
 		t.Fatalf("evidence json=%q err=%v", jsonOut.String(), err)
 	}
-	// 零命令计划：completed 但不可信（ADR-0017）。
+	// 零命令计划：completed 但不可信。
 	if projected.Manifest.RunID != domain.RunID(seeded.RunID) || projected.State != "completed" || projected.Evidence.Trusted {
 		t.Fatalf("projected=%#v", projected)
 	}

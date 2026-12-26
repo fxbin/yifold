@@ -17,13 +17,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fxbin/cairn/internal/adapters/journal/memory"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/domain"
-	"github.com/fxbin/cairn/internal/ports"
-	"github.com/fxbin/cairn/internal/runtime/artifact"
-	"github.com/fxbin/cairn/internal/runtime/policy"
-	"github.com/fxbin/cairn/internal/runtime/tools"
+	"github.com/fxbin/yifold/internal/adapters/journal/memory"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/ports"
+	"github.com/fxbin/yifold/internal/runtime/artifact"
+	"github.com/fxbin/yifold/internal/runtime/policy"
+	"github.com/fxbin/yifold/internal/runtime/tools"
 )
 
 type scriptedProvider struct {
@@ -425,7 +425,7 @@ func hasUserMessage(messages []ports.Message, expected string) bool {
 
 func TestLoopPersistsReadOnlyToolExecutionAndFinalResponse(t *testing.T) {
 	root := t.TempDir()
-	if err := os.WriteFile(filepath.Join(root, "answer.txt"), []byte("Cairn is event sourced.\n"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(root, "answer.txt"), []byte("YiFold is event sourced.\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	workspace, err := tools.NewWorkspace(root, nil, 1024, 100, 4096)
@@ -478,7 +478,7 @@ func TestLoopPersistsReadOnlyToolExecutionAndFinalResponse(t *testing.T) {
 
 func TestLoopKeepsReplayableJournalWhenResultArtifactStorageFails(t *testing.T) {
 	root := t.TempDir()
-	if err := os.WriteFile(filepath.Join(root, "answer.txt"), []byte(strings.Repeat("Cairn is event sourced. ", 100)), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(root, "answer.txt"), []byte(strings.Repeat("YiFold is event sourced. ", 100)), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	workspace, err := tools.NewWorkspace(root, nil, 1024, 100, 4096)
@@ -652,7 +652,7 @@ func TestLoopCompactsLargeToolOutputBeforeFollowingModelRequest(t *testing.T) {
 	if !seenCheckpoint || checkpoint.ThroughSeq == 0 || checkpoint.EstimatedTokensAfter >= checkpoint.EstimatedTokensBefore || strings.Contains(checkpoint.Summary, marker) {
 		t.Fatalf("invalid checkpoint = %#v", checkpoint)
 	}
-	// ADR-0007 证据字段：格式版本、触发原因、估算器身份、被替代 turn 清单
+	// 证据字段：格式版本、触发原因、估算器身份、被替代 turn 清单
 	// （恰为第一个已关闭轮次）、保留清单显式为空；无实际 Provider 计数时省略。
 	if checkpoint.SummaryVersion != domain.ContextSummaryVersion || checkpoint.Trigger != domain.ContextCompactionTriggerPromptEstimate || checkpoint.UnitsSource != domain.ContextUnitsSourceEstimateBytesDiv2 || checkpoint.LastProviderPromptTokens != 0 || len(checkpoint.CompactedTurnIDs) != 1 || checkpoint.RetainedTurnIDs == nil || len(checkpoint.RetainedTurnIDs) != 0 {
 		t.Fatalf("checkpoint evidence = %#v", checkpoint)
@@ -2452,7 +2452,7 @@ func TestCallModelRejectsInconsistentUsage(t *testing.T) {
 	}
 }
 
-// TestMessagesFromEventsInjectsPriorContext 锁定会话前情注入（ADR-0018）：
+// TestMessagesFromEventsInjectsPriorContext 锁定会话前情注入：
 // 显式携带时前情块为消息首位、任务原文为独立最新用户消息；未携带时消息
 // 序列与无会话场景完全一致。
 func TestMessagesFromEventsInjectsPriorContext(t *testing.T) {

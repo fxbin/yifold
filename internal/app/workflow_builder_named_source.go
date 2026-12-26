@@ -12,7 +12,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
 )
 
 // WorkflowBuilderNamedSource 是已核验预设的发送范围，不包含凭据。

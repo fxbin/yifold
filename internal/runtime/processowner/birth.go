@@ -48,7 +48,7 @@ func ReadBirthIdentity(pid int) (BirthIdentity, error) {
 	if !ok || !again || first == "" || first != second || Scope() != scope {
 		return BirthIdentity{}, ErrBirthIdentityUnavailable
 	}
-	digest := sha256.Sum256([]byte(fmt.Sprintf("cairn-process-birth-v1\x00%s\x00%d\x00%s", scope, pid, first)))
+	digest := sha256.Sum256([]byte(fmt.Sprintf("yifold-process-birth-v1\x00%s\x00%d\x00%s", scope, pid, first)))
 	return BirthIdentity{PID: pid, Scope: scope, BirthSHA256: "sha256:" + hex.EncodeToString(digest[:])}, nil
 }
 

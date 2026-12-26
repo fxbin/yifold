@@ -10,7 +10,7 @@ import (
 func TestMatrixLookupAndRender(t *testing.T) {
 	matrix := Matrix{}
 	matrix.Add(Observation{
-		Capability: CapabilityStart, CLI: "cairn-native",
+		Capability: CapabilityStart, CLI: "yifold-native",
 		Status: StatusMeasured, Summary: "非交互启动成功，退出码 0",
 	})
 	matrix.Add(Observation{
@@ -18,7 +18,7 @@ func TestMatrixLookupAndRender(t *testing.T) {
 		Status: StatusUnavailable, Reason: "外部 CLI 未安装，本机不可得",
 	})
 
-	observation, ok := matrix.Lookup("cairn-native", string(CapabilityStart))
+	observation, ok := matrix.Lookup("yifold-native", string(CapabilityStart))
 	if !ok {
 		t.Fatal("应当取到 start 行观测")
 	}
@@ -29,7 +29,7 @@ func TestMatrixLookupAndRender(t *testing.T) {
 		t.Fatal("不存在的格不应被取到")
 	}
 
-	rendered := matrix.Render([]string{"cairn-native", "codex", "claude"})
+	rendered := matrix.Render([]string{"yifold-native", "codex", "claude"})
 	for _, capability := range AllCapabilities() {
 		if !strings.Contains(rendered, string(capability)) {
 			t.Fatalf("渲染结果缺少能力行 %s", capability)

@@ -15,8 +15,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fxbin/cairn/internal/capabilities/decision"
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/capabilities/decision"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 const (
@@ -97,7 +97,7 @@ func (service Service) PreviewTaskPlannerInput(ctx context.Context, scope TaskSc
 	if len(body) > plannerContextLimit || !bytes.Equal(contract.Redact(body), body) {
 		return TaskPlannerInput{}, fmt.Errorf("%w: planner input exceeds bounds or requires redaction", ErrTaskConflict)
 	}
-	digest := sha256.Sum256(append([]byte("cairn-task-planner-context-v1\x00"+project+"\x00"+principal+"\x00"), body...))
+	digest := sha256.Sum256(append([]byte("yifold-task-planner-context-v1\x00"+project+"\x00"+principal+"\x00"), body...))
 	result.ContextDigest = fmt.Sprintf("sha256:%x", digest)
 	return result, nil
 }

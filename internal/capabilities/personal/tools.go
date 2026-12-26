@@ -11,9 +11,9 @@ import (
 	"encoding/json"
 	"slices"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 const maxToolItems = 12
@@ -58,7 +58,7 @@ type ReadGate struct{ Names []string }
 
 // Decide 将提议和授权范围一起绑定，越界调用不进入操作启动阶段。
 func (g ReadGate) Decide(name string, raw json.RawMessage) (contract.AuthorizationDecision, error) {
-	fingerprint, err := canonicaljson.Fingerprint("cairn-personal-read-v1", struct {
+	fingerprint, err := canonicaljson.Fingerprint("yifold-personal-read-v1", struct {
 		Tools     []string
 		Name      string
 		Arguments string

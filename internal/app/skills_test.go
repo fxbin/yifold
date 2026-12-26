@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/fxbin/cairn/internal/config"
+	"github.com/fxbin/yifold/internal/config"
 )
 
 // TestSkillsWithConfigMountsSkillshareAndExtraDirs 锁定只读外部源挂载。

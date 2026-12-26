@@ -9,9 +9,9 @@ package app
 import (
 	"errors"
 
-	"github.com/fxbin/cairn/internal/capabilities/workbench/assistant"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/capabilities/workbench/assistant"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 // AssistantRole 只公开名称、来源、声明能力和摘要。正文由 describe 显式展示。
@@ -74,5 +74,5 @@ func SelectAssistant(id, path string) (contract.AgentDefinition, error) {
 			return role.definition, nil
 		}
 	}
-	return contract.AgentDefinition{}, errors.New("角色不存在，请先查看 cairn assistant agents")
+	return contract.AgentDefinition{}, errors.New("角色不存在，请先查看 yifold assistant agents")
 }

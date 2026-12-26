@@ -13,7 +13,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 // EvidenceVerifier 由确定性核验器提供。返回 nil 表示引用包含支持待核验

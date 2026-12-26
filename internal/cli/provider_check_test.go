@@ -14,9 +14,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/runtime/provider"
-	"github.com/fxbin/cairn/internal/runtime/tools"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/runtime/provider"
+	"github.com/fxbin/yifold/internal/runtime/tools"
 )
 
 // sseFrame 输出一个带内容增量、可选 finish_reason 与 usage 的完整 SSE 帧。
@@ -39,7 +39,7 @@ func writeProbeConfig(t *testing.T, baseURL string) string {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	body := "version: 2\nprovider:\n  base_url: " + baseURL + "\n  model: probe-model\n  api_key_env: CAIRN_PROBE_KEY\n  capability:\n    tool_calls: true\n    streaming_usage: true\n    stop_reasons: [stop, length, tool_calls]\n  generation:\n    temperature_milli: 600\n"
+	body := "version: 2\nprovider:\n  base_url: " + baseURL + "\n  model: probe-model\n  api_key_env: YIFOLD_PROBE_KEY\n  capability:\n    tool_calls: true\n    streaming_usage: true\n    stop_reasons: [stop, length, tool_calls]\n  generation:\n    temperature_milli: 600\n"
 	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +50,7 @@ func writeProbeConfig(t *testing.T, baseURL string) string {
 // 退出码为零，NDJSON 单行报告携带身份摘要与两态生成参数摘要，且不泄露
 // 明文端点地址或密钥环境变量的值。
 func TestCheckProviderPassesAndReportsClosedContract(t *testing.T) {
-	t.Setenv("CAIRN_PROBE_KEY", "sk-probe-sentinel")
+	t.Setenv("YIFOLD_PROBE_KEY", "sk-probe-sentinel")
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		if got := request.Header.Get("Authorization"); got != "Bearer sk-probe-sentinel" {
 			t.Errorf("probe must authenticate via the configured key env")
@@ -92,7 +92,7 @@ func TestCheckProviderPassesAndReportsClosedContract(t *testing.T) {
 // TestCheckProviderFailsClosedOnUndeclaredStopReason 验证端点漂移探测失败：
 // 未声明的 finish reason 使探测以失败退出并在报告中给出错误摘要。
 func TestCheckProviderFailsClosedOnUndeclaredStopReason(t *testing.T) {
-	t.Setenv("CAIRN_PROBE_KEY", "sk-probe-sentinel")
+	t.Setenv("YIFOLD_PROBE_KEY", "sk-probe-sentinel")
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		sseFrame(writer, "weird_stop")
 	}))
@@ -121,7 +121,7 @@ func TestCheckProviderRequiresDeclaredCapability(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	body := "version: 2\nprovider:\n  base_url: https://provider.test/v1\n  model: probe-model\n  api_key_env: CAIRN_PROBE_KEY\n"
+	body := "version: 2\nprovider:\n  base_url: https://provider.test/v1\n  model: probe-model\n  api_key_env: YIFOLD_PROBE_KEY\n"
 	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -162,7 +162,7 @@ func probeToolCallFrame(writer http.ResponseWriter) {
 // 工具调用后，探测必须回喂 assistant(tool_calls) 与 tool result 消息发起第
 // 二程，并以第二程的最终回答判定 ok；单程收到工具调用不再构成 ok。
 func TestCheckProviderProbeToolsVerifiesSecondLeg(t *testing.T) {
-	t.Setenv("CAIRN_PROBE_KEY", "sk-probe-sentinel")
+	t.Setenv("YIFOLD_PROBE_KEY", "sk-probe-sentinel")
 	requestCount := 0
 	var secondLegMessages []map[string]any
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
@@ -211,7 +211,7 @@ func TestCheckProviderProbeToolsVerifiesSecondLeg(t *testing.T) {
 // 一程成功而第二程被响应合同拒绝时，探测必须报告 second_leg_failed 并以失
 // 败退出，不得把单程工具调用冒充为 ok。
 func TestCheckProviderProbeToolsFailsOnSecondLegFailure(t *testing.T) {
-	t.Setenv("CAIRN_PROBE_KEY", "sk-probe-sentinel")
+	t.Setenv("YIFOLD_PROBE_KEY", "sk-probe-sentinel")
 	requestCount := 0
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		requestCount++
@@ -242,7 +242,7 @@ func TestCheckProviderProbeToolsFailsOnSecondLegFailure(t *testing.T) {
 // 次请求工具不是 ok：模型先输出文本、随后再次调用工具并以 tool_calls 终止
 // 时，回路未完成，必须报告 second_leg_failed 并以失败退出。
 func TestCheckProviderProbeToolsFailsWhenSecondLegCallsToolAgain(t *testing.T) {
-	t.Setenv("CAIRN_PROBE_KEY", "sk-probe-sentinel")
+	t.Setenv("YIFOLD_PROBE_KEY", "sk-probe-sentinel")
 	requestCount := 0
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		requestCount++
@@ -277,7 +277,7 @@ func TestCheckProviderProbeToolsFailsWhenSecondLegCallsToolAgain(t *testing.T) {
 // 本也无工具调用的空输出是端点异常，必须以失败退出，而不是降级为
 // inconclusive。
 func TestCheckProviderProbeToolsFailsOnEmptyFirstLeg(t *testing.T) {
-	t.Setenv("CAIRN_PROBE_KEY", "sk-probe-sentinel")
+	t.Setenv("YIFOLD_PROBE_KEY", "sk-probe-sentinel")
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		writer.Header().Set("Content-Type", "text/event-stream")
 		_, _ = writer.Write([]byte("data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":3,\"completion_tokens\":0,\"total_tokens\":3}}\n\n"))
@@ -304,7 +304,7 @@ func TestCheckProviderProbeToolsFailsOnEmptyFirstLeg(t *testing.T) {
 // 普通文本但未按要求调用工具时的可判性结论：报告 not_invoked 并以
 // inconclusive 退出，而不是通过。
 func TestCheckProviderProbeToolsInconclusiveWhenToolNotInvoked(t *testing.T) {
-	t.Setenv("CAIRN_PROBE_KEY", "sk-probe-sentinel")
+	t.Setenv("YIFOLD_PROBE_KEY", "sk-probe-sentinel")
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		sseFrame(writer, "stop")
 	}))
@@ -329,7 +329,7 @@ func TestCheckProviderProbeToolsInconclusiveWhenToolNotInvoked(t *testing.T) {
 // 探测后，JSON 结论携带 evidence_fingerprint，且证据文件在
 // provider/evidence/ 下可按指纹读回；早期配置失败则不落证据。
 func TestCheckProviderPersistsProbeEvidence(t *testing.T) {
-	t.Setenv("CAIRN_PROBE_KEY", "sk-probe-sentinel")
+	t.Setenv("YIFOLD_PROBE_KEY", "sk-probe-sentinel")
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		sseFrame(writer, "stop")
 	}))

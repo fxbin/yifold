@@ -12,7 +12,7 @@ import (
 	"context"
 	"sync"
 
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 // Runtime 是可选语义观测运行时。它只消费已经成功追加到事件日志的事件，

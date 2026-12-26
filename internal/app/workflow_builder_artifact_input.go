@@ -12,7 +12,7 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
 )
 
 // BuilderArtifactInputOptions 把一个明确制品锚定到一个显式根节点，不能替换任意输入。
@@ -144,7 +144,7 @@ func (service Service) compileBuilderArtifactInput(ctx context.Context, scope Wo
 	if err != nil {
 		return BuilderArtifactInputReview{}, workflow.BuilderDataPlan{}, err
 	}
-	sum := sha256.Sum256(append([]byte("cairn-builder-artifact-local-input-v1\x00"), body...))
+	sum := sha256.Sum256(append([]byte("yifold-builder-artifact-local-input-v1\x00"), body...))
 	v.Digest = fmt.Sprintf("sha256:%x", sum)
 	return v, plan, nil
 }

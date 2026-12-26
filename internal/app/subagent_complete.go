@@ -10,8 +10,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/fxbin/cairn/internal/domain"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 // subagentCompletionTimeout 限制终态落盘后的父运行通知，独立于已取消的模型调用上下文。

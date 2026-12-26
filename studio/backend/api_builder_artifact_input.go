@@ -9,7 +9,7 @@ package desktop
 import (
 	"context"
 
-	"github.com/fxbin/cairn/internal/app"
+	"github.com/fxbin/yifold/internal/app"
 )
 
 // BuilderArtifactInputRequest 固定目标和显式可核验来源。

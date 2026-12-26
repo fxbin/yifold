@@ -13,9 +13,9 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/domain"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 // RunScriptedToolPlan 在不调用模型的前提下，按固定顺序执行一组由调用方确定

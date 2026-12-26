@@ -19,8 +19,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 // ErrTaskParallelCommitUnconfirmedV2 表示提交或其后观察未能确认；调用者只能按原身份冷查，不能重领。

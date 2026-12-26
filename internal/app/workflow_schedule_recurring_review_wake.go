@@ -9,8 +9,8 @@ package app
 import (
 	"time"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
 )
 
 // RecurringReviewWake 将原验收前缀关联到一个未来审阅窗口，不领取、不签发执行权。
@@ -80,7 +80,7 @@ func projectRecurringReviewWake(stateDir, workspaceHash string, observedAt time.
 		RequestLimit uint64
 		Accepted     []RecurringAcceptedSlot
 	}{stateDir, schedule, slot, review.MaxModelRequestsPerSlot, review.Accepted}
-	key, err := canonicaljson.Fingerprint("cairn.workflow.recurring-review-wake.v1", identity)
+	key, err := canonicaljson.Fingerprint("yifold.workflow.recurring-review-wake.v1", identity)
 	if err != nil {
 		return nil, err
 	}

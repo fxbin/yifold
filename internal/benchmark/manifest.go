@@ -224,7 +224,7 @@ func validateVolatilePaths(paths []string) error {
 // isBuiltInExcludedPath 判断任务合同是否试图重述 verifier 已固定排除的元数据
 // 目录或其后代，避免合同看似放宽而实际不改变 observation 边界。
 func isBuiltInExcludedPath(path string) bool {
-	for _, excluded := range []string{".git", ".agent", ".cairn"} {
+	for _, excluded := range []string{".git", ".agent", ".yifold"} {
 		if path == excluded || strings.HasPrefix(path, excluded+"/") {
 			return true
 		}

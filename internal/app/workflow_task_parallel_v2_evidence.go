@@ -13,11 +13,11 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/domain"
-	"github.com/fxbin/cairn/internal/runtime/artifact"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/runtime/artifact"
 )
 
 // taskParallelOutputBytesV2 从实际终态重建输出，不读取调用者自报的正文。
@@ -128,7 +128,7 @@ func taskParallelResearchDigestV2(report *WorkflowVerificationReport) (string, e
 	if report == nil || report.ResearchProvenance == nil || report.BatchResearchProvenance != nil || report.BatchSecondResearchProvenance != nil {
 		return "", ErrStateCorrupt
 	}
-	return canonicaljson.Fingerprint("cairn-task-parallel-research-provenance-v2", report.ResearchProvenance)
+	return canonicaljson.Fingerprint("yifold-task-parallel-research-provenance-v2", report.ResearchProvenance)
 }
 
 // taskParallelExecutionNodeEvidenceV1 只从实际投影中的固定节点读取已领取身份。

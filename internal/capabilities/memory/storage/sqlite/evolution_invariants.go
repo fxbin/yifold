@@ -13,7 +13,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/fxbin/cairn/internal/capabilities/memory"
+	"github.com/fxbin/yifold/internal/capabilities/memory"
 )
 
 // checkEvolutionInvariants 验证演化候选的结构不变量：审计时间线、状态与

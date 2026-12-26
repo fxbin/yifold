@@ -16,7 +16,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/fxbin/cairn/internal/config"
+	"github.com/fxbin/yifold/internal/config"
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/modelcontextprotocol/go-sdk/oauthex"
@@ -106,13 +106,13 @@ func Login(ctx context.Context, directory string, server config.MCPServerConfig,
 		}
 		configuration.PreregisteredClient = credentials
 	} else {
-		configuration.DynamicClientRegistrationConfig = &auth.DynamicClientRegistrationConfig{Metadata: &oauthex.ClientRegistrationMetadata{RedirectURIs: []string{callbackURL}, ClientName: "Cairn", TokenEndpointAuthMethod: "none", GrantTypes: []string{"authorization_code", "refresh_token"}, ResponseTypes: []string{"code"}, ApplicationType: "native"}}
+		configuration.DynamicClientRegistrationConfig = &auth.DynamicClientRegistrationConfig{Metadata: &oauthex.ClientRegistrationMetadata{RedirectURIs: []string{callbackURL}, ClientName: "YiFold", TokenEndpointAuthMethod: "none", GrantTypes: []string{"authorization_code", "refresh_token"}, ResponseTypes: []string{"code"}, ApplicationType: "native"}}
 	}
 	handler, err := auth.NewAuthorizationCodeHandler(configuration)
 	if err != nil {
 		return errors.New("configure MCP OAuth failed")
 	}
-	clientSDK := mcp.NewClient(&mcp.Implementation{Name: "cairn-login", Version: "mcp-client-v1"}, &mcp.ClientOptions{MultiRoundTrip: &mcp.MultiRoundTripOptions{Disabled: true}})
+	clientSDK := mcp.NewClient(&mcp.Implementation{Name: "yifold-login", Version: "mcp-client-v1"}, &mcp.ClientOptions{MultiRoundTrip: &mcp.MultiRoundTripOptions{Disabled: true}})
 	session, connectErr := clientSDK.Connect(ctx, &mcp.StreamableClientTransport{Endpoint: server.URL, HTTPClient: client, OAuthHandler: handler, MaxRetries: -1, DisableStandaloneSSE: true, MaxEventSize: config.DefaultMCPMaxResponseBytes}, nil)
 	if session != nil {
 		_ = session.Close()

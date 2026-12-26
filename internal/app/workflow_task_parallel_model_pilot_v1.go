@@ -17,14 +17,14 @@ import (
 	"reflect"
 	"time"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/capabilities/task"
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/domain"
-	"github.com/fxbin/cairn/internal/ports"
-	"github.com/fxbin/cairn/internal/runtime/provider"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/capabilities/task"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/ports"
+	"github.com/fxbin/yifold/internal/runtime/provider"
 )
 
 // TaskParallelModelPilotLaunchReviewV1 仅允许已准入同一原 V2 Task 的前两个研究节点。
@@ -52,7 +52,7 @@ type TaskParallelModelPilotLaunchReviewV1 struct {
 // taskParallelModelPilotLaunchDigestV1 把启动范围绑定到版本化的确认摘要。
 func taskParallelModelPilotLaunchDigestV1(r TaskParallelModelPilotLaunchReviewV1) (string, error) {
 	r.Digest = ""
-	return canonicaljson.Fingerprint("cairn.task-parallel-model-pilot.launch.v1", r)
+	return canonicaljson.Fingerprint("yifold.task-parallel-model-pilot.launch.v1", r)
 }
 
 // taskParallelModelPilotAdmissionV1 核对准入决定、模型身份与冻结探测证据。

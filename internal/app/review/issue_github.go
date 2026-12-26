@@ -1,5 +1,5 @@
-// [INPUT]: 操作者明确指定的 Cairn 公开 Issue 编号。
-// [OUTPUT]: 限定字段的身份与状态摘要；不含标题、正文、评论或作者信息。
+// [INPUT]: 固定仓库身份和操作者指定的 YiFold 公开 Issue 编号。
+// [OUTPUT]: 未绑定错误或限定字段的身份与状态摘要；不含标题、正文、评论或作者信息。
 // [POS]: 匿名只读观察，不能证明内容版本，不创建任务或授予权限。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -23,11 +23,11 @@ import (
 
 const (
 	issueRepoAPI                   = "https://api.github.com/repos/" + Repository
-	issueRepoID             uint64 = 1339594836
+	issueRepoID             uint64 = yifoldPRRepositoryID
 	issueObservationTimeout        = 20 * time.Second
 	issueHeaderLimit               = 64 << 10
 	issueResponseLimit             = 1 << 20
-	issueMetadataDomain            = "cairn/github-issue-meta/v1\x00"
+	issueMetadataDomain            = "yifold/github-issue-meta/v1\x00"
 )
 
 // IssueMetadataObservation 的摘要仅覆盖前八个字段。更新时间不是正文修订号。
@@ -43,11 +43,17 @@ type IssueMetadataObservation struct {
 	MetadataSHA256 string `json:"metadata_sha256,omitempty"`
 }
 
+// ErrIssueRepositoryUnbound 表示本地尚未固定仓库编号。该错误发生在发出请求前。
+var ErrIssueRepositoryUnbound = errors.New("YiFold GitHub repository identity is not bound")
+
 var ErrIssueMetadataChanged = errors.New("GitHub issue metadata changed; retry explicitly")
 
-// ObserveCairnIssue 只允许固定仓库的正整数编号，不继承代理、凭据、重定向或 Cookie。
-func ObserveCairnIssue(ctx context.Context, number uint64) (IssueMetadataObservation, error) {
+// ObserveYiFoldIssue 只允许固定仓库的正整数编号，不继承代理、凭据、重定向或 Cookie。
+func ObserveYiFoldIssue(ctx context.Context, number uint64) (IssueMetadataObservation, error) {
 	var zero IssueMetadataObservation
+	if issueRepoID == 0 {
+		return zero, ErrIssueRepositoryUnbound
+	}
 	if number == 0 {
 		return zero, errors.New("invalid GitHub issue number")
 	}
@@ -90,7 +96,7 @@ func readIssueMetadata(ctx context.Context, client *http.Client, url string) (is
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
-	req.Header.Set("User-Agent", "Cairn read-only issue observer")
+	req.Header.Set("User-Agent", "YiFold read-only issue observer")
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, errors.New("GitHub issue metadata request failed")
@@ -149,7 +155,7 @@ func matchesIssueRepository(repo issueFields) bool {
 	var id uint64
 	var name, url, visibility string
 	var private bool
-	return repo.read("id", &id) && id == issueRepoID && repo.read("full_name", &name) && name == Repository &&
+	return issueRepoID != 0 && repo.read("id", &id) && id == issueRepoID && repo.read("full_name", &name) && name == Repository &&
 		repo.read("url", &url) && url == issueRepoAPI && repo.read("private", &private) && !private &&
 		repo.read("visibility", &visibility) && visibility == "public"
 }

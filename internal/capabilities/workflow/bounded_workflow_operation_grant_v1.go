@@ -14,9 +14,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 const (
@@ -95,7 +95,7 @@ func boundedGrantUTC(t time.Time) bool { return !t.IsZero() && t.Location() == t
 // ReviewDigest 固定用户可见清单及有效期限；不包含事后取得的同意回执，避免循环摘要。
 func (g BoundedWorkflowOperationGrantV1) ReviewDigest() (string, error) {
 	g.UserDecisionID, g.UserDecisionProofSHA256, g.ConsentReviewDigest = "", "", ""
-	return canonicaljson.Fingerprint("cairn-bounded-workflow-operation-review-v1", g)
+	return canonicaljson.Fingerprint("yifold-bounded-workflow-operation-review-v1", g)
 }
 
 func boundedGrantUserID(v string) bool {
@@ -124,7 +124,7 @@ func (g BoundedWorkflowOperationGrantV1) Digest() (string, error) {
 	if err := g.Validate(); err != nil {
 		return "", err
 	}
-	return canonicaljson.Fingerprint("cairn-bounded-workflow-operation-grant-v1", g)
+	return canonicaljson.Fingerprint("yifold-bounded-workflow-operation-grant-v1", g)
 }
 
 func EncodeBoundedWorkflowOperationGrantV1(g BoundedWorkflowOperationGrantV1) ([]byte, error) {
@@ -303,7 +303,7 @@ type BoundedWorkflowOperationGrantEventV1 struct {
 
 func boundedGrantEventHash(e BoundedWorkflowOperationGrantEventV1) (string, error) {
 	e.EventHash = ""
-	d, err := canonicaljson.Fingerprint("cairn-bounded-workflow-operation-event-v1", e)
+	d, err := canonicaljson.Fingerprint("yifold-bounded-workflow-operation-event-v1", e)
 	return strings.TrimPrefix(d, "sha256:"), err
 }
 

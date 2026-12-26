@@ -13,16 +13,16 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/canonicaljson"
 )
 
 const (
 	promotionSchemaVersion         = 2
 	legacyPromotionSchemaVersion   = 1
 	promotionDecisionSchemaVersion = 2
-	promotionIDPrefix              = "cairn-evolution-version-v1"
-	promotionDecisionIDPrefix      = "cairn-evolution-promotion-decision-v1"
-	promotionApprovalPrefix        = "cairn-evolution-promotion-approval-v2"
+	promotionIDPrefix              = "yifold-evolution-version-v1"
+	promotionDecisionIDPrefix      = "yifold-evolution-promotion-decision-v1"
+	promotionApprovalPrefix        = "yifold-evolution-promotion-approval-v2"
 	approverLabelMaxRunes          = 64
 )
 

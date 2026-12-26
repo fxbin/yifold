@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fxbin/cairn/internal/app"
+	"github.com/fxbin/yifold/internal/app"
 )
 
 func TestAssistantContinuityCommands(t *testing.T) {

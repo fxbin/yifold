@@ -12,8 +12,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 const (
@@ -105,7 +105,7 @@ func (p TaskParallelBatchSecondCreatedPayloadV2) identityV2(workspace string) Ta
 // TaskParallelBatchSecondExecutionDigestV2 使用独立世代域锚定完整原创建声明。
 func TaskParallelBatchSecondExecutionDigestV2(wid ID, workspace string, p TaskParallelBatchSecondCreatedPayloadV2) (string, error) {
 	p.ExecutionDigest = ""
-	return canonicaljson.Fingerprint("cairn-task-parallel-batch-second-execution-v2", struct {
+	return canonicaljson.Fingerprint("yifold-task-parallel-batch-second-execution-v2", struct {
 		Workflow  ID
 		Workspace string
 		Created   TaskParallelBatchSecondCreatedPayloadV2
@@ -284,7 +284,7 @@ func (s *TaskParallelBatchSecondSnapshotV2) WaveDigestV2(p TaskParallelBatchSeco
 		}
 	}
 	p.ClaimDigest = ""
-	return canonicaljson.Fingerprint("cairn-task-parallel-batch-second-wave-v2", struct {
+	return canonicaljson.Fingerprint("yifold-task-parallel-batch-second-wave-v2", struct {
 		Workflow  ID
 		Workspace string
 		Seq       uint64
@@ -306,7 +306,7 @@ func (s *TaskParallelBatchSecondSnapshotV2) GateDigestV2(p TaskParallelBatchSeco
 		return "", errors.New("task parallel batch second gate may not reuse first task verification")
 	}
 	p.ReviewDigest = ""
-	return canonicaljson.Fingerprint("cairn-task-parallel-batch-second-gate-v2", struct {
+	return canonicaljson.Fingerprint("yifold-task-parallel-batch-second-gate-v2", struct {
 		Workflow  ID
 		Workspace string
 		Seq       uint64

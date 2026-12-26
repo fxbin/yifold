@@ -14,7 +14,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/fxbin/cairn/internal/capabilities/memory"
+	"github.com/fxbin/yifold/internal/capabilities/memory"
 )
 
 // InspectEvolutionCandidate 返回候选与审计历史；不存在返回 ErrNotFound。

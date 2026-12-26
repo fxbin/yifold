@@ -16,8 +16,8 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/fxbin/cairn/internal/runtime/lock"
-	"github.com/fxbin/cairn/internal/runtime/tools"
+	"github.com/fxbin/yifold/internal/runtime/lock"
+	"github.com/fxbin/yifold/internal/runtime/tools"
 )
 
 // skillDirectoryReadRecorder 记录真实遍历发给目录句柄的读取额度，防止回调上限掩盖无限读取。

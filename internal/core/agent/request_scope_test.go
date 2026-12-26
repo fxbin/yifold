@@ -10,8 +10,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/fxbin/cairn/internal/domain"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 // requiredScopeRegistry 用通用元数据要求同一授权实例提供完整请求作用域。

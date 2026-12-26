@@ -11,7 +11,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/canonicaljson"
 )
 
 var contentDigestPattern = regexp.MustCompile(`^sha256:[0-9a-fA-F]{64}$`)
@@ -25,7 +25,7 @@ const (
 	// CoverageManifestVersion 是覆盖清单的当前格式版本。
 	CoverageManifestVersion = 1
 	// coverageManifestDigestPrefix 是清单摘要的版本化域前缀。
-	coverageManifestDigestPrefix = "cairn-coverage-manifest-v1"
+	coverageManifestDigestPrefix = "yifold-coverage-manifest-v1"
 )
 
 // CoverageStatus 是单个验证对象在覆盖清单中的状态。
@@ -110,7 +110,7 @@ type ReuseCandidate struct {
 	EvidenceRef      Ref
 	Invalidated      bool
 	// Conclusion 与 CoverageComplete 必须与冻结证据一致：只有此前通过且覆盖
-	// 完整的证据才可复用，避免与 PR #82 的验收口径产生分歧。
+	// 完整的证据才可复用。
 	Conclusion       string
 	CoverageComplete bool
 }

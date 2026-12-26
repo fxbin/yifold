@@ -16,19 +16,19 @@ import (
 
 	"time"
 
-	"github.com/fxbin/cairn/internal/capabilities/memory"
+	"github.com/fxbin/yifold/internal/capabilities/memory"
 )
 
 const (
 	migrationVersionTwo      = 2
 	migrationNameTwo         = "002_consolidation_v2"
-	migrationHashTwo         = "cairn-schema-v2-trusted-memory-consolidation"
+	migrationHashTwo         = "yifold-schema-v2-trusted-memory-consolidation"
 	migrationVersionThree    = 3
 	migrationNameThree       = "003_consolidation_frozen_supports_v3"
-	migrationHashThree       = "cairn-schema-v3-trusted-memory-consolidation-frozen-supports"
+	migrationHashThree       = "yifold-schema-v3-trusted-memory-consolidation-frozen-supports"
 	migrationVersionFour     = 4
 	migrationNameFour        = "004_derived_lifecycle_v4"
-	migrationHashFour        = "cairn-schema-v4-trusted-memory-derived-lifecycle"
+	migrationHashFour        = "yifold-schema-v4-trusted-memory-derived-lifecycle"
 	consolidationSelectBase  = `SELECT id, schema_version, strategy, workspace_hash, inputs_digest, input_ids, input_count, committed_at, derived_ttl_seconds, min_pattern_support, min_hypothesis_support, status FROM consolidations`
 	derivedSelectBase        = `SELECT id, schema_version, kind, consolidation_id, workspace_hash, scope_digest, payload_json, created_at, expires_at, status, supersedes_id, supersedes_consolidation_id FROM derived_candidates`
 	maxDerivedPerConsolidate = 100

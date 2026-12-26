@@ -10,8 +10,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/fxbin/cairn/internal/capabilities/task"
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/capabilities/task"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 // CompleteGoalTask 将显式单项验收限定在已核对的清单及当前阻塞位置。

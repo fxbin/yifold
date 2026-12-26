@@ -1,6 +1,11 @@
 //go:build interop
 
 // 本文件属于 interop 标签档：完整能力矩阵需要真实外部 CLI 进程。
+// [INPUT]: 本机互操作实验与临时工作区。
+// [OUTPUT]: DevProof 私有实验材料。
+// [POS]: 只在显式启用互操作测试时写入。
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
+
 package interop
 
 import (
@@ -25,14 +30,14 @@ func TestCapabilityMatrix(t *testing.T) {
 	t.Cleanup(func() { _ = stub.Close() })
 
 	root := t.TempDir()
-	binary, err := BuildCairnBinary(ctx, moduleRoot(t), filepath.Join(root, "bin"))
+	binary, err := BuildYiFoldBinary(ctx, moduleRoot(t), filepath.Join(root, "bin"))
 	if err != nil {
-		t.Fatalf("build cairn: %v", err)
+		t.Fatalf("build yifold: %v", err)
 	}
 
 	matrix := Matrix{}
-	// Cairn 原生侧始终可测：它只需要本仓库的二进制与本地桩模型。
-	matrix.AddAll(ProbeHarness(ctx, NewCairnHarness(binary, filepath.Join(root, "cairn"), stub.BaseURL()), stub).Observations...)
+	// YiFold 原生侧始终可测：它只需要本仓库的二进制与本地桩模型。
+	matrix.AddAll(ProbeHarness(ctx, NewYiFoldHarness(binary, filepath.Join(root, "yifold"), stub.BaseURL()), stub).Observations...)
 
 	// 外部 CLI 逐列处理：缺失时该列跳过并标注不可得。
 	for _, column := range []struct {
@@ -74,7 +79,7 @@ func TestCapabilityMatrix(t *testing.T) {
 		}
 	}
 
-	rendered := matrix.Render([]string{"cairn-native", "codex", "claude"})
+	rendered := matrix.Render([]string{"yifold-native", "codex", "claude"})
 	t.Logf("兼容性矩阵:\n%s", rendered)
 
 	for _, observation := range matrix.Observations {
@@ -95,13 +100,13 @@ func TestCapabilityMatrix(t *testing.T) {
 // writeMatrixArtifacts 把矩阵渲染结果写入忽略目录，供本地报告引用。
 func writeMatrixArtifacts(t *testing.T, matrix Matrix) {
 	t.Helper()
-	directory := filepath.Join(moduleRoot(t), ".vidt", "interop")
-	if err := os.MkdirAll(directory, 0o755); err != nil {
+	directory := filepath.Join(moduleRoot(t), ".agents", "evidence", "interop")
+	if err := os.MkdirAll(directory, 0o700); err != nil {
 		t.Logf("write matrix artifacts: %v", err)
 		return
 	}
-	rendered := matrix.Render([]string{"cairn-native", "codex", "claude"})
-	if err := os.WriteFile(filepath.Join(directory, "matrix.md"), []byte(rendered), 0o644); err != nil {
+	rendered := matrix.Render([]string{"yifold-native", "codex", "claude"})
+	if err := os.WriteFile(filepath.Join(directory, "matrix.md"), []byte(rendered), 0o600); err != nil {
 		t.Logf("write matrix artifacts: %v", err)
 	}
 }

@@ -75,7 +75,7 @@ type ProviderCapabilityCard struct {
 }
 
 // ResolveProviderCard 按固定优先级解析能力卡：显式配置声明 > 失败关闭。
-// Cairn 唯一生产路径依赖工具调用与流式 usage，声明任一为假即拒绝启动；
+// YiFold 唯一生产路径依赖工具调用与流式 usage，声明任一为假即拒绝启动；
 // 模型能力不由编译期目录承载，未声明一律要求显式配置，不做静默降级或
 // 网络目录查询。
 func ResolveProviderCard(kind, model string, declared *ProviderCapabilityDeclaration) (ProviderCapabilityCard, error) {

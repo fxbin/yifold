@@ -24,23 +24,23 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/capabilities/task"
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	workflowsqlite "github.com/fxbin/cairn/internal/capabilities/workflow/storage/sqlite"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/runtime/artifact"
-	"github.com/fxbin/cairn/internal/runtime/lock"
-	"github.com/fxbin/cairn/internal/runtime/policy"
-	"github.com/fxbin/cairn/internal/runtime/tools"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/capabilities/task"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	workflowsqlite "github.com/fxbin/yifold/internal/capabilities/workflow/storage/sqlite"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/runtime/artifact"
+	"github.com/fxbin/yifold/internal/runtime/lock"
+	"github.com/fxbin/yifold/internal/runtime/policy"
+	"github.com/fxbin/yifold/internal/runtime/tools"
 )
 
 const (
-	projectVerificationPairReviewDomain  = "cairn.workflow.offline-project-verification-pair.review.v1"
-	projectVerificationPairClaimDomain   = "cairn.workflow.offline-project-verification-pair.claim.v1"
-	projectVerificationPairResultDomain  = "cairn.workflow.offline-project-verification-pair.result.v1"
-	projectVerificationPairStateDomain   = "cairn.workflow.offline-project-verification-pair.state.v1"
+	projectVerificationPairReviewDomain  = "yifold.workflow.offline-project-verification-pair.review.v1"
+	projectVerificationPairClaimDomain   = "yifold.workflow.offline-project-verification-pair.claim.v1"
+	projectVerificationPairResultDomain  = "yifold.workflow.offline-project-verification-pair.result.v1"
+	projectVerificationPairStateDomain   = "yifold.workflow.offline-project-verification-pair.state.v1"
 	projectVerificationPairRecorded      = "results_recorded"
 	projectVerificationPairArtifactLimit = 256 << 10
 	projectVerificationPairCommitTimeout = 3 * time.Second
@@ -425,7 +425,7 @@ func (v *projectVerificationPairView) close() error {
 
 // projectVerificationPairNewView 在固定系统临时根创建单独副本并实测可见库存。
 func projectVerificationPairNewView(ctx context.Context, ws tools.Workspace, baseline tools.ProjectedGitBaseline, paths []string) (result projectVerificationPairView, files []workflow.ProjectVerificationPairFileV1, err error) {
-	parent, err := os.MkdirTemp("/tmp", "cairn-project-verification-pair-")
+	parent, err := os.MkdirTemp("/tmp", "yifold-project-verification-pair-")
 	if err != nil {
 		return result, nil, err
 	}

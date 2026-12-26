@@ -22,8 +22,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 // Client 将 OpenAI-compatible Chat Completions SSE 响应适配为 Provider 端口。
@@ -505,7 +505,7 @@ type openAIFunction struct {
 	Parameters  json.RawMessage `json:"parameters"`
 }
 
-// toOpenAITools 将 Cairn 固定工具定义转换为提供方请求格式。
+// toOpenAITools 将 YiFold 固定工具定义转换为提供方请求格式。
 func toOpenAITools(specs []ports.ToolSpec) []openAITool {
 	tools := make([]openAITool, 0, len(specs))
 	for _, spec := range specs {

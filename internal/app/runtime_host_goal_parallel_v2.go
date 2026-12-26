@@ -10,7 +10,7 @@ import (
 	"context"
 	"os"
 
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
 )
 
 // PreviewManualHostPreparedGoalParallelV2 只读核对原已准备目标、V2 模式及四个模型阶段的准入。

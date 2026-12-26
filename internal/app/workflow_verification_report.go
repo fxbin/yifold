@@ -13,9 +13,9 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/fxbin/cairn/internal/app/internal/verification"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/app/internal/verification"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 const (

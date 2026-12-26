@@ -26,12 +26,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fxbin/cairn/internal/app"
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	"github.com/fxbin/cairn/internal/cli"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/cli"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 const (
@@ -112,7 +112,7 @@ type taskCLI struct {
 func (fixture taskCLI) command(ctx context.Context, args ...string) *exec.Cmd {
 	args = append(args, "--workspace", fixture.workspace, "--state-dir", fixture.state, "--config", fixture.config, "--json")
 	command := exec.CommandContext(ctx, fixture.binary, args...)
-	command.Env = append(os.Environ(), "CAIRN_E2E_SIGNAL_KEY=e2e-task-fixture")
+	command.Env = append(os.Environ(), "YIFOLD_E2E_SIGNAL_KEY=e2e-task-fixture")
 	return command
 }
 
@@ -175,7 +175,7 @@ func TestDouble(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	fixture := taskCLI{buildCairnBinary(t), workspace, state, configPath}
+	fixture := taskCLI{buildYiFoldBinary(t), workspace, state, configPath}
 	var created app.TaskView
 	output := fixture.run(t, cli.ExitApproval, "task", "create", "实现 Double 返回整数的两倍", "--accept", "通过 Go 单元测试",
 		"--check", "test", "--criterion-id", "double-behavior", "--autonomous", "--rework-attempts", "1")
@@ -224,7 +224,7 @@ func TestDouble(t *testing.T) {
 func TestAutonomousTaskRequiresReconcileAfterProcessLoss(t *testing.T) {
 	workspace, state, control := t.TempDir(), t.TempDir(), t.TempDir()
 	started, release := filepath.Join(control, "started"), filepath.Join(control, "release")
-	check := buildBinary(t, "cairn-autonomous-check", "", `package main
+	check := buildBinary(t, "yifold-autonomous-check", "", `package main
 import ("os"; "time")
 func main() {
 	f, err := os.OpenFile(os.Args[1], os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0600)
@@ -245,7 +245,7 @@ func main() {
 	if err := os.WriteFile(configPath, []byte(configuration), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	fixture := taskCLI{buildCairnBinary(t), workspace, state, configPath}
+	fixture := taskCLI{buildYiFoldBinary(t), workspace, state, configPath}
 	var current app.Task
 	if err := json.Unmarshal(fixture.run(t, 0, "task", "create", "实现 Go 函数", "--accept", "固定检查通过", "--check", "check"), &current); err != nil {
 		t.Fatal(err)

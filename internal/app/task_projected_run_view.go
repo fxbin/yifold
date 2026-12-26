@@ -11,8 +11,8 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/runtime/tools"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/runtime/tools"
 )
 
 // ProjectedRunViewMetadata 由持有视图的调用方在成功物化时记录。Baseline 是当次
@@ -78,5 +78,5 @@ func (view ProjectedRunViewMetadata) BindingDigest(current TaskView, ready TaskP
 	if err != nil {
 		return "", err
 	}
-	return fmt.Sprintf("sha256:%x", sha256.Sum256(append([]byte("cairn/projected-run-view/v1\x00"), body...))), nil
+	return fmt.Sprintf("sha256:%x", sha256.Sum256(append([]byte("yifold/projected-run-view/v1\x00"), body...))), nil
 }

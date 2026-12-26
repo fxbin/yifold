@@ -7,19 +7,19 @@ import (
 	"testing"
 
 	"encoding/json"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/domain"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/ports"
 	"runtime/debug"
 )
 
 // TestDoctorReportRedactsCredentialMaterial 锁定 doctor 输出的脱敏合同：只出现
 // 密钥环境变量名，绝不出现其值；报告字段schema稳定。
 func TestDoctorReportRedactsCredentialMaterial(t *testing.T) {
-	t.Setenv("CAIRN_DOCTOR_TEST_KEY", "doctor-secret-sentinel-value")
+	t.Setenv("YIFOLD_DOCTOR_TEST_KEY", "doctor-secret-sentinel-value")
 	configuration := withTestProvider(config.Defaults())
-	configuration.Provider.APIKeyEnv = "CAIRN_DOCTOR_TEST_KEY"
+	configuration.Provider.APIKeyEnv = "YIFOLD_DOCTOR_TEST_KEY"
 	workspacePath, stateDir := t.TempDir(), t.TempDir()
 	_, hash, err := workspaceFor(workspacePath, configuration)
 	if err != nil {
@@ -45,7 +45,7 @@ func TestDoctorReportRedactsCredentialMaterial(t *testing.T) {
 	if strings.Contains(string(encoded), "doctor-secret-sentinel-value") {
 		t.Fatalf("doctor report leaked credential value: %s", encoded)
 	}
-	if !strings.Contains(string(encoded), `"api_key_env":"CAIRN_DOCTOR_TEST_KEY"`) {
+	if !strings.Contains(string(encoded), `"api_key_env":"YIFOLD_DOCTOR_TEST_KEY"`) {
 		t.Fatalf("doctor report missing key env name: %s", encoded)
 	}
 	if !report.JournalOK || !report.ArtifactsOK || !report.ConfigValid {
@@ -96,7 +96,7 @@ func TestManifestRegistersOptInWebAndSessionTools(t *testing.T) {
 // TestDoctorTreatsEmptyAPIKeyAsAbsent 锁定空字符串环境变量不满足密钥前提。
 func TestDoctorTreatsEmptyAPIKeyAsAbsent(t *testing.T) {
 	configuration := withTestProvider(config.Defaults())
-	configuration.Provider.APIKeyEnv = "CAIRN_DOCTOR_EMPTY_KEY"
+	configuration.Provider.APIKeyEnv = "YIFOLD_DOCTOR_EMPTY_KEY"
 	t.Setenv(configuration.Provider.APIKeyEnv, "")
 	service := Service{NewProvider: func(config.Config) (ports.Provider, error) { return &finalProvider{}, nil }}
 	report, err := service.Doctor(context.Background(), t.TempDir(), t.TempDir(), configuration)
@@ -150,9 +150,9 @@ func TestBuildIdentityMarksMissingDirtyMetadataUnknown(t *testing.T) {
 // 没有 journal 的新工作区不报错，journal_state=absent，就绪判定按配置与
 // Provider 前提给出，而不是失败。
 func TestDoctorReportOnFreshWorkspaceSupportsPreflight(t *testing.T) {
-	t.Setenv("CAIRN_DOCTOR_TEST_KEY", "present")
+	t.Setenv("YIFOLD_DOCTOR_TEST_KEY", "present")
 	configuration := withTestProvider(config.Defaults())
-	configuration.Provider.APIKeyEnv = "CAIRN_DOCTOR_TEST_KEY"
+	configuration.Provider.APIKeyEnv = "YIFOLD_DOCTOR_TEST_KEY"
 	configuration.Provider.BaseURL = "https://provider.test/v1"
 	configuration.Provider.Model = "test-model"
 	service := Service{NewProvider: func(config.Config) (ports.Provider, error) { return &finalProvider{}, nil }}
@@ -212,7 +212,7 @@ func TestDoctorReadinessFailsClosedOnMissingPrerequisites(t *testing.T) {
 	dockerConfig.Provider.BaseURL = "https://provider.test/v1"
 	dockerConfig.Provider.Model = "test-model"
 	dockerConfig.Sandbox.Backend = "docker"
-	dockerConfig.Sandbox.DockerImage = "cairn-doctor-missing-image:definitely-absent"
+	dockerConfig.Sandbox.DockerImage = "yifold-doctor-missing-image:definitely-absent"
 	t.Setenv(dockerConfig.Provider.APIKeyEnv, "present")
 	dockerReport, err := service.Doctor(context.Background(), workspacePath, t.TempDir(), dockerConfig)
 	if err != nil {

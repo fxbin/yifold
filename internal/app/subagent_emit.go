@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 // DelegatedEventDraft 为父运行组装 subagent_delegated 事件草稿。

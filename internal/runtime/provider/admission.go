@@ -16,8 +16,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 // ErrNoAdmissionDecision 表示当前绑定在档的准入分区为空。
@@ -33,7 +33,7 @@ var ErrAdmissionSelectionMismatch = errors.New("admission evidence selection doe
 const admissionDecisionSchemaVersion = 1
 
 // admissionFingerprintPrefix 是准入决定内容指纹的版本化域前缀。
-const admissionFingerprintPrefix = "cairn-provider-admission-decision-v1"
+const admissionFingerprintPrefix = "yifold-provider-admission-decision-v1"
 
 // maxAdmissionReasonBytes 限制准入理由的 UTF-8 字节数，避免权威记录被无界自由文本放大。
 const maxAdmissionReasonBytes = 1024

@@ -16,35 +16,35 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fxbin/cairn/internal/app"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 const assistantUsage = `个人助手 · 单独保存会话，不加载当前项目。对话没有文件、命令或联网工具。
 
-  cairn assistant agents [--json]
-  cairn assistant [chat] [--session <id>] [--agent <角色>] [--allow memory,todo,calendar,reminder]
-  cairn assistant memory add|list|forget --agent <角色> [--kind intent|preference|constraint|background|case|signal|counterexample] [--text <文字>] [--source <出处>] [--ttl 720h] [--id <编号>]
-  cairn assistant todo add|list|done|remove [--text <事项>] [--at <截止时间>] [--id <编号>]
-  cairn assistant calendar add|list|cancel|remove [--text <事件>] [--at <开始时间>] [--until <结束时间>] [--id <编号>]
-  cairn assistant reminder add|list|dismiss|remove [--text <提醒>] [--at <提醒时间>] [--id <编号>]
-  cairn assistant today [--agent organizer] [--json]
-  cairn assistant brief [--allow todo,calendar,reminder] [--json]
-  cairn assistant mandate --help
-  cairn assistant discover --help
-  cairn assistant ask "帮我安排明天的行程" [--session <id>] [--json]
-  cairn assistant list [--json]
-  cairn assistant abort --session <id> --run <id> [--json]
-  cairn assistant history --session <id> [--json]
-  cairn assistant describe [--definition <yaml>] [--json]
-  cairn assistant probe [--json]
-  cairn assistant admit --evidence <摘要> [--supersedes <旧决定摘要>] [--json]
+  yifold assistant agents [--json]
+  yifold assistant [chat] [--session <id>] [--agent <角色>] [--allow memory,todo,calendar,reminder]
+  yifold assistant memory add|list|forget --agent <角色> [--kind intent|preference|constraint|background|case|signal|counterexample] [--text <文字>] [--source <出处>] [--ttl 720h] [--id <编号>]
+  yifold assistant todo add|list|done|remove [--text <事项>] [--at <截止时间>] [--id <编号>]
+  yifold assistant calendar add|list|cancel|remove [--text <事件>] [--at <开始时间>] [--until <结束时间>] [--id <编号>]
+  yifold assistant reminder add|list|dismiss|remove [--text <提醒>] [--at <提醒时间>] [--id <编号>]
+  yifold assistant today [--agent organizer] [--json]
+  yifold assistant brief [--allow todo,calendar,reminder] [--json]
+  yifold assistant mandate --help
+  yifold assistant discover --help
+  yifold assistant ask "帮我安排明天的行程" [--session <id>] [--json]
+  yifold assistant list [--json]
+  yifold assistant abort --session <id> --run <id> [--json]
+  yifold assistant history --session <id> [--json]
+  yifold assistant describe [--definition <yaml>] [--json]
+  yifold assistant probe [--json]
+  yifold assistant admit --evidence <摘要> [--supersedes <旧决定摘要>] [--json]
 
 本地资料命令默认使用 organizer。各类别 list --all 可查已关闭或过期的记录。时间使用带时区的 RFC3339。today 按需查询，不后台推送。
 chat 和 ask 仅通过 --allow 向模型开放指定资料。更换角色或授权范围请另启会话。
-首次配置可运行 cairn provider configure --user --base-url <URL> --model <模型> --api-key-env <变量名>。
-默认读取 ~/.cairn/config.yaml。用 --agent 按名称选择，或用 --definition 直接加载单份角色。
+首次配置可运行 yifold provider configure --user --base-url <URL> --model <模型> --api-key-env <变量名>。
+默认读取 ~/.yifold/config.yaml。用 --agent 按名称选择，或用 --definition 直接加载单份角色。
 --state-dir 选择独立状态的上级目录。对话、历史和准入须使用同一目录。
 probe 会向模型发送两程合成探测，可能产生费用。核对结果后手动 admit。
 交互中每行发送一条消息。/new 开始新会话，/exit 退出。脚本请用 ask。
@@ -185,7 +185,7 @@ func (command Command) assistant(ctx context.Context, args []string, in io.Reade
 	}
 	base, err := config.LoadAssistantBase(f.configPath)
 	if err != nil {
-		fmt.Fprintln(command.Stderr, "请检查 ~/.cairn/config.yaml 或 --config 指定的模型配置。首次配置见 cairn assistant --help。")
+		fmt.Fprintln(command.Stderr, "请检查 ~/.yifold/config.yaml 或 --config 指定的模型配置。首次配置见 yifold assistant --help。")
 		return ExitUsage
 	}
 	cfg, err := app.AssistantConfigWithAccess(base, d, access)
@@ -220,7 +220,7 @@ func (command Command) assistant(ctx context.Context, args []string, in io.Reade
 			command.writeProviderCheck(probe)
 			if probe.Result == app.ProviderProbePass && probe.EvidenceFingerprint != "" {
 				fmt.Fprintln(command.Stdout, "核对模型和探测结果后，使用相同选项确认准入。")
-				fmt.Fprintln(command.Stdout, "cairn assistant admit --evidence", probe.EvidenceFingerprint)
+				fmt.Fprintln(command.Stdout, "yifold assistant admit --evidence", probe.EvidenceFingerprint)
 			}
 		}
 		if probe.Result != app.ProviderProbePass {
@@ -280,7 +280,7 @@ func (command Command) assistantHistory(ctx context.Context, f assistantFlags) i
 			return command.writeJSONOutput("assistant", sessions)
 		}
 		if len(sessions) == 0 {
-			fmt.Fprintln(command.Stdout, "暂无会话。运行 cairn assistant 开始对话。")
+			fmt.Fprintln(command.Stdout, "暂无会话。运行 yifold assistant 开始对话。")
 		}
 		for _, s := range sessions {
 			fmt.Fprintf(command.Stdout, "%s  %s  %d 轮  %s\n", s.ID, s.UpdatedAt.Local().Format(time.DateTime), s.Turns, s.State)

@@ -8,10 +8,10 @@ package app
 import (
 	"testing"
 
-	"github.com/fxbin/cairn/internal/capabilities/workbench/coding"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/ports"
-	"github.com/fxbin/cairn/internal/runtime/tools"
+	"github.com/fxbin/yifold/internal/capabilities/workbench/coding"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/ports"
+	"github.com/fxbin/yifold/internal/runtime/tools"
 )
 
 func TestConfiguredLoopRole(t *testing.T) {

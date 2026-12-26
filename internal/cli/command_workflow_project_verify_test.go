@@ -10,9 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fxbin/cairn/internal/app"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 // projectVerificationTestEnvelope 构造完全虚构的纯解析输入；不读目录或启动 Docker。
@@ -297,7 +297,7 @@ func TestProjectVerificationLocalPreparationRejectsMixedUnreviewedOrDefault(t *t
 	}
 	// The local record never accepts an IssueSource (unknown canonical JSON).
 	raw := string(projectVerificationTestBytes(t, create()))
-	bad := strings.Replace(raw, `"local_create":{`, `"local_create":{"issue_source":{"repository":"fxbin/cairn"},`, 1)
+	bad := strings.Replace(raw, `"local_create":{`, `"local_create":{"issue_source":{"repository":"fxbin/yifold"},`, 1)
 	if _, err := readProjectVerificationEnvelope("local-create", strings.NewReader(bad)); err == nil {
 		t.Fatal("accepted an invented Issue source")
 	}

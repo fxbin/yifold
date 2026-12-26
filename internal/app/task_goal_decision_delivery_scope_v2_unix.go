@@ -15,9 +15,9 @@ import (
 	"path/filepath"
 	"syscall"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/runtime/tools"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/runtime/tools"
 )
 
 // decisionDeliveryMarkerIdentityV2 验证每次已取得的文件信息仍是同一私有单链接普通标记。
@@ -125,7 +125,7 @@ func workerDecisionDeliveryScopeV2(input TaskScope, providerReview TaskParallelM
 			return TaskScope{}, "", "", err
 		}
 	}
-	stateHash, err := canonicaljson.Fingerprint("cairn.app.worker-decision-delivery.state.v2", struct {
+	stateHash, err := canonicaljson.Fingerprint("yifold.app.worker-decision-delivery.state.v2", struct {
 		StatePath       string `json:"state_path"`
 		StateDevice     uint64 `json:"state_device"`
 		StateInode      uint64 `json:"state_inode"`

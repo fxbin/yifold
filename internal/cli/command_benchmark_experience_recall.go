@@ -11,7 +11,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/benchmark"
+	"github.com/fxbin/yifold/internal/benchmark"
 )
 
 // benchmarkRecallExperience 仅搜索指定来源；列表中有任何坏来源则不展示命中结果。

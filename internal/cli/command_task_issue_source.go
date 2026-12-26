@@ -11,7 +11,7 @@ import (
 	"errors"
 	"strconv"
 
-	"github.com/fxbin/cairn/internal/app"
+	"github.com/fxbin/yifold/internal/app"
 )
 
 // taskCreateSourceFlags 保留每次出现的原值，区分未提供、空串和重复参数。
@@ -21,8 +21,8 @@ type taskCreateSourceFlags struct {
 
 // register 仅为创建入口注册，不能通过更新既有任务补写来源。
 func (f *taskCreateSourceFlags) register(flags *appCommandFlags) {
-	flags.Var(&f.repository, "issue-repository", "exact repository: fxbin/cairn")
-	flags.Var(&f.repositoryID, "issue-repository-id", "exact repository database ID: 1339594836")
+	flags.Var(&f.repository, "issue-repository", "exact repository: fxbin/yifold")
+	flags.Var(&f.repositoryID, "issue-repository-id", "exact YiFold repository database ID")
 	flags.Var(&f.issue, "issue", "positive decimal Issue number")
 	flags.Var(&f.issueID, "issue-id", "positive decimal Issue database ID")
 	flags.Var(&f.revision, "issue-revision", "operator-supplied Issue revision (sha256: followed by 64 lowercase hex digits; nonzero)")

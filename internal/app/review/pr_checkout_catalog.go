@@ -1,4 +1,4 @@
-// [INPUT]: 独立固定的 PR 锚点、公开检查与同次作业、完整的 Actions 制品目录。
+// [INPUT]: 独立固定的仓库与 PR 锚点、公开检查与同次作业、完整的 Actions 制品目录。
 // [OUTPUT]: 与四门上传步骤一致的目录条目；不证明下载内容、工作流来源或实际检出。
 // [POS]: 纯内存比对，不联网、不落地、不授予审批或合并权限。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -44,10 +44,10 @@ func InspectPRCheckoutCatalog(anchor PRAuditAnchor, checks PRCheckRunObservation
 	if err := checkPRCheckoutJobLinks(anchor, checks, jobs, len(catalog.Artifacts), false); err != nil {
 		return nil, err
 	}
-	if anchor.Pull > math.MaxInt64 || anchor.Run > math.MaxInt64 || anchor.Attempt > math.MaxInt64 || catalog.TotalCount != prCheckoutJobCount {
+	if yifoldPRRepositoryID == 0 || anchor.Pull > math.MaxInt64 || anchor.Run > math.MaxInt64 || anchor.Attempt > math.MaxInt64 || catalog.TotalCount != prCheckoutJobCount {
 		return nil, errors.New("invalid_checkout_catalog")
 	}
-	run := PRCheckoutCatalogRun{ID: anchor.Run, RepositoryID: cairnPRRepositoryID, HeadRepositoryID: cairnPRRepositoryID, HeadSHA: anchor.Head}
+	run := PRCheckoutCatalogRun{ID: anchor.Run, RepositoryID: yifoldPRRepositoryID, HeadRepositoryID: yifoldPRRepositoryID, HeadSHA: anchor.Head}
 	byName := make(map[string]PRCheckoutCatalogEntry, prCheckoutJobCount)
 	seen := make(map[uint64]bool, prCheckoutJobCount)
 	for _, entry := range catalog.Artifacts {

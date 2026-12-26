@@ -26,11 +26,11 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/ports"
-	"github.com/fxbin/cairn/internal/runtime/tools"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/ports"
+	"github.com/fxbin/yifold/internal/runtime/tools"
 )
 
 // 目录证据版本和辅助工具名属于恢复与模型声明合同。
@@ -149,7 +149,7 @@ func (manager *Manager) DeclarationFingerprint(name string) (string, bool) {
 	if !found || !manager.active[name] {
 		return "", false
 	}
-	digest, err := canonicaljson.Fingerprint("cairn-mcp-model-declaration-v1", struct {
+	digest, err := canonicaljson.Fingerprint("yifold-mcp-model-declaration-v1", struct {
 		Identity   string
 		Definition string
 	}{manager.catalogs[server].Identity, definition.Digest})
@@ -182,7 +182,7 @@ func (manager *Manager) Proposal(name string, raw json.RawMessage) (contract.MCP
 		if string(bytes.TrimSpace(raw)) != "{}" {
 			return contract.MCPProposal{}, true, errors.New("invalid MCP lifecycle arguments")
 		}
-		identity, err := canonicaljson.Fingerprint("cairn-mcp-close-v1", manager.catalogIdentities())
+		identity, err := canonicaljson.Fingerprint("yifold-mcp-close-v1", manager.catalogIdentities())
 		return contract.MCPProposal{Identity: identity, ToolName: name, Arguments: raw, Effect: "allow", Local: true, Summary: "关闭本次运行持有的 MCP 会话"}, true, err
 	}
 	if name == DiscoverTool {
@@ -217,7 +217,7 @@ func (manager *Manager) Proposal(name string, raw json.RawMessage) (contract.MCP
 				return contract.MCPProposal{}, true, errors.New("unknown MCP server")
 			}
 		}
-		identity, err := canonicaljson.Fingerprint("cairn-mcp-search-v1", manager.catalogIdentities())
+		identity, err := canonicaljson.Fingerprint("yifold-mcp-search-v1", manager.catalogIdentities())
 		return contract.MCPProposal{Identity: identity, ToolName: name, Arguments: raw, Effect: "allow", Local: true, Summary: "search audited MCP tool catalog"}, true, err
 	}
 	serverName, definition, found := manager.lookup(name)
@@ -266,7 +266,7 @@ func (manager *Manager) environmentDigest(server config.MCPServerConfig) (string
 		}
 		values[key] = value
 	}
-	return canonicaljson.Fingerprint("cairn-mcp-environment-v1", values)
+	return canonicaljson.Fingerprint("yifold-mcp-environment-v1", values)
 }
 
 // catalogIdentities 对搜索所依据的已审计目录生成确定性的身份列表，调用方持锁。
@@ -644,13 +644,13 @@ func toolAlias(server, original string) string {
 // definitionDigest 对源名称、声明和提示字段生成独立的定义身份。
 func definitionDigest(definition Definition) (string, error) {
 	definition.Digest = ""
-	return canonicaljson.Fingerprint("cairn-mcp-tool-v1", definition)
+	return canonicaljson.Fingerprint("yifold-mcp-tool-v1", definition)
 }
 
 // snapshotDigest 对整份目录与服务器身份生成冻结摘要。
 func snapshotDigest(snapshot Snapshot) (string, error) {
 	snapshot.Digest = ""
-	return canonicaljson.Fingerprint("cairn-mcp-catalog-v1", snapshot)
+	return canonicaljson.Fingerprint("yifold-mcp-catalog-v1", snapshot)
 }
 
 // decode 严格读取协议投影或辅助工具输入，拒绝未知字段和多份 JSON。

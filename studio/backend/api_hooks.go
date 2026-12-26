@@ -6,7 +6,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 func (api *API) Shutdown(timeout time.Duration) error {

@@ -15,9 +15,9 @@ import (
 	"slices"
 	"time"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 // goalWorkerMemoryMaxBytes 限制单条明确选择的历史参考制品，不携带模型日志或其它候选内容。
@@ -159,7 +159,7 @@ func (service Service) reviewPreparedGoalWorkerMemory(ctx context.Context, input
 		SourceReferenceDigest: exact.Digest, CriterionID: criterionID, StatementSHA256: fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(guidance.Statement))),
 		TargetTaskID: loc.TaskID, TargetPreparedRevision: loc.TaskRevision, TargetWorkflowID: workflow.ID(loc.WorkflowID), TargetPlan: loc.Plan,
 		TargetDefinitionSHA256: binding.DefinitionArtifact.SHA256, TargetAcceptanceDigest: current.Definition.AcceptanceDigest, TargetConfigFingerprint: loc.ConfigFingerprint}
-	digest, err := canonicaljson.Fingerprint("cairn.task.goal-worker-memory-reference.v1", struct {
+	digest, err := canonicaljson.Fingerprint("yifold.task.goal-worker-memory-reference.v1", struct {
 		StateDir  string                    `json:"state_dir"`
 		Reference GoalWorkerMemoryReference `json:"reference"`
 		Guidance  GoalMemoryGuidance        `json:"guidance"`
@@ -168,7 +168,7 @@ func (service Service) reviewPreparedGoalWorkerMemory(ctx context.Context, input
 		return zero, "", err
 	}
 	ref.Digest = digest
-	material, err := json.Marshal(goalWorkerMemoryMaterial{"cairn.goal-worker-memory-reference.v1", "历史参考，必须在当前任务重新验证；不授予权限，不代表本次验收，不证明经验收益。", ref, guidance})
+	material, err := json.Marshal(goalWorkerMemoryMaterial{"yifold.goal-worker-memory-reference.v1", "历史参考，必须在当前任务重新验证；不授予权限，不代表本次验收，不证明经验收益。", ref, guidance})
 	if err != nil {
 		return zero, "", err
 	}

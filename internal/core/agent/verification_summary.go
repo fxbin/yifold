@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 // verificationFailureTailBytes 限制反馈中的诊断尾部长度，避免失败日志撑爆上下文。

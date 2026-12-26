@@ -9,8 +9,8 @@ package personal
 import (
 	"time"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 const (
@@ -110,7 +110,7 @@ func BuildBrief(now time.Time, coverage []Coverage, records []Record, goal *Goal
 	b.NextAction, b.FocusID = b.nextAction()
 	projection := b
 	projection.At = time.Time{}
-	digest, err := canonicaljson.Fingerprint("cairn-personal-brief-v1", projection)
+	digest, err := canonicaljson.Fingerprint("yifold-personal-brief-v1", projection)
 	b.Digest = digest
 	return b, err
 }

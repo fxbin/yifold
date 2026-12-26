@@ -11,7 +11,7 @@ import (
 	"reflect"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 // GoalParallelBatchBindingModeV1 不复用单任务 V2 的准备或执行权限。

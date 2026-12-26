@@ -12,7 +12,7 @@ import (
 	"os"
 	"strconv"
 
-	"github.com/fxbin/cairn/internal/app"
+	"github.com/fxbin/yifold/internal/app"
 )
 
 // runtimeHostServiceStatus 读一个私有控制身份，不把空标记当成存活证据。
@@ -93,7 +93,7 @@ func (command Command) printHostSlotReadback(label string, flags *appCommandFlag
 		return ExitFailed
 	}
 	lookup := func(group, action, id string) []string {
-		args := []string{"cairn", group, action, "--workspace", flags.workspace, "--state-dir", flags.stateDir}
+		args := []string{"yifold", group, action, "--workspace", flags.workspace, "--state-dir", flags.stateDir}
 		if flags.configPath != "" {
 			args = append(args, "--config", flags.configPath)
 		}

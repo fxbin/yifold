@@ -15,7 +15,7 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/canonicaljson"
 )
 
 const (
@@ -68,7 +68,7 @@ func WorkerDecisionDeliveryTaskDigestV3(current Task) (string, error) {
 	if err := current.ValidateSchema(); err != nil {
 		return "", err
 	}
-	return canonicaljson.Fingerprint("cairn.task.worker-decision-delivery-row.v3", current)
+	return canonicaljson.Fingerprint("yifold.task.worker-decision-delivery-row.v3", current)
 }
 
 // workerDecisionThroughReviewBareHashV1 校验原工作流及 Run 的非初始裸小写哈希。

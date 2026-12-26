@@ -15,11 +15,11 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/capabilities/memory"
-	"github.com/fxbin/cairn/internal/capabilities/task"
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/capabilities/memory"
+	"github.com/fxbin/yifold/internal/capabilities/task"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 const (
@@ -192,7 +192,7 @@ func (service Service) ListTaskParallelMemoryCatalogV2(ctx context.Context, inpu
 	if !reflect.DeepEqual(current, confirmed) || !reflect.DeepEqual(rows[0], first) || !first.ExpiresAt.After(time.Now().UTC()) {
 		return empty, fmt.Errorf("%w: V2 catalog source changed or retention expired", memory.ErrConflict)
 	}
-	scopeDigest, err := canonicaljson.Fingerprint("cairn.memory.task-parallel-v2.catalog-scope.v1", struct {
+	scopeDigest, err := canonicaljson.Fingerprint("yifold.memory.task-parallel-v2.catalog-scope.v1", struct {
 		StateDir      string `json:"state_dir"`
 		WorkspaceHash string `json:"workspace_hash"`
 	}{scope.StateDir, hash})
@@ -201,7 +201,7 @@ func (service Service) ListTaskParallelMemoryCatalogV2(ctx context.Context, inpu
 	}
 	result := TaskParallelMemoryCatalogV2{Version: 2, SourceScopeDigest: scopeDigest, Rows: rows,
 		TotalPassed: passed, Truncated: passed > len(rows), ReviewOnly: true}
-	digest, err := canonicaljson.Fingerprint("cairn.memory.task-parallel-v2.catalog-review.v1", struct {
+	digest, err := canonicaljson.Fingerprint("yifold.memory.task-parallel-v2.catalog-review.v1", struct {
 		Limit  int                         `json:"limit"`
 		Review TaskParallelMemoryCatalogV2 `json:"review"`
 	}{selection.Limit, result})
@@ -275,7 +275,7 @@ func (service Service) ReadTaskParallelMemoryMaterialV2(ctx context.Context, inp
 	result := TaskParallelMemoryMaterialReviewV2{Version: 2, SourceReview: source, MaterialKind: taskParallelMemoryMaterialKindV2,
 		MaterialSHA256: taskParallelEvidenceDigestV2(raw), MaterialBytes: len(raw), ExpiresAt: source.ExpiresAt,
 		ReviewOnly: true, PersistedByThisReview: false}
-	digest, err := canonicaljson.Fingerprint("cairn.memory.task-parallel-v2.criterion-material-review.v1", struct {
+	digest, err := canonicaljson.Fingerprint("yifold.memory.task-parallel-v2.criterion-material-review.v1", struct {
 		StateDir string                             `json:"state_dir"`
 		Review   TaskParallelMemoryMaterialReviewV2 `json:"review"`
 	}{scope.StateDir, result})

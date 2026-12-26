@@ -891,7 +891,7 @@ func TestVersion2FingerprintNormalizesDefaultProviderID(t *testing.T) {
 	}
 }
 
-// TestResolveDefaultPathFallsBackToUserConfig 锁定 ADR-0016 回退链：工作区
+// TestResolveDefaultPathFallsBackToUserConfig 锁定配置回退链：工作区
 // 配置存在时优先；工作区缺失且用户级存在时回退用户级；两者皆缺返回工作区
 // 路径。HOME 重定向到临时目录以隔离真实用户目录。
 func TestResolveDefaultPathFallsBackToUserConfig(t *testing.T) {

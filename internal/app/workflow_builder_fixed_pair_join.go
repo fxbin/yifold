@@ -11,7 +11,7 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
 )
 
 // BuilderFixedPairJoinPreview 是一次只读汇合预览，不是工作流结果或人审凭据。

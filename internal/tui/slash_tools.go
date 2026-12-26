@@ -11,7 +11,7 @@ type builtinToolInfo struct {
 	Description string
 }
 
-// builtinTools 是 Cairn 内置工具面（与 presetTools 一致）。
+// builtinTools 是 YiFold 内置工具面（与 presetTools 一致）。
 var builtinTools = []builtinToolInfo{
 	{"list_files", "none", "列举工作区文件"},
 	{"read_file", "none", "读取工作区文件"},

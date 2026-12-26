@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 // TestRedactRemovesShortCredentialEnvAssignments 锁定行锚定裸赋值脱敏：短的

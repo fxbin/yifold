@@ -5,7 +5,7 @@
 App 拥有运行、持久任务和工作流事实。
 控制器保留进程内取消句柄。桌面视图与运行控制共用 App 存活观测。
 
-AGENTS.md: 后端职责与文件入口。
+AGENTS.md: 后端职责与文件入口。YiFold 用户目录不进入默认文件树。
 api_attention.go: 从默认个人根只读关注清单。拒绝路径输入和服务模式。
 api_attention_test.go: 在隔离用户根核对两种构建的读取边界。
 api.go: Wails 门面与装配。工作区和运行历史通过 App。
@@ -49,12 +49,12 @@ api_workflow.go: 保存、预演和读取 App 模板修订。旧偏好只供导�
 api_workflow_memory.go: 项目规约与记忆绑定入口。
 bridge_contract_test.go: 回归桥接调用和兼容字段。
 bridge_event_test.go: 回归跨运行事件路由与隔离。
-desktop_test.go: 回归桌面绑定、状态和权限。
+desktop_test.go: 验证预览拒绝私有证据及别名。回归桌面绑定、状态和权限。
 display_test.go: 回归终态、时间和内容展示投影。
 doc.go: 桌面包的信任与依赖边界。
 errors.go: 将 App 和端口异常映射为稳定错误码。区分过期审批、审批占用和对账占用。
 file_tree_bfs_test.go: 回归文件树遍历边界。
-files.go: 工作区文件视图、编辑与 Diff 操作。
+files.go: 文件树排除 .agents。工作区文件视图、编辑与 Diff 操作。
 helpers.go: 配置装载、作用域和审批请求映射。
 open_location.go: 原生编辑器与位置选择。
 prefs.go: 维护最近项目、会话、钩子和旧模板元数据。

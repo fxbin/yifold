@@ -18,8 +18,8 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	workflowsqlite "github.com/fxbin/cairn/internal/capabilities/workflow/storage/sqlite"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	workflowsqlite "github.com/fxbin/yifold/internal/capabilities/workflow/storage/sqlite"
 )
 
 // scheduleTailOptInMaxWindow 限制一次续跑的启动窗口，不能跨下个登记时隙。
@@ -76,7 +76,7 @@ func buildScheduleTailOptIn(original WorkflowScheduleConsentView, expiresAt, rev
 	if err != nil {
 		return WorkflowScheduleTailOptInView{}, err
 	}
-	digest := sha256.Sum256(append([]byte("cairn-schedule-tail-opt-in-v1\x00"), body...))
+	digest := sha256.Sum256(append([]byte("yifold-schedule-tail-opt-in-v1\x00"), body...))
 	return WorkflowScheduleTailOptInView{Terms: terms, ProposalDigest: fmt.Sprintf("sha256:%x", digest), State: "preview"}, nil
 }
 

@@ -10,7 +10,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/fxbin/cairn/internal/app"
+	"github.com/fxbin/yifold/internal/app"
 )
 
 // workflowBuilderFixedPair 在一个入口内区分本机审阅、确认执行、只读冷查及汇合预览。

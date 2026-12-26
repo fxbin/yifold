@@ -6,9 +6,9 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 // HistorySource 仅接纳技能任务条件和成功落盘后的结果，不具备执行或资源读取能力。
@@ -134,8 +134,8 @@ func (history *History) ReplayEvent(event domain.Event) error {
 		if !found || receipt.ToolName != "skill" || !receipt.Result.OK || receipt.Result.Code != "ok" {
 			return errors.New("skill activation has no successful operation receipt")
 		}
-		a, err := canonicaljson.Fingerprint("cairn-skill-result-v1", receipt.Result)
-		b, otherErr := canonicaljson.Fingerprint("cairn-skill-result-v1", result)
+		a, err := canonicaljson.Fingerprint("yifold-skill-result-v1", receipt.Result)
+		b, otherErr := canonicaljson.Fingerprint("yifold-skill-result-v1", result)
 		if err != nil || otherErr != nil || a != b {
 			return errors.New("skill activation does not match its operation receipt")
 		}

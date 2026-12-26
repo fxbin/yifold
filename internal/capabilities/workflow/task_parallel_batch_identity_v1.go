@@ -24,6 +24,6 @@ func TaskParallelBatchWorkflowIDV1(taskID, batchDigest, batchArtifactSHA256 stri
 		!validDefinitionDigest(planDigest) || !validDefinitionDigest(definitionSHA256) || !validDefinitionDigest(configFingerprint) || !validDefinitionDigest(targetPinDigest) {
 		return "", errors.New("task parallel batch V1 requires the exact first reviewed item")
 	}
-	material := fmt.Sprintf("cairn-task-parallel-batch-v1\x00%s\x00%s\x00%s\x00%d\x00%s\x00%s\x00%s\x00%s\x00%d", taskID, batchDigest, batchArtifactSHA256, ordinal, planDigest, definitionSHA256, configFingerprint, targetPinDigest, cap)
+	material := fmt.Sprintf("yifold-task-parallel-batch-v1\x00%s\x00%s\x00%s\x00%d\x00%s\x00%s\x00%s\x00%s\x00%d", taskID, batchDigest, batchArtifactSHA256, ordinal, planDigest, definitionSHA256, configFingerprint, targetPinDigest, cap)
 	return ID(fmt.Sprintf("%s%x", TaskParallelBatchWorkflowIDPrefixV1, sha256.Sum256([]byte(material)))), nil
 }

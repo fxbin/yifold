@@ -12,9 +12,9 @@ import (
 	"crypto/sha256"
 	"fmt"
 
-	"github.com/fxbin/cairn/internal/capabilities/task"
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	"github.com/fxbin/cairn/internal/config"
+	"github.com/fxbin/yifold/internal/capabilities/task"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/config"
 )
 
 // StartManualHostPreparedTask 只首启一个已准备的有限请求任务；不接回已有实例、自动派发或授权重试。
@@ -49,7 +49,7 @@ func (service Service) StartManualHostPreparedTaskWithLaunchRecord(ctx context.C
 	if !ValidRuntimeHostControlID(hostID) {
 		return TaskView{}, fmt.Errorf("%w: invalid host launch identifier", ErrTaskConflict)
 	}
-	options.hostLaunchDigest = fmt.Sprintf("sha256:%x", sha256.Sum256([]byte("cairn-host-launch-v1:"+hostID)))
+	options.hostLaunchDigest = fmt.Sprintf("sha256:%x", sha256.Sum256([]byte("yifold-host-launch-v1:"+hostID)))
 	return service.StartManualHostPreparedTask(ctx, scope, id, options)
 }
 
@@ -62,7 +62,7 @@ func (service Service) StartManualHostPreparedGoalTaskWithLaunchRecord(ctx conte
 		return TaskView{}, err
 	}
 	options.manualHost = true
-	options.hostLaunchDigest = fmt.Sprintf("sha256:%x", sha256.Sum256([]byte("cairn-host-launch-v1:"+hostID)))
+	options.hostLaunchDigest = fmt.Sprintf("sha256:%x", sha256.Sum256([]byte("yifold-host-launch-v1:"+hostID)))
 	return service.StartGoalNextTaskWorkflow(ctx, scope, id, options, handoff, sequenceDigest)
 }
 

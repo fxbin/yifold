@@ -1,4 +1,4 @@
-// [INPUT]: 宿主控制用例提供本机身份核验。显式静止的 V2 合成证据副本、原工作区身份和 Task/Goal/Host/链头。
+// [INPUT]: DevProof 本地证据目录。宿主控制用例提供本机身份核验。显式静止的 V2 合成证据副本、原工作区身份和 Task/Goal/Host/链头。
 // [OUTPUT]: 原双轮观察及同次已核验的 typed Workflow DTO，十进制锚点不经浮点。
 // [POS]: 只读证据入口；不装配、执行、读取默认配置或复制文件。SQLite 副文件可能由驱动维护。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -17,9 +17,9 @@ import (
 	"strconv"
 	"strings"
 
-	hostctrl "github.com/fxbin/cairn/internal/app/internal/host"
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	"github.com/fxbin/cairn/internal/config"
+	hostctrl "github.com/fxbin/yifold/internal/app/internal/host"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/config"
 )
 
 // ErrDetachedTaskParallelObservationScopeV2 表示显式私有证据范围或文件身份不可核验。
@@ -164,10 +164,9 @@ func openDetachedTaskParallelObservationV2(input DetachedTaskParallelObservation
 	}
 	wp, ep := filepath.Dir(input.Workspace), filepath.Dir(input.StateDir)
 	wproof, eproof := filepath.Dir(wp), filepath.Dir(ep)
-	if filepath.Base(input.Workspace) != "workspace" || filepath.Base(wproof) != "task-parallel-v2-proof" ||
-		filepath.Base(filepath.Dir(wproof)) != ".vidt" || !detachedObservationToken(filepath.Base(wp)) ||
+	if filepath.Base(input.Workspace) != "workspace" || !taskParallelProofRoot(wproof) || !detachedObservationToken(filepath.Base(wp)) ||
 		filepath.Base(input.StateDir) != "state" || filepath.Base(eproof) != "task-parallel-v2-desktop-evidence" ||
-		filepath.Base(filepath.Dir(eproof)) != ".vidt" || !detachedObservationToken(filepath.Base(ep)) ||
+		!taskParallelEvidenceRoot(filepath.Dir(eproof)) || !detachedObservationToken(filepath.Base(ep)) ||
 		input.ConfigPath != filepath.Join(ep, "config.json") || input.GoalHandoffPath != filepath.Join(ep, "handoff.json") ||
 		hostctrl.PathWithin(wproof, eproof) || hostctrl.PathWithin(eproof, wproof) {
 		return result, bad

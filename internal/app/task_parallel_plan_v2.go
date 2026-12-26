@@ -14,9 +14,9 @@ import (
 	"math"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/capabilities/task"
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/capabilities/task"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 // taskParallelPlanDefinitionID 让 V2 与原单 Worker 草案分开保存且不可互换。

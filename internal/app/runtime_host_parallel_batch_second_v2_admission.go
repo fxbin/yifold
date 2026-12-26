@@ -11,9 +11,9 @@ import (
 	"math"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 // RuntimeHostParallelBatchSecondV2AdmissionPins 是未来 B 专属入场的明确声明，不代表与真实 Task 绑定。

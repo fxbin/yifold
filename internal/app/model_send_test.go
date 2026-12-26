@@ -15,9 +15,9 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/domain"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 func TestModelSendOnceAcrossProtocols(t *testing.T) {
@@ -48,11 +48,11 @@ func TestModelSendOnceAcrossProtocols(t *testing.T) {
 			cfg.Provider.BaseURL = server.URL
 			cfg.Provider.Protocol = protocol
 			cfg.Provider.Model = "fake"
-			cfg.Provider.APIKeyEnv = "CAIRN_MOCK_KEY"
+			cfg.Provider.APIKeyEnv = "YIFOLD_MOCK_KEY"
 			cfg.Provider.Capability = &config.ProviderCapabilityConfig{ToolCalls: true, StreamingUsage: true}
 			maxOut := 42
 			cfg.Provider.Generation = &config.ProviderGenerationConfig{MaxOutputTokens: &maxOut}
-			t.Setenv("CAIRN_MOCK_KEY", "sensitive-never-persist")
+			t.Setenv("YIFOLD_MOCK_KEY", "sensitive-never-persist")
 			ctx := ports.WithModelAttempt(t.Context(), ports.ModelAttempt{ID: domain.NewAttemptID(), RunID: domain.NewRunID(), RemainingOutput: 17})
 			for range 2 {
 				client, err := (Service{}).withModelState(state).provider(cfg, t.TempDir())
@@ -103,9 +103,9 @@ func TestModelSendRedirectAndReservationFailure(t *testing.T) {
 	cfg.Provider.ID = "custom"
 	cfg.Provider.BaseURL = srv.URL
 	cfg.Provider.Model = "fake"
-	cfg.Provider.APIKeyEnv = "CAIRN_FAKE_TOKEN"
+	cfg.Provider.APIKeyEnv = "YIFOLD_FAKE_TOKEN"
 	cfg.Provider.Capability = &config.ProviderCapabilityConfig{ToolCalls: true, StreamingUsage: true}
-	t.Setenv("CAIRN_FAKE_TOKEN", "never-log")
+	t.Setenv("YIFOLD_FAKE_TOKEN", "never-log")
 	state := t.TempDir()
 	blocked := t.TempDir()
 	if err := os.WriteFile(filepath.Join(blocked, modelSendsDir), []byte("occupied"), 0600); err != nil {

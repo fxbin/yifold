@@ -13,9 +13,9 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 // builderStructuredSummaryInstruction 固定 JSON 报告的三种可接受字段，不接收草案目标。
@@ -95,7 +95,7 @@ func (service Service) buildBuilderModelDataReviewFormat(ctx context.Context, sc
 	if err != nil {
 		return BuilderModelDataReview{}, workflow.BuilderDataPlan{}, nil, err
 	}
-	sum := sha256.Sum256(append([]byte("cairn-builder-model-data-review-v1\x00"), body...))
+	sum := sha256.Sum256(append([]byte("yifold-builder-model-data-review-v1\x00"), body...))
 	view.Digest = fmt.Sprintf("sha256:%x", sum)
 	return view, plan, inputs, nil
 }

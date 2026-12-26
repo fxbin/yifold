@@ -2,7 +2,7 @@
 
 // [INPUT]: 显式验收标签、临时工作区与本地 Docker 镜像。
 // [OUTPUT]: 核对取消收尾、拒绝和恢复。
-// [POS]: 验收镜像可通过 CAIRN_ACCEPTANCE_IMAGE 指定。
+// [POS]: 验收镜像可通过 YIFOLD_ACCEPTANCE_IMAGE 指定。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 发布前验收：Docker 取消清理、审批/拒绝、取消链、TUI 审批接线。
@@ -20,13 +20,13 @@ import (
 	"time"
 
 	"encoding/json"
-	"github.com/fxbin/cairn/internal/adapters/journal/memory"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/core/agent"
-	"github.com/fxbin/cairn/internal/domain"
-	"github.com/fxbin/cairn/internal/ports"
-	"github.com/fxbin/cairn/internal/runtime/policy"
-	"github.com/fxbin/cairn/internal/runtime/tools"
+	"github.com/fxbin/yifold/internal/adapters/journal/memory"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/core/agent"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/ports"
+	"github.com/fxbin/yifold/internal/runtime/policy"
+	"github.com/fxbin/yifold/internal/runtime/tools"
 	"os/exec"
 	"path/filepath"
 )
@@ -97,9 +97,9 @@ func requireDocker(t *testing.T) string {
 	if err != nil {
 		t.Skip("docker not available")
 	}
-	image := os.Getenv("CAIRN_ACCEPTANCE_IMAGE")
+	image := os.Getenv("YIFOLD_ACCEPTANCE_IMAGE")
 	if image == "" {
-		image = "cairn-acceptance:test"
+		image = "yifold-acceptance:test"
 	}
 	if err := exec.Command(path, "image", "inspect", image).Run(); err != nil {
 		t.Skip("acceptance docker image missing")
@@ -124,7 +124,7 @@ func TestDockerCancellationCleanupLeavesNoContainer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	labelFilter := "label=cairn.exec.id"
+	labelFilter := "label=yifold.exec.id"
 	before, err := dockerOutput(t, "ps", "--all", "--quiet", "--filter", labelFilter)
 	if err != nil {
 		t.Fatalf("docker ps before: %v", err)
@@ -171,11 +171,11 @@ func TestDockerCancellationCleanupLeavesNoContainer(t *testing.T) {
 	if len(newIDs) == 0 {
 		t.Fatal("docker container never appeared for this exec")
 	}
-	t.Logf("bound container ids via cairn.exec.id label: %v", newIDs)
+	t.Logf("bound container ids via yifold.exec.id label: %v", newIDs)
 	workspaceRoot := workspace.Root
 	for _, id := range newIDs {
 		out, err := dockerOutput(t, "inspect", "--format",
-			"{{.Name}}|{{index .Config.Labels \"cairn.exec.id\"}}|{{range .Mounts}}{{.Source}}=>{{.Destination}};{{end}}", id)
+			"{{.Name}}|{{index .Config.Labels \"yifold.exec.id\"}}|{{range .Mounts}}{{.Source}}=>{{.Destination}};{{end}}", id)
 		if err != nil {
 			t.Fatalf("inspect label %s: %v", id, err)
 		}
@@ -185,8 +185,8 @@ func TestDockerCancellationCleanupLeavesNoContainer(t *testing.T) {
 		}
 		name, label, mounts := parts[0], parts[1], parts[2]
 		t.Logf("identity %s name=%s label=%s mounts=%s", id, name, label, mounts)
-		if !strings.HasPrefix(label, "cairn-") {
-			t.Fatalf("container %s label=%q want cairn.exec.id=cairn-…", id, label)
+		if !strings.HasPrefix(label, "yifold-") {
+			t.Fatalf("container %s label=%q want yifold.exec.id=yifold-…", id, label)
 		}
 		if !strings.Contains(mounts, workspaceRoot+"=>/workspace") {
 			t.Fatalf("container %s not bound to acceptance workspace %s: %s", id, workspaceRoot, mounts)

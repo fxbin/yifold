@@ -16,12 +16,12 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/capabilities/memory"
-	"github.com/fxbin/cairn/internal/capabilities/task"
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/capabilities/memory"
+	"github.com/fxbin/yifold/internal/capabilities/task"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 // WorkerDecisionThroughReviewMemorySourceSelectionV3 仅显式选择原独立已接受事实；
@@ -207,7 +207,7 @@ func projectDecisionThroughReviewMemorySourceV3(result WorkerDecisionThroughRevi
 	if !expires.After(now) {
 		return empty, fmt.Errorf("%w: original accepted source retention expired", memory.ErrConflict)
 	}
-	receiptDigest, err := canonicaljson.Fingerprint("cairn.memory.decision-through-review-v3.accepted-receipt.v1", a)
+	receiptDigest, err := canonicaljson.Fingerprint("yifold.memory.decision-through-review-v3.accepted-receipt.v1", a)
 	if err != nil {
 		return empty, err
 	}
@@ -227,7 +227,7 @@ func projectDecisionThroughReviewMemorySourceV3(result WorkerDecisionThroughRevi
 		CriterionStatementBytes: len(criterion.Statement), CriterionRequired: criterion.Required, CriterionCheckIDs: slices.Clone(criterion.Checks),
 	}
 	review := WorkerDecisionThroughReviewMemorySourceReviewV3{Version: 3, Source: source, ExpiresAt: expires, ReviewOnly: true}
-	review.Digest, err = canonicaljson.Fingerprint("cairn.memory.decision-through-review-v3.source-review.v1", review)
+	review.Digest, err = canonicaljson.Fingerprint("yifold.memory.decision-through-review-v3.source-review.v1", review)
 	if err != nil {
 		return empty, err
 	}

@@ -4,7 +4,7 @@
 // Author: fxbin
 package agent
 
-import "github.com/fxbin/cairn/internal/contract"
+import "github.com/fxbin/yifold/internal/contract"
 
 // ArtifactStore 是 Loop 写入与读取内容寻址制品所需的最小能力。OpenBounded
 // 供项目规约快照等路径按引用有界读取，避免先整体分配再校验大小。

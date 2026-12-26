@@ -18,12 +18,12 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/core/agent"
-	"github.com/fxbin/cairn/internal/domain"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/core/agent"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 // startWorkflowVerifyRun 装配 Boot、手工创建验证步骤 run（task_ref 绑定验
@@ -94,7 +94,7 @@ func (service Service) startWorkflowVerifyRun(ctx context.Context, execution wor
 const (
 	workflowScriptPlanVersion   = workflowVerifyPlanVersion
 	workflowScriptPlanKind      = "workflow-script"
-	workflowScriptPlanMediaType = "application/vnd.cairn.workflow-script-plan+json"
+	workflowScriptPlanMediaType = "application/vnd.yifold.workflow-script-plan+json"
 	workflowScriptPlanMaxBytes  = 1 << 20
 	workflowScriptMaxArguments  = 64
 	workflowScriptMaxArgBytes   = 4 << 10

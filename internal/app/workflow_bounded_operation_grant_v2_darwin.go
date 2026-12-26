@@ -19,10 +19,10 @@ import (
 	"reflect"
 	"time"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/capabilities/task"
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	workflowsqlite "github.com/fxbin/cairn/internal/capabilities/workflow/storage/sqlite"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/capabilities/task"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	workflowsqlite "github.com/fxbin/yifold/internal/capabilities/workflow/storage/sqlite"
 )
 
 func boundedNativeRandomV2(n int) (string, string, error) {
@@ -280,7 +280,7 @@ func (c *NativeBoundedConsentControllerV2) CancelNativeConsent(id, digest string
 }
 
 func nativeBoundedDecisionProofV2(r NativeBoundedConsentReviewV2, decisionID, intent string) (string, error) {
-	return canonicaljson.Fingerprint("cairn-native-bounded-authenticated-process-receipt-v2", struct {
+	return canonicaljson.Fingerprint("yifold-native-bounded-authenticated-process-receipt-v2", struct {
 		DecisionID, Intent, ChallengeID, ReviewDigest, ProcessEpochDigest string
 		ObservedAt                                                        time.Time
 	}{decisionID, intent, r.ChallengeID, r.ReviewDigest, r.Scope.ProcessEpochDigest, time.Now().UTC()})

@@ -11,9 +11,9 @@ import (
 	"errors"
 	"math"
 
-	"github.com/fxbin/cairn/internal/app/review"
-	tasksqlite "github.com/fxbin/cairn/internal/capabilities/task/sqlite"
-	workflowsqlite "github.com/fxbin/cairn/internal/capabilities/workflow/storage/sqlite"
+	"github.com/fxbin/yifold/internal/app/review"
+	tasksqlite "github.com/fxbin/yifold/internal/capabilities/task/sqlite"
+	workflowsqlite "github.com/fxbin/yifold/internal/capabilities/workflow/storage/sqlite"
 )
 
 // TaskIssuePlanAnchor 将操作者选定的来源与确切计划绑定，不能从本次观察回填。
@@ -56,7 +56,7 @@ func (Service) CheckTaskIssuePlan(ctx context.Context, scope TaskScope, id TaskI
 	}
 
 	// 固定观察器已按仓库、Issue、Issue、仓库的顺序复核，不接受外部 URL 或快照。
-	issue, err := review.ObserveCairnIssue(ctx, source.Issue)
+	issue, err := review.ObserveYiFoldIssue(ctx, source.Issue)
 	if err != nil {
 		return issuePlanFailure(err)
 	}

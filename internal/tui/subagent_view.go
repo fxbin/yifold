@@ -5,7 +5,7 @@ package tui
 import (
 	"encoding/json"
 
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 // SubagentView 是子运行的只读展示快照。

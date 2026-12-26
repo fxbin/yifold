@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 // TestProtocolMappingIsClosedAndBijective 锁定 D1 双词表映射：唯一条目双向

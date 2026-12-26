@@ -9,8 +9,8 @@ package goal
 import (
 	"errors"
 
-	"github.com/fxbin/cairn/internal/capabilities/task"
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/capabilities/task"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 var errInvalidProgress = errors.New("invalid goal progress")

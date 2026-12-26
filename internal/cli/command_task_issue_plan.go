@@ -14,13 +14,13 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/app"
+	"github.com/fxbin/yifold/internal/app"
 )
 
 // taskIssuePlanCheck 仅在所有审阅锚点和范围均明确时请求应用层核对，不从当前任务回填。
 func (command Command) taskIssuePlanCheck(ctx context.Context, args []string) int {
 	const label = "task issue-plan-check"
-	const usage = "<task-id> --workspace <path> --state-dir <path> --task-revision <n> --definition-revision <n> --plan-digest <sha256:...> --issue-repository fxbin/cairn --issue-repository-id 1339594836 --issue <n> --issue-id <id> --issue-revision <sha256:...> [--config <path>] [--json]"
+	const usage = "<task-id> --workspace <path> --state-dir <path> --task-revision <n> --definition-revision <n> --plan-digest <sha256:...> --issue-repository fxbin/yifold --issue-repository-id <repository-id> --issue <n> --issue-id <id> --issue-revision <sha256:...> [--config <path>] [--json]"
 	flags := command.appFlags(label, usage)
 	flags.SetOutput(io.Discard)
 	var sourceFlags taskCreateSourceFlags
@@ -29,7 +29,7 @@ func (command Command) taskIssuePlanCheck(ctx context.Context, args []string) in
 	definition := flags.String("definition-revision", "", "saved definition revision")
 	digest := flags.String("plan-digest", "", "reviewed plan digest")
 	if !flags.parse(args, 1) || !uniqueSnapshotFlags(args, flags) {
-		fmt.Fprintln(command.Stderr, "Usage: cairn "+label+" "+usage)
+		fmt.Fprintln(command.Stderr, "Usage: yifold "+label+" "+usage)
 		return ExitUsage
 	}
 	revision := func(raw string) uint64 {
@@ -43,7 +43,7 @@ func (command Command) taskIssuePlanCheck(ctx context.Context, args []string) in
 	source, err := sourceFlags.source()
 	if err != nil || source == nil || plan.TaskRevision == 0 || plan.DefinitionRevision == 0 ||
 		!validCheckoutWorkflowDigest(plan.Digest) || strings.TrimSpace(flags.workspace) == "" || strings.TrimSpace(flags.stateDir) == "" {
-		fmt.Fprintln(command.Stderr, "Usage: cairn "+label+" "+usage)
+		fmt.Fprintln(command.Stderr, "Usage: yifold "+label+" "+usage)
 		return ExitUsage
 	}
 	scope, err := command.taskScope(flags)

@@ -16,9 +16,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fxbin/cairn/internal/capabilities/memory"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/runtime/sandboxeval"
+	"github.com/fxbin/yifold/internal/capabilities/memory"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/runtime/sandboxeval"
 )
 
 // TestResolveTrialActivationWithoutStoreFailsClosed 锁定显式请求但记忆库缺

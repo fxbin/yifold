@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"encoding/json"
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 // TestVerificationFailureFeedbackParsesExecResult 锁定结构化失败摘要字段。

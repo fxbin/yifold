@@ -16,10 +16,10 @@ import (
 	"os"
 	"os/exec"
 
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	"github.com/fxbin/cairn/internal/runtime/credential"
-	"github.com/fxbin/cairn/internal/runtime/sandboxeval"
-	"github.com/fxbin/cairn/internal/runtime/userdir"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/runtime/credential"
+	"github.com/fxbin/yifold/internal/runtime/sandboxeval"
+	"github.com/fxbin/yifold/internal/runtime/userdir"
 )
 
 // UserConfigRoot 返回用户配置根；桌面端不得直接依赖 userdir。
@@ -71,7 +71,7 @@ func LaunchTrustedEvaluationChild(arguments []string) (bool, int) {
 	return true, 0
 }
 
-// LoadLocalCredentials 按 ADR-0015/0016 在进程启动时装载两级本机凭据文
+// LoadLocalCredentials 在进程启动时装载两级本机凭据文
 // 件：当前工作区 .agent/keys.env 优先，用户级凭据文件按同名变量补缺；已
 // 显式导出的环境变量优先、文件值不覆盖。装载失败只在 stderr 输出不含任
 // 何密钥值的警告并继续，环境变量主路径不受影响。正式评测子进程使用空环

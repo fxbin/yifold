@@ -18,10 +18,10 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/fxbin/cairn/internal/capabilities/task"
-	tasksqlite "github.com/fxbin/cairn/internal/capabilities/task/sqlite"
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	workflowsqlite "github.com/fxbin/cairn/internal/capabilities/workflow/storage/sqlite"
+	"github.com/fxbin/yifold/internal/capabilities/task"
+	tasksqlite "github.com/fxbin/yifold/internal/capabilities/task/sqlite"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	workflowsqlite "github.com/fxbin/yifold/internal/capabilities/workflow/storage/sqlite"
 )
 
 // RecurringSlotClaim 锚定一次新任务及计划，不等同于已创建或执行。
@@ -312,7 +312,7 @@ func encodeRecurringClaim(claim RecurringSlotClaim) ([]byte, string, error) {
 	if err != nil {
 		return nil, "", err
 	}
-	digest := sha256.Sum256(append([]byte("cairn-recurring-slot-claim-v1\x00"), body...))
+	digest := sha256.Sum256(append([]byte("yifold-recurring-slot-claim-v1\x00"), body...))
 	return body, fmt.Sprintf("sha256:%x", digest), nil
 }
 

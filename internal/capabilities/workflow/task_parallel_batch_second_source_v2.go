@@ -14,18 +14,18 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 const (
 	TaskParallelBatchSecondWorkflowIDPrefixV2    = TaskParallelWorkflowIDPrefixV2 + "batch_second_v2_"
 	TaskParallelBatchSecondModeV2                = "task-parallel-batch-second-v2"
-	taskParallelBatchSecondIdentityDomainV2      = "cairn-task-parallel-batch-second-v2"
-	taskParallelBatchSecondAcceptedProofDomainV1 = "cairn-task-parallel-batch-accepted-proof-v1"
-	taskParallelBatchSecondSourceDomainV1        = "cairn-task-parallel-batch-predecessor-source-v1"
-	taskParallelBatchSecondMaterialDomainV1      = "cairn-task-parallel-batch-predecessor-material-v1"
+	taskParallelBatchSecondIdentityDomainV2      = "yifold-task-parallel-batch-second-v2"
+	taskParallelBatchSecondAcceptedProofDomainV1 = "yifold-task-parallel-batch-accepted-proof-v1"
+	taskParallelBatchSecondSourceDomainV1        = "yifold-task-parallel-batch-predecessor-source-v1"
+	taskParallelBatchSecondMaterialDomainV1      = "yifold-task-parallel-batch-predecessor-material-v1"
 	taskParallelBatchSecondMaterialKindV1        = "accepted-workflow-report-summary-v1"
 	taskParallelBatchSecondRecipientV1           = "research-a"
 	taskParallelBatchSecondReceiptMaxV1          = 8192

@@ -15,10 +15,10 @@ import (
 	"os"
 	"time"
 
-	hostctrl "github.com/fxbin/cairn/internal/app/internal/host"
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/capabilities/task"
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
+	hostctrl "github.com/fxbin/yifold/internal/app/internal/host"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/capabilities/task"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
 )
 
 const (
@@ -63,7 +63,7 @@ type goalContinuationReceiptV1 struct {
 // goalContinuationReviewDigestV1 绑定完整规范审阅而非调用者声明的摘要。
 func goalContinuationReviewDigestV1(review GoalContinuationReviewV1) (string, error) {
 	review.Digest = ""
-	return canonicaljson.Fingerprint("cairn.goal-continuation.review.v1", review)
+	return canonicaljson.Fingerprint("yifold.goal-continuation.review.v1", review)
 }
 
 // goalContinuationScopeV1 只接明确规范、彼此独立的实际本机目录。
@@ -109,11 +109,11 @@ func (service Service) goalContinuationPriorV1(ctx context.Context, scope TaskSc
 	if err != nil || !structured || len(contract.Criteria) < 2 {
 		return GoalHandoff{}, GoalDraftSource{}, "", "", errors.Join(ErrTaskConflict, err)
 	}
-	oldDigest, err := canonicaljson.Fingerprint("cairn.goal-continuation.predecessor.v1", old.Task)
+	oldDigest, err := canonicaljson.Fingerprint("yifold.goal-continuation.predecessor.v1", old.Task)
 	if err != nil {
 		return GoalHandoff{}, GoalDraftSource{}, "", "", err
 	}
-	goalDigest, err := canonicaljson.Fingerprint("cairn.goal-continuation.goal.v1", goal.Task)
+	goalDigest, err := canonicaljson.Fingerprint("yifold.goal-continuation.goal.v1", goal.Task)
 	if err != nil {
 		return GoalHandoff{}, GoalDraftSource{}, "", "", err
 	}

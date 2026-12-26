@@ -3,7 +3,7 @@ package agent
 import (
 	"testing"
 
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 // TestIncompleteModelAttemptPicksNumericLatest 验证悬空模型尝试按时间戳

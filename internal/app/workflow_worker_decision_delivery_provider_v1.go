@@ -19,15 +19,15 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/ports"
-	"github.com/fxbin/cairn/internal/runtime/tools"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/ports"
+	"github.com/fxbin/yifold/internal/runtime/tools"
 )
 
-const taskParallelDecisionDeliveryRunMediaTypeV1 = "application/vnd.cairn.task-parallel-decision-delivery-run-v1+json"
+const taskParallelDecisionDeliveryRunMediaTypeV1 = "application/vnd.yifold.task-parallel-decision-delivery-run-v1+json"
 
 type decisionDeliveryWireV1 struct {
 	UserPromptSHA256     string `json:"user_prompt_sha256"`

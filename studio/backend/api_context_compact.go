@@ -11,8 +11,8 @@ import (
 	"context"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/app"
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 // ContextCompactRequest 表达互斥的前缀筛选、连续区间或明确确认的锚点。

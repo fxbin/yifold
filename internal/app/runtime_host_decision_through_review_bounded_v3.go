@@ -11,8 +11,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	hostctrl "github.com/fxbin/cairn/internal/app/internal/host"
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
+	hostctrl "github.com/fxbin/yifold/internal/app/internal/host"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
 )
 
 // OpenRuntimeHostParallelDecisionDeliveryThroughReviewBoundedClaimGateV3 仅接受新通过审阅实例的 exact WID。

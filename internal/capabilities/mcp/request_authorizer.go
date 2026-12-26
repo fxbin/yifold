@@ -12,8 +12,8 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 // PolicySource 仅提供既有授权、冻结验证和工作区观察合同，不暴露执行能力。

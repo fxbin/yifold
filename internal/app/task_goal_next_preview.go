@@ -11,11 +11,11 @@ import (
 	"errors"
 	"fmt"
 
-	goalview "github.com/fxbin/cairn/internal/app/internal/goal"
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/capabilities/task"
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	"github.com/fxbin/cairn/internal/contract"
+	goalview "github.com/fxbin/yifold/internal/app/internal/goal"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/capabilities/task"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 const (
@@ -126,10 +126,10 @@ func (service Service) scanGoalSequenceMode(ctx context.Context, scope TaskScope
 		criteria[criterion.ID] = true
 	}
 	var candidates []goalNextCandidate
-	version, domain := goalSequenceVersion, "cairn.task.goal-sequence.v1"
+	version, domain := goalSequenceVersion, "yifold.task.goal-sequence.v1"
 	if parallelV2 {
 		candidates, err = decodeGoalParallelSequenceV2(raw, goalID, criteria)
-		version, domain = goalParallelVersionV2, "cairn.task.goal-sequence.parallel.v2"
+		version, domain = goalParallelVersionV2, "yifold.task.goal-sequence.parallel.v2"
 	} else {
 		candidates, err = decodeGoalNextCandidates(raw, goalID, criteria)
 	}

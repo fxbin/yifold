@@ -149,26 +149,26 @@ func InputsDigest(candidateIDs []string) string {
 		unique[id] = struct{}{}
 	}
 	ordered := sortedStringSet(unique)
-	sum := sha256.Sum256([]byte("cairn-memory-inputs-v1\x00" + joinWithNUL(ordered)))
+	sum := sha256.Sum256([]byte("yifold-memory-inputs-v1\x00" + joinWithNUL(ordered)))
 	return "sha256:" + hex.EncodeToString(sum[:])
 }
 
 // ConsolidationID 由策略、workspace 与输入摘要派生：同一输入集合的重试命中
 // 同一巩固事务，输入集合变化产生新事务，天然幂等。
 func ConsolidationID(strategy, workspaceHash, inputsDigest string) string {
-	sum := sha256.Sum256([]byte("cairn-memory-consolidation-v1\x00" + strategy + "\x00" + workspaceHash + "\x00" + inputsDigest))
+	sum := sha256.Sum256([]byte("yifold-memory-consolidation-v1\x00" + strategy + "\x00" + workspaceHash + "\x00" + inputsDigest))
 	return consolidationIDPrefix + hex.EncodeToString(sum[:])
 }
 
 // PatternID 由 workspace 与任务摘要派生，作为同范围 pattern 的稳定替代锚点。
 func PatternID(workspaceHash, taskPromptDigest string) string {
-	sum := sha256.Sum256([]byte("cairn-memory-pattern-v1\x00" + workspaceHash + "\x00" + taskPromptDigest))
+	sum := sha256.Sum256([]byte("yifold-memory-pattern-v1\x00" + workspaceHash + "\x00" + taskPromptDigest))
 	return patternIDPrefix + hex.EncodeToString(sum[:])
 }
 
 // HypothesisID 由 workspace 与失败类别派生，作为同范围 hypothesis 的稳定替代锚点。
 func HypothesisID(workspaceHash, failureClass string) string {
-	sum := sha256.Sum256([]byte("cairn-memory-hypothesis-v1\x00" + workspaceHash + "\x00" + failureClass))
+	sum := sha256.Sum256([]byte("yifold-memory-hypothesis-v1\x00" + workspaceHash + "\x00" + failureClass))
 	return hypothesisIDPrefix + hex.EncodeToString(sum[:])
 }
 

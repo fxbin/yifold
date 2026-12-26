@@ -1,6 +1,6 @@
 //go:build windows
 
-// Package lock 提供 Cairn 单工作区运行保障的进程级一半；逻辑上的非终态运行由 Journal 另行检查。
+// Package lock 提供 YiFold 单工作区运行保障的进程级一半；逻辑上的非终态运行由 Journal 另行检查。
 //
 // Author: fxbin
 package lock

@@ -107,4 +107,4 @@ func CompletionTrustOf(evidence CompletionEvidence) CompletionTrust {
 
 // ReconcileActionHint 是等待对账时各界面共用的动作指引。它只描述人工必须
 // 执行的动作，不代替授权：悬而未决副作用必须经人工对账收束，禁止盲目重试。
-const ReconcileActionHint = "cairn resume <run-id> --resolve <operation-id>=<verdict> --note <text> --evidence <ref>"
+const ReconcileActionHint = "yifold resume <run-id> --resolve <operation-id>=<verdict> --note <text> --evidence <ref>"

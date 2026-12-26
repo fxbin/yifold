@@ -13,10 +13,10 @@ import (
 	"slices"
 	"time"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	workflowsqlite "github.com/fxbin/cairn/internal/capabilities/workflow/storage/sqlite"
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	workflowsqlite "github.com/fxbin/yifold/internal/capabilities/workflow/storage/sqlite"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 const recurringCycleExportVersion = 1
@@ -108,7 +108,7 @@ func (service Service) ExportRecurringCycles(ctx context.Context, scope TaskScop
 		seen[cycle.TaskID] = struct{}{}
 		result.Cycles = append(result.Cycles, cycle)
 	}
-	digest, err := canonicaljson.Fingerprint("cairn.workflow.recurring-cycle-export.v1", result)
+	digest, err := canonicaljson.Fingerprint("yifold.workflow.recurring-cycle-export.v1", result)
 	if err != nil {
 		return RecurringCycleExport{}, err
 	}

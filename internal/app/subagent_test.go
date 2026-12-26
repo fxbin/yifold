@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 // TestValidateDelegateRejectsInvalid 锁定非法委派失败关闭。

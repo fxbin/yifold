@@ -1,5 +1,5 @@
 // [INPUT]: 依赖真实SQLite与父能力结构化合同。
-// [OUTPUT]: 提供真实巩固与历史v2库夹具。
+// [OUTPUT]: 提供真实巩固与合成 v2 库夹具。
 // [POS]: 能力存储回归，保留原全部安全与恢复断言。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -20,12 +20,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fxbin/cairn/internal/capabilities/memory"
+	"github.com/fxbin/yifold/internal/capabilities/memory"
 )
 
 const (
 	persistentV2FixtureName           = "memory-v2-lineage.db"
-	persistentV2FixtureSHA256         = "1377a80a118cb563ebb4f212e8752956a30b6ce5149f51d323c105b872fec6c6"
+	persistentV2FixtureSHA256         = "707a214fe3fdfe81317f30c558215c7fc68c41cfa0606787850e32c8fb0c98c5"
 	persistentV2SchemaVersion         = 2
 	persistentV2ConsolidationCount    = 4
 	persistentV2DerivedCandidateCount = 4
@@ -234,7 +234,7 @@ func consolidationHex(seed int) string {
 	return string(result)
 }
 
-// persistentV2FixturePath 返回冻结的历史 v2 fixture 的相对测试数据路径。
+// persistentV2FixturePath 返回冻结的合成 v2 样本 的相对测试数据路径。
 func persistentV2FixturePath() string {
 	return filepath.Join("testdata", persistentV2FixtureName)
 }
@@ -333,7 +333,7 @@ func persistentConsolidationColumns(t *testing.T, database *sql.DB) map[string]p
 	return columns
 }
 
-// expectedPersistentV2Migrations 返回历史 fixture 应有的两条不可变迁移记录。
+// expectedPersistentV2Migrations 返回合成样本 应有的两条不可变迁移记录。
 func expectedPersistentV2Migrations() []persistentMigrationRecord {
 	return []persistentMigrationRecord{
 		{Version: 1, Name: migrationName, SHA256: migrationHash},

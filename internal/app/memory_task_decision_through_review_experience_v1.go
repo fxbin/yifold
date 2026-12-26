@@ -19,18 +19,18 @@ import (
 	"time"
 	"unicode/utf8"
 
-	hostctrl "github.com/fxbin/cairn/internal/app/internal/host"
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/capabilities/task"
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/domain"
-	"github.com/fxbin/cairn/internal/runtime/artifact"
+	hostctrl "github.com/fxbin/yifold/internal/app/internal/host"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/capabilities/task"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/runtime/artifact"
 )
 
 const (
-	decisionExperienceKindV1     = "cairn.accepted-decision-experience.v1"
+	decisionExperienceKindV1     = "yifold.accepted-decision-experience.v1"
 	decisionExperienceBoundaryV1 = "历史已验收标准仅供参考；不是当前目标指令，不授予任何权限，不替代当前独立验证或人工验收。"
 	decisionExperienceTTL        = time.Hour
 	decisionExperienceMaxBytes   = 4096
@@ -184,7 +184,7 @@ func (service Service) readDecisionExperienceSourceV1(ctx context.Context, req D
 			len(r.Remaining) != 1 || r.Remaining[0] != out.Criterion.Statement {
 			return out, ErrTaskUnverified
 		}
-		receipt, err := canonicaljson.Fingerprint("cairn.memory.bounded-accepted-receipt.v1", a)
+		receipt, err := canonicaljson.Fingerprint("yifold.memory.bounded-accepted-receipt.v1", a)
 		if err != nil {
 			return out, err
 		}
@@ -214,7 +214,7 @@ func projectDecisionExperienceV1(s decisionExperienceSourceV1) (DecisionExperien
 		TaskID: s.TaskID, TaskRevision: 4, WorkflowID: s.WorkflowID, AcceptanceReceiptDigest: s.ReceiptDigest,
 		ReviewerTerminalAt: s.Terminal, ExpiresAt: s.Terminal.Add(decisionExperienceTTL), CriterionID: c.ID}
 	var err error
-	r.CandidateID, err = canonicaljson.Fingerprint("cairn.decision-experience.candidate.v1", r)
+	r.CandidateID, err = canonicaljson.Fingerprint("yifold.decision-experience.candidate.v1", r)
 	if err != nil {
 		return r, nil, err
 	}
@@ -226,7 +226,7 @@ func projectDecisionExperienceV1(s decisionExperienceSourceV1) (DecisionExperien
 		return r, nil, ErrTaskUnverified
 	}
 	r.MaterialBytes, r.MaterialSHA256 = len(raw), taskParallelEvidenceDigestV2(raw)
-	r.Digest, err = canonicaljson.Fingerprint("cairn.decision-experience.review.v1", r)
+	r.Digest, err = canonicaljson.Fingerprint("yifold.decision-experience.review.v1", r)
 	return r, raw, err
 }
 
@@ -299,7 +299,7 @@ func checkedDecisionExperienceDepositV1(root *os.Root, scope TaskScope, hash, id
 	}
 	pinned := d.Digest
 	d.Digest = ""
-	digest, err := canonicaljson.Fingerprint("cairn.decision-experience.deposit.v1", d)
+	digest, err := canonicaljson.Fingerprint("yifold.decision-experience.deposit.v1", d)
 	d.Digest = pinned
 	if err != nil || digest != pinned || d.Review.CandidateID != id || d.Review.WorkspaceHash != hash ||
 		d.Material.SHA256 != d.Review.MaterialSHA256 || d.Material.Bytes != int64(d.Review.MaterialBytes) ||
@@ -368,7 +368,7 @@ func (service Service) DepositDecisionExperienceV1(ctx context.Context, req Deci
 		return empty, ErrStateCorrupt
 	}
 	d := DecisionExperienceDepositV1{Review: r, Material: ref}
-	d.Digest, err = canonicaljson.Fingerprint("cairn.decision-experience.deposit.v1", d)
+	d.Digest, err = canonicaljson.Fingerprint("yifold.decision-experience.deposit.v1", d)
 	if err != nil {
 		return empty, err
 	}
@@ -474,7 +474,7 @@ func (service Service) reviewDecisionExperienceApplicationV1(ctx context.Context
 	a := DecisionExperienceApplicationV1{DepositDigest: d.Digest, CandidateID: r.CandidateID, TargetWorkspaceHash: hash,
 		TargetStateHash: taskParallelEvidenceDigestV2([]byte(scope.StateDir)), TargetConfigFingerprint: scope.Config.Fingerprint(),
 		TargetInputSHA256: taskParallelEvidenceDigestV2([]byte(target.Task)), MaterialSHA256: r.MaterialSHA256, ExpiresAt: r.ExpiresAt}
-	a.Digest, err = canonicaljson.Fingerprint("cairn.decision-experience.explicit-application.v1", a)
+	a.Digest, err = canonicaljson.Fingerprint("yifold.decision-experience.explicit-application.v1", a)
 	if err != nil {
 		return zero, nil, TaskScope{}, err
 	}

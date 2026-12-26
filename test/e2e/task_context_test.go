@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fxbin/cairn/internal/app"
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 // TestTaskContextReportsUnsettledSideEffectsAfterProcessLoss 锁定跨进程交接的一个关键
@@ -24,7 +24,7 @@ import (
 func TestTaskContextReportsUnsettledSideEffectsAfterProcessLoss(t *testing.T) {
 	workspace, state, control := t.TempDir(), t.TempDir(), t.TempDir()
 	started, release := filepath.Join(control, "started"), filepath.Join(control, "release")
-	check := buildBinary(t, "cairn-task-context-check", "", `package main
+	check := buildBinary(t, "yifold-task-context-check", "", `package main
 import ("os"; "time")
 func main() {
 	f, err := os.OpenFile(os.Args[1], os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0600)
@@ -45,7 +45,7 @@ func main() {
 	if err := os.WriteFile(configPath, []byte(configuration), 0600); err != nil {
 		t.Fatal(err)
 	}
-	fixture := taskCLI{buildCairnBinary(t), workspace, state, configPath}
+	fixture := taskCLI{buildYiFoldBinary(t), workspace, state, configPath}
 	var current app.Task
 	if err := json.Unmarshal(fixture.run(t, 0, "task", "create", "实现 Go 函数", "--accept", "固定检查通过", "--check", "check"), &current); err != nil {
 		t.Fatal(err)
@@ -108,7 +108,7 @@ func main() {
 	defer readCancel()
 	handoffCommand := exec.CommandContext(readCtx, fixture.binary, "task", "context", string(current.ID),
 		"--workspace", fixture.workspace, "--state-dir", fixture.state, "--config", fixture.config)
-	handoffCommand.Env = append(os.Environ(), "CAIRN_E2E_SIGNAL_KEY=e2e-task-fixture")
+	handoffCommand.Env = append(os.Environ(), "YIFOLD_E2E_SIGNAL_KEY=e2e-task-fixture")
 	output, err := handoffCommand.Output()
 	if err != nil {
 		t.Fatalf("handoff command: %v", err)

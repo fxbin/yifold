@@ -11,7 +11,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/fxbin/cairn/internal/app/schedule"
+	"github.com/fxbin/yifold/internal/app/schedule"
 )
 
 // WorkflowScheduleAuthorizationTerms 保持冷读和预览使用同一组冻结字段。

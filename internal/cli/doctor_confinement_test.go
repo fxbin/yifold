@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/runtime/tools"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/runtime/tools"
 )
 
 // TestDoctorHumanOutputExplainsRejectedTempDir 锁定 doctor 的人类可读输出在沙箱规则无法
@@ -21,11 +21,11 @@ func TestDoctorHumanOutputExplainsRejectedTempDir(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(configPath), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	configYAML := "version: 2\nprovider:\n  base_url: https://provider.test/v1\n  model: test-model\n  api_key_env: CAIRN_CLI_CONFINEMENT_KEY\n  capability:\n    tool_calls: true\n    streaming_usage: true\n"
+	configYAML := "version: 2\nprovider:\n  base_url: https://provider.test/v1\n  model: test-model\n  api_key_env: YIFOLD_CLI_CONFINEMENT_KEY\n  capability:\n    tool_calls: true\n    streaming_usage: true\n"
 	if err := os.WriteFile(configPath, []byte(configYAML), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("CAIRN_CLI_CONFINEMENT_KEY", "present")
+	t.Setenv("YIFOLD_CLI_CONFINEMENT_KEY", "present")
 	runDoctor := func(t *testing.T) string {
 		t.Helper()
 		var stdout, stderr bytes.Buffer

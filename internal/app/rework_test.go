@@ -6,7 +6,7 @@ package app
 import (
 	"testing"
 
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 func TestEvaluateReworkEligible(t *testing.T) {

@@ -17,7 +17,7 @@ experience_compare.go: 提取已验收任务锚，复核冻结案例的两臂对
 freeze_eval_set.go: 冻结任务、变体、镜像与私有验证资产。启动前自检绑定同一指纹。
 freeze_eval_set_test.go: 冻结资产生成与自检回归。输出仅写测试目录。
 frozen_inputs.go: 执行计划摘要的唯一公式。冻结器和执行器共用。
-frozen_inputs_test.go: 冻结输入摘要敏感性与历史身份形状回归。
+frozen_inputs_test.go: 冻结输入摘要敏感性与YiFold 构建指纹回归。
 json_commit_unix.go: 非Windows的同步与JSON原子提交。
 json_commit_windows.go: Windows的JSON提交边界。按平台编译。
 local_config.go: 显式本地配置和忽略资产的严格装载。
@@ -29,7 +29,7 @@ runner.go: 隔离任务运行与准备入口。结果按固定合同留档。
 runner_process.go: 受限进程、代理环境和构建身份。
 runner_result.go: 任务尝试的资格、差异与结果收束。
 runner_store.go: 持久化事件指标与规范JSON提交。
-runner_test.go: 准备、失败分类和任务结果回归。
+runner_test.go: 用临时 Git 基线检查准备、失败分类和任务结果。
 runner_workspace.go: 固定基线克隆、引导与私有验证注入。
 sandbox_evidence.go: 重算冻结评测身份与整数收益证据。
 sandbox_executor.go: 受控评测入口、唯一评测事务与闭合输出。

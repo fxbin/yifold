@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/runtime/lock"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/runtime/lock"
 )
 
 func TestDiscoverySourceConfirmation(t *testing.T) {

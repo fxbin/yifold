@@ -10,7 +10,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/fxbin/cairn/internal/app"
+	"github.com/fxbin/yifold/internal/app"
 )
 
 // ScheduleCatalogRequest 携带当前工作区、状态目录和页边界。

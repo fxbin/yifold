@@ -12,8 +12,8 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/app"
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 // workflowControl 提交实例级控制，或提交绑定失败步骤的重试决定。

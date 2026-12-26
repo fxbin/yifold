@@ -14,9 +14,9 @@ import (
 	"slices"
 	"time"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/capabilities/memory"
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/capabilities/memory"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 // GoalMemoryEvaluation 是一次退出进程即结束的本地评估；只有存在精确匹配才发出可重新核对的摘要。
@@ -275,9 +275,9 @@ func readGoalMemorySelectionWithLineage(ctx context.Context, scope TaskScope, ha
 		return empty("no_active_candidate"), nil
 	}
 	result.ExpiresAt = &expires
-	domain := "cairn.task.goal-next-memory-review.v1"
+	domain := "yifold.task.goal-next-memory-review.v1"
 	if lineage != nil {
-		domain = "cairn.task.goal-next-memory-review.v2"
+		domain = "yifold.task.goal-next-memory-review.v2"
 	}
 	digest, err := canonicaljson.Fingerprint(domain, struct {
 		StateDir  string                         `json:"state_dir"`

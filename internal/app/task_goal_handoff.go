@@ -14,7 +14,7 @@ import (
 	"fmt"
 	"unicode/utf8"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/canonicaljson"
 )
 
 const (

@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 // gitVersion 是 Git worktree 后端的一个版本：一个独立检出目录加一条分支。
@@ -99,7 +99,7 @@ func (backend *gitWorktreeBackend) Fork(ctx context.Context, base ports.Workspac
 func (backend *gitWorktreeBackend) createLocked(commit string, request ports.WorkspaceRequest) (ports.WorkspaceState, error) {
 	backend.sequence++
 	id := fmt.Sprintf("wt-%d", backend.sequence)
-	branch := fmt.Sprintf("cairn/spike/%d", backend.sequence)
+	branch := fmt.Sprintf("yifold/spike/%d", backend.sequence)
 	path := filepath.Join(backend.worktreeRoot, id)
 	if _, err := gitOutput(backend.repo, "worktree", "add", "-b", branch, path, commit); err != nil {
 		return ports.WorkspaceState{}, fmt.Errorf("create worktree: %w", err)

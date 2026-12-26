@@ -115,7 +115,7 @@ func (workspace Workspace) materializeProjectedRunView(ctx context.Context, priv
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	name := ".cairn-view-" + rand.Text()
+	name := ".yifold-view-" + rand.Text()
 	if err := parent.Mkdir(name, 0700); err != nil {
 		return nil, errProjectedViewWrite
 	}

@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 func TestStreamAccumulatesToolCallsAndEmitsDoneLast(t *testing.T) {

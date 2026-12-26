@@ -13,8 +13,8 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/fxbin/cairn/internal/domain"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 // CompactionRangeSelection 用两个已关闭事件序号定义含首尾的连续区间。

@@ -4,7 +4,7 @@
 纯领域事件与投影。依赖标准库。持久事实来自外层 Journal。
 
 AGENTS.md: 领域成员与依赖边界。
-build_identity_test.go: 验证构建身份和摘要兼容。
+build_identity_test.go: 验证 YiFold 构建身份和固定指纹。
 context_merge.go: 核对并投影选段来源、提交及唯一消费。
 event.go: 事件字段表、事件创建、哈希编码与链校验。字段及语义规则由同包函数执行。
 event_test.go: 验证事件 schema 与哈希重放。
@@ -27,6 +27,6 @@ event.go / state.go: 新 `approval_granted_bounded_v1` 独立载荷和严格回�
 event_fields.go: 版本、字段形状、摘要及模型与工具结果的复用校验。
 event_semantics.go: 逐类型验证载荷。受限工作流创建事件仍绑定正整数请求上限与任务引用。
 operation_state.go: 操作状态、未决审批、进程身份与已启动操作投影。
-run_payload.go: 构建指纹、会话来源和运行载荷。字段顺序和历史 JSON 保持兼容。
+run_payload.go: 构建指纹、会话来源和运行载荷。固定 YiFold 构建域和字段顺序。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

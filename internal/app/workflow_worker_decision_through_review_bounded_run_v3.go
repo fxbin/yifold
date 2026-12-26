@@ -16,18 +16,18 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	workflowsqlite "github.com/fxbin/cairn/internal/capabilities/workflow/storage/sqlite"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/domain"
-	"github.com/fxbin/cairn/internal/ports"
-	"github.com/fxbin/cairn/internal/runtime/artifact"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	workflowsqlite "github.com/fxbin/yifold/internal/capabilities/workflow/storage/sqlite"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/ports"
+	"github.com/fxbin/yifold/internal/runtime/artifact"
 )
 
-const taskParallelDecisionThroughReviewBoundedRunMediaTypeV3 = "application/vnd.cairn.task-parallel-decision-through-review-bounded-run-v3+json"
-const taskParallelDecisionThroughReviewBoundedProgramMediaTypeV3 = "application/vnd.cairn.task-parallel-decision-through-review-bounded-program-v3+json"
+const taskParallelDecisionThroughReviewBoundedRunMediaTypeV3 = "application/vnd.yifold.task-parallel-decision-through-review-bounded-run-v3+json"
+const taskParallelDecisionThroughReviewBoundedProgramMediaTypeV3 = "application/vnd.yifold.task-parallel-decision-through-review-bounded-program-v3+json"
 
 // 同一波专属内存桥只在原 Host、真实持锁期间有效，不作为权限或历史事实。
 type decisionDeliveryThroughReviewBoundedWaveV3 struct {
@@ -1187,7 +1187,7 @@ func (p *taskParallelRunV2) deliveryBoundedReviewObserveV3(ctx context.Context, 
 			return e
 		}
 		b.VerificationDigest = reportRef.SHA256
-		b.ResearchProvenanceDigest, e = canonicaljson.Fingerprint("cairn-decision-through-review-provenance-bounded-v3", reviewEnvelope.Delivery)
+		b.ResearchProvenanceDigest, e = canonicaljson.Fingerprint("yifold-decision-through-review-provenance-bounded-v3", reviewEnvelope.Delivery)
 		if e != nil {
 			return e
 		}

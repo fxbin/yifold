@@ -1,3 +1,8 @@
+// [INPUT]: 应用工作区与过滤规则。
+// [OUTPUT]: 桌面文件树与受限预览。
+// [POS]: 文件树隐藏 .agents。预览同时检查别名与目标。
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
+
 package desktop
 
 import (
@@ -12,8 +17,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/fxbin/cairn/internal/app"
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 // 本文件提供有界文件树与安全预览：禁止符号链接逃逸工作区，拒绝敏感与超大/
@@ -141,7 +146,7 @@ func ListFileTree(workspace string) (FileNode, error) {
 		current.node.Children = make([]FileNode, 0, len(entries))
 		for _, entry := range entries {
 			name := entry.Name()
-			if name == ".git" || name == "node_modules" || name == ".vidt" {
+			if name == ".git" || name == "node_modules" || strings.EqualFold(name, ".agents") {
 				continue
 			}
 			full := filepath.Join(current.node.Path, name)
@@ -223,10 +228,10 @@ func resolveReadableRelative(workspace, relative string) (root string, resolved 
 func workspaceIgnore(root string) []string {
 	configuration, err := loadConfiguration(root, "")
 	if err != nil {
-		return []string{".git", ".agent", ".cairn", "node_modules", "vendor"}
+		return []string{".git", ".agent", ".yifold", "node_modules", "vendor"}
 	}
 	if len(configuration.Workspace.Ignore) == 0 {
-		return []string{".git", ".agent", ".cairn", "node_modules", "vendor"}
+		return []string{".git", ".agent", ".yifold", "node_modules", "vendor"}
 	}
 	return append([]string(nil), configuration.Workspace.Ignore...)
 }

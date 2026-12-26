@@ -11,8 +11,8 @@ package app
 import (
 	"syscall"
 
-	hostctrl "github.com/fxbin/cairn/internal/app/internal/host"
-	"github.com/fxbin/cairn/internal/canonicaljson"
+	hostctrl "github.com/fxbin/yifold/internal/app/internal/host"
+	"github.com/fxbin/yifold/internal/canonicaljson"
 )
 
 // goalContinuationPhysicalScopeV1 锚定规范路径和两个目录实际 inode，不跟随新的状态根或工作区。
@@ -22,7 +22,7 @@ func goalContinuationPhysicalScopeV1(control RuntimeHostControlScope) (string, e
 	if !wok || !sok || w.Ino == 0 || s.Ino == 0 {
 		return "", ErrTaskConflict
 	}
-	return canonicaljson.Fingerprint("cairn.goal-continuation.scope.v1", struct {
+	return canonicaljson.Fingerprint("yifold.goal-continuation.scope.v1", struct {
 		Workspace, State                                   string
 		WorkspaceDev, WorkspaceInode, StateDev, StateInode uint64
 	}{control.Workspace, control.StateDir, uint64(w.Dev), uint64(w.Ino), uint64(s.Dev), uint64(s.Ino)})

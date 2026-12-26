@@ -14,9 +14,9 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 const (
@@ -79,7 +79,7 @@ func TaskParallelDecisionDeliveryWorkflowIDV3(i TaskParallelDecisionDeliveryIden
 		i.Definition.Validate() != nil || i.Definition.ID != DefinitionID(TaskParallelPlanDefinitionPrefix+i.TaskID) || i.Definition.Artifact.Bytes <= 0 || i.Definition.Artifact.Bytes > MaxDefinitionArtifactBytes {
 		return "", errDecisionDeliveryV3
 	}
-	d, e := canonicaljson.Fingerprint("cairn-task-parallel-decision-delivery-identity-v3", i)
+	d, e := canonicaljson.Fingerprint("yifold-task-parallel-decision-delivery-identity-v3", i)
 	if e != nil {
 		return "", e
 	}
@@ -113,7 +113,7 @@ func (p TaskParallelDecisionDeliveryCreatedPayloadV3) IdentityV3(workspace strin
 // TaskParallelDecisionDeliveryExecutionDigestV3 固定本世代创建声明及 Host epoch。
 func TaskParallelDecisionDeliveryExecutionDigestV3(wid ID, workspace string, p TaskParallelDecisionDeliveryCreatedPayloadV3) (string, error) {
 	p.ExecutionDigest = ""
-	return canonicaljson.Fingerprint("cairn-task-parallel-decision-delivery-execution-v3", struct {
+	return canonicaljson.Fingerprint("yifold-task-parallel-decision-delivery-execution-v3", struct {
 		Workflow  ID
 		Workspace string
 		Created   TaskParallelDecisionDeliveryCreatedPayloadV3
@@ -143,7 +143,7 @@ func (s WorkerDecisionDeliverySourceV3) Digest() (string, error) {
 	if s.Roots[0].RunID == s.Roots[1].RunID || s.Roots[0].Output.SHA256 == s.Roots[1].Output.SHA256 {
 		return "", errDecisionDeliveryV3
 	}
-	return canonicaljson.Fingerprint("cairn-task-parallel-decision-delivery-source-v3", s)
+	return canonicaljson.Fingerprint("yifold-task-parallel-decision-delivery-source-v3", s)
 }
 
 // TaskParallelDecisionDeliveryQuestionPayloadV3 只记录已从原研究输出独立核实的问题。
@@ -675,7 +675,7 @@ func (s *TaskParallelDecisionDeliverySnapshotV3) WaveDigestV3(p TaskParallelDeci
 		return "", errDecisionDeliveryV3
 	}
 	p.ClaimDigest = ""
-	return canonicaljson.Fingerprint("cairn-task-parallel-decision-delivery-wave-v3", struct {
+	return canonicaljson.Fingerprint("yifold-task-parallel-decision-delivery-wave-v3", struct {
 		Workflow        ID
 		Workspace       string
 		Sequence        uint64

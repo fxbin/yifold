@@ -3,10 +3,10 @@
 // [POS]: 编码、个人助手工作台与个人资料能力独立。存储叶子仅依赖本能力。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Package arch_test 提供 Cairn 的包依赖守卫：按生产 import 边检查，
+// Package arch_test 提供 YiFold 的包依赖守卫：按生产 import 边检查，
 // 阻止 Core、合同层、Runtime、配置层与 Studio 之间新增越层引用。
 //
-// 守卫规则（Issue #40 P0）：
+// 守卫规则：
 //  1. 合同层（domain/canonicaljson/buildinfo/contract/ports）只能依赖合同层。
 //  2. Core（internal/core/agent）只能依赖合同层，不得直接持有 Runtime 具体实现。
 //  3. Runtime 不得依赖 Core、Application、Studio 与带外工具链；Runtime 内部除
@@ -57,7 +57,7 @@ const (
 	layerToolchain packageLayer = "工具链"
 )
 
-// 解耦步骤名称，与 Issue #40 P0 底稿的拆分 PR 顺序一一对应。
+// 按依赖方向命名架构检查。
 // packageLayers 登记 internal 一级包与入口的目标分层。
 // 新增 internal 包必须在此登记，否则守卫会把它视为未分类包并失败。
 var packageLayers = map[string]packageLayer{
@@ -112,7 +112,7 @@ var packageLayers = map[string]packageLayer{
 	// Studio 与入口。
 	"internal/tui": layerStudio,
 	"internal/cli": layerStudio,
-	"cmd/cairn":    layerStudio,
+	"cmd/yifold":   layerStudio,
 	// 带外工具链。
 	"internal/benchmark": layerToolchain,
 }

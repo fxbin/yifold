@@ -3,7 +3,7 @@
 // Author: fxbin
 package tools
 
-import "github.com/fxbin/cairn/internal/contract"
+import "github.com/fxbin/yifold/internal/contract"
 
 // ReadonlyToolNames 返回可并行的只读工具名集合（副作用 none）。
 func ReadonlyToolNames(registry *Registry) map[string]bool {

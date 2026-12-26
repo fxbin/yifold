@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 func TestAppendChecksExpectedSequenceAndReplay(t *testing.T) {

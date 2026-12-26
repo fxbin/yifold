@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 // gitReadTimeout 限制单次 git 只读命令的墙钟时间，避免索引异常时拖死循环。

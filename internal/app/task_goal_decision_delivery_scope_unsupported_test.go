@@ -16,9 +16,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 func TestWorkerDecisionDeliveryUnsupportedPlatformV1(t *testing.T) {

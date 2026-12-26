@@ -18,19 +18,19 @@ import (
 	"slices"
 	"unicode/utf8"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/capabilities/task"
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/capabilities/task"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 const (
 	// 独立 Goal 清单版本，不替换 V2 Task 定义或原 V2 Goal 交接格式。
 	GoalParallelBatchVersionV1      = 3
 	GoalParallelBatchModeV1         = "task-parallel-batch-v1"
-	goalParallelBatchDigestDomainV1 = "cairn.task.goal-parallel-batch.v1"
-	goalParallelBatchTargetDomainV1 = "cairn.task.goal-parallel-batch-target.v1"
+	goalParallelBatchDigestDomainV1 = "yifold.task.goal-parallel-batch.v1"
+	goalParallelBatchTargetDomainV1 = "yifold.task.goal-parallel-batch-target.v1"
 	goalParallelBatchBudgetBasisV1  = "synthetic_logical_model_requests"
 )
 

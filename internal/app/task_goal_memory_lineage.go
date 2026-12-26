@@ -11,7 +11,7 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 // GoalMemoryLineage 记录本次核验的旧批完整前缀及真实尾项证据，不证明历史上使用了某个续批命令。

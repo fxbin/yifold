@@ -23,13 +23,13 @@ import (
 	"syscall"
 	"unicode/utf8"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/domain"
-	"github.com/fxbin/cairn/internal/ports"
-	"github.com/fxbin/cairn/internal/runtime/tools"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/ports"
+	"github.com/fxbin/yifold/internal/runtime/tools"
 )
 
 const syntheticTeamModelV1 = "synthetic-team-v1"
@@ -85,7 +85,7 @@ func syntheticTeamConfigV1() (config.Config, error) {
 	cfg := config.Defaults()
 	cfg.Provider.BaseURL = "https://synthetic-team.invalid/v1"
 	cfg.Provider.Model = syntheticTeamModelV1
-	cfg.Provider.APIKeyEnv = "CAIRN_SYNTHETIC_TEAM_UNUSED"
+	cfg.Provider.APIKeyEnv = "YIFOLD_SYNTHETIC_TEAM_UNUSED"
 	cfg.Provider.Admission = config.ProviderAdmissionOptional
 	cfg.Provider.Capability = &config.ProviderCapabilityConfig{ToolCalls: true, StreamingUsage: true}
 	cfg.Telemetry = config.TelemetryConfig{}
@@ -187,7 +187,7 @@ func syntheticTeamReviewV1(ctx context.Context, req SyntheticAgentTeamRequestV1,
 		return SyntheticAgentTeamReviewV1{}, workflow.ErrConflict
 	}
 	review := SyntheticAgentTeamReviewV1{Request: req, Baseline: baseline, Draft: draft, ConfigFingerprint: cfg.Fingerprint(), DirectoryPins: pins}
-	review.Digest, err = canonicaljson.Fingerprint("cairn.synthetic-agent-team.review.v1", review)
+	review.Digest, err = canonicaljson.Fingerprint("yifold.synthetic-agent-team.review.v1", review)
 	return review, err
 }
 
@@ -592,7 +592,7 @@ func (Service) ReadSyntheticAgentTeamV1(ctx context.Context, review SyntheticAge
 	}
 	storedDigest := stored.Digest
 	stored.Digest = ""
-	digest, err := canonicaljson.Fingerprint("cairn.synthetic-agent-team.review.v1", stored)
+	digest, err := canonicaljson.Fingerprint("yifold.synthetic-agent-team.review.v1", stored)
 	if err != nil || digest != storedDigest || digest != confirmed {
 		return SyntheticAgentTeamResultV1{}, workflow.ErrConflict
 	}

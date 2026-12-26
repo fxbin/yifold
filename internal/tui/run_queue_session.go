@@ -15,8 +15,8 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/fxbin/cairn/internal/app"
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 func (console *RunConsole) queueCommand(remainder string) (bool, tea.Cmd) {
@@ -345,7 +345,7 @@ func (console *RunConsole) runCommand(task string) (bool, tea.Cmd) {
 		console.appendLine(dimStyle.Render("按键: Enter 提交 · Ctrl+J 换行 · Ctrl+O 事件 · v 审批/事件差异 · Esc/Ctrl+C 取消 · 运行中输入即排队 · 结束后 Ctrl+Q 转存持久队列"))
 		console.appendLine(dimStyle.Render("运行中: /steer <文本> 补充当前任务（安全点生效）· /side here <问题> 独立讨论 · 其余输入排队为下一任务"))
 		console.appendLine(dimStyle.Render("队列: /queue add <任务> 持久入队 · /queue confirm <id> 确认启动 · /queue cancel <id> · /queue 列表"))
-		console.appendLine(dimStyle.Render("技能: 启用 skills.enabled 后，以 $名称 或 /skill:名称 加任务说明点名；cairn skills 管理本地技能"))
+		console.appendLine(dimStyle.Render("技能: 启用 skills.enabled 后，以 $名称 或 /skill:名称 加任务说明点名；yifold skills 管理本地技能"))
 	case "/new":
 		console.sessionPromptTokens += console.promptTokens
 		console.sessionOutputTokens += console.outputTokens
@@ -451,7 +451,7 @@ func (console *RunConsole) runCommand(task string) (bool, tea.Cmd) {
 				console.appendLine(warnStyle.Render("当前无可回退的会话链"))
 				return true, nil
 			}
-			console.appendLine(itemStyle.Render("会话链（/rewind-files <序号> 反放该任务起由 Cairn 记录且可恢复的补丁；整批非原子，逐项经策略判定并在必要时审批，不撤销命令或链外副作用）:"))
+			console.appendLine(itemStyle.Render("会话链（/rewind-files <序号> 反放该任务起由 YiFold 记录且可恢复的补丁；整批非原子，逐项经策略判定并在必要时审批，不撤销命令或链外副作用）:"))
 			for index, entry := range console.sessionRuns {
 				console.appendLine(dimStyle.Render(fmt.Sprintf("  %d. %s · %s · %s", index+1, entry.id, entry.verdict, entry.summary)))
 			}

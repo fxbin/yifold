@@ -26,9 +26,9 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/ports"
-	"github.com/fxbin/cairn/internal/runtime/credential"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/ports"
+	"github.com/fxbin/yifold/internal/runtime/credential"
 )
 
 // verificationGoFlagsEnv 是影响 Go 子进程测试选择的环境变量。
@@ -262,7 +262,7 @@ func dockerRunArgumentsFor(workspace Workspace, image string, maxPIDs int, argum
 	if relativeCWD != "." {
 		containerCWD = path.Join(containerCWD, filepath.ToSlash(relativeCWD))
 	}
-	command := []string{"run", "--rm", "--name", containerName, "--label", "cairn.exec.id=" + containerName}
+	command := []string{"run", "--rm", "--name", containerName, "--label", "yifold.exec.id=" + containerName}
 	// 以宿主用户身份运行容器：可写 bind mount 内产出的文件不会变成
 	// root 属主，同时与 cap-drop ALL 一起关闭 setuid 提权面。Windows 平台
 	// 不注入 --user，Docker Desktop 的挂载权限模型不同。
@@ -296,7 +296,7 @@ func dockerRunCommand(dockerBinary string, workspace Workspace, image string, ma
 
 // dockerContainerName 返回仅由本进程控制的短生命周期容器名称，供超时清理使用。
 func dockerContainerName() string {
-	return fmt.Sprintf("cairn-%d-%d", os.Getpid(), time.Now().UnixNano())
+	return fmt.Sprintf("yifold-%d-%d", os.Getpid(), time.Now().UnixNano())
 }
 
 // Docker 清理的超时、重试次数和查询输出均保持固定上限。

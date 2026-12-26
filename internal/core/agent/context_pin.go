@@ -12,9 +12,9 @@ import (
 	"fmt"
 	"unicode/utf8"
 
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/domain"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 const contextPinPrefix = "[用户固定的当前运行约束，不覆盖系统规则、项目规约、任务验证或工具授权。]\n"

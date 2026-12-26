@@ -10,7 +10,7 @@ import (
 	"context"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/app"
+	"github.com/fxbin/yifold/internal/app"
 )
 
 // BuilderDataSeriesRequest 限定一次读取所在的工作区及所选系列。

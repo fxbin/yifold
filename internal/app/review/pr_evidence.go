@@ -1,4 +1,4 @@
-// [INPUT]: 两次只读任务核对、操作者预先冻结的目标，以及仅含元数据的离线快照。
+// [INPUT]: 固定仓库身份、两次只读任务核对、操作者预先冻结的目标，以及仅含元数据的离线快照。
 // [OUTPUT]: 仅当所有身份、版本、门禁一致时，返回未认证的人工复核提示。
 // [POS]: 独立候选规范；不是远端事实源，不签发合并或发布权限。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -16,15 +16,16 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/app/delivery"
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/app/delivery"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 const (
-	Repository        = "fxbin/cairn"
-	prAuditPolicy     = "cairn-pr-v1"
-	prAuditWorkflow   = ".github/workflows/ci.yml"
-	prAuditManualOnly = "offline_snapshot_consistent_human_review_required"
+	Repository           = contract.GitHubRepository
+	yifoldPRRepositoryID = contract.GitHubRepositoryID
+	prAuditPolicy        = "yifold-pr-v1"
+	prAuditWorkflow      = ".github/workflows/ci.yml"
+	prAuditManualOnly    = "offline_snapshot_consistent_human_review_required"
 )
 
 var (
@@ -73,7 +74,7 @@ func PRTaskDigest(check delivery.TaskDeliveryCheck) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	h := sha256.Sum256(append([]byte("cairn/task-delivery/v1\x00"), b...))
+	h := sha256.Sum256(append([]byte("yifold/task-delivery/v1\x00"), b...))
 	return "sha256:" + hex.EncodeToString(h[:]), nil
 }
 

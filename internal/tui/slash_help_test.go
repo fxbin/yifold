@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fxbin/cairn/internal/config"
+	"github.com/fxbin/yifold/internal/config"
 )
 
 // TestHelpListsEveryRegisteredCommand 锁定 /help 列出全部已注册命令。

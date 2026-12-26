@@ -16,7 +16,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 func observationsFromEvents(events []domain.Event) AttemptMetrics {

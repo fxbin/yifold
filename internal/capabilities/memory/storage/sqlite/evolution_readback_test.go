@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fxbin/cairn/internal/capabilities/memory"
+	"github.com/fxbin/yifold/internal/capabilities/memory"
 )
 
 // TestEvolutionRejectReadBackFailureLeavesNoResidue 锁定拒绝路径的读回

@@ -22,10 +22,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fxbin/cairn/internal/capabilities/memory"
-	memstoresqlite "github.com/fxbin/cairn/internal/capabilities/memory/storage/sqlite"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/runtime/sandboxeval"
+	"github.com/fxbin/yifold/internal/capabilities/memory"
+	memstoresqlite "github.com/fxbin/yifold/internal/capabilities/memory/storage/sqlite"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/runtime/sandboxeval"
 )
 
 // MemoryEvolutionCreateOptions 描述创建演化候选的输入边界：闭合变体参数、

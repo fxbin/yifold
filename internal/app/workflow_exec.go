@@ -4,8 +4,7 @@
  * [POS]: 应用执行用例；步骤事实与普通 Run 事实分别持久化。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-// workflow_exec.go 提供工作流执行链的显式执行、恢复与人工门用例（ADR-0021
-// 片 2）：固定顺序计划 [execute, verify, accept]，执行与验证步骤分别经普通
+// workflow_exec.go 提供工作流执行链的显式执行、恢复与人工门用例：固定顺序计划 [execute, verify, accept]，执行与验证步骤分别经普通
 // run 与零调用脚本化 run 驱动并在步骤事件中绑定 run_id，恢复唯一性来自链重
 // 放与 run 投影回填。执行器自身不装配 Boot、不持有工作区排他锁：锁唯一归
 // 属步骤 run 的执行路径，工作流状态只经独立 workflow.db 以链头 CAS 追加。
@@ -24,12 +23,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	workflowsqlite "github.com/fxbin/cairn/internal/capabilities/workflow/storage/sqlite"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/domain"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	workflowsqlite "github.com/fxbin/yifold/internal/capabilities/workflow/storage/sqlite"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 // 工作流固定计划的步骤标识：执行、冻结验证与人工审批门。
@@ -383,7 +382,7 @@ func (service Service) WorkflowAccept(ctx context.Context, options WorkflowAccep
 	}
 	index := snapshot.ResumeIndex
 	if index < 0 || index >= len(snapshot.Steps) || snapshot.Kinds[snapshot.Steps[index].ID] != workflow.StepKindAccept {
-		return WorkflowOutcome{}, fmt.Errorf("workflow %s is not waiting at the accept gate; continue with 'cairn workflow resume %s'", options.WorkflowID, options.WorkflowID)
+		return WorkflowOutcome{}, fmt.Errorf("workflow %s is not waiting at the accept gate; continue with 'yifold workflow resume %s'", options.WorkflowID, options.WorkflowID)
 	}
 	step := snapshot.Steps[index]
 	if step.State != workflow.StepPending {
@@ -446,7 +445,7 @@ func (execution workflowExecution) advance(ctx context.Context, id workflow.ID) 
 				continue
 			}
 			runID := snapshot.StepRuns[uncertain[0]]
-			return workflowOutcomeFor(snapshot, ""), fmt.Errorf("%w: workflow step %q has an unresolved side effect in run %s; reconcile with 'cairn resume %s --resolve <operation>=<verdict>' before resuming the workflow", ErrWaitingReconcile, uncertain[0], runID, runID)
+			return workflowOutcomeFor(snapshot, ""), fmt.Errorf("%w: workflow step %q has an unresolved side effect in run %s; reconcile with 'yifold resume %s --resolve <operation>=<verdict>' before resuming the workflow", ErrWaitingReconcile, uncertain[0], runID, runID)
 		}
 		index := snapshot.ResumeIndex
 		if index < 0 {
@@ -464,7 +463,7 @@ func (execution workflowExecution) advance(ctx context.Context, id workflow.ID) 
 		var driveErr error
 		switch snapshot.Kinds[step.ID] {
 		case workflow.StepKindAccept:
-			return workflowOutcomeFor(snapshot, "人工审批门：确认结果后执行 cairn workflow accept "+string(id)), nil
+			return workflowOutcomeFor(snapshot, "人工审批门：确认结果后执行 yifold workflow accept "+string(id)), nil
 		case workflow.StepKindExecute:
 			driveErr = execution.driveStep(ctx, id, snapshot, step, false)
 		case workflow.StepKindVerify:
@@ -523,7 +522,7 @@ func (execution workflowExecution) driveStep(ctx context.Context, id workflow.ID
 func (execution workflowExecution) settleStepRun(ctx context.Context, id workflow.ID, step workflow.Step, runID domain.RunID, outcome RunResult, runErr error, verify bool) error {
 	var waiting *ports.WaitingApprovalError
 	if errors.As(runErr, &waiting) {
-		return fmt.Errorf("workflow step %q paused for approval in run %s; resolve with 'cairn resume %s --approve %s' (or --deny), then 'cairn workflow resume %s': %w", step.ID, runID, runID, waiting.Fingerprint, id, waiting)
+		return fmt.Errorf("workflow step %q paused for approval in run %s; resolve with 'yifold resume %s --approve %s' (or --deny), then 'yifold workflow resume %s': %w", step.ID, runID, runID, waiting.Fingerprint, id, waiting)
 	}
 	if errors.Is(runErr, ports.ErrWaitingReconcile) {
 		if _, err := execution.appendDraft(ctx, id, workflow.EventStepFinished, workflow.StepFinishedPayload{
@@ -531,7 +530,7 @@ func (execution workflowExecution) settleStepRun(ctx context.Context, id workflo
 		}); err != nil {
 			return err
 		}
-		return fmt.Errorf("%w: workflow step %q hit an unresolved side effect in run %s; reconcile with 'cairn resume %s --resolve <operation>=<verdict>' before resuming the workflow", ErrWaitingReconcile, step.ID, runID, runID)
+		return fmt.Errorf("%w: workflow step %q hit an unresolved side effect in run %s; reconcile with 'yifold resume %s --resolve <operation>=<verdict>' before resuming the workflow", ErrWaitingReconcile, step.ID, runID, runID)
 	}
 	if errors.Is(runErr, context.Canceled) {
 		if cancelErr := execution.cancelWorkflow(ctx, id); cancelErr != nil {
@@ -662,16 +661,16 @@ func (execution workflowExecution) resumeStepRun(ctx context.Context, id workflo
 			return fmt.Errorf("%w: run %s reports waiting_approval without a pending decision", ErrStateCorrupt, runID)
 		}
 		waiting := &ports.WaitingApprovalError{RunID: runID, OperationID: pending.OperationID, Fingerprint: pending.Fingerprint, Summary: pending.Summary}
-		return fmt.Errorf("workflow step %q is waiting for approval in run %s; resolve with 'cairn resume %s --approve %s' (or --deny), then 'cairn workflow resume %s': %w", step.ID, runID, runID, pending.Fingerprint, id, waiting)
+		return fmt.Errorf("workflow step %q is waiting for approval in run %s; resolve with 'yifold resume %s --approve %s' (or --deny), then 'yifold workflow resume %s': %w", step.ID, runID, runID, pending.Fingerprint, id, waiting)
 	case "waiting_reconcile":
 		if _, err := execution.appendDraft(ctx, id, workflow.EventStepFinished, workflow.StepFinishedPayload{
 			StepID: step.ID, State: workflow.StepUncertain, ErrorClass: "waiting_reconcile",
 		}); err != nil {
 			return err
 		}
-		return fmt.Errorf("%w: workflow step %q hit an unresolved side effect in run %s; reconcile with 'cairn resume %s --resolve <operation>=<verdict>' before resuming the workflow", ErrWaitingReconcile, step.ID, runID, runID)
+		return fmt.Errorf("%w: workflow step %q hit an unresolved side effect in run %s; reconcile with 'yifold resume %s --resolve <operation>=<verdict>' before resuming the workflow", ErrWaitingReconcile, step.ID, runID, runID)
 	case "created", "cancelling":
-		return fmt.Errorf("%w: run %s is %s after an interrupted lifecycle; finish it with 'cairn resume %s --abort-run --reason <text>' before resuming the workflow", ErrActiveRun, runID, phase, runID)
+		return fmt.Errorf("%w: run %s is %s after an interrupted lifecycle; finish it with 'yifold resume %s --abort-run --reason <text>' before resuming the workflow", ErrActiveRun, runID, phase, runID)
 	}
 	if projection.Terminal() {
 		result, err := runResultFromEvents(events, projection, execution.stateDir, execution.workspaceHash)

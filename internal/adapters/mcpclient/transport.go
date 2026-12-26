@@ -18,10 +18,10 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/runtime/tools"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/runtime/tools"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -43,7 +43,7 @@ type wireSession struct {
 }
 
 // ErrAuthRequired 只携带重新登录分类，不携带服务端响应或任何凭据。
-var ErrAuthRequired = errors.New("MCP authentication is required; use cairn mcp login")
+var ErrAuthRequired = errors.New("MCP authentication is required; use yifold mcp login")
 
 // errTerminationUnconfirmed 表示连接失败后的进程回收也没有得到确认。
 var errTerminationUnconfirmed = errors.New("MCP connection termination is unconfirmed")
@@ -53,7 +53,7 @@ func (manager *Manager) connect(ctx context.Context, server config.MCPServerConf
 	startupDuration, _ := time.ParseDuration(server.StartupTimeout)
 	startupContext, cancel := context.WithTimeout(ctx, startupDuration)
 	defer cancel()
-	client := mcp.NewClient(&mcp.Implementation{Name: "cairn", Version: "mcp-client-v1"}, &mcp.ClientOptions{Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), MultiRoundTrip: &mcp.MultiRoundTripOptions{Disabled: true}})
+	client := mcp.NewClient(&mcp.Implementation{Name: "yifold", Version: "mcp-client-v1"}, &mcp.ClientOptions{Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), MultiRoundTrip: &mcp.MultiRoundTripOptions{Disabled: true}})
 	session := &wireSession{maxResponseBytes: manager.configuration.MaxResponseBytes, secrets: &secretFilter{}}
 	var transport mcp.Transport
 	var authorization *storedAuthorization
@@ -218,7 +218,7 @@ func (manager *Manager) readCatalog(ctx context.Context, server config.MCPServer
 			if err != nil {
 				return Snapshot{}, err
 			}
-			sourceDigest, err := canonicaljson.Fingerprint("cairn-mcp-source-tool-v1", tool)
+			sourceDigest, err := canonicaljson.Fingerprint("yifold-mcp-source-tool-v1", tool)
 			if err != nil {
 				return Snapshot{}, err
 			}

@@ -16,10 +16,10 @@ import (
 )
 
 const (
-	projectedWorkerFixtureInput   = "cairn-worker-input.txt"
-	projectedWorkerFixtureSeed    = "cairn synthetic input\n"
-	projectedWorkerFixtureOutput  = "cairn-worker-result.txt"
-	projectedWorkerFixtureResult  = "cairn synthetic result\n"
+	projectedWorkerFixtureInput   = "yifold-worker-input.txt"
+	projectedWorkerFixtureSeed    = "yifold synthetic input\n"
+	projectedWorkerFixtureOutput  = "yifold-worker-result.txt"
+	projectedWorkerFixtureResult  = "yifold synthetic result\n"
 	projectedWorkerFixtureChecked = "synthetic_file_fixture_checked"
 )
 

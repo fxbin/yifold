@@ -25,7 +25,7 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 var (
@@ -264,7 +264,7 @@ func RunProjectedProgramCommandV1(ctx context.Context, view *ProjectedRunView, e
 	if err := d.image(ctx); err != nil {
 		return receipt, nil, err
 	}
-	name := "cairn-project-pair-" + rand.Text()
+	name := "yifold-project-pair-" + rand.Text()
 	filter := "name=" + name
 	if !d.absent(ctx, filter) {
 		return receipt, nil, errProjectedPairDockerV1

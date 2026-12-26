@@ -11,8 +11,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/fxbin/cairn/internal/core/agent"
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/core/agent"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 // asyncDelegateRuntime 汇集一次根运行的异步委派进程内运行时：子完成信号

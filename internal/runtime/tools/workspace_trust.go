@@ -9,11 +9,11 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 // TrustMarkerFile 是工作区信任标记文件名。
-const TrustMarkerFile = ".cairn-trusted"
+const TrustMarkerFile = ".yifold-trusted"
 
 // UntrustedMarkerFile 显式标记工作区为不信任；无标记视为信任（向后兼容）。
 const UntrustedMarkerFile = contract.UntrustedMarkerFile

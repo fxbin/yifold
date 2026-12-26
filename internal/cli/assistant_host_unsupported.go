@@ -11,7 +11,7 @@ package cli
 import (
 	"context"
 	"errors"
-	"github.com/fxbin/cairn/internal/app"
+	"github.com/fxbin/yifold/internal/app"
 )
 
 // startMandateHost 明确拒绝，不回退到其他方式启动进程。

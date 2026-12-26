@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 // TestSemanticTelemetryDerivesRunSemantics 锁定领域遥测的事件派生语义：轮次、

@@ -7,7 +7,7 @@
 package app
 
 import (
-	"github.com/fxbin/cairn/internal/runtime/lock"
+	"github.com/fxbin/yifold/internal/runtime/lock"
 	"os"
 	"syscall"
 )

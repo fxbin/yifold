@@ -15,8 +15,8 @@ import (
 	"unicode"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/fxbin/cairn/internal/app"
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 // sideConsoleState 为当前控制台保留旁路链尾、答复与独立取消入口。
@@ -234,9 +234,9 @@ func (console RunConsole) sideDiscussionLines() []string {
 		preview := strings.SplitN(string(runes[:min(len(runes), previewLimit)]), "\n", previewLines+1)
 		lines = append(lines, preview[:min(len(preview), previewLines)]...)
 		if len(runes) > previewLimit || len(preview) > previewLines {
-			hint := "… 可用 cairn session side show 查看全文"
+			hint := "… 可用 yifold session side show 查看全文"
 			if console.side.merge.preview != nil {
-				hint = "… 可用 cairn session side merge-preview 查看完整来源"
+				hint = "… 可用 yifold session side merge-preview 查看完整来源"
 			}
 			lines = append(lines, dimStyle.Render(hint))
 		}

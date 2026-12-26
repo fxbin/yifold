@@ -1,4 +1,4 @@
-// [INPUT]: 实际准备/挂接的 V2 Task、冻结 Goal 交接、原私有 Host 控制及实际 workflow.db。
+// [INPUT]: DevProof 本地证据目录。实际准备/挂接的 V2 Task、冻结 Goal 交接、原私有 Host 控制及实际 workflow.db。
 // [OUTPUT]: 一次原子双研究领取、独立真实 Run 绑定和按 Journal 收束的只读状态。
 // [POS]: 当前明确固定响应隔离范围；无通用恢复、返工、委派或生产入口。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -20,18 +20,18 @@ import (
 	"sync"
 	"time"
 
-	"github.com/fxbin/cairn/internal/capabilities/task"
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	workflowsqlite "github.com/fxbin/cairn/internal/capabilities/workflow/storage/sqlite"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/domain"
-	"github.com/fxbin/cairn/internal/ports"
-	"github.com/fxbin/cairn/internal/runtime/artifact"
-	"github.com/fxbin/cairn/internal/runtime/lock"
+	"github.com/fxbin/yifold/internal/capabilities/task"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	workflowsqlite "github.com/fxbin/yifold/internal/capabilities/workflow/storage/sqlite"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/ports"
+	"github.com/fxbin/yifold/internal/runtime/artifact"
+	"github.com/fxbin/yifold/internal/runtime/lock"
 )
 
-const taskParallelNoCredentialV2 = "CAIRN_TASK_PARALLEL_V2_NO_KEY"
+const taskParallelNoCredentialV2 = "YIFOLD_TASK_PARALLEL_V2_NO_KEY"
 
 // TaskParallelStatusV2 是逐节点持久事实的只读回显，不复用线性恢复下标。
 type TaskParallelStatusV2 struct {
@@ -75,13 +75,23 @@ func taskParallelExecutionScopeV2(input TaskScope) (TaskScope, string, error) {
 	return taskParallelDisposableScopeV2(input)
 }
 
-// taskParallelDisposableScopeV2 共用旧固定私有目录边界；不会单独授予任何 Provider 权限。
+// taskParallelEvidenceRoot 只识别 DevProof 证据目录。调用方仍需核验实体路径与权限。
+func taskParallelEvidenceRoot(dir string) bool {
+	return filepath.Base(dir) == "evidence" && filepath.Base(filepath.Dir(dir)) == ".agents"
+}
+
+// taskParallelProofRoot 统一运行、驻留、冷查与桌面观察的工作区目录约束。
+func taskParallelProofRoot(dir string) bool {
+	return filepath.Base(dir) == "task-parallel-v2-proof" && taskParallelEvidenceRoot(filepath.Dir(dir))
+}
+
+// taskParallelDisposableScopeV2 只接受私有同级工作区和状态目录，不授予模型权限。
 func taskParallelDisposableScopeV2(input TaskScope) (TaskScope, string, error) {
 	workspace, state := input.Workspace, input.StateDir
 	parent := filepath.Dir(workspace)
 	if !filepath.IsAbs(workspace) || !filepath.IsAbs(state) || filepath.Clean(workspace) != workspace || filepath.Clean(state) != state ||
 		filepath.Base(workspace) != "workspace" || filepath.Base(state) != "state" || filepath.Dir(state) != parent ||
-		filepath.Base(filepath.Dir(parent)) != "task-parallel-v2-proof" || filepath.Base(filepath.Dir(filepath.Dir(parent))) != ".vidt" {
+		!taskParallelProofRoot(filepath.Dir(parent)) {
 		return TaskScope{}, "", fmt.Errorf("%w: task parallel V2 requires explicit private disposable sibling roots", ErrTaskConflict)
 	}
 	for _, path := range []string{filepath.Dir(parent), parent, workspace, state} {

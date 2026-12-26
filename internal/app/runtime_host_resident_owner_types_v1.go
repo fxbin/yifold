@@ -8,7 +8,7 @@ package app
 
 import (
 	"errors"
-	"github.com/fxbin/cairn/internal/runtime/processowner"
+	"github.com/fxbin/yifold/internal/runtime/processowner"
 )
 
 // ErrResidentHostOwnerUnknown 表示不能证实本机所有者记录或物理租约。

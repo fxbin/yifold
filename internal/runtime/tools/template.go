@@ -14,8 +14,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/runtime/lock"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/runtime/lock"
 	"gopkg.in/yaml.v3"
 )
 
@@ -328,7 +328,7 @@ func (store TemplateStore) Save(document TemplateDocument) error {
 	if err := os.MkdirAll(store.Root, 0o700); err != nil {
 		return errors.New("create template store failed")
 	}
-	guard, err := lock.Acquire(filepath.Join(store.Root, ".cairn-templates.lock"))
+	guard, err := lock.Acquire(filepath.Join(store.Root, ".yifold-templates.lock"))
 	if err != nil {
 		return errors.New("template store is locked or unavailable")
 	}

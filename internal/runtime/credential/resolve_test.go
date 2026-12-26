@@ -8,7 +8,7 @@ import (
 )
 
 func TestResolveEnvPriorityAndIsolation(t *testing.T) {
-	const name = "CAIRN_RESOLVE_TEST_KEY"
+	const name = "YIFOLD_RESOLVE_TEST_KEY"
 	t.Setenv(name, "")
 	root := t.TempDir()
 	first, second, user := filepath.Join(root, "a", "keys.env"), filepath.Join(root, "b", "keys.env"), filepath.Join(root, "user", "keys.env")
@@ -34,7 +34,7 @@ func TestResolveEnvPriorityAndIsolation(t *testing.T) {
 }
 
 func TestResolveEnvRejectsInvalidWholeFile(t *testing.T) {
-	const name = "CAIRN_RESOLVE_INVALID_KEY"
+	const name = "YIFOLD_RESOLVE_INVALID_KEY"
 	t.Setenv(name, "")
 	root := t.TempDir()
 	path := filepath.Join(root, "keys.env")

@@ -12,8 +12,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 // restoreWorkflowRequestLimit 恢复及对账都从 Run 创建制品回查归属，直接 resume 也不能重置额度。

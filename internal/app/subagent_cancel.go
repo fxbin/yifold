@@ -8,8 +8,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/fxbin/cairn/internal/domain"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 // PendingChildRunIDs 返回父投影中尚未完成的子运行标识。

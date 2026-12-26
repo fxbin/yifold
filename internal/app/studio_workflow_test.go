@@ -11,8 +11,8 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	"github.com/fxbin/cairn/internal/config"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/config"
 )
 
 func TestBoundedReviewArgumentOrderAndLength(t *testing.T) {

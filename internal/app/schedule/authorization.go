@@ -14,7 +14,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
 )
 
 // AuthorizationTerms 固定本次提议的完整登记、唯一时隙和独占截止时刻。
@@ -51,7 +51,7 @@ func PreviewAuthorization(registration workflow.ScheduleRegistration, expiresAt,
 	if err != nil {
 		return AuthorizationPreview{}, err
 	}
-	digest := sha256.Sum256(append([]byte("cairn-schedule-one-shot-preview-v1\x00"), body...))
+	digest := sha256.Sum256(append([]byte("yifold-schedule-one-shot-preview-v1\x00"), body...))
 	return AuthorizationPreview{
 		Mode: "preview_only", Terms: terms, ProposalDigest: fmt.Sprintf("sha256:%x", digest),
 		Authorized: false, Enabled: false,

@@ -18,16 +18,16 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/capabilities/task"
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	workflowsqlite "github.com/fxbin/cairn/internal/capabilities/workflow/storage/sqlite"
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/capabilities/task"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	workflowsqlite "github.com/fxbin/yifold/internal/capabilities/workflow/storage/sqlite"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 const (
-	projectVerificationPairReviewClaimDomain    = "cairn.workflow.offline-project-verification-pair.claim.v1"
-	projectVerificationPairReviewTerminalDomain = "cairn.workflow.offline-project-verification-pair.result.v1"
+	projectVerificationPairReviewClaimDomain    = "yifold.workflow.offline-project-verification-pair.claim.v1"
+	projectVerificationPairReviewTerminalDomain = "yifold.workflow.offline-project-verification-pair.result.v1"
 	projectVerificationPairReviewRecordMax      = 8192
 	projectVerificationPairReviewOutputMax      = 256 << 10
 )

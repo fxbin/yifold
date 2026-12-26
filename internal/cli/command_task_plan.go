@@ -13,7 +13,7 @@ import (
 	"flag"
 	"fmt"
 
-	"github.com/fxbin/cairn/internal/app"
+	"github.com/fxbin/yifold/internal/app"
 )
 
 // taskPlan 展示标准化计划或提交审阅过的版本。两个动作都不启动执行。
@@ -32,7 +32,7 @@ func (command Command) taskPlan(ctx context.Context, subcommand string, argument
 	var digest string
 	if save {
 		flags.Uint64Var(&revision, "task-revision", 0, "observed task revision")
-		flags.StringVar(&digest, "plan-digest", "", "reviewed plan digest from cairn task plan")
+		flags.StringVar(&digest, "plan-digest", "", "reviewed plan digest from yifold task plan")
 	}
 	if !flags.parse(arguments, 1) {
 		return ExitUsage

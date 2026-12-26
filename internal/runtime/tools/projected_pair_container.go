@@ -16,7 +16,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 // projectedPairContainerV1 仅保留容器归属、隔离和生命周期核验所需字段。
@@ -77,7 +77,7 @@ func (d *projectedPairDockerV1) inspect(ctx context.Context, id string) (project
 	return v, nil
 }
 
-const projectedPairOwnerLabelV1 = "cairn.projected.verification.v1"
+const projectedPairOwnerLabelV1 = "yifold.projected.verification.v1"
 
 // projectedPairOwnerV1 只由真实 create/inspect 中的精确新名称、标签、ID 建立，
 // 不因路径或 PID 缺席认领其他容器。

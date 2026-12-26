@@ -9,7 +9,7 @@ package desktop
 import (
 	"context"
 
-	"github.com/fxbin/cairn/internal/app"
+	"github.com/fxbin/yifold/internal/app"
 )
 
 // TaskPlannerCandidateRequest 固定所比较的真实计划、精确任期及显式传入的文本。

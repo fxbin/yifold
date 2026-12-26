@@ -17,11 +17,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/capabilities/task"
-	tasksqlite "github.com/fxbin/cairn/internal/capabilities/task/sqlite"
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/capabilities/task"
+	tasksqlite "github.com/fxbin/yifold/internal/capabilities/task/sqlite"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 // ErrWorkerDecisionDeliveryPlatformUnavailable 表示当前平台没有该专属私有状态与宿主执行边界。
@@ -73,7 +73,7 @@ func decisionDeliverySyntheticTaskExactV1(current task.Task, want TaskDefinition
 }
 func decisionDeliveryReviewDigestV1(r WorkerDecisionDeliveryPreparationReviewV1) (string, error) {
 	r.ReviewDigest = ""
-	return canonicaljson.Fingerprint("cairn.app.worker-decision-delivery.prepare-review.v1", r)
+	return canonicaljson.Fingerprint("yifold.app.worker-decision-delivery.prepare-review.v1", r)
 }
 
 // decisionDeliveryHandoffV1 冷重新解码单项原已审 Goal 清单并重建原语义摘要，不把新模式交给旧扫描。
@@ -112,7 +112,7 @@ func decisionDeliveryHandoffV1(ctx context.Context, scope TaskScope, hash string
 	if e != nil || len(rows) != 1 || rows[0].TaskID != cp.TaskID || rows[0].CriterionID != cp.CriterionID || rows[0].Plan.TaskRevision != 1 || rows[0].Plan.DefinitionRevision != 1 {
 		return goal, row, "", errors.Join(ErrTaskConflict, e)
 	}
-	seq, e = canonicaljson.Fingerprint("cairn.task.goal-sequence.parallel.v2", struct {
+	seq, e = canonicaljson.Fingerprint("yifold.task.goal-sequence.parallel.v2", struct {
 		WorkspaceHash string              `json:"workspace_hash"`
 		GoalID        TaskID              `json:"goal_id"`
 		GoalRevision  uint64              `json:"goal_revision"`

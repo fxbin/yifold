@@ -32,7 +32,7 @@ command_memory_store.go: 记忆捕获、检索与派生检查。
 command_workflow_memory.go: 已人工验收的 Agent 工作流单节点记忆来源预览及显式捕获。
 command_resume_run.go: resume / run 子命令、参数规范化与显式新建可续跑会话。
 command_app_scope.go: 集中持久任务和工作流的作用域参数。
-command_task_issue_source.go: `task create` 可选整组 `--issue-repository fxbin/cairn --issue-repository-id 1339594836 --issue <编号> --issue-id <数据库 ID> --issue-revision <sha256:...>`，五项各一次，数字为无前导零的正十进制，摘要为非零 64 位小写十六进制。只登记操作者提供的来源，不取远程正文，不核实归属，不与 `--autonomous` 合用，不代替计划审阅和人工验收。省略整组保留旧任务格式。
+command_task_issue_source.go: `task create` 可选整组 `--issue-repository fxbin/yifold --issue-repository-id <repository-id> --issue <编号> --issue-id <数据库 ID> --issue-revision <sha256:...>`，五项各一次，数字为无前导零的正十进制，摘要为非零 64 位小写十六进制。固定仓库编号未绑定时拒绝。只登记操作者提供的来源，不取远程正文，不核实归属，不与 `--autonomous` 合用，不代替计划审阅和人工验收。省略整组保留旧任务格式。
 command_task_issue_binding.go: delivery-check 可选整组 --issue-repository、--issue、--issue-revision、--task-revision 和 --plan-digest，另可用 --expect-binding 比对既有候选摘要。显式加入 --issue-repository-id 和 --issue-id 时，必须同时提供 --expect-binding，才匿名复查固定仓库当前元数据。不使用远程正文，不用于投影模式或授权。
 command_task_delivery.go: `task delivery-check <task-id> --head <full-sha1> --expect-seq <workflow-sequence>` 对照本地单父候选与待人工验收的已审任务（含有独立领取证据的请求限额周期任务，以及固定检查失败后完成有界返工的自主任务）。只接受显式锚点，`--json` 返回当前观察和原证据摘要。`--projected-base` 仅用于受保护文件未物化的独立检出；不改变默认全仓校验。
 
@@ -104,7 +104,7 @@ assistant_continuity_test.go: 核对缺口、修订控制和撤销时的公开�
 assistant_personal.go: 不加载模型。提供角色发现、个人资料维护和今日清单。
 assistant_personal_test.go: 核对用户目录、重名拒绝、记录隔离和命令退出码。
 assistant_test.go: 回归用户配置隔离、角色校验、交互续聊和脚本输出。
-root_test.go: 根命令、NDJSON、诊断与显式记忆评测入口回归。
+root_test.go: 根命令、NDJSON 和诊断回归。评测使用临时 Git 基线。
 session.go: 会话查询、分叉与续链命令。context 预览默认前情，未显式传入 --config 时不加载当前模型配置；snapshot 只读读取安全点。
 session_context_turns.go: 只读查询会话轮次及关闭锚点；默认不加载当前模型配置，显式 --config 仍须有效。
 session_recall.go: 只读检索当前 Run 或同一前驱链；可用 --source task|assistant 限定命中，答复的 turn_id 可与 context-turns 核对。
@@ -122,7 +122,7 @@ tui.go: TUI 旗标、TTY 检查与向导入口。配置业务复用 SetupService
 command_task_checkout_inspect.go: `task pr-checkout-inspect` 默认比对四份 v2 检出声明；显式选用组合模式时，复用检出核对并连同检查记录和独立复核的工作流来源做离线核对。无凭据、远端动作或授权。可选目录模式可直接读取留存的作业导出，并离线核对 ZIP 摘要、编号与大小。
 command_task_pr_snapshot.go: 离线 PR 快照只取本地交付证据，严格模式可用 --expect-task-digest 额外核对先前留存的任务摘要；显式只读 CI 观察可核对合并前 PR 状态，不写入 GitHub。可显式核对第 1 次尝试的四项制品目录、留存必要作业步骤，不下载制品或认证检出。
 command_task_issue_plan.go: `task issue-plan-check` 仅在显式指定工作区、状态目录、任务修订、模板修订、计划摘要和五项 Issue 来源时，匿名复查公开元数据与已保存计划是否匹配。不改变准入或执行计划。
-command_task_issue_observe.go: `task issue-observe --issue <n> [--json]` 仅匿名读取公开 fxbin/cairn Issue 的身份、时间和状态元数据。摘要不证明正文版本，不绑定任务或授予权限。
+command_task_issue_observe.go: `task issue-observe --issue <n> [--json]` 未绑定时提示本地缺少仓库身份。绑定后仅匿名读取公开 fxbin/yifold Issue 的身份、时间和状态元数据。摘要不证明正文版本，不绑定任务或授予权限。
 command_runtime_host_resident_unsupported.go: 非 Darwin 平台明确拒绝；不回退或启动后台执行。
 command_task_planner_candidate.go: 带来源锚点的人工审阅候选，不给出工作流授权。
 command_task_test.go: 回归结构化验收参数的配对。

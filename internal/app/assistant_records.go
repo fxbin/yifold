@@ -14,10 +14,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/capabilities/personal"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/capabilities/personal"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 const (
@@ -50,7 +50,7 @@ type personalFile struct {
 // fingerprint 覆盖身份和全部记录。损坏文件不能被当成空资料覆盖。
 func (f personalFile) fingerprint() (string, error) {
 	f.Digest = ""
-	return canonicaljson.Fingerprint("cairn-personal-file-v1", f)
+	return canonicaljson.Fingerprint("yifold-personal-file-v1", f)
 }
 
 // locate 将用户输入限制在已验证的固定类别和十六进制文件名内。

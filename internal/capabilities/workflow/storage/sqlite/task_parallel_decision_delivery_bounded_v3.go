@@ -16,8 +16,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 // TaskParallelDecisionDeliveryReadV3 保留同一冷读快照中的原始新世代链及完整领域投影。

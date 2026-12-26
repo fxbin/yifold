@@ -12,7 +12,7 @@ import (
 	"fmt"
 	"strconv"
 
-	"github.com/fxbin/cairn/internal/app"
+	"github.com/fxbin/yifold/internal/app"
 )
 
 // taskIssueFlags 跟踪显式参数，防止空值、重复值或部分输入回退到普通核对。
@@ -47,9 +47,9 @@ func (f *taskIssueFlags) register(flags *appCommandFlags) {
 			return nil
 		})
 	}
-	text("issue-repository", "exact repository for an offline binding candidate (fxbin/cairn)", &f.anchor.Repository)
+	text("issue-repository", "exact repository for an offline binding candidate (fxbin/yifold)", &f.anchor.Repository)
 	number("issue", "positive issue number", &f.anchor.Issue, false)
-	number("issue-repository-id", "opt in to anonymous GitHub recheck: repository database ID (1339594836)", &f.repositoryID, true)
+	number("issue-repository-id", "opt in to anonymous GitHub recheck: YiFold repository database ID", &f.repositoryID, true)
 	number("issue-id", "opt in to anonymous GitHub recheck: Issue database ID", &f.issueID, true)
 	text("issue-revision", "independently selected Issue revision (sha256:...)", &f.anchor.IssueRevision)
 	number("task-revision", "current task revision at human review", &f.anchor.TaskRevision, false)

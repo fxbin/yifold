@@ -9,11 +9,11 @@ package app
 import (
 	"slices"
 
-	"github.com/fxbin/cairn/internal/capabilities/workbench/assistant"
-	"github.com/fxbin/cairn/internal/capabilities/workbench/coding"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/runtime/credential"
+	"github.com/fxbin/yifold/internal/capabilities/workbench/assistant"
+	"github.com/fxbin/yifold/internal/capabilities/workbench/coding"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/runtime/credential"
 )
 
 // engineDefinition 将旧预设适配为统一定义。只有内置编码工作台接入工作区。
@@ -81,5 +81,5 @@ type assistantObservation struct{}
 
 // Observation 为文本环境返回稳定的观察标记。
 func (assistantObservation) Observation() (string, error) {
-	return contract.ProjectInstructionDigest([]byte("cairn:assistant:no-workspace-observation:v1")), nil
+	return contract.ProjectInstructionDigest([]byte("yifold:assistant:no-workspace-observation:v1")), nil
 }

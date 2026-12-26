@@ -12,7 +12,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/fxbin/cairn/internal/app"
+	"github.com/fxbin/yifold/internal/app"
 )
 
 // workflowScheduleAwait 显式等待已确认的一次性时隙；重新读取到期时的配置。

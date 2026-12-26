@@ -14,8 +14,8 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/app"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 // WorkflowDraftSource 是宿主独立注入的候选来源；不会读取工作区模型默认值。
@@ -100,7 +100,7 @@ func (service *Service) builderSourceReview(request BuilderSourceReviewRequest) 
 	if err != nil {
 		return BuilderSourceReviewView{}, app.WorkflowScope{}, err
 	}
-	hash := sha256.Sum256(append([]byte("cairn-studio-builder-source-review-v1\x00"), body...))
+	hash := sha256.Sum256(append([]byte("yifold-studio-builder-source-review-v1\x00"), body...))
 	return BuilderSourceReviewView{Destination: destination, Model: model, Intent: intent, Digest: fmt.Sprintf("sha256:%x", hash)}, scope, nil
 }
 

@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"encoding/json"
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 // fakeSessionBackend 记录调用的测试后端。

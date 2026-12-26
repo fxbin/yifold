@@ -7,9 +7,9 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 // ProjectionSource 仅提供派生目录的清空和成功结果接纳，不暴露工具执行或连接入口。
@@ -113,8 +113,8 @@ func (history *History) ReplayEvent(event domain.Event) error {
 		if !found || receipt.ToolName != name || !receipt.Result.OK || receipt.Result.Code != "ok" {
 			return errors.New("persisted MCP catalog has no successful operation receipt")
 		}
-		receiptDigest, receiptErr := canonicaljson.Fingerprint("cairn-mcp-result-v1", receipt.Result)
-		resultDigest, resultErr := canonicaljson.Fingerprint("cairn-mcp-result-v1", result)
+		receiptDigest, receiptErr := canonicaljson.Fingerprint("yifold-mcp-result-v1", receipt.Result)
+		resultDigest, resultErr := canonicaljson.Fingerprint("yifold-mcp-result-v1", result)
 		if receiptErr != nil || resultErr != nil || receiptDigest != resultDigest {
 			return errors.New("persisted MCP result does not match its operation receipt")
 		}

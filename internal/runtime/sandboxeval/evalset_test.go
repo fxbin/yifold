@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 // validProfileDigest 与 companionDigest 是测试共用的形态合法摘要。
@@ -148,7 +148,7 @@ func mustPricingSnapshot(t *testing.T) contract.PricingSnapshot {
 
 // contractPreregisteredComparator 返回经唯一入口构造的注册比较器合同。
 func contractPreregisteredComparator() ComparatorContract {
-	return PreregisteredComparatorContract("cairn-comparator-v1-absolute-gates")
+	return PreregisteredComparatorContract("yifold-comparator-v1-absolute-gates")
 }
 
 // TestComparatorContractRejectsThresholdDeviation 验证阈值偏离（哪怕一个基

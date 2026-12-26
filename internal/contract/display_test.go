@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 // allRunPhases 返回词表覆盖的全部运行阶段取值。

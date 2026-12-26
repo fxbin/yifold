@@ -15,8 +15,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	workflowsqlite "github.com/fxbin/cairn/internal/capabilities/workflow/storage/sqlite"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	workflowsqlite "github.com/fxbin/yifold/internal/capabilities/workflow/storage/sqlite"
 )
 
 // BuilderDataSeriesOptions 是独立于 Task 计划的有界定时输入。
@@ -84,7 +84,7 @@ func builderDataSeriesDigest(spec workflow.RecurringScheduleSpec) (string, []byt
 	if err != nil {
 		return "", nil, err
 	}
-	digest := sha256.Sum256(append([]byte("cairn-builder-data-foreground-v1\x00"), body...))
+	digest := sha256.Sum256(append([]byte("yifold-builder-data-foreground-v1\x00"), body...))
 	return fmt.Sprintf("sha256:%x", digest), body, nil
 }
 
@@ -109,7 +109,7 @@ func (service Service) RunBuilderDataSeries(ctx context.Context, loadScope func(
 	if preview.Digest != expected {
 		return BuilderDataSeriesResult{}, fmt.Errorf("%w: exact data series digest required", workflow.ErrConflict)
 	}
-	sum := sha256.Sum256([]byte("cairn-data-series-id-v1\x00" + options.ID))
+	sum := sha256.Sum256([]byte("yifold-data-series-id-v1\x00" + options.ID))
 	lock, err := lockWorkflowInstance(scope.StateDir, hash, workflow.ID(fmt.Sprintf("wf_data_series_%x", sum)))
 	if err != nil {
 		return BuilderDataSeriesResult{}, err

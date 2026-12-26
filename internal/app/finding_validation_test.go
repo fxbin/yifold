@@ -7,7 +7,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 func proposedFindingWith(id string, severity contract.FindingSeverity, location string, evidence []contract.Ref) contract.Finding {

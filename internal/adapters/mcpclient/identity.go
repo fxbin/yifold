@@ -6,9 +6,9 @@ import (
 	"os"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/runtime/credential"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/runtime/credential"
 )
 
 // authenticationBinding 仅在内存中组合实际授权值；对外只输出不可逆摘要。
@@ -23,7 +23,7 @@ type authenticationBinding struct {
 
 // digest 将账号凭据替换绑定到审批与活会话，不记录令牌或密钥正文。
 func (binding authenticationBinding) digest() (string, error) {
-	return canonicaljson.Fingerprint("cairn-mcp-authentication-v1", binding)
+	return canonicaljson.Fingerprint("yifold-mcp-authentication-v1", binding)
 }
 
 // readAuthenticationBinding 仅读取本机凭据事实；缺少凭据使用稳定状态，不连接或刷新。

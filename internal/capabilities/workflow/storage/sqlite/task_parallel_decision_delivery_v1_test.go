@@ -19,10 +19,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 type decisionDeliverySQLiteFixtureV1 struct {
@@ -322,15 +322,15 @@ func TestTaskParallelDecisionDeliverySQLiteExactCASV1(t *testing.T) {
 func TestTaskParallelDecisionDeliverySQLiteCommitUnknownV1(t *testing.T) {
 	ctx := context.Background()
 	f := makeDecisionDeliverySQLiteFixtureV1(t)
-	if os.Getenv("CAIRN_DECISION_DELIVERY_SQLITE_CHILD") == "cold-only" {
-		s, err := OpenReadOnly(os.Getenv("CAIRN_DECISION_DELIVERY_SQLITE_PATH"))
+	if os.Getenv("YIFOLD_DECISION_DELIVERY_SQLITE_CHILD") == "cold-only" {
+		s, err := OpenReadOnly(os.Getenv("YIFOLD_DECISION_DELIVERY_SQLITE_PATH"))
 		if err != nil {
 			t.Fatal(err)
 		}
 		defer s.Close()
 		decisionDeliverySQLiteAssertHeadV1(t, s, f, 12)
 		read, err := s.ReadTaskParallelDecisionDeliveryV1(ctx, f.events[0].WorkflowID, f.definition)
-		if err != nil || read.Snapshot.HeadHash != os.Getenv("CAIRN_DECISION_DELIVERY_SQLITE_HASH") || read.Snapshot.Delivery == nil || read.Snapshot.WriterAsk != nil {
+		if err != nil || read.Snapshot.HeadHash != os.Getenv("YIFOLD_DECISION_DELIVERY_SQLITE_HASH") || read.Snapshot.Delivery == nil || read.Snapshot.WriterAsk != nil {
 			t.Fatalf("actual cold unknown slot: %v", err)
 		}
 		fmt.Printf("COLD_DECISION_DELIVERY:%d:%s\n", os.Getpid(), read.Snapshot.HeadHash)
@@ -355,7 +355,7 @@ func TestTaskParallelDecisionDeliverySQLiteCommitUnknownV1(t *testing.T) {
 	childCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(childCtx, exe, "-test.run=^TestTaskParallelDecisionDeliverySQLiteCommitUnknownV1$", "-test.v")
-	cmd.Env = []string{"HOME=" + filepath.Dir(path), "TMPDIR=" + filepath.Dir(path), "PATH=/usr/bin:/bin", "CAIRN_DECISION_DELIVERY_SQLITE_CHILD=cold-only", "CAIRN_DECISION_DELIVERY_SQLITE_PATH=" + path, "CAIRN_DECISION_DELIVERY_SQLITE_HASH=" + e.EventHash}
+	cmd.Env = []string{"HOME=" + filepath.Dir(path), "TMPDIR=" + filepath.Dir(path), "PATH=/usr/bin:/bin", "YIFOLD_DECISION_DELIVERY_SQLITE_CHILD=cold-only", "YIFOLD_DECISION_DELIVERY_SQLITE_PATH=" + path, "YIFOLD_DECISION_DELIVERY_SQLITE_HASH=" + e.EventHash}
 	out, err := cmd.CombinedOutput()
 	if err != nil || cmd.ProcessState == nil || cmd.ProcessState.Pid() == os.Getpid() || !strings.Contains(string(out), fmt.Sprintf("COLD_DECISION_DELIVERY:%d:%s", cmd.ProcessState.Pid(), e.EventHash)) {
 		t.Fatalf("independent cold reader failed: %v %s", err, out)

@@ -7,6 +7,7 @@
 ## 成员
 
 AGENTS.md: 合同职责地图与成员入口。
+github.go: 固定 YiFold 仓库与 CI 工作流身份。零值不授予访问或绑定权限。
 agent_definition.go: AgentDefinition 校验角色、宿主能力和个人资料类别。按规范顺序生成定义摘要。
 artifact_ref.go: Ref 定义内容寻址制品引用。字段顺序绑定历史事件。
 artifact_ref_test.go: 回归 Ref 定义内容寻址制品引用。字段顺序绑定历史事件。

@@ -20,18 +20,18 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/capabilities/task"
-	tasksqlite "github.com/fxbin/cairn/internal/capabilities/task/sqlite"
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	workflowsqlite "github.com/fxbin/cairn/internal/capabilities/workflow/storage/sqlite"
-	"github.com/fxbin/cairn/internal/domain"
-	"github.com/fxbin/cairn/internal/runtime/lock"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/capabilities/task"
+	tasksqlite "github.com/fxbin/yifold/internal/capabilities/task/sqlite"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	workflowsqlite "github.com/fxbin/yifold/internal/capabilities/workflow/storage/sqlite"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/runtime/lock"
 )
 
 const workerDecisionHandoffModeV1 = "worker-decision-handoff-proposal-v1"
-const workerDecisionHandoffReviewDomainV1 = "cairn.app.worker-decision-handoff.review.v1"
-const workerDecisionHandoffScopeDomainV1 = "cairn.app.worker-decision-handoff.state.v1"
+const workerDecisionHandoffReviewDomainV1 = "yifold.app.worker-decision-handoff.review.v1"
+const workerDecisionHandoffScopeDomainV1 = "yifold.app.worker-decision-handoff.state.v1"
 
 // WorkerDecisionHandoffSelectionV1 固定原 Task/Workflow/Goal 及当前六事件研究头。
 type WorkerDecisionHandoffSelectionV1 struct {

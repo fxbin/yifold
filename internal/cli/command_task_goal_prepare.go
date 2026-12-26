@@ -10,7 +10,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/fxbin/cairn/internal/app"
+	"github.com/fxbin/yifold/internal/app"
 )
 
 // taskPrepareGoalNext 只持久化操作者逐项确认的一次绑定，实际执行须从既有入口另行发起。

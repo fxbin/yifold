@@ -17,8 +17,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 // TaskParallelBatchSecondReadV2 保留同一冷读快照的全部原始 schema4 事件与完整专属领域声明。

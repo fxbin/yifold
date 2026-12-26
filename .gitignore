@@ -1,6 +1,12 @@
 # Project planning, discussions, and delivery-process artifacts stay local.
 /docs/
-/.vidt/
+**/.[aA][gG][eE][nN][tT][sS]/*
+!/.agents/notes/
+/.agents/notes/*
+!/.agents/notes/README.md
+!/.agents/notes/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-?*.md
+/.agents/notes/*/
+/.yifold/
 
 # Benchmark task definitions, verifiers, configuration, evaluator output, and
 # disposable repositories are local-only research material. Do not commit any
@@ -16,13 +22,13 @@
 **/.DS_Store
 /bin/
 /dist/
-/cairn
-/cairn-otelc
+/yifold
+/yifold-otelc
 /.otelc-build/
 /.otelc-build.lock/
-.cairn-otelc-*.bin
-.cairn-otelc-bin.*
-.cairn-otelc-launcher.*
+.yifold-otelc-*.bin
+.yifold-otelc-bin.*
+.yifold-otelc-launcher.*
 *.test
 *.out
 coverage.out
@@ -40,5 +46,4 @@ coverage.out
 
 # 判门报告等本地产物
 /results/
-internal/tui/.cairn-exports/
-internal/tui/AGENTS.md
+internal/tui/.yifold-exports/

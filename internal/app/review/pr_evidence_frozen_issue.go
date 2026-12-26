@@ -9,8 +9,8 @@ package review
 import (
 	"errors"
 
-	"github.com/fxbin/cairn/internal/app/delivery"
-	"github.com/fxbin/cairn/internal/capabilities/task"
+	"github.com/fxbin/yifold/internal/app/delivery"
+	"github.com/fxbin/yifold/internal/capabilities/task"
 )
 
 // ReviewFrozenIssuePullEvidence 是 ReviewPullEvidence 的显式强化模式。调用方从

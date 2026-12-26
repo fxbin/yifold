@@ -13,13 +13,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/canonicaljson"
 )
 
 // SandboxProviderKeyEnv 是沙箱 Provider Key 的固定注入变量名：冻结 Agent 配置
 // 的 provider.api_key_env 必须精确等于该名称；它不由候选、任务合同或外部
 // 输入选择。
-const SandboxProviderKeyEnv = "CAIRN_SANDBOX_PROVIDER_KEY"
+const SandboxProviderKeyEnv = "YIFOLD_SANDBOX_PROVIDER_KEY"
 
 // leaseSchemaVersion 与 policySchemaVersion 分别是租约描述与凭据策略的当前 schema 版本。
 const (
@@ -28,7 +28,7 @@ const (
 )
 
 // credentialPolicyPrefix 是凭据策略指纹的版本化域前缀。
-const credentialPolicyPrefix = "cairn-sandbox-credential-policy-v1"
+const credentialPolicyPrefix = "yifold-sandbox-credential-policy-v1"
 
 // CredentialLease 是不含密钥的租约描述：Key 本体只存在于可信父进程内存与
 // 评测子进程环境；租约实例身份（lease_id）只记录在本地忽略的评测状态，

@@ -22,8 +22,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/contract"
 	"gopkg.in/yaml.v3"
 )
 
@@ -38,7 +38,7 @@ const (
 	SkillMaxFiles                   = 512
 	SkillMaxPackageEntries          = 1024
 	SkillMaxCatalogEntries          = 128
-	skillDisabledFile               = ".cairn-disabled"
+	skillDisabledFile               = ".yifold-disabled"
 )
 
 // skillNamePattern 与 Agent Skills 的可移植 ASCII 名称规则一致。
@@ -451,7 +451,7 @@ func skillDigest(raw []byte) string {
 
 // skillContentIdentity 计算回执载荷身份，供重复加载和冷恢复验证使用。
 func skillContentIdentity(content contract.SkillContent) (string, error) {
-	return canonicaljson.Fingerprint("cairn-skill-content-v1", content)
+	return canonicaljson.Fingerprint("yifold-skill-content-v1", content)
 }
 
 // SkillSummary 生成安全展示的名称、来源与状态，不把描述中的标记解释为控制结构。

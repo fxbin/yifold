@@ -11,8 +11,8 @@ import (
 	"context"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/app"
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 // ContextRecallRequest 默认只搜索当前 Run；用户可显式纳入同会话近期前驱。

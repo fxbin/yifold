@@ -11,8 +11,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/fxbin/cairn/internal/domain"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 // MaxContextRecallChainRuns 限制一次检索可见的最近运行数，包括当前 Run。

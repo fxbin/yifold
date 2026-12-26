@@ -12,7 +12,7 @@ import (
 )
 
 // defaultExportDir 是导出文件所在目录名（工作区下）。
-const defaultExportDir = ".cairn-exports"
+const defaultExportDir = ".yifold-exports"
 
 // exportTranscript 将 transcript 写入工作区导出文件，返回展示行。
 func (console *RunConsole) exportTranscript(argument string) {
@@ -44,7 +44,7 @@ func (console *RunConsole) exportTranscript(argument string) {
 	}
 	target := filepath.Join(dir, name)
 	var b strings.Builder
-	b.WriteString("# Cairn 会话导出\n\n")
+	b.WriteString("# YiFold 会话导出\n\n")
 	b.WriteString(fmt.Sprintf("- 导出时间：%s\n", time.Now().Format(time.RFC3339)))
 	b.WriteString(fmt.Sprintf("- 工作区：%s\n", root))
 	b.WriteString(fmt.Sprintf("- 事件条数：%d\n\n", len(console.transcript)))

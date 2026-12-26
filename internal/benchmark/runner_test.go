@@ -1,3 +1,8 @@
+// [INPUT]: 临时 Git 源码库、任务克隆和隔离执行器。
+// [OUTPUT]: 评测准备、失败分类与结果断言。
+// [POS]: 源码版本独立于工作区 HEAD。
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
+
 package benchmark
 
 import (
@@ -7,17 +12,17 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
+
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/fxbin/cairn/internal/app"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/domain"
-	"github.com/fxbin/cairn/internal/ports"
-	"github.com/fxbin/cairn/internal/runtime/tools"
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/ports"
+	"github.com/fxbin/yifold/internal/runtime/tools"
 )
 
 // benchmarkTestConfig 返回满足 v2 Provider 合同的基准测试基线配置，
@@ -52,7 +57,7 @@ func TestRunnerPrepareOnlyCreatesDisposableCloneAndResult(t *testing.T) {
 		WorkspacesRoot: filepath.Join(output, "workspaces"),
 		StateRoot:      filepath.Join(output, "state"),
 		PrivateRoot:    privateRoot,
-		CairnRoot:      root,
+		YiFoldRoot:     root,
 		PrepareOnly:    true,
 	})
 	if err != nil {
@@ -83,7 +88,7 @@ func TestRunnerQualificationFailureProducesEnvironmentInvalidWithoutAgentAttempt
 		return errors.New("checkout transport unavailable")
 	}
 	report, err := runner.Run(context.Background(), RunOptions{
-		Pack: pack, Attempts: 2, Configuration: benchmarkTestConfig(), ResultsRoot: filepath.Join(output, "results"), WorkspacesRoot: filepath.Join(output, "workspaces"), StateRoot: filepath.Join(output, "state"), PrivateRoot: filepath.Join(output, "private"), CairnRoot: repositoryRoot(t), PrepareOnly: true,
+		Pack: pack, Attempts: 2, Configuration: benchmarkTestConfig(), ResultsRoot: filepath.Join(output, "results"), WorkspacesRoot: filepath.Join(output, "workspaces"), StateRoot: filepath.Join(output, "state"), PrivateRoot: filepath.Join(output, "private"), YiFoldRoot: repositoryRoot(t), PrepareOnly: true,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -111,7 +116,7 @@ func TestRunnerEnvironmentInvalidSkipsProviderCredentialRequirement(t *testing.T
 	configuration := benchmarkTestConfig()
 	configuration.Provider.APIKeyEnv = "UNSET_BENCHMARK_KEY"
 	report, err := runner.Run(context.Background(), RunOptions{
-		Pack: pack, Configuration: configuration, ResultsRoot: filepath.Join(output, "results"), WorkspacesRoot: filepath.Join(output, "workspaces"), StateRoot: filepath.Join(output, "state"), PrivateRoot: filepath.Join(output, "private"), CairnRoot: repositoryRoot(t),
+		Pack: pack, Configuration: configuration, ResultsRoot: filepath.Join(output, "results"), WorkspacesRoot: filepath.Join(output, "workspaces"), StateRoot: filepath.Join(output, "state"), PrivateRoot: filepath.Join(output, "private"), YiFoldRoot: repositoryRoot(t),
 	})
 	if err != nil || report.Outcome != "environment_invalid" || len(report.Results) != 0 {
 		t.Fatalf("report=%#v err=%v", report, err)
@@ -135,12 +140,12 @@ func TestRunnerQualificationAndAgentAttemptsUseIndependentWorkspaces(t *testing.
 	configuration := benchmarkTestConfig()
 	configuration.Provider.BaseURL = "https://example.invalid/v1"
 	configuration.Provider.Model = "test"
-	configuration.Provider.APIKeyEnv = "CAIRN_BENCHMARK_TEST_KEY"
+	configuration.Provider.APIKeyEnv = "YIFOLD_BENCHMARK_TEST_KEY"
 	configuration.Provider.Capability = &config.ProviderCapabilityConfig{ToolCalls: true, StreamingUsage: true}
 	configuration.Policy.Write, configuration.Policy.Exec = "allow", "allow"
 	t.Setenv(configuration.Provider.APIKeyEnv, "test-key")
 	report, err := runner.Run(context.Background(), RunOptions{
-		Pack: pack, Attempts: 1, Configuration: configuration, ResultsRoot: filepath.Join(output, "results"), WorkspacesRoot: filepath.Join(output, "workspaces"), StateRoot: filepath.Join(output, "state"), PrivateRoot: filepath.Join(output, "private"), CairnRoot: repositoryRoot(t),
+		Pack: pack, Attempts: 1, Configuration: configuration, ResultsRoot: filepath.Join(output, "results"), WorkspacesRoot: filepath.Join(output, "workspaces"), StateRoot: filepath.Join(output, "state"), PrivateRoot: filepath.Join(output, "private"), YiFoldRoot: repositoryRoot(t),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -171,12 +176,12 @@ func TestRunnerFormalPreparationFailureInvalidatesSuiteBeforeProvider(t *testing
 	configuration := benchmarkTestConfig()
 	configuration.Provider.BaseURL = "https://example.invalid/v1"
 	configuration.Provider.Model = "test"
-	configuration.Provider.APIKeyEnv = "CAIRN_BENCHMARK_TEST_KEY"
+	configuration.Provider.APIKeyEnv = "YIFOLD_BENCHMARK_TEST_KEY"
 	configuration.Provider.Capability = &config.ProviderCapabilityConfig{ToolCalls: true, StreamingUsage: true}
 	configuration.Policy.Write, configuration.Policy.Exec = "allow", "allow"
 	t.Setenv(configuration.Provider.APIKeyEnv, "test-key")
 	report, err := runner.Run(context.Background(), RunOptions{
-		Pack: pack, Configuration: configuration, ResultsRoot: filepath.Join(output, "results"), WorkspacesRoot: filepath.Join(output, "workspaces"), StateRoot: filepath.Join(output, "state"), PrivateRoot: filepath.Join(output, "private"), CairnRoot: repositoryRoot(t),
+		Pack: pack, Configuration: configuration, ResultsRoot: filepath.Join(output, "results"), WorkspacesRoot: filepath.Join(output, "workspaces"), StateRoot: filepath.Join(output, "state"), PrivateRoot: filepath.Join(output, "private"), YiFoldRoot: repositoryRoot(t),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -198,7 +203,7 @@ func TestQualificationFailureUsesOnlyRedactedStableError(t *testing.T) {
 		return errors.New("git https://private.example/repo?token=credential-value failed")
 	}
 	report, err := runner.Run(context.Background(), RunOptions{
-		Pack: pack, PrepareOnly: true, Configuration: benchmarkTestConfig(), ResultsRoot: filepath.Join(output, "results"), WorkspacesRoot: filepath.Join(output, "workspaces"), StateRoot: filepath.Join(output, "state"), PrivateRoot: filepath.Join(output, "private"), CairnRoot: repositoryRoot(t),
+		Pack: pack, PrepareOnly: true, Configuration: benchmarkTestConfig(), ResultsRoot: filepath.Join(output, "results"), WorkspacesRoot: filepath.Join(output, "workspaces"), StateRoot: filepath.Join(output, "state"), PrivateRoot: filepath.Join(output, "private"), YiFoldRoot: repositoryRoot(t),
 	})
 	if err != nil || len(report.Qualifications) != 1 {
 		t.Fatalf("report=%#v err=%v", report, err)
@@ -337,7 +342,7 @@ func TestTaskVerificationVolatilePathsAreExactAndValidated(t *testing.T) {
 	if err := pack.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	for _, invalid := range [][]string{{"."}, {"**"}, {"tmp/*"}, {".git"}, {".git/objects"}, {".agent/config.yaml"}, {".cairn/artifacts"}, {"tmp", "tmp"}, {"../escape"}} {
+	for _, invalid := range [][]string{{"."}, {"**"}, {"tmp/*"}, {".git"}, {".git/objects"}, {".agent/config.yaml"}, {".yifold/artifacts"}, {"tmp", "tmp"}, {"../escape"}} {
 		pack.Tasks[0].Verification.VolatilePaths = invalid
 		if err := pack.Validate(); err == nil {
 			t.Fatalf("expected volatile paths %q to fail", invalid)
@@ -401,7 +406,7 @@ func TestCommandEnvironmentRejectsSecretLikeValues(t *testing.T) {
 	for _, command := range []Command{
 		{Argv: []string{"true"}, CWD: ".", Env: map[string]string{"MODEL_API_KEY": "value"}},
 		{Argv: []string{"true"}, CWD: ".", Env: map[string]string{"DATABASE_URL": "sk-not-a-public-value"}},
-		{Argv: []string{"true"}, CWD: ".", Env: map[string]string{"DATABASE_URL": "postgresql://user:password@localhost/cairn"}},
+		{Argv: []string{"true"}, CWD: ".", Env: map[string]string{"DATABASE_URL": "postgresql://user:password@localhost/yifold"}},
 		{Argv: []string{"true"}, CWD: ".", Env: map[string]string{"DATABASE_URL": "line\nbreak"}},
 	} {
 		if err := validateCommand(command); err == nil {
@@ -617,12 +622,12 @@ func TestAttemptResultEmbedsUnifiedContract(t *testing.T) {
 	configuration := benchmarkTestConfig()
 	configuration.Provider.BaseURL = "https://example.invalid/v1"
 	configuration.Provider.Model = "test-model"
-	configuration.Provider.APIKeyEnv = "CAIRN_BENCHMARK_TEST_KEY"
+	configuration.Provider.APIKeyEnv = "YIFOLD_BENCHMARK_TEST_KEY"
 	configuration.Provider.Capability = &config.ProviderCapabilityConfig{ToolCalls: true, StreamingUsage: true}
 	configuration.Policy.Write, configuration.Policy.Exec = "allow", "allow"
 	t.Setenv(configuration.Provider.APIKeyEnv, "test-key")
 	report, err := runner.Run(context.Background(), RunOptions{
-		Pack: pack, Attempts: 1, Configuration: configuration, ResultsRoot: filepath.Join(output, "results"), WorkspacesRoot: filepath.Join(output, "workspaces"), StateRoot: filepath.Join(output, "state"), PrivateRoot: filepath.Join(output, "private"), CairnRoot: repositoryRoot(t),
+		Pack: pack, Attempts: 1, Configuration: configuration, ResultsRoot: filepath.Join(output, "results"), WorkspacesRoot: filepath.Join(output, "workspaces"), StateRoot: filepath.Join(output, "state"), PrivateRoot: filepath.Join(output, "private"), YiFoldRoot: repositoryRoot(t),
 	})
 	if err != nil || len(report.Results) != 1 {
 		t.Fatalf("report=%#v err=%v", report, err)
@@ -719,12 +724,12 @@ func TestValidatePrepareProxyOnlyAllowsCredentialFreeLoopbackHTTP(t *testing.T) 
 
 func TestBootstrapDockerArgumentsAreFailClosedAndDoNotUseProxy(t *testing.T) {
 	workspace := t.TempDir()
-	arguments, err := bootstrapDockerArguments(workspace, "example.test/cairn-task:1", Command{Argv: []string{"tool", "--check"}, CWD: "."})
+	arguments, err := bootstrapDockerArguments(workspace, "example.test/yifold-task:1", Command{Argv: []string{"tool", "--check"}, CWD: "."})
 	if err != nil {
 		t.Fatal(err)
 	}
 	joined := strings.Join(arguments, " ")
-	for _, required := range []string{"docker run --rm", "--pull never", "--network none", "--read-only", "--cap-drop ALL", "--security-opt no-new-privileges", "--pids-limit 64", "--mount type=bind,src=" + workspace + ",dst=/workspace", "--workdir /workspace", "--env HOME=/tmp", "--env TMPDIR=/tmp", "example.test/cairn-task:1 tool --check"} {
+	for _, required := range []string{"docker run --rm", "--pull never", "--network none", "--read-only", "--cap-drop ALL", "--security-opt no-new-privileges", "--pids-limit 64", "--mount type=bind,src=" + workspace + ",dst=/workspace", "--workdir /workspace", "--env HOME=/tmp", "--env TMPDIR=/tmp", "example.test/yifold-task:1 tool --check"} {
 		if !strings.Contains(joined, required) {
 			t.Fatalf("bootstrap arguments omitted %q: %q", required, joined)
 		}
@@ -816,8 +821,8 @@ func localGitRepository(t *testing.T) (string, string) {
 	t.Helper()
 	repository := t.TempDir()
 	runGit(t, repository, "init")
-	runGit(t, repository, "config", "user.email", "cairn@example.test")
-	runGit(t, repository, "config", "user.name", "Cairn Test")
+	runGit(t, repository, "config", "user.email", "yifold@example.test")
+	runGit(t, repository, "config", "user.name", "YiFold Test")
 	if err := os.WriteFile(filepath.Join(repository, "note.txt"), []byte("baseline\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -851,13 +856,11 @@ func containsString(values []string, target string) bool {
 	return false
 }
 
+// repositoryRoot 为评测提供独立的 YiFold 源码修订，不依赖开发者当前分支。
 func repositoryRoot(t *testing.T) string {
 	t.Helper()
-	_, file, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("locate test file")
-	}
-	return filepath.Clean(filepath.Join(filepath.Dir(file), "..", ".."))
+	repo, _ := localGitRepository(t)
+	return repo
 }
 
 // TestRetryTransientRetriesThenSucceedsAndExhausts 锁定准备阶段重试语义：瞬态

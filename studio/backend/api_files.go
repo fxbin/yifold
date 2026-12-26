@@ -6,7 +6,7 @@ import (
 	"context"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/app"
+	"github.com/fxbin/yifold/internal/app"
 )
 
 func (api *API) Doctor(ctx context.Context, request WorkspaceRequest) (app.DoctorReport, error) {

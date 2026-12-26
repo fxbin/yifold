@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fxbin/cairn/internal/ports"
-	"github.com/fxbin/cairn/internal/runtime/tools"
+	"github.com/fxbin/yifold/internal/ports"
+	"github.com/fxbin/yifold/internal/runtime/tools"
 )
 
 func TestCheckpointKeepsSearchLocationsAndReadRange(t *testing.T) {

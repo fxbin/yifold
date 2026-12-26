@@ -19,7 +19,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/fxbin/cairn/internal/app"
+	"github.com/fxbin/yifold/internal/app"
 )
 
 // startMandateHost 子进程独占原委托值守锁后才回传。确认超时不得自动重派。

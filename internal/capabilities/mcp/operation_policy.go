@@ -14,7 +14,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 // ProposalSource 只读取本地 MCP 授权投影；未认领与无效投影必须明确区分。

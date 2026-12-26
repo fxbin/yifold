@@ -1,9 +1,9 @@
 // [INPUT]: Wails 窗口、桌面门面与嵌入的前端资源。
-// [OUTPUT]: 原生就绪通知、事件和桌面服务绑定。
+// [OUTPUT]: YiFold 窗口、原生就绪通知、事件和桌面服务绑定。
 // [POS]: 就绪通知仅决定界面入口。后端独立核对原生构建。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Package main 提供 Cairn Studio 桌面壳和服务模式。
+// Package main 提供 YiFold 桌面壳和服务模式。
 //
 // Author: fxbin
 package main
@@ -20,15 +20,15 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
 
-	"github.com/fxbin/cairn/internal/app"
-	"github.com/fxbin/cairn/studio/backend"
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/studio/backend"
 )
 
 //go:embed all:frontend/dist
 var assets embed.FS
 
 // runEventName 是 Wails 事件通道名。
-const runEventName = "cairn:stream"
+const runEventName = "yifold:stream"
 
 // defaultServerPort 是 server 模式（-tags server 编译）的默认监听端口。
 //
@@ -36,11 +36,11 @@ const runEventName = "cairn:stream"
 const defaultServerPort = 8080
 
 // serverPortEnv 是 server 模式监听端口的环境变量名。
-const serverPortEnv = "CAIRN_GUI_PORT"
+const serverPortEnv = "YIFOLD_GUI_PORT"
 
 // serverPort 返回 server 模式应监听的端口。
 //
-// 取值来自 CAIRN_GUI_PORT；未设置或取值非法时回落到默认端口。端口只影响
+// 取值来自 YIFOLD_GUI_PORT；未设置或取值非法时回落到默认端口。端口只影响
 // 监听地址，不改变任何运行事实，非法取值按默认值处理而不是启动失败。
 func serverPort() int {
 	raw := strings.TrimSpace(os.Getenv(serverPortEnv))
@@ -64,8 +64,8 @@ func main() {
 	api := desktop.NewAPI(app.Service{}, prefs, nil)
 
 	wailsApp := application.New(application.Options{
-		Name:        "Cairn",
-		Description: "Cairn — 事件溯源编码 Agent 桌面端",
+		Name:        "YiFold",
+		Description: "YiFold，个人助手与编码工作台",
 		Services: []application.Service{
 			application.NewService(newStudioService(api)),
 		},
@@ -101,7 +101,7 @@ func main() {
 	})
 
 	window := wailsApp.Window.NewWithOptions(application.WebviewWindowOptions{
-		Title:  "Cairn",
+		Title:  "YiFold",
 		Width:  1280,
 		Height: 800,
 		// 最小尺寸对齐桌面端布局验收的窄窗口口径（720×480）：低于它三栏布局
@@ -122,7 +122,7 @@ func main() {
 
 	// 注入宿主标记，供前端区分真实 Wails 与演示桥；不授予额外权限。
 	window.OnWindowEvent(events.Common.WindowRuntimeReady, func(*application.WindowEvent) {
-		window.ExecJS(`window.__CAIRN_HOST__ = "wails"; window.dispatchEvent(new Event("cairn:host-ready"));`)
+		window.ExecJS(`window.__YIFOLD_HOST__ = "wails"; window.dispatchEvent(new Event("yifold:host-ready"));`)
 	})
 
 	// 退出有界收尾：取消运行并等待 Journal 对齐，不留下失控任务。
@@ -133,7 +133,7 @@ func main() {
 	})
 
 	if err := wailsApp.Run(); err != nil {
-		log.Println("cairn gui failed:", err)
+		log.Println("yifold gui failed:", err)
 		os.Exit(1)
 	}
 	_ = context.Background()

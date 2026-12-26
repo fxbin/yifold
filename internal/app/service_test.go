@@ -18,15 +18,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fxbin/cairn/internal/buildinfo"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/domain"
-	"github.com/fxbin/cairn/internal/ports"
-	"github.com/fxbin/cairn/internal/runtime/lock"
-	"github.com/fxbin/cairn/internal/runtime/policy"
-	"github.com/fxbin/cairn/internal/runtime/provider"
-	"github.com/fxbin/cairn/internal/runtime/tools"
+	"github.com/fxbin/yifold/internal/buildinfo"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/ports"
+	"github.com/fxbin/yifold/internal/runtime/lock"
+	"github.com/fxbin/yifold/internal/runtime/policy"
+	"github.com/fxbin/yifold/internal/runtime/provider"
+	"github.com/fxbin/yifold/internal/runtime/tools"
 	_ "modernc.org/sqlite"
 )
 
@@ -317,7 +317,7 @@ func TestServiceRunProjectsUnifiedContractResult(t *testing.T) {
 	if manifest.Build.Fingerprint == "" || manifest.Preset != config.PresetCoding {
 		t.Fatalf("manifest build/preset=%#v", manifest)
 	}
-	// 零命令计划：允许 completed，但不得标记可信（ADR-0017）。
+	// 零命令计划：允许 completed，但不得标记可信。
 	if result.Result.State != string(domain.RunCompleted) || result.Result.Evidence.Trusted {
 		t.Fatalf("zero-command completion must be untrusted: result=%#v", result.Result)
 	}
@@ -1201,10 +1201,10 @@ func TestVerificationEnvironmentFlowsThroughConfiguredExecTool(t *testing.T) {
 	service := Service{NewProvider: func(config.Config) (ports.Provider, error) { return provider, nil }}
 	configuration := withTestProvider(config.Defaults())
 	configuration.Policy.Exec = "allow"
-	configuration.Policy.EnvAllow = append(configuration.Policy.EnvAllow, "CAIRN_TEST_ENV")
+	configuration.Policy.EnvAllow = append(configuration.Policy.EnvAllow, "YIFOLD_TEST_ENV")
 	configuration.Verification.Commands = []config.VerificationCommand{{
-		Argv: []string{"/bin/sh", "-c", `[ "$CAIRN_TEST_ENV" = deployed ]`},
-		Env:  map[string]string{"CAIRN_TEST_ENV": "deployed"},
+		Argv: []string{"/bin/sh", "-c", `[ "$YIFOLD_TEST_ENV" = deployed ]`},
+		Env:  map[string]string{"YIFOLD_TEST_ENV": "deployed"},
 	}}
 	workspace, stateDir := t.TempDir(), t.TempDir()
 	result, err := service.Run(context.Background(), RunOptions{Task: "env gate", Workspace: workspace, StateDir: stateDir, Config: configuration})

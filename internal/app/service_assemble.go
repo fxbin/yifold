@@ -19,19 +19,19 @@ import (
 	"runtime"
 	"time"
 
-	"github.com/fxbin/cairn/internal/adapters/journal/sqlite"
-	"github.com/fxbin/cairn/internal/capabilities/mcp"
-	"github.com/fxbin/cairn/internal/capabilities/personal"
-	"github.com/fxbin/cairn/internal/capabilities/skills"
-	"github.com/fxbin/cairn/internal/capabilities/workbench/coding"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/core/agent"
-	"github.com/fxbin/cairn/internal/ports"
-	"github.com/fxbin/cairn/internal/runtime/artifact"
-	"github.com/fxbin/cairn/internal/runtime/credential"
-	"github.com/fxbin/cairn/internal/runtime/lock"
-	"github.com/fxbin/cairn/internal/runtime/tools"
+	"github.com/fxbin/yifold/internal/adapters/journal/sqlite"
+	"github.com/fxbin/yifold/internal/capabilities/mcp"
+	"github.com/fxbin/yifold/internal/capabilities/personal"
+	"github.com/fxbin/yifold/internal/capabilities/skills"
+	"github.com/fxbin/yifold/internal/capabilities/workbench/coding"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/core/agent"
+	"github.com/fxbin/yifold/internal/ports"
+	"github.com/fxbin/yifold/internal/runtime/artifact"
+	"github.com/fxbin/yifold/internal/runtime/credential"
+	"github.com/fxbin/yifold/internal/runtime/lock"
+	"github.com/fxbin/yifold/internal/runtime/tools"
 )
 
 // workspaceFor 创建受限工作区视图，并以其规范根路径计算稳定工作区哈希。
@@ -149,20 +149,20 @@ func workspaceLockPath(stateDir, workspaceHash string) string {
 	return filepath.Join(stateDir, "workspaces", safeWorkspaceDir(workspaceHash), "run.lock")
 }
 
-// DefaultStateDir 返回平台默认的 Cairn 状态目录；空 stateDir 参数的装配路径
+// DefaultStateDir 返回平台默认的 YiFold 状态目录；空 stateDir 参数的装配路径
 // 统一回退到此值，导出供 CLI 命令复用同一解析。
 func DefaultStateDir() string {
 	home, err := os.UserHomeDir()
 	if err != nil {
-		return ".cairn"
+		return ".yifold"
 	}
 	if runtime.GOOS == "darwin" {
-		return filepath.Join(home, "Library", "Application Support", "Cairn")
+		return filepath.Join(home, "Library", "Application Support", "YiFold")
 	}
 	if xdg := os.Getenv("XDG_STATE_HOME"); xdg != "" {
-		return filepath.Join(xdg, "cairn")
+		return filepath.Join(xdg, "yifold")
 	}
-	return filepath.Join(home, ".local", "state", "cairn")
+	return filepath.Join(home, ".local", "state", "yifold")
 }
 
 // patchObservation 返回目标文件当前摘要或 absent，用于人工 patch 对账。

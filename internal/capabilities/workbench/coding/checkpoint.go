@@ -6,7 +6,7 @@
 // Author: fxbin
 package coding
 
-import "github.com/fxbin/cairn/internal/contract"
+import "github.com/fxbin/yifold/internal/contract"
 
 // ContextCheckpointPrefix 区分历史成功范围与当前完整原文，要求依据具体缺口推进，
 // 避免把局部读取当作整文件完成，也避免压缩后无目的泛读或重构补丁旧文本。

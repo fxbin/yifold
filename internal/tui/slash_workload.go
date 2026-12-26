@@ -15,10 +15,10 @@ import (
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/fxbin/cairn/internal/app"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/domain"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 const workloadTitleWidth = 64
@@ -277,7 +277,7 @@ func (console RunConsole) receiveWorkload(result workloadResultMsg) (tea.Model, 
 		console.appendLine(warnStyle.Render(result.err.Error()))
 		var waiting *ports.WaitingApprovalError
 		if result.task != nil && errors.As(result.err, &waiting) {
-			console.appendLine(dimStyle.Render(fmt.Sprintf("cairn resume %s --approve %s 或 --deny %s", waiting.RunID, waiting.Fingerprint, waiting.Fingerprint)))
+			console.appendLine(dimStyle.Render(fmt.Sprintf("yifold resume %s --approve %s 或 --deny %s", waiting.RunID, waiting.Fingerprint, waiting.Fingerprint)))
 		}
 	}
 	if result.foreground {

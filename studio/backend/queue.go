@@ -6,9 +6,9 @@ import (
 	"encoding/hex"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/app"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 // 本文件承载队列、恢复对账与验证证据的桌面投影。全部动作经 app.Service，

@@ -17,8 +17,8 @@ import (
 	"runtime"
 	"time"
 
-	"github.com/fxbin/cairn/internal/domain"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 const modelSendsDir = "model-sends-v1"

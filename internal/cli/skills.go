@@ -9,8 +9,8 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/fxbin/cairn/internal/app"
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 // skillsCommand 管理显式本地技能包；安装不执行脚本，也不隐式改写运行配置。

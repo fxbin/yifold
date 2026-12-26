@@ -15,12 +15,12 @@ import (
 	"errors"
 	"time"
 
-	"github.com/fxbin/cairn/internal/adapters/provider/openaicompat"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/domain"
-	"github.com/fxbin/cairn/internal/ports"
-	"github.com/fxbin/cairn/internal/runtime/provider"
+	"github.com/fxbin/yifold/internal/adapters/provider/openaicompat"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/ports"
+	"github.com/fxbin/yifold/internal/runtime/provider"
 )
 
 // 探测结论与工具回路的闭合词表；对外稳定，供证据与命令输出共用。
@@ -143,7 +143,7 @@ func (service Service) checkProviderWithFactory(ctx context.Context, options Che
 	if options.ProbeTools {
 		request.Tools = []ports.ToolSpec{{
 			Name:        "contract_probe",
-			Description: "No-op probe tool used by Cairn to verify the function-call round trip.",
+			Description: "No-op probe tool used by YiFold to verify the function-call round trip.",
 			Parameters:  json.RawMessage(`{"type":"object","properties":{"value":{"type":"integer"}},"required":["value"]}`),
 		}}
 		promptText = "Call the contract_probe tool once with value set to 7, then reply with the single word: ok."

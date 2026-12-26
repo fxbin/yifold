@@ -13,7 +13,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
 )
 
 const builderAgentDraftInstructions = builderDraftInstructions +
@@ -65,7 +65,7 @@ func (service Service) PreviewBuilderAgentDraftSource(ctx context.Context, scope
 	body, err := json.Marshal(struct {
 		Domain, WorkspaceHash, StateDir, Config, Instructions string
 		View                                                  BuilderAgentDraftSourceReview
-	}{"cairn-agent-draft-source-v1", hash, scope.StateDir, scope.Config.Fingerprint(), builderAgentDraftInstructions, view})
+	}{"yifold-agent-draft-source-v1", hash, scope.StateDir, scope.Config.Fingerprint(), builderAgentDraftInstructions, view})
 	if err != nil {
 		return BuilderAgentDraftSourceReview{}, err
 	}

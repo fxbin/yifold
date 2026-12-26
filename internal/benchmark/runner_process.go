@@ -27,8 +27,8 @@ func (runner Runner) now() time.Time {
 	return time.Now().UTC()
 }
 
-// cairnRevision 获取当前 Cairn 代码版本，缺失 Git 元数据时拒绝产生不可追溯结果。
-func cairnRevision(root string) (string, error) {
+// yifoldRevision 获取当前 YiFold 代码版本，缺失 Git 元数据时拒绝产生不可追溯结果。
+func yifoldRevision(root string) (string, error) {
 	if root == "" {
 		current, err := os.Getwd()
 		if err != nil {
@@ -38,7 +38,7 @@ func cairnRevision(root string) (string, error) {
 	}
 	output, err := runProcessOutput(context.Background(), root, []string{"git", "rev-parse", "HEAD"})
 	if err != nil {
-		return "", fmt.Errorf("resolve Cairn revision: %w", err)
+		return "", fmt.Errorf("resolve YiFold revision: %w", err)
 	}
 	return strings.TrimSpace(string(output)), nil
 }

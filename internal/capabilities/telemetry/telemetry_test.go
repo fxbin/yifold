@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 // errExportFailed 是导出失败的固定哨兵错误。

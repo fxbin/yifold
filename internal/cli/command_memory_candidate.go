@@ -10,9 +10,9 @@ import (
 	"os"
 	"time"
 
-	"github.com/fxbin/cairn/internal/app"
-	"github.com/fxbin/cairn/internal/benchmark"
-	"github.com/fxbin/cairn/internal/config"
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/benchmark"
+	"github.com/fxbin/yifold/internal/config"
 )
 
 func (command Command) memoryCandidate(ctx context.Context, arguments []string) int {
@@ -130,7 +130,7 @@ func (command Command) memoryCandidateEvaluate(ctx context.Context, arguments []
 	workspace := flags.String("workspace", "", "workspace the candidate was created against (default: current directory)")
 	stateDir := flags.String("state-dir", "", "candidate state directory")
 	configPath := flags.String("config", "", "configuration path used when the candidate was created")
-	cairnRoot := flags.String("cairn-root", "", "Cairn repository used for asset boundary checks")
+	yifoldRoot := flags.String("yifold-root", "", "YiFold repository used for asset boundary checks")
 	dryRun := flags.Bool("dry-run", false, "run offline prescreen only: no transaction, no model calls")
 	jsonOutput := flags.Bool("json", false, "write NDJSON to stdout")
 	if err := flags.Parse(arguments); err != nil {
@@ -146,8 +146,8 @@ func (command Command) memoryCandidateEvaluate(ctx context.Context, arguments []
 		fmt.Fprintln(command.Stderr, "resolve current directory:", err)
 		return ExitFailed
 	}
-	if *cairnRoot == "" {
-		*cairnRoot = root
+	if *yifoldRoot == "" {
+		*yifoldRoot = root
 	}
 	localConfiguration, err := benchmark.LoadLocalConfig(*localConfigPath)
 	if err != nil {
@@ -156,7 +156,7 @@ func (command Command) memoryCandidateEvaluate(ctx context.Context, arguments []
 	}
 	evalAssets := append([]string{*localConfigPath}, localConfiguration.AssetPaths()...)
 	evalAssets = append(evalAssets, *evalSetPath, *leasePath, *policyPath)
-	if err := benchmark.EnsureLocalAssetsIgnored(*cairnRoot, evalAssets...); err != nil {
+	if err := benchmark.EnsureLocalAssetsIgnored(*yifoldRoot, evalAssets...); err != nil {
 		fmt.Fprintln(command.Stderr, "evaluation asset boundary error:", err)
 		return ExitUsage
 	}
@@ -235,7 +235,7 @@ func (command Command) memoryCandidateEvaluate(ctx context.Context, arguments []
 		StateRoot:       localConfiguration.Paths.StateDir,
 		WorkspacesRoot:  localConfiguration.Paths.WorkspacesDir,
 		PrivateRoot:     localConfiguration.Paths.PrivateDir,
-		CairnRoot:       *cairnRoot,
+		YiFoldRoot:      *yifoldRoot,
 		PrepareTimeout:  prepareDuration,
 		PrepareProxy:    localConfiguration.Execution.PrepareProxy,
 		DryRun:          *dryRun,

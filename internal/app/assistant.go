@@ -17,8 +17,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 const AssistantQuestionLimit = 8 << 10
@@ -148,7 +148,7 @@ func (service Service) AskAssistant(ctx context.Context, s AssistantScope, messa
 	}
 	cfg := s.Config
 	if err = enforceAdmissionGate(root, hash, cfg); err != nil {
-		return RunResult{}, fmt.Errorf("%w (cairn assistant probe / cairn assistant admit)", err)
+		return RunResult{}, fmt.Errorf("%w (yifold assistant probe / yifold assistant admit)", err)
 	}
 	options := RunOptions{Task: message.Text, Config: cfg, Workspace: root, StateDir: dir, SessionID: id,
 		sideAdmissionStateDir: &root, DisableUserInstructions: true}
@@ -163,7 +163,7 @@ func (service Service) AskAssistant(ctx context.Context, s AssistantScope, messa
 			return RunResult{}, ErrConfigDrift
 		}
 		if last.State == domain.RunRunning || last.State == domain.RunCreated || last.State == domain.RunCancelling {
-			return RunResult{}, fmt.Errorf("%w: 上次会话尚未结束。确认上次进程已退出后，可执行 cairn assistant abort --session %s --run %s", ErrActiveRun, id, last.RunID)
+			return RunResult{}, fmt.Errorf("%w: 上次会话尚未结束。确认上次进程已退出后，可执行 yifold assistant abort --session %s --run %s", ErrActiveRun, id, last.RunID)
 		}
 		if message.Previous != "" && last.RunID != message.Previous {
 			return RunResult{}, ErrSessionContinuation

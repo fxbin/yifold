@@ -14,7 +14,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/canonicaljson"
 )
 
 // providerProfileSchemaVersion 是 ProviderRequestProfile 的当前合同版本。
@@ -84,12 +84,12 @@ const RevisionAbsent = "absent"
 // capabilityFingerprintPrefix 与 baseURLEntityFingerprintPrefix 分别是能力卡
 // 指纹与基地址身份摘要的版本化域前缀。
 const (
-	capabilityFingerprintPrefix = "cairn-provider-capability-v1"
-	baseURLIdentityPrefix       = "cairn-base-url-identity-v1"
+	capabilityFingerprintPrefix = "yifold-provider-capability-v1"
+	baseURLIdentityPrefix       = "yifold-base-url-identity-v1"
 )
 
 // pricingFingerprintPrefix 是冻结单价快照指纹的版本化域前缀。
-const pricingFingerprintPrefix = "cairn-pricing-snapshot-v1"
+const pricingFingerprintPrefix = "yifold-pricing-snapshot-v1"
 
 // microusdPerMillionTokensExponent 把 USD/token 折算为 micro-USD/M token 的
 // 十进制位移量：USD/token ×10^6（美元转微美分）×10^6（token 转百万）= ×10^12。
@@ -343,7 +343,7 @@ const ResolvedProfileSchemaVersion = 1
 
 // resolvedProfileFingerprintPrefix 是 request_profile_fingerprint 的版本化
 // 域前缀；准入有效性只绑定该指纹，不绑定完整配置指纹。
-const resolvedProfileFingerprintPrefix = "cairn-resolved-provider-profile-v1"
+const resolvedProfileFingerprintPrefix = "yifold-resolved-provider-profile-v1"
 
 // ResolvedProviderProfile 是 run 启动时冻结的解析身份合同：身份选择、能力
 // 指纹、两态生成参数、模型修订与非敏感凭据槽位引用。它是准入绑定的唯一

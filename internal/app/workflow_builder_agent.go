@@ -14,10 +14,10 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/domain"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 const (
@@ -142,7 +142,7 @@ func builderAgentAttemptSession(snapshot *workflow.Snapshot, stepID, kind string
 	if snapshot.Definition == nil || !isBuilderAgentDefinition(snapshot.Definition.ID) || len(snapshot.Specs) <= 2 {
 		return workflowAttemptSession(snapshot.SessionID, kind)
 	}
-	key := sha256.Sum256([]byte("cairn-builder-agent-node-session-v1\x00" + snapshot.SessionID + "\x00" + stepID))
+	key := sha256.Sum256([]byte("yifold-builder-agent-node-session-v1\x00" + snapshot.SessionID + "\x00" + stepID))
 	return fmt.Sprintf("session_agent_%x", key[:16])
 }
 
@@ -342,7 +342,7 @@ func builderAgentConfig(base config.Config) (config.Config, error) {
 	}
 	base.Telemetry = config.TelemetryConfig{}
 	base.Context.TaskHandoff, base.Context.DecisionCheckpoint = nil, nil
-	base.Workspace.Ignore = append(slices.Clone(base.Workspace.Ignore), ".git", ".agent", ".cairn", ".env", ".env.*", "**/*credential*")
+	base.Workspace.Ignore = append(slices.Clone(base.Workspace.Ignore), ".git", ".agent", ".yifold", ".env", ".env.*", "**/*credential*")
 	return verifierConfig(base)
 }
 

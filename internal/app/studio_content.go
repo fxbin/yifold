@@ -14,9 +14,9 @@ import (
 	"encoding/hex"
 	"os"
 
-	"github.com/fxbin/cairn/internal/capabilities/skills"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/runtime/tools"
+	"github.com/fxbin/yifold/internal/capabilities/skills"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/runtime/tools"
 )
 
 // NewTemplateStore 构造提示模板存储。

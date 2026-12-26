@@ -16,7 +16,7 @@ import (
 	"fmt"
 	"os"
 
-	hostctrl "github.com/fxbin/cairn/internal/app/internal/host"
+	hostctrl "github.com/fxbin/yifold/internal/app/internal/host"
 )
 
 const (
@@ -71,7 +71,7 @@ func (service Service) previewResidentHostLaunch(ctx context.Context, scope Task
 	}
 	return ResidentHostLaunchAttempt{
 		Version: 1, HostID: hostID, Selection: selection,
-		ScopeDigest:       residentDigest([]byte("cairn-resident-scope-v1\x00" + control.Workspace + "\x00" + control.StateDir)),
+		ScopeDigest:       residentDigest([]byte("yifold-resident-scope-v1\x00" + control.Workspace + "\x00" + control.StateDir)),
 		ConfigFingerprint: scope.Config.Fingerprint(), MaxModelRequests: limit,
 	}, nil
 }

@@ -12,7 +12,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 // RecoveryAttempt 是一条已落盘的原进程操作的确切身份，不从 PID 或空观察推断。

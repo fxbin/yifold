@@ -11,7 +11,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/fxbin/cairn/internal/capabilities/hooks"
+	"github.com/fxbin/yifold/internal/capabilities/hooks"
 )
 
 // TestHookActionsForPreservesRuleOrder 锁定只拼接启用且命中规则的动作，顺序与规则声明一致。

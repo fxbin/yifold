@@ -17,12 +17,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/capabilities/task"
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	workflowsqlite "github.com/fxbin/cairn/internal/capabilities/workflow/storage/sqlite"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/runtime/tools"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/capabilities/task"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	workflowsqlite "github.com/fxbin/yifold/internal/capabilities/workflow/storage/sqlite"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/runtime/tools"
 )
 
 type pairReviewTestReader map[string][]byte
@@ -440,7 +440,7 @@ func TestProjectVerificationPairReviewLocalFrozenMode(t *testing.T) {
 		t.Fatal("ordinary Task without Issue source matched legacy Issue mode")
 	}
 	mutated := view
-	mutated.Definition.IssueSource = &task.IssueSource{Repository: "fxbin/cairn"}
+	mutated.Definition.IssueSource = &task.IssueSource{Repository: "fxbin/yifold"}
 	if projectVerificationPairReviewTaskMatches(ee, ready, mutated, ee.plan.Baseline.ConfigFingerprint) {
 		t.Fatal("Issue-shaped Task matched local ordinary mode")
 	}

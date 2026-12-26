@@ -12,8 +12,8 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 // Environment 描述宿主给本次运行的能力。角色、观察与授权彼此独立。

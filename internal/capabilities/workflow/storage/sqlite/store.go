@@ -4,7 +4,7 @@
  * [POS]: 能力存储叶子；已观察取消先于解码，损坏仍拒绝。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-// Package sqlite 持久化 Cairn 工作流执行链的追加式事件存储。
+// Package sqlite 持久化 YiFold 工作流执行链的追加式事件存储。
 // Author: fxbin
 package sqlite
 
@@ -21,8 +21,8 @@ import (
 	modernsqlite "modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
 
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 // ErrPersistedContent 表示行可读取，但持久化的事件字段无法解码。
@@ -131,7 +131,7 @@ func (store *Store) migrate(ctx context.Context) error {
 // migrateWorkflowEvents 只为全新数据库创建初始事件表。已登记库缺表时停止打开。
 func migrateWorkflowEvents(ctx context.Context, transaction *sql.Tx, version int) error {
 	const migrationName = "001_workflow_events_v1"
-	const migrationHash = "cairn-schema-v1-workflow-events"
+	const migrationHash = "yifold-schema-v1-workflow-events"
 	if version == 0 {
 		if _, err := transaction.ExecContext(ctx, `
 		CREATE TABLE schema_migrations (

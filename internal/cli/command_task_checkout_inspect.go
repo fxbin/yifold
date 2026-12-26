@@ -18,8 +18,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/fxbin/cairn/internal/app/review"
-	"github.com/fxbin/cairn/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/app/review"
+	"github.com/fxbin/yifold/internal/canonicaljson"
 )
 
 const checkoutZIPLimit = 16 << 10
@@ -56,7 +56,7 @@ type checkoutArtifact struct {
 
 // checkoutFlags 只接受一组完整且不重复的外部锚点，不能由输入包自行决定。
 func checkoutFlags(args []string) (review.PRAuditAnchor, string, bool, bool, bool) {
-	a := review.PRAuditAnchor{Repository: "fxbin/cairn", BaseBranch: "main", Policy: "cairn-pr-v1"}
+	a := review.PRAuditAnchor{Repository: "fxbin/yifold", BaseBranch: "main", Policy: "yifold-pr-v1"}
 	numbers := map[string]*uint64{"--pr": &a.Pull, "--run": &a.Run, "--attempt": &a.Attempt}
 	commits := map[string]*string{"--expect-head": &a.Head, "--expect-base": &a.Base, "--expect-integration": &a.ExpectedIntegration}
 	var asJSON, requireCatalog bool
@@ -111,7 +111,7 @@ func decodeCheckoutBundle(r io.Reader) ([]review.PRCheckoutJobV2, []review.PRChe
 	raw, err := io.ReadAll(io.LimitReader(r, limit+1))
 	var b checkoutBundle
 	if err != nil || len(raw) > limit || !utf8.Valid(raw) || json.Unmarshal(raw, &b) != nil ||
-		b.Schema != "cairn-pr-checkout-bundle-v2" || len(b.Jobs) != 4 || len(b.Artifacts) != 4 {
+		b.Schema != "yifold-pr-checkout-bundle-v2" || len(b.Jobs) != 4 || len(b.Artifacts) != 4 {
 		return nil, nil, false
 	}
 	jobs := make([]review.PRCheckoutJobV2, 0, 4)
@@ -143,7 +143,7 @@ func (command Command) taskPRCheckoutInspect(args []string) int {
 	const label = "task pr-checkout-inspect"
 	anchor, approvedDigest, asJSON, requireCatalog, ok := checkoutFlags(args)
 	if !ok {
-		fmt.Fprintln(command.Stderr, label+" requires six exact anchors; see cairn help")
+		fmt.Fprintln(command.Stderr, label+" requires six exact anchors; see yifold help")
 		return ExitUsage
 	}
 	if approvedDigest != "" {
@@ -277,7 +277,7 @@ func decodeCheckoutSourceBundle(r io.Reader, requireCatalog bool) (review.PRCIEv
 	var jobs []review.PRCheckoutJobV2
 	var artifacts []review.PRCheckoutArtifactV2
 	checks := bundle.CheckRuns
-	direct := bundle.Schema == "cairn-pr-checkout-source-capture-v1"
+	direct := bundle.Schema == "yifold-pr-checkout-source-capture-v1"
 	if direct {
 		if !requireCatalog || len(bundle.Checkout) != 0 || len(bundle.Catalog) != 0 || len(checks) != 0 {
 			return zero, nil, false
@@ -290,13 +290,13 @@ func decodeCheckoutSourceBundle(r io.Reader, requireCatalog bool) (review.PRCIEv
 	} else if len(bundle.Capture) != 0 || len(bundle.Archives) != 0 {
 		return zero, nil, false
 	} else if requireCatalog {
-		if bundle.Schema != "cairn-pr-checkout-source-catalog-v1" || len(checks) != 0 || len(bundle.Catalog) > catalogLimit ||
+		if bundle.Schema != "yifold-pr-checkout-source-catalog-v1" || len(checks) != 0 || len(bundle.Catalog) > catalogLimit ||
 			json.Unmarshal(bundle.Catalog, &catalog) != nil || len(catalog.Artifacts) != 4 ||
 			!sameCheckoutCanonicalJSON(bundle.Catalog, catalog) {
 			return zero, nil, false
 		}
 		checks = catalog.CheckRuns
-	} else if bundle.Schema != "cairn-pr-checkout-source-v1" || len(bundle.Catalog) != 0 {
+	} else if bundle.Schema != "yifold-pr-checkout-source-v1" || len(bundle.Catalog) != 0 {
 		return zero, nil, false
 	}
 	workflow := bundle.WorkflowProof

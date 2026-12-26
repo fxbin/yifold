@@ -9,7 +9,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/app"
+	"github.com/fxbin/yifold/internal/app"
 )
 
 // templateCommand 管理显式本地提示模板：list/show/render；渲染参数显式传入。
@@ -27,7 +27,7 @@ func (command Command) templateCommand(ctx context.Context, arguments []string) 
 	}
 	flags := flag.NewFlagSet("template "+action, flag.ContinueOnError)
 	flags.SetOutput(command.Stderr)
-	root := flags.String("root", "", "template directory (defaults to ~/.cairn/templates)")
+	root := flags.String("root", "", "template directory (defaults to ~/.yifold/templates)")
 	paramFlags := stringListFlag{}
 	flags.Var(&paramFlags, "param", "render parameter as name=value (repeatable)")
 	jsonOutput := flags.Bool("json", false, "write NDJSON to stdout")

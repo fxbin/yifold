@@ -18,8 +18,8 @@ import (
 	"strconv"
 	"unicode/utf8"
 
-	"github.com/fxbin/cairn/internal/app"
-	"github.com/fxbin/cairn/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/canonicaljson"
 )
 
 // workflowDraftFileLimit 限制 CLI 为草案读取的字节数，应用层另验冻结制品大小。

@@ -11,7 +11,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/fxbin/cairn/internal/app"
+	"github.com/fxbin/yifold/internal/app"
 )
 
 // workflowRecurringNext 帮助操作者冷启动后定位前序的人工处理点，不附带启动操作。
@@ -71,12 +71,12 @@ func recurringNextInspection(view app.RecurringNextView) string {
 	if slot := view.Slot; slot != nil {
 		switch view.Inspect {
 		case app.RecurringInspectWorkflow:
-			return fmt.Sprintf("Inspect: cairn workflow status %s", slot.WorkflowID)
+			return fmt.Sprintf("Inspect: yifold workflow status %s", slot.WorkflowID)
 		case app.RecurringInspectTask:
-			return fmt.Sprintf("Inspect: cairn task get %s", slot.TaskID)
+			return fmt.Sprintf("Inspect: yifold task get %s", slot.TaskID)
 		case app.RecurringInspectSlot:
-			return fmt.Sprintf("Inspect: cairn workflow recurring-slot-status %s --index %d", view.SeriesID, slot.Index)
+			return fmt.Sprintf("Inspect: yifold workflow recurring-slot-status %s --index %d", view.SeriesID, slot.Index)
 		}
 	}
-	return fmt.Sprintf("Inspect: cairn workflow recurring-status %s --results", view.SeriesID)
+	return fmt.Sprintf("Inspect: yifold workflow recurring-status %s --results", view.SeriesID)
 }

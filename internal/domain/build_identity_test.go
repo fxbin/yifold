@@ -1,3 +1,8 @@
+// [INPUT]: 普通和插桩构建的公开事实。
+// [OUTPUT]: 构建身份与固定指纹回归。
+// [POS]: 验证 YiFold 构建域及工具链约束。
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
+
 package domain
 
 import (
@@ -48,11 +53,10 @@ func TestValidateBuildIdentityFlavors(t *testing.T) {
 	}
 }
 
-// TestComputeFingerprintPlainShapeUnchanged 锁定 plain 身份摘要的黄金值：可选
-// 工具链字段缺省不进入编码，摘要与历史二进制逐字节一致；otelc 事实一旦出现
-// 必然改变摘要（build_fingerprint 与 config_fingerprint 分离的域基础）。
-func TestComputeFingerprintPlainShapeUnchanged(t *testing.T) {
-	const golden = "sha256:80f53aa8058f8877b5d87a2e6569c0a5087011fa0297ea50c51ad41f592f1b66"
+// TestYiFoldPlainBuildFingerprint 固定无工具链字段的 YiFold 构建指纹。
+// 引入插桩事实时必须生成不同指纹。
+func TestYiFoldPlainBuildFingerprint(t *testing.T) {
+	const golden = "sha256:c5f3fd56afffb64558d9d555c64523b5f71c98fbef2decfc33b1a84960e81e4d"
 	plain := BuildIdentity{Dirty: "unknown", Flavor: "plain"}
 	if got := plain.ComputeFingerprint(); got != golden {
 		t.Fatalf("plain fingerprint = %s, want golden %s", got, golden)

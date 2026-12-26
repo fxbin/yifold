@@ -6,7 +6,7 @@ package tools
 import (
 	"testing"
 
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 // TestPlanParallelGroups 锁定只读聚合与副作用隔离。

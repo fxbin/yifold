@@ -18,8 +18,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fxbin/cairn/internal/app"
-	"github.com/fxbin/cairn/internal/cli"
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/cli"
 )
 
 // TestReviewedTaskDeliveryCheck 要求已审候选通过，错头、索引漂移及重新提交的不同内容被拒绝。
@@ -28,7 +28,7 @@ func TestReviewedTaskDeliveryCheck(t *testing.T) {
 	if err := exec.Command(gitPath, "--no-lazy-fetch", "--version").Run(); err != nil {
 		t.Skip("需要支持禁止延迟抓取的系统 Git")
 	}
-	fixture := taskCLI{buildCairnBinary(t), t.TempDir(), t.TempDir(), filepath.Join(t.TempDir(), "config.yaml")}
+	fixture := taskCLI{buildYiFoldBinary(t), t.TempDir(), t.TempDir(), filepath.Join(t.TempDir(), "config.yaml")}
 	git := func(args ...string) string {
 		t.Helper()
 		cmd := exec.Command(gitPath, append([]string{"-c", "user.name=Fixture", "-c", "user.email=local@example.invalid", "-c", "core.hooksPath=/dev/null"}, args...)...)

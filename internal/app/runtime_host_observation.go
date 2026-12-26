@@ -12,8 +12,8 @@ import (
 	"errors"
 	"path/filepath"
 
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 // ErrRuntimeObservationAnchor 表示要求的启动锚点已不是当前未结算操作。

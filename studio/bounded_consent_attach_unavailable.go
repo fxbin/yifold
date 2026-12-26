@@ -9,7 +9,7 @@
 package main
 
 import (
-	"github.com/fxbin/cairn/studio/backend"
+	"github.com/fxbin/yifold/studio/backend"
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 

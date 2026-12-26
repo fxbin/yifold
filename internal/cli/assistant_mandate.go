@@ -15,19 +15,19 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fxbin/cairn/internal/app"
-	"github.com/fxbin/cairn/internal/config"
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/config"
 )
 
 const mandateUsage = `工作接续与长期委托（离线）
-  cairn assistant brief [--allow todo,calendar,reminder] [--workspace <目录> --goal <任务编号>]
-  cairn assistant mandate create --title <职责> --allow <类别> --every 24h --for 168h --checks 7
-  cairn assistant mandate list
-  cairn assistant mandate status|tick --id <委托编号>
-  cairn assistant mandate pause|resume|revoke --id <委托编号> --revision <当前修订>
-  cairn assistant mandate start --id <委托编号> --revision <当前修订>
-  cairn assistant mandate host --id <委托编号>
-  cairn assistant mandate watch --id <委托编号> --duration 1h
+  yifold assistant brief [--allow todo,calendar,reminder] [--workspace <目录> --goal <任务编号>]
+  yifold assistant mandate create --title <职责> --allow <类别> --every 24h --for 168h --checks 7
+  yifold assistant mandate list
+  yifold assistant mandate status|tick --id <委托编号>
+  yifold assistant mandate pause|resume|revoke --id <委托编号> --revision <当前修订>
+  yifold assistant mandate start --id <委托编号> --revision <当前修订>
+  yifold assistant mandate host --id <委托编号>
+  yifold assistant mandate watch --id <委托编号> --duration 1h
 
 create 也可用 --goal <任务编号> --workspace <目录> 绑定任务。tick、watch、start 需再次指定原工作区。
 start 在 macOS 或 Linux 独立值守到原期限或额度用完。pause / revoke 停止值守，恢复后需重新 start。

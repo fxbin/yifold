@@ -14,9 +14,9 @@ import (
 	"fmt"
 	"path/filepath"
 
-	"github.com/fxbin/cairn/internal/app"
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/config"
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/config"
 )
 
 // NativeBoundedPreparationRequest 只接受明确当前工作区和既有非密钥准备包。

@@ -14,8 +14,8 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	workflowsqlite "github.com/fxbin/cairn/internal/capabilities/workflow/storage/sqlite"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	workflowsqlite "github.com/fxbin/yifold/internal/capabilities/workflow/storage/sqlite"
 )
 
 // IsolatedRehearsalSeriesOptions 只选择前台周期，不接受路径或执行配置。
@@ -149,7 +149,7 @@ func runIsolatedRehearsalSeriesSlot(ctx context.Context, slot workflow.Recurring
 func isolatedRehearsalSeriesSpec(parent string, opts IsolatedRehearsalSeriesOptions) workflow.RecurringScheduleSpec {
 	return workflow.RecurringScheduleSpec{ID: opts.ID, Revision: isolatedRehearsalRevision,
 		WorkspaceHash:     isolatedSeriesDigest([]byte(parent)),
-		RecipeDigest:      isolatedSeriesDigest([]byte("cairn-isolated-rehearsal-v1")),
+		RecipeDigest:      isolatedSeriesDigest([]byte("yifold-isolated-rehearsal-v1")),
 		ConfigFingerprint: isolatedRehearsalConfig().Fingerprint(), FirstAt: opts.FirstAt.UTC(), Interval: opts.Interval, Window: opts.Window, Count: opts.Count}
 }
 

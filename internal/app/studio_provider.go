@@ -4,9 +4,9 @@
 package app
 
 import (
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/runtime/modelcatalog"
-	"github.com/fxbin/cairn/internal/runtime/provider"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/runtime/modelcatalog"
+	"github.com/fxbin/yifold/internal/runtime/provider"
 )
 
 // 模型目录合同类型别名：CLI/TUI 仅作建议展示。

@@ -18,7 +18,7 @@ func TestPersonalLocalCLIAndAgentDiscovery(t *testing.T) {
 	home, state := t.TempDir(), t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
-	dir := filepath.Join(home, ".cairn", "agents")
+	dir := filepath.Join(home, ".yifold", "agents")
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		t.Fatal(err)
 	}

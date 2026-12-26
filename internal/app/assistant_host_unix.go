@@ -10,7 +10,7 @@ package app
 
 import (
 	"errors"
-	"github.com/fxbin/cairn/internal/runtime/lock"
+	"github.com/fxbin/yifold/internal/runtime/lock"
 )
 
 // mandateHeld 瞬时探测后立即释放。未知错误不解释为中断。

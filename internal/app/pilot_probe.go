@@ -10,10 +10,10 @@ import (
 	"context"
 	"os"
 
-	"github.com/fxbin/cairn/internal/app/internal/pilot"
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/app/internal/pilot"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 const modelPilotProbeClaimFileV1 = pilot.ClaimFile

@@ -15,12 +15,12 @@ import (
 
 	"time"
 
-	"github.com/fxbin/cairn/internal/app"
-	"github.com/fxbin/cairn/internal/config"
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/config"
 
-	"github.com/fxbin/cairn/internal/capabilities/memory"
-	"github.com/fxbin/cairn/internal/runtime/lock"
-	"github.com/fxbin/cairn/internal/runtime/sandboxeval"
+	"github.com/fxbin/yifold/internal/capabilities/memory"
+	"github.com/fxbin/yifold/internal/runtime/lock"
+	"github.com/fxbin/yifold/internal/runtime/sandboxeval"
 )
 
 // 沙箱评测执行器的闭合状态词：停止原因表示未完成计划但合同未被破坏的情形，
@@ -148,7 +148,7 @@ type SandboxExecutorOptions struct {
 	StateRoot       string
 	WorkspacesRoot  string
 	PrivateRoot     string
-	CairnRoot       string
+	YiFoldRoot      string
 	PrepareTimeout  time.Duration
 	PrepareProxy    string
 	DryRun          bool

@@ -6,7 +6,7 @@
 // Author: fxbin
 package assistant
 
-import "github.com/fxbin/cairn/internal/contract"
+import "github.com/fxbin/yifold/internal/contract"
 
 // Roles 保留默认角色原有指纹。组织与探索角色分别声明可请求的资料。
 func Roles() []contract.AgentDefinition {

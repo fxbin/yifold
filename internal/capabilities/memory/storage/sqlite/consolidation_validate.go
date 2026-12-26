@@ -17,7 +17,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/fxbin/cairn/internal/capabilities/memory"
+	"github.com/fxbin/yifold/internal/capabilities/memory"
 )
 
 // validatePlannedConsolidation 校验计划自洽：写集摘要与输入一致、冻结支持度

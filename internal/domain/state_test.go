@@ -354,7 +354,7 @@ func TestApplyAcceptsTelemetryEventsWithoutStateChange(t *testing.T) {
 	}
 }
 
-// TestContextCompactedEvidenceFieldsValidateAndLegacyReplays 锁定 ADR-0007：
+// TestContextCompactedEvidenceFieldsValidateAndLegacyReplays 锁定压缩证据字段。
 // 证据字段（summary_version/trigger/units_source/last_provider_prompt_tokens/
 // compacted_turn_ids/retained_turn_ids）出现即必须合法，缺省（旧事件）可完整
 // 回放，非法取值失败关闭且不落入不确定状态。

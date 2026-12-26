@@ -15,8 +15,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fxbin/cairn/internal/app/internal/pilot"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/app/internal/pilot"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 func TestResidentWorkerBudget(t *testing.T) {

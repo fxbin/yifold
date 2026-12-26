@@ -9,7 +9,7 @@ package desktop
 import (
 	"context"
 
-	"github.com/fxbin/cairn/internal/app"
+	"github.com/fxbin/yifold/internal/app"
 )
 
 // RunScheduleContinuation 仅受显式动作触发；独立回执、链头与启动范围由 App 再次复核。

@@ -9,9 +9,9 @@ import (
 	"encoding/json"
 	"testing"
 
-	mcpcapability "github.com/fxbin/cairn/internal/capabilities/mcp"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/runtime/tools"
+	mcpcapability "github.com/fxbin/yifold/internal/capabilities/mcp"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/runtime/tools"
 )
 
 // TestMCPPolicyCannotBypassHostExecutionPolicy 服务器允许模式不能覆盖本机执行禁令或审批。

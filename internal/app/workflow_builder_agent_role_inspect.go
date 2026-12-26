@@ -15,9 +15,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/runtime/tools"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/runtime/tools"
 )
 
 // BuilderCaseRoleView 仅展示冻结职责与假设采用独立确认的标准 Agent Worker 时的静态约束。

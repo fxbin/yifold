@@ -6,7 +6,7 @@ package app
 import (
 	"testing"
 
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 // TestBuildSubagentReviewSeparatesRoles 锁定 Worker 与 Verifier 结论分开。

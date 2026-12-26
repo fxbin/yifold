@@ -5,7 +5,7 @@ package tui
 import (
 	"fmt"
 
-	"github.com/fxbin/cairn/internal/app"
+	"github.com/fxbin/yifold/internal/app"
 )
 
 // appendTrust 展示或切换工作区信任状态。
@@ -17,10 +17,10 @@ func (console *RunConsole) appendTrust(argument string) {
 		untrusted := app.IsWorkspaceExplicitlyUntrusted(root)
 		status := "默认信任（无显式标记）"
 		if trusted {
-			status = "已信任（.cairn-trusted）"
+			status = "已信任（.yifold-trusted）"
 		}
 		if untrusted {
-			status = "显式不信任（.cairn-untrusted）"
+			status = "显式不信任（.yifold-untrusted）"
 		}
 		console.appendLine(itemStyle.Render("工作区信任状态"))
 		console.appendLine(dimStyle.Render(fmt.Sprintf("  %s", status)))
@@ -30,7 +30,7 @@ func (console *RunConsole) appendTrust(argument string) {
 			console.appendLine(warnStyle.Render("标记失败: " + err.Error()))
 			return
 		}
-		console.appendLine(okStyle.Render("已标记为信任（.cairn-trusted）"))
+		console.appendLine(okStyle.Render("已标记为信任（.yifold-trusted）"))
 	case "untrust":
 		if err := app.UntrustWorkspace(root); err != nil {
 			console.appendLine(warnStyle.Render("操作失败: " + err.Error()))
@@ -40,7 +40,7 @@ func (console *RunConsole) appendTrust(argument string) {
 			console.appendLine(warnStyle.Render("标记失败: " + err.Error()))
 			return
 		}
-		console.appendLine(okStyle.Render("已标记为不信任（.cairn-untrusted），写操作将被拒绝"))
+		console.appendLine(okStyle.Render("已标记为不信任（.yifold-untrusted），写操作将被拒绝"))
 	case "reset":
 		_ = app.UntrustWorkspace(root)
 		_ = app.RemoveUntrustedMarker(root)

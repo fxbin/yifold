@@ -6,7 +6,7 @@ package policy
 import (
 	"encoding/json"
 
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 // PlanPatch 复用确定性单文件规划器，保留路径、前置摘要校验及原始错误类型。

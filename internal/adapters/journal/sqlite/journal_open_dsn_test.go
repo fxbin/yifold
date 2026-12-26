@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 // TestOpenKeepsPathWithSpacesVerbatim 锁定 DSN 拼接不转义路径：用户级状态目录

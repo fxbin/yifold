@@ -150,11 +150,11 @@ func resolveLocalConfigPath(root, value string) (string, error) {
 	return resolved, nil
 }
 
-// EnsureLocalAssetsIgnored 拒绝 Cairn 仓库内已跟踪或未被忽略的评测资产，防止运行配置和任务资料误入提交。
-func EnsureLocalAssetsIgnored(cairnRoot string, assets ...string) error {
-	root, err := canonicalCairnRoot(cairnRoot)
+// EnsureLocalAssetsIgnored 拒绝 YiFold 仓库内已跟踪或未被忽略的评测资产，防止运行配置和任务资料误入提交。
+func EnsureLocalAssetsIgnored(yifoldRoot string, assets ...string) error {
+	root, err := canonicalYiFoldRoot(yifoldRoot)
 	if err != nil {
-		return fmt.Errorf("resolve Cairn root: %w", err)
+		return fmt.Errorf("resolve YiFold root: %w", err)
 	}
 	seen := make(map[string]struct{}, len(assets))
 	for _, asset := range assets {
@@ -180,9 +180,9 @@ func EnsureLocalAssetsIgnored(cairnRoot string, assets ...string) error {
 	return nil
 }
 
-// canonicalCairnRoot 将调用方路径收敛为 Git worktree 的真实顶层，避免子目录或符号链接绕过本地资产边界检查。
-func canonicalCairnRoot(cairnRoot string) (string, error) {
-	candidate, err := canonicalLocalAssetPath(cairnRoot)
+// canonicalYiFoldRoot 将调用方路径收敛为 Git worktree 的真实顶层，避免子目录或符号链接绕过本地资产边界检查。
+func canonicalYiFoldRoot(yifoldRoot string) (string, error) {
+	candidate, err := canonicalLocalAssetPath(yifoldRoot)
 	if err != nil {
 		return "", err
 	}
@@ -241,7 +241,7 @@ func pathInside(root, target string) (string, bool) {
 // requireGitIgnored 同时拒绝已跟踪和未被忽略的仓库内本地资产。
 func requireGitIgnored(root, relativeAsset string) error {
 	if relativeAsset == "." {
-		return errors.New("must not be the Cairn repository root")
+		return errors.New("must not be the YiFold repository root")
 	}
 	if err := runGitCheck(root, []string{"ls-files", "--error-unmatch", "--", relativeAsset}); err == nil {
 		return errors.New("must not be Git-tracked")

@@ -18,8 +18,8 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	workflowsqlite "github.com/fxbin/cairn/internal/capabilities/workflow/storage/sqlite"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	workflowsqlite "github.com/fxbin/yifold/internal/capabilities/workflow/storage/sqlite"
 )
 
 // recurringConsentHorizon 限制自确认时刻到最后一个槽位截止的最长时间。
@@ -122,7 +122,7 @@ func buildRecurringScheduleView(terms RecurringScheduleTerms, observedAt time.Ti
 	if err != nil {
 		return RecurringScheduleView{}, nil, err
 	}
-	digest := sha256.Sum256(append([]byte("cairn-recurring-consent-v1\x00"), body...))
+	digest := sha256.Sum256(append([]byte("yifold-recurring-consent-v1\x00"), body...))
 	return RecurringScheduleView{Terms: terms, Slots: slots, Digest: fmt.Sprintf("sha256:%x", digest), State: "preview"}, body, nil
 }
 

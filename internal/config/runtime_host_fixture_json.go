@@ -17,8 +17,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 const RuntimeHostFixtureConfigMaxBytes = 64 * 1024
@@ -68,7 +68,7 @@ func loadRuntimeHostFixtureJSONExact(raw []byte, fixedArgv []string) (Config, er
 	if len(raw) == 0 || len(raw) > RuntimeHostFixtureConfigMaxBytes {
 		return Config{}, ErrRuntimeHostFixtureConfig
 	}
-	for _, name := range []string{"AGENT_BASE_URL", "AGENT_MODEL", "AGENT_API_KEY_ENV", "AGENT_MAX_TURNS", "AGENT_MAX_TOOL_CALLS", "AGENT_MAX_INPUT_TOKENS", "AGENT_MAX_OUTPUT_TOKENS", "AGENT_MAX_WALL_TIME", "AGENT_MAX_COST_USD", "CAIRN_TASK_PARALLEL_V2_NO_KEY"} {
+	for _, name := range []string{"AGENT_BASE_URL", "AGENT_MODEL", "AGENT_API_KEY_ENV", "AGENT_MAX_TURNS", "AGENT_MAX_TOOL_CALLS", "AGENT_MAX_INPUT_TOKENS", "AGENT_MAX_OUTPUT_TOKENS", "AGENT_MAX_WALL_TIME", "AGENT_MAX_COST_USD", "YIFOLD_TASK_PARALLEL_V2_NO_KEY"} {
 		if _, set := os.LookupEnv(name); set {
 			return Config{}, ErrRuntimeHostFixtureConfig
 		}
@@ -92,7 +92,7 @@ func loadRuntimeHostFixtureJSONExact(raw []byte, fixedArgv []string) (Config, er
 		dest.User != nil || dest.RawQuery != "" || dest.Fragment != "" || dest.Path != "/v1" ||
 		timeoutErr != nil || timeout <= 0 || timeout > 2*time.Minute || p.ID != contract.ProviderIDCustom ||
 		p.Admission != ProviderAdmissionRequired || p.Protocol != ProtocolOpenAIChatCompletions ||
-		p.APIKeyEnv != "CAIRN_TASK_PARALLEL_V2_NO_KEY" || p.Model == "" || len(p.Model) > 160 || strings.TrimSpace(p.Model) != p.Model ||
+		p.APIKeyEnv != "YIFOLD_TASK_PARALLEL_V2_NO_KEY" || p.Model == "" || len(p.Model) > 160 || strings.TrimSpace(p.Model) != p.Model ||
 		!p.Capability.ToolCalls || !p.Capability.StreamingUsage || doc.Version != CurrentVersion ||
 		doc.Preset != PresetCoding || doc.Policy.Write != "ask" || doc.Policy.Exec != "ask" ||
 		doc.Verification.VolatilePaths == nil || len(doc.Verification.VolatilePaths) != 0 || len(doc.Verification.Commands) != 1 {

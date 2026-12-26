@@ -18,9 +18,9 @@ import (
 	"path/filepath"
 	"syscall"
 
-	hostctrl "github.com/fxbin/cairn/internal/app/internal/host"
-	"github.com/fxbin/cairn/internal/runtime/lock"
-	"github.com/fxbin/cairn/internal/runtime/processowner"
+	hostctrl "github.com/fxbin/yifold/internal/app/internal/host"
+	"github.com/fxbin/yifold/internal/runtime/lock"
+	"github.com/fxbin/yifold/internal/runtime/processowner"
 )
 
 const (
@@ -52,7 +52,7 @@ func residentObjectIdentity(info os.FileInfo) string {
 	if !ok || st.Ino == 0 {
 		return ""
 	}
-	digest := sha256.Sum256([]byte(fmt.Sprintf("cairn-resident-object-v1:%d:%d", st.Dev, st.Ino)))
+	digest := sha256.Sum256([]byte(fmt.Sprintf("yifold-resident-object-v1:%d:%d", st.Dev, st.Ino)))
 	return fmt.Sprintf("sha256:%x", digest)
 }
 

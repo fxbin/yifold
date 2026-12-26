@@ -10,7 +10,7 @@ import (
 	"context"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/app"
+	"github.com/fxbin/yifold/internal/app"
 )
 
 // BuilderAgentRequest 只允许选择固定版本，预设由原生宿主独立配置。

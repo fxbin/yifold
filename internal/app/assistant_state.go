@@ -15,9 +15,9 @@ import (
 	"path/filepath"
 	"runtime"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/domain"
-	"github.com/fxbin/cairn/internal/runtime/lock"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/runtime/lock"
 )
 
 // readAssistantData 核对权限及打开前后的同一文件身份。缺失与损坏分别报告。
@@ -89,7 +89,7 @@ type assistantCheckpoint[T any] struct {
 // checkpointBytes 将文件名纳入摘要，拒绝跨身份复制。
 func checkpointBytes[T any](name string, value T) ([]byte, error) {
 	envelope := assistantCheckpoint[T]{Version: personalFormat, Name: name, Value: value}
-	digest, err := canonicaljson.Fingerprint("cairn-assistant-checkpoint-v1", envelope)
+	digest, err := canonicaljson.Fingerprint("yifold-assistant-checkpoint-v1", envelope)
 	if err != nil {
 		return nil, err
 	}

@@ -10,9 +10,9 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/fxbin/cairn/internal/app"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 func (console RunConsole) referenceWorkspace() app.StudioWorkspace {
@@ -62,7 +62,7 @@ func (console RunConsole) openEditorCmd() tea.Cmd {
 		console.appendLine(warnStyle.Render("未配置 VISUAL/EDITOR 环境变量，无法打开外部编辑器"))
 		return nil
 	}
-	temporary, err := os.CreateTemp("", "cairn-task-*.md")
+	temporary, err := os.CreateTemp("", "yifold-task-*.md")
 	if err != nil {
 		console.appendLine(warnStyle.Render("创建编辑临时文件失败: " + err.Error()))
 		return nil

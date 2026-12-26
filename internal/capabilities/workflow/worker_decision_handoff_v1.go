@@ -17,9 +17,9 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 const (
@@ -31,8 +31,8 @@ const (
 	WorkerDecisionHandoffQuestionKindV1     = "question"
 	WorkerDecisionHandoffProposalKindV1     = "proposal"
 	WorkerDecisionHandoffSupersessionKindV1 = "supersession"
-	workerDecisionHandoffSourceDomainV1     = "cairn.workflow.worker-decision-handoff.source.v1"
-	workerDecisionHandoffEventDomainV1      = "cairn.workflow.worker-decision-handoff.event.v1"
+	workerDecisionHandoffSourceDomainV1     = "yifold.workflow.worker-decision-handoff.source.v1"
+	workerDecisionHandoffEventDomainV1      = "yifold.workflow.worker-decision-handoff.event.v1"
 )
 
 // ErrWorkerDecisionHandoffV1 表示明确合同不匹配，而非恢复或重试机会。

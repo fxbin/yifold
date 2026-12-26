@@ -1,6 +1,6 @@
-//go:build (darwin || linux) && cairn_project_verification_pair_e2e
+//go:build (darwin || linux) && yifold_project_verification_pair_e2e
 
-// [INPUT]: 显式 opt-in 的已存在本机 Docker 镜像、二进制、socket 和 daemon 身份。
+// [INPUT]: 本地合成 Git 基线、显式 opt-in 的已存在本机 Docker 镜像、二进制、socket 和 daemon 身份。
 // [OUTPUT]: 两个真实独立只读命令的 App 运行、持久收据与复核，以及失败关闭。
 // [POS]: 只在独立合成 Git/状态根执行；无 Provider、业务项目、远端或拉取镜像。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -23,19 +23,19 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fxbin/cairn/internal/capabilities/task"
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/capabilities/task"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 const (
-	projectPairImageEnv        = "CAIRN_PROJECT_VERIFICATION_PAIR_E2E_IMAGE_ID"
-	projectPairDockerEnv       = "CAIRN_PROJECT_VERIFICATION_PAIR_E2E_DOCKER_BINARY"
-	projectPairSocketEnv       = "CAIRN_PROJECT_VERIFICATION_PAIR_E2E_DOCKER_SOCKET"
-	projectPairDaemonEnv       = "CAIRN_PROJECT_VERIFICATION_PAIR_E2E_DAEMON_ID"
-	projectPairBinaryDigestEnv = "CAIRN_PROJECT_VERIFICATION_PAIR_E2E_DOCKER_SHA256"
+	projectPairImageEnv        = "YIFOLD_PROJECT_VERIFICATION_PAIR_E2E_IMAGE_ID"
+	projectPairDockerEnv       = "YIFOLD_PROJECT_VERIFICATION_PAIR_E2E_DOCKER_BINARY"
+	projectPairSocketEnv       = "YIFOLD_PROJECT_VERIFICATION_PAIR_E2E_DOCKER_SOCKET"
+	projectPairDaemonEnv       = "YIFOLD_PROJECT_VERIFICATION_PAIR_E2E_DAEMON_ID"
+	projectPairBinaryDigestEnv = "YIFOLD_PROJECT_VERIFICATION_PAIR_E2E_DOCKER_SHA256"
 	projectPairAlpha           = "fixture-alpha-readable\n"
 	projectPairBeta            = "fixture-beta-needle\nfixture-beta-other\n"
 	projectPairBetaMatch       = "fixture-beta-needle\n"
@@ -292,6 +292,13 @@ func TestWorkflowProjectVerificationPairRealOfflineE2E(t *testing.T) {
 				{ID: "check-beta", Argv: []string{"/bin/grep", "-F", pattern, "beta.txt"}, CWD: ".", Timeout: "15s", MaxOutputBytes: 4096},
 			}
 			scope := TaskScope{Workspace: root, StateDir: state, Config: configure}
+			_, hash, err := scope.resolve()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.MkdirAll(filepath.Dir(scope.databasePath(hash)), 0o700); err != nil {
+				t.Fatal(err)
+			}
 			providerCalls := 0
 			service := Service{NewProvider: func(config.Config) (ports.Provider, error) {
 				providerCalls++
@@ -306,19 +313,18 @@ func TestWorkflowProjectVerificationPairRealOfflineE2E(t *testing.T) {
 				{ID: "synthetic-checks", Statement: "两项合成只读检查均完成", Required: true, Checks: []string{"read-alpha", "check-beta"}},
 				{ID: "alpha-only", Statement: "仅核验 alpha 的可读性", Required: false, Checks: []string{"read-alpha"}},
 			}
-			// Issue 来源仅为 API 必需的合成声明；不访问 GitHub，也不表示真实 Issue。
-			created, err := service.CreateTask(ctx, scope, TaskDefinition{
+			// 显式绑定合成仓库的提交。离线验收不依赖远端身份。
+			created, err := service.CreateLocalProjectVerificationPairTask(ctx, scope, TaskDefinition{
 				Goal: "隔离合成仓库的离线程序验证", Criteria: criteria,
-				IssueSource: &TaskIssueSource{Repository: "fxbin/cairn", RepositoryID: 1339594836, Issue: 999999999, IssueID: 999999999, IssueRevision: projectPairE2EDigest([]byte("synthetic issue declaration only"))},
-			})
+			}, base)
 			if err != nil {
 				t.Fatal(err)
 			}
-			draft, err := service.PreviewProjectedTaskPlan(ctx, scope, created.ID, 0, 0, base)
+			draft, err := service.PreviewLocalProjectVerificationPairTaskPlan(ctx, scope, created.ID, 0, base)
 			if err != nil {
 				t.Fatal(err)
 			}
-			saved, err := service.SaveProjectedTaskPlan(ctx, scope, created.ID, created.Revision, 0, draft.Digest, 0, base)
+			saved, err := service.SaveLocalProjectVerificationPairTaskPlan(ctx, scope, created.ID, created.Revision, 0, draft.Digest, base)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -327,12 +333,8 @@ func TestWorkflowProjectVerificationPairRealOfflineE2E(t *testing.T) {
 				t.Fatal(err)
 			}
 			snap := projectPairE2ESnapshot(t, root)
-			_, hash, err := scope.resolve()
-			if err != nil {
-				t.Fatal(err)
-			}
 			request := ProjectVerificationPairRequest{
-				TaskID: created.ID, LaunchID: "offline-fixture-pair", Program: program,
+				TaskID: created.ID, LocalBase: base, LaunchID: "offline-fixture-pair", Program: program,
 				FilePaths:   []string{"alpha.txt", "beta.txt"},
 				CriterionID: "synthetic-checks",
 				Anchor:      TaskPlanReviewAnchor{TaskRevision: created.Revision, DefinitionRevision: saved.Revision, Digest: draft.Digest},
@@ -341,7 +343,7 @@ func TestWorkflowProjectVerificationPairRealOfflineE2E(t *testing.T) {
 			if err != nil {
 				t.Fatalf("real App preview unavailable: %v", err)
 			}
-			if !preview.ReviewOnly || preview.Plan.CriterionID != request.CriterionID || preview.PlanDigest == "" || preview.ReviewDigest == "" || len(preview.Plan.Commands) != 2 ||
+			if preview.Plan.Mode != workflow.ProjectVerificationPairLocalModeV1 || preview.Plan.Baseline.Base != base || !preview.ReviewOnly || preview.Plan.CriterionID != request.CriterionID || preview.PlanDigest == "" || preview.ReviewDigest == "" || len(preview.Plan.Commands) != 2 ||
 				preview.Approvals[0].CommandID != "read-alpha" || preview.Approvals[1].CommandID != "check-beta" ||
 				preview.Approvals[0].Effect != "ask" || preview.Approvals[1].Effect != "ask" ||
 				preview.Approvals[0].RuleID != "verification_process_execution" || preview.Approvals[1].RuleID != "verification_process_execution" ||

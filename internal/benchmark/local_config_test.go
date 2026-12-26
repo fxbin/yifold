@@ -137,7 +137,7 @@ func TestEnsureLocalAssetsIgnoredResolvesSymlinksAndProtectsRepositoryRoot(t *te
 	if err := os.WriteFile(filepath.Join(root, ".gitignore"), []byte("/local/\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := EnsureLocalAssetsIgnored(root, root); err == nil || !strings.Contains(err.Error(), "must not be the Cairn repository root") {
+	if err := EnsureLocalAssetsIgnored(root, root); err == nil || !strings.Contains(err.Error(), "must not be the YiFold repository root") {
 		t.Fatalf("repository root error=%v", err)
 	}
 	trackedDirectory := filepath.Join(root, "tracked")
@@ -171,7 +171,7 @@ func TestEnsureLocalAssetsIgnoredUsesGitWorktreeTopLevelForSubdirectoriesAndSyml
 	if err := EnsureLocalAssetsIgnored(filepath.Join(root, "local", "nested"), unignoredAsset); err == nil || !strings.Contains(err.Error(), "must be covered by .gitignore") {
 		t.Fatalf("subdirectory root error=%v", err)
 	}
-	link := filepath.Join(t.TempDir(), "cairn-link")
+	link := filepath.Join(t.TempDir(), "yifold-link")
 	if err := os.Symlink(root, link); err != nil {
 		t.Fatal(err)
 	}

@@ -12,9 +12,9 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/fxbin/cairn/internal/capabilities/task"
-	"github.com/fxbin/cairn/internal/domain"
-	"github.com/fxbin/cairn/internal/runtime/tools"
+	"github.com/fxbin/yifold/internal/capabilities/task"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/runtime/tools"
 )
 
 // TaskDeliveryCheck 绑定本地候选与原有验证证据；不承诺验证时的 HEAD、仓库历史或跨平台权限。
@@ -53,5 +53,5 @@ func IssueDigest(source *task.IssueSource) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return fmt.Sprintf("sha256:%x", sha256.Sum256(append([]byte("cairn-task-plan-issue-v1\x00"), body...))), nil
+	return fmt.Sprintf("sha256:%x", sha256.Sum256(append([]byte("yifold-task-plan-issue-v1\x00"), body...))), nil
 }

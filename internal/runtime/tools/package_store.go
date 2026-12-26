@@ -22,7 +22,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/fxbin/cairn/internal/runtime/lock"
+	"github.com/fxbin/yifold/internal/runtime/lock"
 	"gopkg.in/yaml.v3"
 )
 
@@ -36,8 +36,8 @@ const (
 	PackageMaxTotalBytes    = 8 * 1024 * 1024
 	PackageManifestFile     = "package.yaml"
 	PackageMaxManifestBytes = 64 * 1024
-	packageDisabledFile     = ".cairn-disabled"
-	packageLockName         = ".cairn-packages.lock"
+	packageDisabledFile     = ".yifold-disabled"
+	packageLockName         = ".yifold-packages.lock"
 )
 
 // packageNamePattern 固定内容包的可移植 ASCII 名称语法，不依赖技能实现。

@@ -13,8 +13,8 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/fxbin/cairn/internal/domain"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 // compactSelectedPrefix 只替换已确认的连续前缀；尾部通过正式恢复路径重建并计入预算。

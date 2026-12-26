@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/fxbin/cairn/internal/app"
+	"github.com/fxbin/yifold/internal/app"
 )
 
 // TaskRecurringReviewHint 仅呈现当前手动验收命中的一个未来审阅窗口。

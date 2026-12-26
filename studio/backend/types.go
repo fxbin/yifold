@@ -8,9 +8,9 @@ package desktop
 import (
 	"time"
 
-	"github.com/fxbin/cairn/internal/app"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 // 本文件定义 GUI 桥接层的稳定 DTO。字段名以 JSON 传输为准，前端 bindings

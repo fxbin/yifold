@@ -8,7 +8,7 @@ package ports
 import (
 	"context"
 
-	"github.com/fxbin/cairn/internal/domain"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 // Journal 定义事件的追加、加载、恢复检索与完整性校验端口。

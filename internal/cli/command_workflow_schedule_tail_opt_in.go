@@ -11,7 +11,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/fxbin/cairn/internal/app"
+	"github.com/fxbin/yifold/internal/app"
 )
 
 // workflowScheduleTailOptIn 提供显式预览、确认、查询及撤销，不复用原首启摘要。

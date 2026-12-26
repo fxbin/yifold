@@ -12,7 +12,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/fxbin/cairn/internal/app/schedule"
+	"github.com/fxbin/yifold/internal/app/schedule"
 )
 
 // workflowSchedulePreview 解析显式输入并展示一次只读模拟。

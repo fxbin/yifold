@@ -1,4 +1,4 @@
-// [INPUT]: Cairn 仓库的显式 PR、Actions 运行编号与源提交。
+// [INPUT]: 绑定的仓库和工作流身份、显式 PR、Actions 运行编号与源提交。
 // [OUTPUT]: GitHub 只读 CI 元数据、可选检查关联与可分类的错误。不会代填 CI 实际检出提交。
 // [POS]: 不执行写请求，不读取授权令牌或签发合并资格。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -118,9 +118,9 @@ type auditActionsRun struct {
 	Pulls                           []premergeAssociation `json:"pull_requests"`
 }
 
-// ObserveCairnPRCI 只读取固定公开仓库和固定工作流的最少元数据。
-func ObserveCairnPRCI(ctx context.Context, pull, run uint64, head string) (PRCIObservation, error) {
-	return observeCairnPRCI(ctx, pull, run, head, nil, nil)
+// ObserveYiFoldPRCI 只读取固定公开仓库和固定工作流的最少元数据。
+func ObserveYiFoldPRCI(ctx context.Context, pull, run uint64, head string) (PRCIObservation, error) {
+	return observeYiFoldPRCI(ctx, pull, run, head, nil, nil)
 }
 
 // auditActionsJob 将传输层检查链接与原有观察输出分开。
@@ -130,9 +130,12 @@ type auditActionsJob struct {
 	Steps       json.RawMessage `json:"steps"`
 }
 
-// observeCairnPRCI 在前后身份核对之间运行可选检查观测。
-func observeCairnPRCI(ctx context.Context, pull, run uint64, head string, expected *prCIExpectation, checkRuns func(func(string, any) error, auditPullRef, auditActionsRun, []auditActionsJob) error) (PRCIObservation, error) {
+// observeYiFoldPRCI 在前后身份核对之间运行可选检查观测。
+func observeYiFoldPRCI(ctx context.Context, pull, run uint64, head string, expected *prCIExpectation, checkRuns func(func(string, any) error, auditPullRef, auditActionsRun, []auditActionsJob) error) (PRCIObservation, error) {
 	var zero PRCIObservation
+	if yifoldPRRepositoryID == 0 || prReviewWorkflowID == 0 {
+		return zero, prCIError{ErrPRCIUnverified, "YiFold GitHub repository or workflow identity is not bound"}
+	}
 	if pull == 0 || run == 0 || !ValidGitObject(head) {
 		return zero, prCIError{ErrPRCIUnverified, "invalid PR, run, or expected head"}
 	}
@@ -142,13 +145,13 @@ func observeCairnPRCI(ctx context.Context, pull, run uint64, head string, expect
 	defer transport.CloseIdleConnections()
 	client := http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	get := func(endpoint string, target any) error {
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://api.github.com/repos/fxbin/cairn/"+endpoint, nil)
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://api.github.com/repos/fxbin/yifold/"+endpoint, nil)
 		if err != nil {
 			return prCIError{ErrPRCIUnverified, "invalid GitHub metadata request"}
 		}
 		req.Header.Set("Accept", "application/vnd.github+json")
 		req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
-		req.Header.Set("User-Agent", "Cairn read-only PR CI observer")
+		req.Header.Set("User-Agent", "YiFold read-only PR CI observer")
 		response, err := client.Do(req)
 		if err != nil {
 			return prCIReadError(err, "GitHub metadata request failed")
@@ -270,7 +273,7 @@ func validateAuditRun(pr auditPullRef, rr auditActionsRun, pull, run uint64, hea
 		return prCIError{ErrPRCIUnverified, mismatch}
 	}
 	if pr.Number != pull || pr.Head.SHA != head || pr.Head.Repo.FullName != Repository || pr.Base.Repo.FullName != Repository ||
-		rr.ID != run || rr.Workflow != 399372773 || rr.Head != head || rr.Event != "pull_request" || rr.Path != prAuditWorkflow || rr.Repository.FullName != Repository {
+		rr.ID != run || rr.Workflow != prReviewWorkflowID || rr.Head != head || rr.Event != "pull_request" || rr.Path != prAuditWorkflow || rr.Repository.FullName != Repository {
 		return prCIError{ErrPRCIStale, mismatch}
 	}
 	if len(rr.Pulls) == 0 {

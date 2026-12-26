@@ -9,14 +9,14 @@ import (
 	"time"
 
 	"encoding/json"
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/contract"
 	"net/http"
 	"net/http/httptest"
 )
 
 // TestWebSearchRejectsInvalid 锁定空查询与未配置端点失败关闭。
 func TestWebSearchRejectsInvalid(t *testing.T) {
-	if (WebSearch{}).Execute(context.Background(), json.RawMessage(`{"query":"cairn"}`)).OK {
+	if (WebSearch{}).Execute(context.Background(), json.RawMessage(`{"query":"yifold"}`)).OK {
 		t.Fatal("未配置端点应失败")
 	}
 	if (WebSearch{Endpoint: "https://example.com/search"}).Execute(context.Background(), json.RawMessage(`{"query":""}`)).OK {

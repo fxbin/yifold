@@ -20,7 +20,7 @@ import (
 func TestProviderProbeBoundedAttempts(t *testing.T) {
 	for _, limit := range []int{2, 20} {
 		t.Run(strconv.Itoa(limit), func(t *testing.T) {
-			t.Setenv("CAIRN_PROBE_KEY", "test-credential")
+			t.Setenv("YIFOLD_PROBE_KEY", "test-credential")
 			var calls atomic.Int32
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				n := calls.Add(1)

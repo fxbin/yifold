@@ -9,7 +9,7 @@ package mcp
 
 import (
 	"encoding/json"
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 // QuiescenceSource 只查询本次资源，不建立连接或触发释放。
@@ -32,7 +32,7 @@ func (lifecycle *Lifecycle) QuiescenceOperation() contract.LifecycleOperation {
 		return contract.LifecycleOperation{}
 	}
 	return contract.LifecycleOperation{
-		ToolName: contract.MCPQuiesceTool, Arguments: json.RawMessage(`{}`), CallIDPrefix: "cairn-mcp-close-",
+		ToolName: contract.MCPQuiesceTool, Arguments: json.RawMessage(`{}`), CallIDPrefix: "yifold-mcp-close-",
 		PendingOperationReason: "MCP lifecycle cleanup requires the pending operation to be reconciled first",
 		DeniedReason:           "MCP lifecycle cleanup must only release owned resources",
 		UnconfirmedReason:      "MCP session cleanup could not be confirmed",

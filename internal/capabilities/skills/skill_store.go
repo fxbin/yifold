@@ -14,7 +14,7 @@ import (
 	"path/filepath"
 )
 
-// SkillStore 只管理 Cairn 原生技能目录；共享目录保持外部管理。
+// SkillStore 只管理 YiFold 原生技能目录；共享目录保持外部管理。
 type SkillStore struct {
 	Root        string
 	openPackage PackageViewFactory
@@ -48,7 +48,7 @@ func (store SkillStore) open() (*os.Root, StoreLock, error) {
 	if err != nil {
 		return nil, nil, errors.New("open skill store failed")
 	}
-	lockPath, _, err := view.Resolve(".cairn-skills.lock")
+	lockPath, _, err := view.Resolve(".yifold-skills.lock")
 	if err != nil {
 		return nil, nil, errors.New("invalid skill store lock")
 	}

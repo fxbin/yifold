@@ -11,7 +11,7 @@ import (
 	"encoding/json"
 	"time"
 
-	"github.com/fxbin/cairn/internal/app"
+	"github.com/fxbin/yifold/internal/app"
 )
 
 // builderRehearsalOutcomeLimit 限定最多八个步骤的草案中非人工步骤的数量。

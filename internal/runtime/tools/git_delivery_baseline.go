@@ -127,7 +127,7 @@ func protectedManifestDigest(entries map[string]projectedTreeEntry) (string, err
 	}
 	sort.Strings(paths)
 	h := sha256.New()
-	h.Write([]byte("cairn/protected-manifest/v1\x00"))
+	h.Write([]byte("yifold/protected-manifest/v1\x00"))
 	for _, path := range paths {
 		entry := entries[path]
 		h.Write([]byte(path + "\x00" + entry.mode + "\x00" + entry.oid + "\x00"))

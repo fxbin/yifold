@@ -10,7 +10,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/fxbin/cairn/internal/app"
+	"github.com/fxbin/yifold/internal/app"
 )
 
 // taskReplanGoalSequence 默认替换未完成后缀；显式追加模式只用于全批验收后补充原目标缺项。

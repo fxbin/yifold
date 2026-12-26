@@ -58,7 +58,7 @@ func (registration ScheduleRegistration) Validate() error {
 
 // ScheduleDispatchWorkflowID 用可重现且与手工工作流分离的方式绑定同一次领取的实例身份。
 func ScheduleDispatchWorkflowID(digest string, claimedAt time.Time) ID {
-	key := "cairn-schedule-workflow-id-v1\x00" + digest + "\x00" + claimedAt.UTC().Format(time.RFC3339Nano)
+	key := "yifold-schedule-workflow-id-v1\x00" + digest + "\x00" + claimedAt.UTC().Format(time.RFC3339Nano)
 	return ID(fmt.Sprintf("%s%x", scheduleDispatchWorkflowPrefix, sha256.Sum256([]byte(key))))
 }
 

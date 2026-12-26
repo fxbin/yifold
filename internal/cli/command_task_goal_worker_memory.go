@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fxbin/cairn/internal/app"
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 // goalWorkerMemoryFlags 只收集本次明确选择的单一历史来源和标准，首启还要求正好一个精确参考摘要。

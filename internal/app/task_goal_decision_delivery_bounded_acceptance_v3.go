@@ -18,13 +18,13 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/capabilities/task"
-	tasksqlite "github.com/fxbin/cairn/internal/capabilities/task/sqlite"
-	"github.com/fxbin/cairn/internal/capabilities/workflow"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/domain"
-	"github.com/fxbin/cairn/internal/runtime/artifact"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/capabilities/task"
+	tasksqlite "github.com/fxbin/yifold/internal/capabilities/task/sqlite"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/runtime/artifact"
 )
 
 // WorkerDecisionThroughReviewBoundedAcceptanceRunV3 仅显示实际已验证 Run 锚点和次数，不携带模型消息、工具参数或凭据。
@@ -112,7 +112,7 @@ type WorkerDecisionThroughReviewBoundedAcceptanceResultV3 struct {
 // decisionThroughReviewBoundedAcceptanceDigestV3 固定只读完整审阅而不包含自身摘要。
 func decisionThroughReviewBoundedAcceptanceDigestV3(v WorkerDecisionThroughReviewBoundedAcceptanceReviewV3) (string, error) {
 	v.ReviewDigest = ""
-	return canonicaljson.Fingerprint("cairn-app-worker-decision-through-review-bounded-acceptance-v3", v)
+	return canonicaljson.Fingerprint("yifold-app-worker-decision-through-review-bounded-acceptance-v3", v)
 }
 
 // decisionThroughReviewBoundedAcceptanceDecisionDigestV3 拒绝模糊决定、原证据替换和不合法的人审理由/时间。
@@ -126,7 +126,7 @@ func decisionThroughReviewBoundedAcceptanceDecisionDigestV3(v WorkerDecisionThro
 		!v.AcceptedAt.After(r.PriorTaskUpdatedAt) || v.AcceptedAt.Before(r.ReviewerTerminalAt) {
 		return "", ErrTaskConflict
 	}
-	return canonicaljson.Fingerprint("cairn-app-worker-decision-through-review-bounded-acceptance-decision-v3", v)
+	return canonicaljson.Fingerprint("yifold-app-worker-decision-through-review-bounded-acceptance-decision-v3", v)
 }
 
 // decisionThroughReviewBoundedAcceptanceReceiptV3 只把已核实际审阅及明确选择转为专属 Task 行凭据。
@@ -160,7 +160,7 @@ func (service Service) decisionThroughReviewBoundedAcceptanceHostV3(ctx context.
 	}
 	s := r.Snapshot
 	if s == nil || s.HeadSeq != 29 || s.HeadHash != ev.HeadHash || s.WorkflowID != ev.WorkflowID || s.Created.ExecutionDigest != ev.ExecutionDigest || s.Created.IdentityV3(s.WorkspaceHash) != a.Review.Identity || s.Created.GrantPin != ev.GrantPin ||
-		s.Created.HostLaunch.LaunchSHA256 != taskParallelEvidenceDigestV2([]byte("cairn-host-launch-v1:"+hostID)) || s.Created.HostLaunch.PreparedRevision != 2 {
+		s.Created.HostLaunch.LaunchSHA256 != taskParallelEvidenceDigestV2([]byte("yifold-host-launch-v1:"+hostID)) || s.Created.HostLaunch.PreparedRevision != 2 {
 		return zero, ErrTaskUnverified
 	}
 	status, e := service.InspectRuntimeHostService(ctx, a.Scope.Workspace, a.Scope.StateDir, hostID, 0)
@@ -269,7 +269,7 @@ func (service Service) decisionThroughReviewBoundedAcceptanceProofV3(ctx context
 	if e != nil || run.ID != rr.RunID || run.State != domain.RunCompleted || !run.Terminal() || last.Type != domain.EventRunCompleted || decisionDeliveryAnchorV1(last) != rr.RunHead || last.OccurredAt.IsZero() {
 		return zero, ErrTaskUnverified
 	}
-	proofDigest, e := canonicaljson.Fingerprint("cairn-app-worker-decision-through-review-bounded-execution-proof-v3", ev)
+	proofDigest, e := canonicaljson.Fingerprint("yifold-app-worker-decision-through-review-bounded-execution-proof-v3", ev)
 	if e != nil {
 		return zero, e
 	}

@@ -12,9 +12,9 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/app"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 // DirectoryPicker 由桌面入口注入原生目录选择对话框；desktop 包不依赖 Wails。
@@ -72,7 +72,7 @@ func (api *API) Health(_ context.Context) (HealthResult, error) {
 	userRoot, _ := userConfigRoot()
 	return HealthResult{
 		OK:        true,
-		AppName:   "Cairn",
+		AppName:   "YiFold",
 		Version:   "0.1.0",
 		GoVersion: runtime.Version(),
 		UserRoot:  userRoot,

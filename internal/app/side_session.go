@@ -19,11 +19,11 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/domain"
-	"github.com/fxbin/cairn/internal/ports"
-	"github.com/fxbin/cairn/internal/runtime/artifact"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/ports"
+	"github.com/fxbin/yifold/internal/runtime/artifact"
 )
 
 const (
@@ -461,7 +461,7 @@ type sideSessionObservation struct{}
 
 // Observation 返回固定的无工作区观察标记，用于既有验证及恢复事件。
 func (sideSessionObservation) Observation() (string, error) {
-	return contract.ProjectInstructionDigest([]byte("cairn:side-session:no-workspace-observation:v1")), nil
+	return contract.ProjectInstructionDigest([]byte("yifold:side-session:no-workspace-observation:v1")), nil
 }
 
 // runAdmissionStateDir 保护隔离入口，按宿主定位已有的 Provider 准入证据。

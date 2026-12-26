@@ -10,7 +10,7 @@ package app
 import (
 	"errors"
 
-	"github.com/fxbin/cairn/internal/app/internal/verification"
+	"github.com/fxbin/yifold/internal/app/internal/verification"
 )
 
 // ValidatedFindings 只以已确认且阻塞的发现驱动返工。

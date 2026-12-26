@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fxbin/cairn/internal/app"
+	"github.com/fxbin/yifold/internal/app"
 )
 
 // memoryCaptureTask 在无确认时仅预览；精确确认后复用已验收任务关联的审查 Run。
@@ -42,7 +42,7 @@ func (command Command) memoryCaptureTask(ctx context.Context, args []string) int
 		if flags.jsonOutput {
 			return command.writeJSONOutput(label, result)
 		}
-		fmt.Fprintf(command.Stdout, "Review Run memory candidate: %s (%s); inspect: cairn memory inspect <id> with the same workspace and state directory. No automatic injection or promotion.\n", result.ID, result.Status)
+		fmt.Fprintf(command.Stdout, "Review Run memory candidate: %s (%s); inspect: yifold memory inspect <id> with the same workspace and state directory. No automatic injection or promotion.\n", result.ID, result.Status)
 		return ExitOK
 	}
 	view, err := command.Service.PreviewTaskMemory(ctx, scope, selection)
@@ -76,10 +76,10 @@ func (command Command) taskMemoryStatus(ctx context.Context, scope app.TaskScope
 		fmt.Fprintf(command.Stdout, "候选 %s；到期 %s\n", view.CandidateID, view.ExpiresAt.Format(time.RFC3339Nano))
 	}
 	if view.Status == app.TaskMemoryUncaptured {
-		fmt.Fprintf(command.Stdout, "可先预览：cairn memory capture-task %q --task-revision %d --criterion-id %q --workspace <目录> --state-dir <目录>。仅确认审阅摘要才写入。\n", view.TaskID, view.TaskRevision, view.PassedCriterionIDs[0])
+		fmt.Fprintf(command.Stdout, "可先预览：yifold memory capture-task %q --task-revision %d --criterion-id %q --workspace <目录> --state-dir <目录>。仅确认审阅摘要才写入。\n", view.TaskID, view.TaskRevision, view.PassedCriterionIDs[0])
 	}
 	if view.Status == "active" && len(view.PassedCriterionIDs) > 0 {
-		fmt.Fprintf(command.Stdout, "仅作历史参考：cairn memory review-task %q --task-revision %d --criterion-id %q --workspace <目录> --state-dir <目录>。\n", view.TaskID, view.TaskRevision, view.PassedCriterionIDs[0])
+		fmt.Fprintf(command.Stdout, "仅作历史参考：yifold memory review-task %q --task-revision %d --criterion-id %q --workspace <目录> --state-dir <目录>。\n", view.TaskID, view.TaskRevision, view.PassedCriterionIDs[0])
 	}
 	return ExitOK
 }

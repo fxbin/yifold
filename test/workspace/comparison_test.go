@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 // scenarioEnv 是一次对照场景的环境：后端、交付目标版本与元数据位置。
@@ -134,7 +134,7 @@ func assertBackendContract(t *testing.T, backend branchBackend, isolated bool) {
 
 // TestWorkspaceBackendComparison 对照共享目录与 Git worktree 两种后端，在
 // 串行与并行分支、同文件冲突、目标漂移、疑似机密、失败回滚与交付六个维度
-// 上采集实测数据。报告默认打印到测试日志，设置了 CAIRN_WORKSPACE_REPORT 时
+// 上采集实测数据。报告默认打印到测试日志，设置了 YIFOLD_WORKSPACE_REPORT 时
 // 额外写入 JSON 文件。
 func TestWorkspaceBackendComparison(t *testing.T) {
 	report := comparisonReport{Environment: runtimeInfo()}
@@ -687,14 +687,14 @@ func containsString(values []string, target string) bool {
 }
 
 // writeComparisonReport 输出对照报告：默认打印到测试日志，设置了环境变量
-// CAIRN_WORKSPACE_REPORT 时额外写入 JSON 文件。
+// YIFOLD_WORKSPACE_REPORT 时额外写入 JSON 文件。
 func writeComparisonReport(t *testing.T, report comparisonReport) {
 	t.Helper()
 	encoded, err := json.MarshalIndent(report, "", "  ")
 	if err != nil {
 		t.Fatalf("encode comparison report: %v", err)
 	}
-	if path := os.Getenv("CAIRN_WORKSPACE_REPORT"); path != "" {
+	if path := os.Getenv("YIFOLD_WORKSPACE_REPORT"); path != "" {
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			t.Fatalf("create report directory: %v", err)
 		}

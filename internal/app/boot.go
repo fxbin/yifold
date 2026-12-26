@@ -3,7 +3,7 @@
 // [POS]: 唯一组合根；钩子校验先于运行资源创建。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Package app 装配面向 CLI 的 Cairn 运行、恢复与诊断用例。
+// Package app 装配面向 CLI 的 YiFold 运行、恢复与诊断用例。
 package app
 
 import (
@@ -11,21 +11,21 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/fxbin/cairn/internal/adapters/journal/sqlite"
-	"github.com/fxbin/cairn/internal/adapters/mcpclient"
-	"github.com/fxbin/cairn/internal/capabilities/hooks"
-	mcpcapability "github.com/fxbin/cairn/internal/capabilities/mcp"
-	"github.com/fxbin/cairn/internal/capabilities/skills"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/core/agent"
-	"github.com/fxbin/cairn/internal/domain"
-	"github.com/fxbin/cairn/internal/ports"
-	"github.com/fxbin/cairn/internal/runtime/artifact"
-	"github.com/fxbin/cairn/internal/runtime/lock"
-	"github.com/fxbin/cairn/internal/runtime/policy"
-	"github.com/fxbin/cairn/internal/runtime/processowner"
-	"github.com/fxbin/cairn/internal/runtime/tools"
+	"github.com/fxbin/yifold/internal/adapters/journal/sqlite"
+	"github.com/fxbin/yifold/internal/adapters/mcpclient"
+	"github.com/fxbin/yifold/internal/capabilities/hooks"
+	mcpcapability "github.com/fxbin/yifold/internal/capabilities/mcp"
+	"github.com/fxbin/yifold/internal/capabilities/skills"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/core/agent"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/ports"
+	"github.com/fxbin/yifold/internal/runtime/artifact"
+	"github.com/fxbin/yifold/internal/runtime/lock"
+	"github.com/fxbin/yifold/internal/runtime/policy"
+	"github.com/fxbin/yifold/internal/runtime/processowner"
+	"github.com/fxbin/yifold/internal/runtime/tools"
 )
 
 // assembledToolRegistry 是应用装配、子工具收窄与冻结身份共用的工具视图。

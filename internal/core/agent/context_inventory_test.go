@@ -11,9 +11,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fxbin/cairn/internal/capabilities/workbench/coding"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/capabilities/workbench/coding"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 // inventoryReadMessages 构造配对回执；覆盖范围只来自回执元数据，正文不参与清单。

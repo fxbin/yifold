@@ -13,7 +13,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/canonicaljson"
 )
 
 const (
@@ -70,7 +70,7 @@ func (d AgentDefinition) Resolve(available ...AgentCapability) (AgentDefinition,
 
 // Fingerprint 为已解析定义生成摘要，绑定版本、角色和能力集合。
 func (d AgentDefinition) Fingerprint() string {
-	digest, err := canonicaljson.Fingerprint("cairn-agent-definition-v1", d)
+	digest, err := canonicaljson.Fingerprint("yifold-agent-definition-v1", d)
 	if err != nil {
 		panic(err)
 	}

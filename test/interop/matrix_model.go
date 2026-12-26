@@ -6,7 +6,7 @@ import (
 )
 
 // Capability 是兼容性矩阵的一行：把外部 Agent CLI 当作外层 Harness 时，
-// Cairn 需要与它对齐的能力面。取值与验收口径一一对应。
+// YiFold 需要与它对齐的能力面。取值与验收口径一一对应。
 type Capability string
 
 const (
@@ -43,7 +43,7 @@ func AllCapabilities() []Capability {
 }
 
 // EdgeScenario 是矩阵必须额外覆盖的边界场景：它们决定外层 Harness 的失败
-// 形态是否可被 Cairn 的 Event Journal 完整表达。
+// 形态是否可被 YiFold 的 Event Journal 完整表达。
 type EdgeScenario string
 
 const (

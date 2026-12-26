@@ -11,7 +11,7 @@ import (
 	"encoding/hex"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 // parallelMaxOutputArtifact 与原工作流依赖读取的 8*32 KiB 上限一致。

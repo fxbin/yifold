@@ -12,14 +12,14 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/fxbin/cairn/internal/adapters/provider/anthropicmessages"
-	"github.com/fxbin/cairn/internal/adapters/provider/geminigen"
-	"github.com/fxbin/cairn/internal/adapters/provider/openaicompat"
-	"github.com/fxbin/cairn/internal/adapters/provider/openairesponses"
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/ports"
-	"github.com/fxbin/cairn/internal/runtime/provider"
+	"github.com/fxbin/yifold/internal/adapters/provider/anthropicmessages"
+	"github.com/fxbin/yifold/internal/adapters/provider/geminigen"
+	"github.com/fxbin/yifold/internal/adapters/provider/openaicompat"
+	"github.com/fxbin/yifold/internal/adapters/provider/openairesponses"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/ports"
+	"github.com/fxbin/yifold/internal/runtime/provider"
 )
 
 // 时失败关闭校验；显式生成参数原样透传，不在此层引入默认值。

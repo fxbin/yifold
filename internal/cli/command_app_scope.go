@@ -12,7 +12,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/config"
+	"github.com/fxbin/yifold/internal/config"
 )
 
 // appCommandFlags 保存单个子命令的作用域旗标和参数集。
@@ -33,7 +33,7 @@ func (command Command) appFlags(label, signature string) *appCommandFlags {
 	flags.StringVar(&flags.configPath, "config", "", "configuration path")
 	flags.BoolVar(&flags.jsonOutput, "json", false, "write NDJSON to stdout")
 	flags.Usage = func() {
-		fmt.Fprintf(command.Stderr, "Usage: cairn %s %s\n", label, signature)
+		fmt.Fprintf(command.Stderr, "Usage: yifold %s %s\n", label, signature)
 		flags.PrintDefaults()
 	}
 	return flags

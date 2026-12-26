@@ -3,7 +3,7 @@
 // [POS]: 个人助手只使用明确装配的对话材料。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// session.go 实现会话前情卡的确定性投影与自动装配（ADR-0018）：由上一
+// session.go 实现会话前情卡的确定性投影与自动装配：由上一
 // run 的已持久化事件生成可复现、可审计的前情文本，内容寻址落制品库并随
 // 创建事件引用。投影不调用模型、不含密钥与任务正文以外的敏感内容。
 //
@@ -18,11 +18,11 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/config"
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/domain"
-	"github.com/fxbin/cairn/internal/ports"
-	"github.com/fxbin/cairn/internal/runtime/artifact"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/ports"
+	"github.com/fxbin/yifold/internal/runtime/artifact"
 )
 
 // priorContextResponseLimit 是前情卡最终回复段落的字符上限；完整回复以事

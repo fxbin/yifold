@@ -8,7 +8,7 @@
 // Author: fxbin
 package main
 
-import desktop "github.com/fxbin/cairn/studio/backend"
+import desktop "github.com/fxbin/yifold/studio/backend"
 
 // newStudioService 在 server 模式保留默认未启用状态。
 func newStudioService(api *desktop.API) *desktop.Service {

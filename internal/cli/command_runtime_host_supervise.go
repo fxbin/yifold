@@ -16,7 +16,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fxbin/cairn/internal/app"
+	"github.com/fxbin/yifold/internal/app"
 )
 
 const (
@@ -132,7 +132,7 @@ func (command Command) checkHostSupervisorBatch(ctx context.Context, label strin
 			} else if errors.Is(err, app.ErrConfigDrift) {
 				hint = "compare the current configuration with the frozen binding"
 			}
-			if _, writeErr := fmt.Fprintf(command.Stderr, "%s: slot %d task %s failed preflight: %s; inspect with cairn task get %s using the same --workspace, --state-dir and config\n", label, i+1, entry.Task, hint, entry.Task); writeErr != nil {
+			if _, writeErr := fmt.Fprintf(command.Stderr, "%s: slot %d task %s failed preflight: %s; inspect with yifold task get %s using the same --workspace, --state-dir and config\n", label, i+1, entry.Task, hint, entry.Task); writeErr != nil {
 				return ExitFailed
 			}
 			continue

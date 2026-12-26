@@ -11,8 +11,8 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/fxbin/cairn/internal/app"
-	"github.com/fxbin/cairn/internal/ports"
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 // 本文件把内部错误映射为前端稳定错误码，确保审批唤醒与失败关闭语义可被 UI

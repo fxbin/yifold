@@ -1,6 +1,6 @@
 // [INPUT]: 有效配置、助手定义和本次只读授权。
 // [OUTPUT]: 运行身份摘要。
-// [POS]: 缺少定义时保留旧指纹。
+// [POS]: 使用 YiFold 配置域。缺省的助手字段不参与编码。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // v4 冻结配置指纹。
@@ -14,8 +14,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/fxbin/cairn/internal/contract"
-	"github.com/fxbin/cairn/internal/runtime/provider"
+	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/runtime/provider"
 )
 
 // fingerprintView 固定执行配置的编码顺序。
@@ -104,7 +104,7 @@ func (config Config) Fingerprint() string {
 	if err != nil {
 		panic(err)
 	}
-	digest := sha256.Sum256(append([]byte("cairn-config-fingerprint-v4\x00"), encoded...))
+	digest := sha256.Sum256(append([]byte("yifold-config-fingerprint-v4\x00"), encoded...))
 	return "sha256:" + hex.EncodeToString(digest[:])
 }
 

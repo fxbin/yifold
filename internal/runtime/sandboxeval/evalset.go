@@ -8,8 +8,8 @@ import (
 	"fmt"
 	"sort"
 
-	"github.com/fxbin/cairn/internal/canonicaljson"
-	"github.com/fxbin/cairn/internal/contract"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 // evalSetSchemaVersion 与 comparatorContractSchemaVersion 分别是 EvalSet 与比较器合同
@@ -33,7 +33,7 @@ const (
 )
 
 // evalSetFingerprintPrefix 是 EvalSet 指纹的版本化域前缀。
-const evalSetFingerprintPrefix = "cairn-eval-set-v1"
+const evalSetFingerprintPrefix = "yifold-eval-set-v1"
 
 // buildIdentityCleanMarker 是构建身份"干净"的合同取值；工作树不干净时
 // 禁止创建 EvalSet。
@@ -44,7 +44,7 @@ const buildIdentityCleanMarker = "false"
 // variant → baseline，同一 pair 必须相邻。
 const PairOrderAlternating = "alternating"
 
-// 比较器的万分比整数阈值与改善模式常量；全部取值逐条来自 ADR-0012 并在
+// 比较器的万分比整数阈值与改善模式常量；全部取值在
 // 测试中锁值，禁止在评测后调整。判定执行函数属于后续批次。
 const (
 	// comparatorCostPassBasisPoints 承载 §5.3 第 7 条成本通过门：
@@ -131,7 +131,7 @@ type ExecutionSchedule struct {
 	PairOrder       string `json:"pair_order"`
 }
 
-// EvalBuildIdentity 是参与指纹的 Cairn 构建身份：dirty 必须为 false，
+// EvalBuildIdentity 是参与指纹的 YiFold 构建身份：dirty 必须为 false，
 // revision 只作解释信息，完整身份由 fingerprint 钉住。
 type EvalBuildIdentity struct {
 	Revision    string `json:"revision"`
@@ -153,7 +153,7 @@ type EvalSet struct {
 	BaselineConfigFingerprint   string                          `json:"baseline_config_fingerprint"`
 	VariantConfigFingerprint    string                          `json:"variant_config_fingerprint"`
 	ResolvedExecutionPlanDigest string                          `json:"resolved_execution_plan_digest"`
-	BuildIdentity               EvalBuildIdentity               `json:"cairn_build_identity"`
+	BuildIdentity               EvalBuildIdentity               `json:"yifold_build_identity"`
 	ToolRegistryFingerprint     string                          `json:"tool_registry_fingerprint"`
 	ProviderRequestProfile      contract.ProviderRequestProfile `json:"provider_request_profile"`
 	PricingSnapshot             contract.PricingSnapshot        `json:"pricing_snapshot"`
