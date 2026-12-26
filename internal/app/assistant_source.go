@@ -13,7 +13,6 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/fxbin/yifold/internal/canonicaljson"
 	"github.com/fxbin/yifold/internal/capabilities/personal"
 	"github.com/fxbin/yifold/internal/contract"
 	"github.com/fxbin/yifold/internal/runtime/tools"
@@ -25,11 +24,12 @@ type DiscoverySource struct {
 	Export                  io.Reader
 }
 
-// SourceExcerpt 仅含会写入记忆的单条材料与校验摘要。重复确认不延长有效期。
+// SourceExcerpt 的读取时间不参与确认摘要。重复确认不延长有效期。
 type SourceExcerpt struct {
-	Entry    PersonalEntry `json:"entry"`
-	Digest   string        `json:"digest"`
-	RecordID string        `json:"record_id,omitempty"`
+	ObservedAt time.Time     `json:"observed_at"`
+	Entry      PersonalEntry `json:"entry"`
+	Digest     string        `json:"digest"`
+	RecordID   string        `json:"record_id,omitempty"`
 }
 
 // ReadDiscoverySource 从首个匹配位置提取单行。确认绑定角色、类型、出处及实际保存的文字。
@@ -87,8 +87,9 @@ func (Service) ReadDiscoverySource(ctx context.Context, state string, s Discover
 	if err != nil {
 		return result, err
 	}
+	result.ObservedAt = time.Now().UTC()
 	result.Entry = entry
-	result.Digest, err = canonicaljson.Fingerprint("explorer-source-v1-"+agent.Fingerprint(), entry)
+	result.Digest, err = signalDigest(agent.Fingerprint(), entry)
 	if err != nil || confirm == "" {
 		return result, err
 	}

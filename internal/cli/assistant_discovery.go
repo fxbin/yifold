@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"time"
 
 	"github.com/fxbin/yifold/internal/app"
 	"github.com/fxbin/yifold/internal/config"
@@ -18,11 +19,15 @@ import (
 
 const discoveryUsage = `机会探索
   yifold assistant discover source --kind case|signal|counterexample (--url <公开 HTTPS 地址> | --stdin --source <出处>) [--match <起始文字>] [--confirm <摘录摘要>]
+  yifold assistant discover watch --url <公开 HTTPS 地址> [--match <起始文字>] --every 1h --for 8h --checks 8
+  yifold assistant discover outcome --id <探索编号> --workspace <目录> --decision continue|hold|stop --minutes <分钟> --text <观察> --source <出处> [--confirm <候选摘要>]
   yifold assistant discover preview [--trial <试验名>]
   yifold assistant discover run --allow memory --confirm <材料摘要> [--trial <试验名>] [--config <文件>]
   yifold assistant discover report --id <探索编号>
   yifold assistant discover adopt --id <探索编号> --pick 1|2 --confirm <报告摘要> --workspace <目录>
 
+watch 前台跟踪一条公开信号，首次及变化时输出，不入库。用 source --kind signal 重新确认。
+outcome 复盘已立项的实验，确认后记作信号或反例，不改变任务验收状态。
 source 每次重新读取，只有确认摘录后才保存。不会访问模型。
 preview 离线选取 explorer 角色最新的意愿、约束、案例、信号和反例。
 run 将这份材料发给配置的模型，最多两次单轮请求，可能收费。重复试验不会自动重派。
@@ -44,11 +49,28 @@ func (command Command) assistantDiscovery(ctx context.Context, args []string, in
 	var trial, id, allow, confirm, path, workspace string
 	var pick int
 	var source app.DiscoverySource
+	var watch app.SignalWatch
+	var outcome app.ExperimentOutcome
 	var stdin bool
 	switch action {
 	case "help", "--help", "-h":
 		fmt.Fprint(command.Stdout, discoveryUsage)
 		return ExitOK
+	case "watch":
+		watch.Source.Kind = "signal"
+		flags.StringVar(&watch.Source.URL, "url", "", "单个公开 HTTPS 地址")
+		flags.StringVar(&watch.Source.Match, "match", "", "定位词")
+		flags.DurationVar(&watch.Every, "every", 0, "检查间隔")
+		flags.DurationVar(&watch.Duration, "for", 0, "前台时长")
+		flags.IntVar(&watch.Checks, "checks", 0, "检查上限")
+	case "outcome":
+		flags.StringVar(&outcome.ID, "id", "", "探索编号")
+		flags.StringVar(&outcome.Workspace, "workspace", "", "原工作区")
+		flags.StringVar(&outcome.Decision, "decision", "", "continue、hold 或 stop")
+		flags.StringVar(&outcome.Text, "text", "", "实际观察")
+		flags.StringVar(&outcome.Source, "source", "", "观察出处")
+		flags.IntVar(&outcome.Minutes, "minutes", 0, "实际耗时（分钟）")
+		flags.StringVar(&confirm, "confirm", "", "确认复盘")
 	case "source":
 		flags.StringVar(&source.Kind, "kind", "", "材料类型")
 		flags.StringVar(&source.URL, "url", "", "公开 HTTPS 地址")
@@ -86,7 +108,7 @@ func (command Command) assistantDiscovery(ctx context.Context, args []string, in
 			invalid = true
 		}
 	})
-	if invalid || action == "run" && (allow != "memory" || confirm == "") || action == "adopt" && (pick < 1 || pick > 2 || workspace == "" || confirm == "") || flags.Lookup("id") != nil && id == "" {
+	if invalid || action == "run" && (allow != "memory" || confirm == "") || action == "adopt" && (pick < 1 || pick > 2 || workspace == "" || confirm == "") || flags.Lookup("id") != nil && id == "" && outcome.ID == "" {
 		flags.Usage()
 		return ExitUsage
 	}
@@ -97,6 +119,22 @@ func (command Command) assistantDiscovery(ctx context.Context, args []string, in
 	var report app.DiscoveryReport
 	var err error
 	switch action {
+	case "watch":
+		err = command.Service.WatchSignals(ctx, watch, func(item app.SourceExcerpt) error {
+			if *jsonOut {
+				return writeJSONChecked(command.Stdout, item)
+			}
+			_, err := fmt.Fprintf(command.Stdout, "%s 待核对信号 %s\n%s\n摘录摘要 %s\n", item.ObservedAt.Local().Format(time.RFC3339), item.Entry.Source, item.Entry.Text, item.Digest)
+			return err
+		})
+		if err != nil {
+			return command.assistantError(err)
+		}
+		return ExitOK
+	case "outcome":
+		outcome.StateDir = *state
+		v, e := command.Service.ReviewOutcome(ctx, outcome, confirm)
+		return command.writeMemoryReview(v, e, *jsonOut)
 	case "source":
 		if stdin && source.URL != "" {
 			flags.Usage()

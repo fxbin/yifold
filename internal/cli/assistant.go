@@ -24,6 +24,10 @@ const assistantUsage = `个人助手 · 单独保存会话，不加载当前项�
   yifold assistant agents [--json]
   yifold assistant [chat] [--session <id>] [--agent <角色>] [--allow memory,todo,calendar,reminder]
   yifold assistant memory add|list|forget --agent <角色> [--kind intent|preference|constraint|background|case|signal|counterexample] [--text <文字>] [--source <出处>] [--ttl 720h] [--id <编号>]
+  yifold assistant memory candidates --agent <角色> --session <会话> [--include-reviewed] [--before <运行编号>]
+  yifold assistant memory skip --agent <角色> --session <会话> --run <轮次>
+  yifold assistant memory learn --agent <角色> --session <会话> --run <轮次> [--replace <同类编号>] [--confirm <候选摘要>]
+  yifold assistant memory correct --agent <角色> --id <编号> --text <更正内容> [--confirm <候选摘要>]
   yifold assistant todo add|list|done|remove [--text <事项>] [--at <截止时间>] [--id <编号>]
   yifold assistant calendar add|list|cancel|remove [--text <事件>] [--at <开始时间>] [--until <结束时间>] [--id <编号>]
   yifold assistant reminder add|list|dismiss|remove [--text <提醒>] [--at <提醒时间>] [--id <编号>]
@@ -146,7 +150,7 @@ func (command Command) assistant(ctx context.Context, args []string, in io.Reade
 		case "brief", "mandate":
 			return command.assistantMandate(ctx, args)
 		case "agents", "memory", "todo", "calendar", "reminder", "today":
-			return command.personalCommand(args)
+			return command.personalCommand(ctx, args)
 		}
 	}
 	f, err := command.parseAssistant(args)

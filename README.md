@@ -109,6 +109,25 @@ provider:
 
 每条记忆默认有效 30 天，最长 90 天。到期停止召回，同分区下次新增时清理。`memory list --all` 可查看仍保留的过期条目。`forget` 移除本地记忆，不改写已经产生的会话、制品或模型回复。若曾在旧对话中提及该内容，请用新会话避免历史引用。
 
+### 从对话核对个人记忆
+
+`candidates` 离线检查指定角色的一段会话，每页最多列出 8 条尚未处理的中文自述，每条附最多 3 条同类记忆供比较。它只检查已完成轮次的用户原话。会话和运行编号见 `assistant list`、`assistant history --session <会话编号> --json`。
+
+```bash
+./yifold assistant memory candidates --agent organizer --session <会话编号>
+./yifold assistant memory skip --agent organizer --session <会话编号> --run <运行编号>
+./yifold assistant memory candidates --agent organizer --session <会话编号> --include-reviewed
+./yifold assistant memory learn --agent organizer --session <会话编号> --run <运行编号>
+./yifold assistant memory learn --agent organizer --session <会话编号> --run <运行编号> --confirm <候选摘要>
+./yifold assistant memory correct --agent organizer --id <记忆编号> --text "我偏好下午安排访谈"
+```
+
+- 识别范围限于“我偏好”“我希望”“我的预算是”等明确句式。问句、多条自述和未识别的表达请手动录入。候选未经核实，模型答复不作个人记忆来源。
+- `learn` 默认新增。替换旧偏好时，预览和确认都加上 `--replace <同类记忆编号>`。直接更正文案用 `correct`，核对后用相同参数再加 `--confirm <候选摘要>`。
+- 替换和更正都会生成新编号，保留原到期时间。更正标记为用户修订，保留原出处。资料发生变化后须重新预览。`forget` 使用新编号。旧会话仍可能引用原话，需排除旧问答时请开新会话。
+- 不想保存的自述可用 `skip` 隐藏。程序在该角色的记忆文件中保留最近 4096 个已处理轮次的来源摘要。忽略、采纳、更正、替换和撤回后的旧自述默认不再出现。超过上限的旧摘要会被淘汰。
+- `--include-reviewed` 可重看已处理且当前没有有效记忆的自述。加上 `--before <本页最后一个运行编号>` 向前翻页。重新采纳仍需预览和确认。
+
 ### 给模型只读权限
 
 问答默认不开放个人记录。下列命令会调用已配置的模型。仅授权本次命令所需的类别。交互模式的授权覆盖本次进程的多轮问答。下次续聊、收尾时再次指定相同的 `--agent` 和 `--allow`。
@@ -120,7 +139,7 @@ provider:
 
 `memory` 在发问时注入最多 8 条有效记忆。意愿和约束优先。日程授权只开放对应的本轮只读工具，每类最多返回 12 项并标明截断。总调用次数受授权工具种类数和配置预算共同限制。模型无法写入、关闭或删除事项。未授权、未查询或资料为空，都不能证明外部事务正常。
 
-### 工作接续与只读委托
+### 工作接续与长期委托
 
 `brief` 离线查看工作接续。它显示待办、已到期的提醒、今天尚未结束的活动、冲突编号以及一项优先处理建议。默认检查 `organizer` 的三类日程。用 `--allow` 缩小范围。查看已有任务时，传入 `--goal <任务编号> --workspace <原目录>`。只指定任务时，不附带个人日程。任务视图可呈现关联工作流的审批、对账和启动记录，不推断宿主仍在运行。
 
@@ -147,6 +166,21 @@ provider:
 - 来源分别标记为 `checked`、`missing`、`unavailable`、`not_requested`。缺失或不可用时返回 `unknown`，仍展示已知事项。只有已核对的范围内没有需处理项才返回 `clear`。过期、撤销、未检查或已错过下次检查时间都不能拿旧结论当现状。
 - 委托检查只保存时间、结果、数量与摘要。用 `status --json` 核对历史。委托不会复制被删除的日程正文。需要重新查看当前事项时运行 `brief`。
 
+### 为逾期待办创建一次提醒
+
+委托默认只读。创建时加上 `--remind-todo`，只授权在这条待办逾期且仍未完成时写一条本地提醒。请选择在委托到期前有明确截止时间的待办。该动作仅接受 `--allow todo`，不能与工作区任务或其他类别混用。
+
+```bash
+./yifold assistant todo list
+./yifold assistant mandate create --title "访谈回访" --allow todo --remind-todo <待办编号> --every 1h --for 24h --checks 24
+./yifold assistant mandate tick --id <委托编号>
+./yifold assistant reminder list --all
+```
+
+`tick`、`watch`、`start` 共用期限和次数。提醒只引用待办编号，不复制待办正文，不向外发送。每份委托最多写一次。撤销委托不会删除已有提醒。删除提醒也不会触发补发。
+
+写入前检查失败时，`blocked` 表示已经扣除本次检查，下一次到期才能再查。写入中断且结果不明时，`status` 显示 `needs_review` 和 `pending`，值守停止。按提醒编号核对 `reminder list --all`，再撤销该委托。核对前不要另建重复委托。
+
 ### 关闭终端后继续检查
 
 在 macOS 或 Linux 上，用已核对的修订启动一个独立进程。它只检查这一项委托。首次查询 `host` 显示 `not_started`，启动后显示 `leased`。持锁只表示宿主占用值守位置。请用 `status` 核对实际检查和最新修订。
@@ -158,6 +192,12 @@ provider:
 ```
 
 关闭终端后继续运行，到期或用完次数即结束。`pause` 或 `revoke` 使旧值守失效。暂停后先 `resume`，再用新修订 `start`。撤销不可恢复。没有收到启动确认时，先查 `host` 和 `status`。若显示 `interrupted` 或 `failed`，核对原因和剩余额度后手动 `start`。进程保留已记录的历史，不补跑错过的周期。重启电脑后不会自启。其他平台可用前台 `watch`。
+
+### 只查看需要处理的委托
+
+运行 `./yifold assistant mandate inbox` 可离线汇总需要核对的事项。加 `--json` 输出结构化清单。该命令和原生 Studio 的「今日关注」共用判断规则。清单只读取委托与宿主回执，不联网、不启动值守、不扣检查次数。
+
+这里会列出未核对的网页变化、失效或暂时不可用的来源、写入结果不明的提醒、后台异常，以及已到期且没有后台持锁的检查。前台 `watch` 不占用后台宿主锁。清单为空只表示没有发现上述情况，无法证明所有来源正常。
 
 ### Studio 今日关注
 
@@ -177,9 +217,43 @@ provider:
 
 仅提交可公开访问且不含密钥的 HTTPS 地址。程序直连公开 IPv4 的标准端口，不用代理、登录信息或重定向，不接受查询参数和片段。若网络使用保留网段，请改用获授权的文本导出。单次读取上限 256 KiB，接受 UTF-8 纯文本、Markdown、CSV、JSON 和静态网页。导出按纯文本处理。合并空白后从首次匹配处取最多 512 字节。确认范围只覆盖显示的摘录和出处。网页内容未经事实核查，保存不会触发模型请求。
 
+### 跟踪一条公开信号
+
+```bash
+./yifold assistant discover watch --url 'https://example.org/' --every 1h --for 8h --checks 8
+./yifold assistant discover source --kind signal --url 'https://example.org/' --confirm <摘录摘要>
+```
+
+首次立即读取，随后按间隔重新读取同一地址，仅首次和摘录变化时输出。可选 `--match`，确认时保留同一定位词。输出时间是读取时间，不能证明原文发布时间或内容真实。只比较选中摘录，页面其他部分的变化不会报告。
+
+间隔至少 1 分钟，总时长须长于间隔且不超过 24 小时，次数为 2 至 96 次。任一限制先到、取材失败或关闭前台进程都会停止。未确认的摘录不写入资料，不调用模型，不跟随网页链接。
+
+### 关掉终端后继续跟踪
+
+只需临时观察时使用 `discover watch`。若要跨日跟踪，先用 `discover source --kind signal` 预览并确认一条公开摘录，再用 `mandate track` 明确授予定期读取该地址的权限。已手工记录的信号也可作为对照，前提是出处为同一公开 HTTPS 地址。
+
+```bash
+./yifold assistant memory list --agent explorer
+./yifold assistant mandate track --title "关注报名时间" --signal <信号编号> --url '<原公开地址>' --match '报名' --every 6h --for 168h --checks 28
+./yifold assistant mandate start --id <委托编号> --revision <创建修订>
+./yifold assistant mandate inbox
+./yifold assistant mandate status --id <委托编号>
+```
+
+1. 创建只登记，不联网。跟踪间隔至少 15 分钟，最多 512 次，期限不能超过原信号有效期。网址必须与信号来源一致。原摘录没有定位词时省略 `--match`，否则沿用原词。信号委托不能附带本地日程、提醒写入或工作区任务。
+2. `tick`、`watch`、`start` 才会读取地址。每次读取前扣一次额度。未变化显示 `same`。不可用显示 `unavailable`，等待下一周期。检查中断时 `pending` 表示该次结果未知。更正、替换或删除原信号后，再次检查会停止，不再从原地址取材。
+3. 发现变化后进入 `review_change` 并停止。前台可看到新摘录。后台只留摘要，委托检查点不复制网址、定位词或网页正文。用下列命令重新取材并核对正文与摘要。若两次摘要不同，说明页面又有变化，请撤销旧委托并按新材料重新登记。
+
+```bash
+./yifold assistant discover source --kind signal --url '<原公开地址>' --match '报名'
+./yifold assistant mandate ack --id <委托编号> --revision <当前修订> --confirm <核对过的变化摘要>
+```
+
+`ack` 只更新比较基准，不更改个人记忆。需要保存材料时另行使用 `discover source --confirm`。确认后原期限和次数不变。仍有效且有剩余额度时，可按新修订再次 `start`。暂停、撤销和查询仍使用同一组委托命令。正在读取时如遇锁占用，等本次读取结束后重新核对修订。
+
 ### 从案例和反例到一项可执行的实验
 
-探索有三个步骤。先在本地核对材料，再明确允许模型提出和审查方案，最后由用户决定是否立项。所有命令使用同一 `--state-dir`。如果未指定，则都使用默认状态根。
+先核对材料，再授权模型提案与审查。由用户决定是否立项，执行小试后记录结果。所有命令使用同一 `--state-dir`。如果未指定，则都使用默认状态根。
 
 **1. 离线核对材料。** 先录入上文的意愿和约束。若已通过取材命令保存案例、信号和反例，直接运行预览。手工录入时把以下占位文字替换为自己的观察和出处。请在出处中写明观察日期。系统记录的是录入时间，无法自动核实原始内容。
 
@@ -208,6 +282,16 @@ provider:
 ./yifold assistant brief --goal <任务编号> --workspace <目标目录>
 ./yifold assistant mandate create --title "跟进实验" --goal <任务编号> --workspace <目标目录> --every 24h --for 168h --checks 7
 ```
+
+**4. 记录小试结果。** 对照报告中的成功和停止条件，填入真实观察、出处和耗时。以下仅为格式示例。
+
+```bash
+./yifold assistant discover outcome --id <探索编号> --workspace <原目录> --decision stop --minutes 45 --text "两次访谈均未获得试用承诺" --source "访谈记录 01、02"
+```
+
+核对预览后，用相同输入加 `--confirm <候选摘要>`。选择 `continue` 或 `hold` 将复盘记作信号，`stop` 记作反例。再次复盘同一实验时，确认后替换旧复盘，保留到期时间。使用 `memory forget --agent explorer --id <记忆编号>` 可撤回。
+
+`discover preview --trial week2` 会按最新有效资料重新选取证据。复盘只记录用户陈述，不验证成交、不变更任务验收状态，也不会自动继续实验或产生费用。
 
 ### 自定义角色
 

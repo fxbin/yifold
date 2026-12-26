@@ -5,6 +5,7 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
@@ -16,6 +17,7 @@ import (
 
 // personalArgs 以动作限制可用参数，防止误将无效选项当成成功写入。
 type personalArgs struct {
+	session, run, confirm                                               string
 	all                                                                 bool
 	category                                                            contract.AgentCapability
 	action, agent, definition, state, id, text, kind, source, at, until string
@@ -47,6 +49,30 @@ func (command Command) parsePersonal(args []string) (personalArgs, error) {
 			return f, flag.ErrHelp
 		case "list":
 			flags.BoolVar(&f.all, "all", false, "含已关闭或已过期的本地记录")
+		case "candidates", "skip":
+			if f.category != contract.CapabilityMemory {
+				return f, errors.New("只支持记忆操作")
+			}
+			flags.StringVar(&f.session, "session", "", "同角色会话")
+			if f.action == "candidates" {
+				flags.StringVar(&f.run, "before", "", "从指定轮次向前翻页")
+				flags.BoolVar(&f.all, "include-reviewed", false, "含已处理但当前未保存的自述")
+			} else {
+				flags.StringVar(&f.run, "run", "", "指定轮次")
+			}
+		case "learn", "correct":
+			if f.category != contract.CapabilityMemory {
+				return f, errors.New("只支持记忆操作")
+			}
+			flags.StringVar(&f.confirm, "confirm", "", "核对后的摘要")
+			if f.action == "learn" {
+				flags.StringVar(&f.session, "session", "", "同角色会话")
+				flags.StringVar(&f.id, "replace", "", "替换指定的同类记忆")
+				flags.StringVar(&f.run, "run", "", "已完成轮次")
+			} else {
+				flags.StringVar(&f.id, "id", "", "原记忆编号")
+				flags.StringVar(&f.text, "text", "", "更正内容")
+			}
 		case "add":
 			flags.StringVar(&f.text, "text", "", "单行正文")
 			if f.category == contract.CapabilityMemory {
@@ -80,7 +106,7 @@ func (command Command) parsePersonal(args []string) (personalArgs, error) {
 			invalid = true
 		}
 	})
-	if invalid || f.action == "add" && f.text == "" || flags.Lookup("id") != nil && f.id == "" {
+	if invalid || flags.Lookup("text") != nil && f.text == "" || flags.Lookup("session") != nil && f.session == "" || flags.Lookup("run") != nil && f.run == "" || flags.Lookup("id") != nil && f.id == "" {
 		return f, errors.New("请检查 --text、--id 或时间参数")
 	}
 	if f.agent == "" && f.definition == "" {
@@ -102,7 +128,7 @@ func personalTime(value string) (*time.Time, error) {
 }
 
 // personalCommand 处理本地资料。任何命令都不改变未来模型请求的授权。
-func (command Command) personalCommand(args []string) int {
+func (command Command) personalCommand(ctx context.Context, args []string) int {
 	f, err := command.parsePersonal(args)
 	if errors.Is(err, flag.ErrHelp) {
 		return ExitOK
@@ -144,8 +170,46 @@ func (command Command) personalCommand(args []string) int {
 		return ExitUsage
 	}
 	scope := app.PersonalScope{StateDir: f.state, Agent: d, Category: f.category}
+	if f.action == "learn" || f.action == "correct" {
+		var v app.MemoryReview
+		if f.action == "learn" {
+			v, err = command.Service.LearnMemory(ctx, scope, f.session, f.run, f.id, f.confirm)
+		} else {
+			v, err = scope.CorrectMemory(ctx, f.id, f.text, f.confirm)
+		}
+		return command.writeMemoryReview(v, err, f.json)
+	}
 	var record app.PersonalRecord
 	switch f.action {
+	case "skip":
+		if e := command.Service.DismissCandidate(ctx, scope, f.session, f.run); e != nil {
+			return command.assistantError(e)
+		}
+		if f.json {
+			return command.writeJSONOutput("skip", struct {
+				Run string `json:"run_id"`
+			}{f.run})
+		}
+		fmt.Fprintln(command.Stdout, "已隐藏该轮自述", f.run)
+		return ExitOK
+	case "candidates":
+		items, e := command.Service.ReviewCandidates(ctx, scope, f.session, f.run, f.all)
+		if e != nil {
+			return command.assistantError(e)
+		}
+		if f.json {
+			return command.writeJSONOutput("candidates", items)
+		}
+		if len(items) == 0 {
+			fmt.Fprintln(command.Stdout, "未找到新的自述候选。")
+		}
+		for _, item := range items {
+			fmt.Fprintln(command.Stdout, item.Run, item.At.Local().Format(time.DateTime), item.Entry.Kind, item.Entry.Text)
+			for _, old := range item.Related {
+				fmt.Fprintln(command.Stdout, "  同类记忆", old.ID, old.Text)
+			}
+		}
+		return ExitOK
 	case "list":
 		var rows []app.PersonalRecord
 		if f.all {
@@ -208,9 +272,36 @@ func (command Command) writePersonalList(rows []app.PersonalRecord, jsonOutput b
 			label += " 有效至 " + r.Expires.Local().Format(time.DateTime)
 		}
 		fmt.Fprintf(command.Stdout, "%s  %s  %s\n", r.ID, label, r.Text)
+		if r.Replaces != "" {
+			fmt.Fprintln(command.Stdout, "  用户修订，替换", r.Replaces)
+		}
 		if r.Source != "" {
 			fmt.Fprintln(command.Stdout, "  来源", r.Source)
 		}
+	}
+	return ExitOK
+}
+
+func (command Command) writeMemoryReview(v app.MemoryReview, err error, jsonOut bool) int {
+	if err != nil {
+		return command.assistantError(err)
+	}
+	if jsonOut {
+		return command.writeJSONOutput("memory", v)
+	}
+	if v.Previous != nil {
+		fmt.Fprintln(command.Stdout, "原记录", v.Previous.ID, v.Previous.Text, "有效至", v.Previous.Expires.Local().Format(time.DateTime))
+	} else {
+		fmt.Fprintln(command.Stdout, "有效期", v.TTL)
+	}
+	fmt.Fprintln(command.Stdout, v.Entry.Kind, v.Entry.Text)
+	if v.Entry.Source != "" {
+		fmt.Fprintln(command.Stdout, "来源", v.Entry.Source)
+	}
+	if v.RecordID != "" {
+		fmt.Fprintln(command.Stdout, "已保存", v.RecordID)
+	} else {
+		fmt.Fprintln(command.Stdout, "尚未保存。核对后用相同输入追加 --confirm", v.Digest)
 	}
 	return ExitOK
 }

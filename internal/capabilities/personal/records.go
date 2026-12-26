@@ -38,6 +38,7 @@ type Entry struct {
 
 // Record 是一条本地资料。到期记忆不再召回，已关闭事项不进入日程。
 type Record struct {
+	Replaces string                   `json:"replaces,omitempty"`
 	ID       string                   `json:"id"`
 	Category contract.AgentCapability `json:"category"`
 	Entry
@@ -54,6 +55,9 @@ func cleanText(s string, limit int) bool {
 
 // Validate 约束互斥的记忆、事件与提醒字段。读写使用相同合同。
 func (r Record) Validate() error {
+	if r.Replaces != "" && (r.Category != contract.CapabilityMemory || r.Replaces == r.ID || !recordID.MatchString(r.Replaces)) {
+		return errors.New("无效的记忆修订来源")
+	}
 	if !recordID.MatchString(r.ID) || r.Created.IsZero() || r.Text == "" || !cleanText(r.Text, maxTextBytes) || !cleanText(r.Source, maxSourceBytes) {
 		return errors.New("个人记录无效，请使用不含凭据的单行文字")
 	}

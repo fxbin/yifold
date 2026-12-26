@@ -1,4 +1,4 @@
-// [INPUT]: 命令行指定的只读来源、任务、委托期限和检查限额。
+// [INPUT]: 命令行指定的观察来源、单次提醒、任务、委托期限和检查限额。
 // [OUTPUT]: 带来源的简报、委托控制与前台变化流和独立宿主回执。
 // [POS]: 不读取模型配置。工作区只用于定位明确选择的持久任务。
 
@@ -17,16 +17,22 @@ import (
 	"github.com/fxbin/yifold/internal/config"
 )
 
-const mandateUsage = `工作接续与长期委托（离线）
+const mandateUsage = `工作接续与长期委托
   yifold assistant brief [--allow todo,calendar,reminder] [--workspace <目录> --goal <任务编号>]
   yifold assistant mandate create --title <职责> --allow <类别> --every 24h --for 168h --checks 7
-  yifold assistant mandate list
+  yifold assistant mandate create --title <职责> --allow todo --remind-todo <待办编号> --every 1h --for 24h --checks 24
+  yifold assistant mandate track --title <职责> --signal <信号编号> --url <原 HTTPS 地址> [--match <定位词>] --every 6h --for 168h --checks 28
+  yifold assistant mandate ack --id <委托编号> --revision <当前修订> --confirm <变化摘要>
+  yifold assistant mandate list|inbox
   yifold assistant mandate status|tick --id <委托编号>
   yifold assistant mandate pause|resume|revoke --id <委托编号> --revision <当前修订>
   yifold assistant mandate start --id <委托编号> --revision <当前修订>
   yifold assistant mandate host --id <委托编号>
   yifold assistant mandate watch --id <委托编号> --duration 1h
 
+track 只登记。公开信号在 tick、watch 或 start 时联网。变化后停止，ack 核对摘要后可重新 start。
+inbox 离线集中查看需处理的委托，不读取网页正文。ack 不会保存摘录或追加次数。
+默认只读。--remind-todo 只在指定待办逾期未完成时写一次本地提醒，不能绑定其他来源或任务。
 create 也可用 --goal <任务编号> --workspace <目录> 绑定任务。tick、watch、start 需再次指定原工作区。
 start 在 macOS 或 Linux 独立值守到原期限或额度用完。pause / revoke 停止值守，恢复后需重新 start。
 每次到期只检查一次，额度用完、暂停、撤销或过期后停止。watch 限时前台运行，仅在观察发生变化时输出。
@@ -53,6 +59,7 @@ func (command Command) assistantMandate(ctx context.Context, args []string) int 
 	flags.Usage = func() { fmt.Fprint(command.Stderr, mandateUsage) }
 	cmd := app.MandateCommand{Action: action}
 	var spec app.AssistantMandateSpec
+	var signal app.SignalRequest
 	var raw string
 	var duration time.Duration
 	flags.StringVar(&cmd.StateDir, "state-dir", "", "状态根")
@@ -63,12 +70,25 @@ func (command Command) assistantMandate(ctx context.Context, args []string) int 
 		flags.StringVar(&cmd.Workspace, "workspace", "", "目标工作区")
 		flags.StringVar(&spec.GoalID, "goal", "", "持久任务编号")
 		if action == "create" {
+			flags.StringVar(&spec.RemindTodo, "remind-todo", "", "逾期时创建一次本地提醒的待办编号")
 			flags.StringVar(&spec.Title, "title", "", "委托标题")
 			flags.DurationVar(&spec.Every, "every", 0, "检查间隔")
 			flags.DurationVar(&duration, "for", 0, "有效期")
 			flags.IntVar(&spec.Checks, "checks", 0, "最多检查次数")
 		}
-	case "list":
+	case "track":
+		flags.StringVar(&signal.Title, "title", "", "委托标题")
+		flags.StringVar(&signal.RecordID, "signal", "", "已保存的信号")
+		flags.StringVar(&signal.URL, "url", "", "再次指定公开网址")
+		flags.StringVar(&signal.Match, "match", "", "原定位词")
+		flags.DurationVar(&signal.Every, "every", 0, "至少 15 分钟")
+		flags.DurationVar(&signal.Duration, "for", 0, "跟踪期限")
+		flags.IntVar(&signal.Checks, "checks", 0, "最多检查次数")
+	case "ack":
+		flags.StringVar(&cmd.ID, "id", "", "委托编号")
+		flags.Uint64Var(&cmd.Revision, "revision", 0, "所见修订")
+		flags.StringVar(&cmd.Confirm, "confirm", "", "已核对的变化摘要")
+	case "list", "inbox":
 	case "host", "start", "serve", "status", "pause", "resume", "revoke", "watch", "tick":
 		flags.StringVar(&cmd.ID, "id", "", "委托编号")
 		switch action {
@@ -93,7 +113,7 @@ func (command Command) assistantMandate(ctx context.Context, args []string) int 
 		}
 		return ExitUsage
 	}
-	invalid := flags.NArg() != 0
+	invalid := flags.NArg() != 0 || action == "ack" && cmd.Confirm == "" || action == "track" && (signal.Title == "" || signal.RecordID == "" || signal.URL == "" || signal.Every <= 0 || signal.Duration <= 0 || signal.Checks <= 0)
 	flags.Visit(func(f *flag.Flag) {
 		if strings.TrimSpace(f.Value.String()) == "" {
 			invalid = true
@@ -143,6 +163,24 @@ func (command Command) assistantMandate(ctx context.Context, args []string) int 
 		}
 		spec.Until = time.Now().Add(duration)
 		result, err = command.Service.CreateMandate(ctx, cmd.StateDir, cmd.Workspace, spec)
+	case "track":
+		signal.StateDir = cmd.StateDir
+		result, err = command.Service.TrackSignal(ctx, signal)
+	case "inbox":
+		issues, e := command.Service.MandateInbox(ctx, cmd.StateDir)
+		if e != nil {
+			return command.assistantError(e)
+		}
+		if *jsonOut {
+			return command.writeJSONOutput("inbox", issues)
+		}
+		if len(issues) == 0 {
+			fmt.Fprintln(command.Stdout, "当前没有需要核对的委托。")
+		}
+		for _, item := range issues {
+			fmt.Fprintln(command.Stdout, item.Title, "·", item.Detail, "·", item.ID)
+		}
+		return ExitOK
 	case "list":
 		views, e := command.Service.ListMandates(ctx, cmd.StateDir)
 		if e != nil {
@@ -245,6 +283,46 @@ func writeBrief(w io.Writer, b app.AssistantBrief) error {
 func writeMandate(w io.Writer, v app.MandateView) error {
 	if _, err := fmt.Fprintf(w, "%s  %s  修订 %d  %s  检查 %d/%d  范围 %v %s\n", v.ID, v.Spec.Title, v.Revision, v.Phase, len(v.History), v.Spec.Checks, v.Spec.Sources, v.Spec.GoalID); err != nil {
 		return err
+	}
+	if source := v.Spec.Signal; source != nil {
+		if _, err := fmt.Fprintln(w, "公开信号", source.RecordID, "有效至", v.Spec.Until.Local().Format(time.DateTime)); err != nil {
+			return err
+		}
+		if len(v.History) == 0 {
+			return nil
+		}
+		last := v.History[len(v.History)-1]
+		if _, err := fmt.Fprintln(w, "上次检查", last.At.Local().Format(time.DateTime), last.Signal); err != nil {
+			return err
+		}
+		if v.Excerpt != nil {
+			if _, err := fmt.Fprintln(w, "未入库摘录", v.Excerpt.Entry.Text); err != nil {
+				return err
+			}
+		}
+		if last.Signal == "changed" {
+			_, err := fmt.Fprintln(w, "跟踪已停止。请用 discover source 核对公开材料，再用 mandate ack 确认变化摘要", last.Digest)
+			return err
+		}
+		if v.Phase == "waiting" {
+			_, err := fmt.Fprintln(w, "下次", v.Next.Local().Format(time.DateTime))
+			return err
+		}
+		return nil
+	}
+	if v.Spec.RemindTodo != "" {
+		status := v.ReminderState
+		if status == "" {
+			status = "未触发"
+		}
+		if _, err := fmt.Fprintln(w, "单次本地提醒", v.Spec.RemindTodo, status, v.ReminderID); err != nil {
+			return err
+		}
+		if status == "pending" {
+			if _, err := fmt.Fprintln(w, "结果未确认，不会重试。请按提醒编号核对 reminder list --all。"); err != nil {
+				return err
+			}
+		}
 	}
 	if len(v.History) > 0 {
 		last := v.History[len(v.History)-1]

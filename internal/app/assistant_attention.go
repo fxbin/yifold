@@ -149,6 +149,13 @@ func (service Service) attentionMandate(ctx context.Context, state, id string, v
 	}
 	label := map[string]string{"leased": "宿主持锁", "not_started": "未启动后台", "interrupted": "后台中断", "failed": "后台失败", "finished": "后台已结束", "control_changed": "后台已停止", "unavailable": "宿主状态未知"}[host.State]
 	detail := fmt.Sprintf("%s · 已查 %d/%d 次", label, len(m.History), m.Spec.Checks)
+	if m.Spec.Signal != nil {
+		detail = "公开信号 · " + detail
+	}
+	if problem := mandateProblem(m, host); problem != "" {
+		v.Issues = append(v.Issues, AttentionItem{ID: id, Title: m.Spec.Title, Detail: problem + " · " + detail, Status: "review"})
+		return
+	}
 	status := m.Phase
 	if status == "waiting" {
 		detail += " · 下次 " + m.Next.Local().Format("01/02 15:04")
@@ -184,4 +191,49 @@ func (service Service) attentionStudy(ctx context.Context, state, id string, v *
 		review := report.Reviews[i]
 		v.Opportunities = append(v.Opportunities, AttentionItem{ID: id, Title: option.Title, Detail: fmt.Sprintf("方案 %d · %s · 待核实 %s", i+1, option.Experiment, review.Gap), Status: review.Verdict})
 	}
+}
+
+// MandateInbox 只核对本地检查点和宿主。损坏的单份委托不能遮蔽其他异常。
+func (service Service) MandateInbox(ctx context.Context, state string) ([]AttentionItem, error) {
+	dir, err := assistantRoot(state)
+	if err != nil {
+		return nil, err
+	}
+	entries, err := os.ReadDir(dir)
+	v := AttentionView{Issues: []AttentionItem{}}
+	if errors.Is(err, os.ErrNotExist) {
+		return v.Issues, ctx.Err()
+	}
+	if err != nil {
+		return nil, err
+	}
+	for _, entry := range entries {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		id, ok := strings.CutSuffix(entry.Name(), ".json")
+		if !ok || !personal.ValidMandateID(id) {
+			continue
+		}
+		service.attentionMandate(ctx, state, id, &v)
+	}
+	return v.Issues, ctx.Err()
+}
+
+func mandateProblem(m MandateView, host MandateHost) string {
+	switch {
+	case m.ReminderState == "pending":
+		return "提醒写入结果不明，请核对提醒编号 " + m.ReminderID
+	case m.ReminderState == "blocked":
+		return "未能创建提醒，请检查提醒存储和待办状态"
+	case m.Phase == personal.SignalReview:
+		return "公开摘录已变化，等待核对后重新启动"
+	case m.Phase == personal.SignalLost:
+		return "信号已失效，跟踪已停止"
+	case m.Spec.Signal != nil && len(m.History) > 0 && m.History[len(m.History)-1].Status == personal.Unknown:
+		return "未取得有效摘录，请检查来源和剩余额度"
+	case m.Phase == "due" && host.State != "leased" && host.State != "failed" && host.State != "interrupted" && host.State != "unavailable":
+		return "已到检查时间，请核对是否需要值守"
+	}
+	return ""
 }

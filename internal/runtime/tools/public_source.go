@@ -53,10 +53,21 @@ func dialPublicSource(ctx context.Context, _, address string) (net.Conn, error) 
 	return (&net.Dialer{}).DialContext(ctx, "tcp4", net.JoinHostPort(ips[0].String(), port))
 }
 
-// PublicSource 只读取用户明确指定的一个地址。不跟随正文链接，不保留会话。
-func PublicSource(ctx context.Context, address string) ([]byte, error) {
+// ValidPublicSourceURL 只校验地址形式。实际建连时仍须解析并检查全部 IPv4 地址。
+func ValidPublicSourceURL(address string) bool {
 	u, err := url.Parse(address)
 	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.Host != u.Hostname() || u.User != nil || strings.ContainsAny(address, "?#") || !strings.Contains(u.Hostname(), ".") {
+		return false
+	}
+	if ip, err := netip.ParseAddr(u.Hostname()); err == nil {
+		return publicIPv4(ip)
+	}
+	return true
+}
+
+// PublicSource 只读取用户明确指定的一个地址。不跟随正文链接，不保留会话。
+func PublicSource(ctx context.Context, address string) ([]byte, error) {
+	if !ValidPublicSourceURL(address) {
 		return nil, errPublicSource
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)

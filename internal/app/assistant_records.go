@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -16,6 +17,7 @@ import (
 	"github.com/fxbin/yifold/internal/capabilities/personal"
 	"github.com/fxbin/yifold/internal/config"
 	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/domain"
 )
 
 const (
@@ -42,6 +44,8 @@ type personalFile struct {
 	Agent    string                   `json:"agent"`
 	Category contract.AgentCapability `json:"category"`
 	Records  []personal.Record        `json:"records"`
+	Reviewed []string                 `json:"reviewed,omitempty"`
+	Revision string                   `json:"revision,omitempty"`
 	Digest   string                   `json:"digest,omitempty"`
 }
 
@@ -90,7 +94,16 @@ func (f *personalFile) read(root *os.Root) error {
 	if err != nil || encodeErr != nil || saved.Digest != digest || !bytes.Equal(raw, encoded) {
 		return ErrStateCorrupt
 	}
+	if len(saved.Reviewed) > maxReviewedTurns || len(saved.Reviewed) > 0 && saved.Category != contract.CapabilityMemory {
+		return ErrStateCorrupt
+	}
 	seen := make(map[string]bool)
+	for _, key := range saved.Reviewed {
+		if !contract.ValidEvidenceDigest(key) || seen[key] {
+			return ErrStateCorrupt
+		}
+		seen[key] = true
+	}
 	for _, r := range saved.Records {
 		if r.Category != f.Category || seen[r.ID] || r.Validate() != nil {
 			return ErrStateCorrupt
@@ -103,6 +116,9 @@ func (f *personalFile) read(root *os.Root) error {
 
 // write 在同一私有目录创建临时文件，同步并原子替换目标。
 func (f personalFile) write(root *os.Root) error {
+	if f.Category == contract.CapabilityMemory {
+		f.Revision = domain.NewID("revision")
+	}
 	digest, err := f.fingerprint()
 	if err != nil {
 		return err
@@ -171,10 +187,17 @@ func (s PersonalScope) update(change func([]PersonalRecord) ([]PersonalRecord, P
 		if readErr := f.read(root); readErr != nil {
 			return readErr
 		}
+		before := slices.Clone(f.Records)
 		var changeErr error
 		f.Records, out, changeErr = change(f.Records)
 		if changeErr != nil {
 			return changeErr
+		}
+		if slices.Equal(before, f.Records) {
+			return nil
+		}
+		if s.Category == contract.CapabilityMemory {
+			f.markRemoved(before)
 		}
 		return f.write(root)
 	})
