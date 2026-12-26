@@ -1,9 +1,15 @@
 # studio/
 > L2 | Parent: ../AGENTS.md
 
-桌面壳和 Server 共用 App 入口。原生同意只接受 App 已核对的冻结范围。
+YiFold与 Server 共用 App 入口。原生同意只接受 App 已核对的冻结范围。
 
 ## 成员
+
+frontend/src/__tests__/http-events-channel.test.ts: 验证真实事件派发。窗口销毁前收尾轮询。
+frontend/playwright.config.ts: 浏览器回执与截图写入 .agents/evidence/。
+frontend/index.html: 首屏与工作台共用 yifold.gui 配色键。
+frontend/e2e/demo-critical-flow.e2e.ts: 演示审批后核对验证证据与回合数。
+frontend/e2e/server-real-backend.e2e.ts: 显式启用后核对真实证据和写入。
 
 bounded_consent_attach_darwin.go: 单次可信本机同意控制器；认证回调只在 App 已核验挑战后调用。
 bounded_consent_attach_unavailable.go: 不安装可信本机同意控制器。
@@ -18,6 +24,6 @@ workflow_source_server.go: 无命名模型来源的 Studio 服务。
 [backend/](backend/AGENTS.md) 负责绑定、UI 事件和本地偏好。
 frontend/src/App.tsx: 原生端默认显示今日关注。切回会话继续使用编码工作台。
 [desktop/](frontend/src/desktop/AGENTS.md) 封装生成绑定。[workbench/](frontend/src/workbench/AGENTS.md) 展示原生清单。
-build/ 与 branding/ 保存桌面构建配置和品牌资源。
+branding/yifold.png 是图标源。icon-manifest.json 固定各尺寸摘要。build/ 保存桌面与安装包图标。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

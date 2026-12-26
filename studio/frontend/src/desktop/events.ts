@@ -6,12 +6,12 @@ import { Events as WailsEvents } from "@wailsio/runtime";
 import type { StreamEvent } from "./types";
 import { detectDemoBridge, detectHttpTransport, detectWailsRuntime } from "./wails-api";
 
-export const STREAM_EVENT_NAME = "cairn:stream";
+export const STREAM_EVENT_NAME = "yifold:stream";
 
 type Handler = (event: StreamEvent) => void;
 
 interface DemoSubscribeWindow {
-  __CAIRN_SUBSCRIBE__?: (fn: Handler) => () => void | void;
+  __YIFOLD_SUBSCRIBE__?: (fn: Handler) => () => void | void;
 }
 
 /**
@@ -32,8 +32,8 @@ export function subscribeStream(handler: Handler): () => void {
   }
 
   const win = window as unknown as DemoSubscribeWindow;
-  if (detectDemoBridge() && typeof win.__CAIRN_SUBSCRIBE__ === "function") {
-    const result = win.__CAIRN_SUBSCRIBE__(handler);
+  if (detectDemoBridge() && typeof win.__YIFOLD_SUBSCRIBE__ === "function") {
+    const result = win.__YIFOLD_SUBSCRIBE__(handler);
     if (typeof result === "function") {
       return result;
     }

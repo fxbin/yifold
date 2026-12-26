@@ -22,7 +22,7 @@ const serviceBindingPath = path.join(
   "bindings",
   "github.com",
   "fxbin",
-  "cairn",
+  "yifold",
   "studio",
   "backend",
   "service.ts",

@@ -1,18 +1,23 @@
 /**
- * 演示桥关键流程冒烟（issue #25 增量 7）。
+ * [INPUT]: 演示桥合成事件和 YiFold 工作台。
+ * [OUTPUT]: 从审批决定到验证证据侧栏的浏览器回归。
+ * [POS]: 只在本地运行。结果和截图不入库。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
  *
- * 在 ?cairn-demo=1 的显式演示入口下走完「新建任务 → 审批卡 → 批准 → 完成 →
+ * 演示桥关键流程冒烟。
+ *
+ * 在 ?yifold-demo=1 的显式演示入口下走完「新建任务 → 审批卡 → 批准 → 完成 →
  * 证据展示」的 UI 关键路径。演示桥替身复刻真实闭环的停点语义（等待审批、
  * 批准后完成），因此本用例验证的是界面流程与交互接线，不宣称真实 Provider
- * 验收——那由 server-real-backend.e2e.ts 与桌面真机签收（issue #20）承担。
+ * 验收——那由 server-real-backend.e2e.ts 与桌面真机签收承担。
  */
 import { expect, test } from "@playwright/test";
 
-/** evidenceDir 是留证截图目录（仓库根 .vidt/，Git 忽略）。 */
-const evidenceDir = "../../.vidt/evidence/issue25-demo";
+/** evidenceDir 是留证截图目录（仓库根 .agents/evidence/，Git 忽略）。 */
+const evidenceDir = "../../.agents/evidence/browser-demo";
 
 test("演示桥：新建任务→审批→完成→证据展示", async ({ page }) => {
-  await page.goto("/?cairn-demo=1");
+  await page.goto("/?yifold-demo=1");
 
   // 演示身份必须显式可见，避免把演示数据误当真实 Journal 运行。
   await expect(page.getByTestId("demo-banner")).toBeVisible();
@@ -39,9 +44,9 @@ test("演示桥：新建任务→审批→完成→证据展示", async ({ page 
   await expect(page.getByTestId("composer-stop")).toBeHidden();
   await expect(page.getByText("任务完成").first()).toBeVisible();
 
-  // 证据展示：检查器详情页签呈现运行结果分层与用量证据
-  await page.getByRole("button", { name: "详情" }).click();
-  const details = page.getByTestId("rail-body");
+  // 证据展示：验证证据侧栏呈现运行结果分层与用量证据
+  await page.getByRole("button", { name: "验证证据", exact: true }).click();
+  const details = page.getByTestId("rail-body").getByRole("region", { name: "验证与证据" });
   await expect(details.getByTestId("result-layers")).toBeVisible();
   await expect(details.getByText(/turns\s+3/).first()).toBeVisible();
   await page.screenshot({ path: `${evidenceDir}/05-evidence-details.png`, fullPage: true });

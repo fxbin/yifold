@@ -2009,8 +2009,8 @@ export default function ProviderSettings({
         )}
 
         <p className="wb-settings-footnote">
-          连接配置写入工作区 <code>.agent/config.yaml</code>（或用户级 <code>~/.cairn/config.yaml</code>
-          ）；本机密钥仅从环境变量按需读取（如 <code>~/.cairn/keys.env</code>
+          连接配置写入工作区 <code>.agent/config.yaml</code>（或用户级 <code>~/.yifold/config.yaml</code>
+          ）；本机密钥仅从环境变量按需读取（如 <code>~/.yifold/keys.env</code>
           ），绝不进入配置文件、Event Journal 或错误信息。
         </p>
       </div>

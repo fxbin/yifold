@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 用户原始输入、用户选择的编排上下文、工作区定义和 App 实例投影。
- * [OUTPUT]: 对话式工作流意图探测/协议展开、cairn-workflow 草案 JSON 解析与多节点草案校验与实例展示。
+ * [OUTPUT]: 对话式工作流意图探测/协议展开、yifold-workflow 草案 JSON 解析与多节点草案校验与实例展示。
  * [POS]: studio/frontend/src/workbench 对话创建/调试/编辑工作流的核心协调模型，不改变后端授权与验证边界。
  *
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -90,7 +90,7 @@ export const STARTER_WORKFLOW_PROMPTS: readonly StarterWorkflowTemplate[] = [
  * 探测用户自由输入是否显式请求通过对话设计、创建、调整或调试工作流。
  */
 export function detectImplicitWorkflowIntent(rawTask: string): boolean {
-  return /(?:设计|创建|新建|编写|生成|调整|修改|优化|调试).{0,14}工作流|SaveWorkflow|cairn-workflow/i.test(
+  return /(?:设计|创建|新建|编写|生成|调整|修改|优化|调试).{0,14}工作流|SaveWorkflow|yifold-workflow/i.test(
     rawTask,
   );
 }
@@ -109,12 +109,12 @@ export function expandTaskWithWorkflowProtocol(
 
   const lines: string[] = [
     "[工作流编排约定]",
-    "你正在协助用户通过对话设计、调试并迭代 Cairn 受控工作流（最多 8 个顺序阶段）。",
+    "你正在协助用户通过对话设计、调试并迭代 YiFold 受控工作流（最多 8 个顺序阶段）。",
     "kind 可为 execute（Agent，须 task）、script（固定 argv 数组）、verify（运行宿主验证）或 accept（人工门）。",
     "可用 id 标识节点、inputs 引用此前产物、max_attempts 设 1 到 4 次尝试、retry_from 指定此前返工起点。",
     "安全边界：只读分析阶段建议设置 mode: \"read-only\"；涉及文件写入、命令运行或外部修改的阶段必须使用默认模式（执行时仍走完整审批与 Verifier 验证链）。",
-    "当步骤设计清晰或根据用户反馈修改完成时，请在回复末尾附带一个单独的 ```cairn-workflow 代码块，格式如下：",
-    "```cairn-workflow",
+    "当步骤设计清晰或根据用户反馈修改完成时，请在回复末尾附带一个单独的 ```yifold-workflow 代码块，格式如下：",
+    "```yifold-workflow",
     "{",
     ctx?.mode === "edit" && ctx.workflow?.id ? `  "id": ${JSON.stringify(ctx.workflow.id)},` : undefined,
     '  "name": "简明工作流名称",',
@@ -166,9 +166,9 @@ export function stripWorkflowProtocolSuffix(text: string): {
 }
 
 /**
- * 校验并解析 Agent 输出中的 cairn-workflow JSON 草案，不合法时返回 null 以退化为普通代码块。
+ * 校验并解析 Agent 输出中的 yifold-workflow JSON 草案，不合法时返回 null 以退化为普通代码块。
  */
-export function parseCairnWorkflowBlock(rawCode: string): WorkflowBlueprintSpec | null {
+export function parseYiFoldWorkflowBlock(rawCode: string): WorkflowBlueprintSpec | null {
   const trimmed = rawCode.trim();
   if (!trimmed.startsWith("{")) return null;
 

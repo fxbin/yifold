@@ -40,7 +40,7 @@ interface CallLog {
 const log: CallLog[] = [];
 const handlers: Array<(event: StreamEvent) => void> = [];
 
-const demoRoot = "/workspaces/cairn-demo";
+const demoRoot = "/workspaces/yifold-demo";
 const workspace: WorkspaceStatus = {
   path: demoRoot,
   exists: true,
@@ -48,7 +48,7 @@ const workspace: WorkspaceStatus = {
   has_agent_dir: true,
   has_config: true,
   dirty: true,
-  state_dir: "~/Library/Application Support/Cairn",
+  state_dir: "~/Library/Application Support/YiFold",
   config_path: demoRoot + "/.agent/config.yaml",
   config_loaded: true,
   branch: "main",
@@ -151,7 +151,7 @@ const eventsByRun = new Map<string, RunDetail["events"]>([
 
 function record(method: string, args: unknown[]) {
   log.push({ method, args });
-  (window as unknown as { __CAIRN_CALLS__?: CallLog[] }).__CAIRN_CALLS__ = log;
+  (window as unknown as { __YIFOLD_CALLS__?: CallLog[] }).__YIFOLD_CALLS__ = log;
 }
 
 function emit(event: StreamEvent) {
@@ -404,7 +404,7 @@ export function createBrowserBridge() {
   return {
     Health: async (): Promise<HealthResult> => {
       record("Health", []);
-      return { ok: true, app_name: "Cairn", version: "0.1.0-dev", go_version: "browser", user_root: "~/.cairn" };
+      return { ok: true, app_name: "YiFold", version: "0.1.0-dev", go_version: "browser", user_root: "~/.yifold" };
     },
     ObserveWorkspace: async (path: string): Promise<WorkspaceStatus> => {
       record("ObserveWorkspace", [path]);
@@ -419,7 +419,7 @@ export function createBrowserBridge() {
       return [
         {
           path: workspace.path,
-          name: "Cairn",
+          name: "YiFold",
           last_used: new Date().toISOString(),
           pinned: false,
           archived: false,
@@ -724,7 +724,7 @@ export function createBrowserBridge() {
     ListFileTree: async (): Promise<FileNode> => {
       record("ListFileTree", []);
       return {
-        name: "Cairn",
+        name: "YiFold",
         relative: ".",
         path: workspace.path,
         kind: "dir",
@@ -744,7 +744,7 @@ export function createBrowserBridge() {
     },
     PreviewFile: async () => {
       record("PreviewFile", []);
-      return { relative: "AGENTS.md", path: "AGENTS.md", language: "markdown", size: 10, truncated: false, binary: false, text: "# Cairn" };
+      return { relative: "AGENTS.md", path: "AGENTS.md", language: "markdown", size: 10, truncated: false, binary: false, text: "# YiFold" };
     },
     ListChanges: async (): Promise<ChangeSet> => {
       record("ListChanges", []);
@@ -886,7 +886,7 @@ export function createBrowserBridge() {
       );
       const notes: string[] = matched
         ? [`目录命中: ${matched.name}（context ${matched.context_tokens} / output ${matched.output_tokens}）`]
-        : ["目录未命中该模型，写入 Cairn 生产所需能力声明"];
+        : ["目录未命中该模型，写入 YiFold 生产所需能力声明"];
       const presetName = (request.save_preset || "").trim();
       if (presetName) {
         const existingIndex = demoPresets.findIndex((item) => item.name === presetName);
@@ -909,7 +909,7 @@ export function createBrowserBridge() {
         }
         notes.push(`saved preset ${presetName}`);
       }
-      const configPath = request.user_scope ? "~/.cairn/config.yaml" : `${request.workspace || workspace.path}/.agent/config.yaml`;
+      const configPath = request.user_scope ? "~/.yifold/config.yaml" : `${request.workspace || workspace.path}/.agent/config.yaml`;
       return {
         config_path: configPath,
         api_key_env: apiKeyEnv,
@@ -941,15 +941,15 @@ export function createBrowserBridge() {
 
 /** isDemoBridgeActive 表示模拟桥是否已被显式安装。 */
 export function isDemoBridgeActive(): boolean {
-  return typeof window !== "undefined" && Boolean((window as unknown as { __CAIRN_BRIDGE__?: unknown }).__CAIRN_BRIDGE__);
+  return typeof window !== "undefined" && Boolean((window as unknown as { __YIFOLD_BRIDGE__?: unknown }).__YIFOLD_BRIDGE__);
 }
 
 export function bindBrowserBridge() {
   const bridge = createBrowserBridge();
-  const hook = (window as unknown as { __CAIRN_BRIDGE_HOOK__?: (b: unknown) => void }).__CAIRN_BRIDGE_HOOK__;
+  const hook = (window as unknown as { __YIFOLD_BRIDGE_HOOK__?: (b: unknown) => void }).__YIFOLD_BRIDGE_HOOK__;
   if (hook) hook(bridge);
-  (window as unknown as { __CAIRN_BRIDGE__?: unknown }).__CAIRN_BRIDGE__ = bridge;
-  (window as unknown as { __CAIRN_SUBSCRIBE__?: (fn: (e: StreamEvent) => void) => () => void }).__CAIRN_SUBSCRIBE__ = (
+  (window as unknown as { __YIFOLD_BRIDGE__?: unknown }).__YIFOLD_BRIDGE__ = bridge;
+  (window as unknown as { __YIFOLD_SUBSCRIBE__?: (fn: (e: StreamEvent) => void) => () => void }).__YIFOLD_SUBSCRIBE__ = (
     fn: (e: StreamEvent) => void,
   ) => {
     handlers.push(fn);

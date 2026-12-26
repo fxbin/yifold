@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 原生就绪通知、desktop 配置、工作流实例与 Run Journal 投影。
+ * [INPUT]: YiFold 外观偏好、原生就绪通知、desktop 配置、工作流实例与 Run Journal 投影。
  * [OUTPUT]: 原生关注首页、工作区、Task Center、对话、旁路讨论、工作流控制和证据导航。审批提交状态跨视图共享；祖先正文缓存限定于工作区代际。
  * [POS]: Studio 主工作台入口。流程状态由 App 提供；并行记录仅读，不调用独立证据试点。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -60,7 +60,7 @@ import {
 } from "./workbench/WorkflowChatCards";
 import {
   expandTaskWithWorkflowProtocol,
-  parseCairnWorkflowBlock,
+  parseYiFoldWorkflowBlock,
   resolveWorkflowExecution,
   stripWorkflowProtocolSuffix,
   type WorkflowBlueprintSpec,
@@ -173,7 +173,7 @@ type TranscriptRenderItem =
   | { kind: "single"; block: ChatBlock };
 
 const finished = new Set(["completed", "failed", "cancelled"]);
-const icon = "/icons/cairn-icon-128.png";
+const icon = "/icons/yifold-icon-128.png";
 
 const SETTINGS_GROUPS: ReadonlyArray<{ key: SettingsGroupKey; label: string }> = [
   { key: "foundation", label: "基础设置" },
@@ -282,7 +282,7 @@ const SETTINGS_NAV_ITEMS: readonly SettingsNavItem[] = [
     label: "环境诊断与关于",
     subtitle: "查看客户端构建环境、本地优先隐私边界，并对当前工作区执行只读 Doctor 健康诊断。",
     icon: "ⓘ",
-    keywords: "doctor 诊断 版本 关于 健康 环境 go 隐私 遥测 journal ~/.cairn about version health",
+    keywords: "doctor 诊断 版本 关于 健康 环境 go 隐私 遥测 journal ~/.yifold about version health",
   },
 ];
 
@@ -294,9 +294,7 @@ function textError(err: unknown): string {
 /** 读取本机保存的外观配色偏好，异常或未设置时回退为跟随系统。 */
 function readSavedColorScheme(): ColorSchemeMode {
   try {
-    const saved =
-      localStorage.getItem("cairn.gui.colorScheme") ??
-      localStorage.getItem("cairn.v2.colorScheme");
+    const saved = localStorage.getItem("yifold.gui.colorScheme");
     if (saved === "light" || saved === "dark") {
       return saved;
     }
@@ -309,9 +307,7 @@ function readSavedColorScheme(): ColorSchemeMode {
 /** 读取本机保存的基础字号偏好，限制在合理排版区间内。 */
 function readSavedFontSize(): number {
   try {
-    const stored =
-      localStorage.getItem("cairn.gui.fontSize") ??
-      localStorage.getItem("cairn.v2.fontSize");
+    const stored = localStorage.getItem("yifold.gui.fontSize");
     const raw = Number(stored || 14);
     if (Number.isFinite(raw)) {
       return Math.min(19, Math.max(12, raw));
@@ -824,8 +820,8 @@ function Transcript({
                   pre({ children }) {
                     const { lang, code } = inspectMarkdownPreBlock(children);
                     const normalizedLang = lang.toLowerCase();
-                    if (!batchReadOnly && (normalizedLang === "cairn-workflow" || normalizedLang === "workflow")) {
-                      const wfSpec = parseCairnWorkflowBlock(code);
+                    if (!batchReadOnly && (normalizedLang === "yifold-workflow" || normalizedLang === "workflow")) {
+                      const wfSpec = parseYiFoldWorkflowBlock(code);
                       if (wfSpec) {
                         const sourceRunId = sourceRuns.get(block.id);
                         const matched = sourceRunId ? workflowEditTargets.get(sourceRunId) : undefined;
@@ -1030,7 +1026,7 @@ function Transcript({
   );
 }
 
-/** 渲染 Cairn Studio GUI 主工作台壳层、统一智能指令舱与右侧检视面板。 */
+/** 渲染 YiFold 主工作台壳层、统一智能指令舱与右侧检视面板。 */
 export default function App() {
   const [recent, setRecent] = useState<RecentProject[]>([]);
   const [workspace, setWorkspace] = useState("");
@@ -1056,7 +1052,7 @@ export default function App() {
   // 原生标记可晚于首帧。用户开始操作后，不再切换默认页。
   useEffect(() => {
     const stop = () => {
-      window.removeEventListener("cairn:host-ready", ready);
+      window.removeEventListener("yifold:host-ready", ready);
       window.removeEventListener("pointerdown", stop, true);
       window.removeEventListener("keydown", stop, true);
     };
@@ -1065,7 +1061,7 @@ export default function App() {
       stop();
       setPage((current) => current === "home" ? "attention" : current);
     };
-    window.addEventListener("cairn:host-ready", ready);
+    window.addEventListener("yifold:host-ready", ready);
     window.addEventListener("pointerdown", stop, true);
     window.addEventListener("keydown", stop, true);
     ready();
@@ -1261,7 +1257,7 @@ export default function App() {
     }
     meta.content = colorScheme === "system" ? "light dark" : colorScheme;
     try {
-      localStorage.setItem("cairn.gui.colorScheme", colorScheme);
+      localStorage.setItem("yifold.gui.colorScheme", colorScheme);
     } catch {
       // 忽略本地存储写入受限场景。
     }
@@ -1506,7 +1502,7 @@ export default function App() {
   useEffect(() => {
     document.documentElement.style.setProperty("--wb-font-size-base", fontSize + "px");
     try {
-      localStorage.setItem("cairn.gui.fontSize", String(fontSize));
+      localStorage.setItem("yifold.gui.fontSize", String(fontSize));
     } catch {
       // 忽略本地存储写入受限场景。
     }
@@ -2338,7 +2334,7 @@ export default function App() {
 
   const pickProject = async (preservePage = false) => {
     try {
-      const path = await desktop.pickDirectory("选择 Cairn 工作区", workspace);
+      const path = await desktop.pickDirectory("选择 YiFold 工作区", workspace);
       if (path) {
         await switchProject(path, { preservePage });
         const items = await desktop.listRecentProjects(false);
@@ -3385,7 +3381,7 @@ export default function App() {
           )}
         </div>
         <div className="wb-settings-rail-foot">
-          <strong>Cairn Studio</strong>
+          <strong>YiFold</strong>
           <span>
             <i className={"wb-status-dot " + bridgeDotTone} aria-hidden="true" /> {bridgeStatusText}
           </span>
@@ -3582,7 +3578,7 @@ export default function App() {
                     <div className="wb-setting-row">
                       <div className="wb-setting-meta">
                         <strong>暂无最近项目</strong>
-                        <p>点击上方「切换目录」添加并打开你的第一个本地 Cairn 工作区。</p>
+                        <p>点击上方「切换目录」添加并打开你的第一个本地 YiFold 工作区。</p>
                       </div>
                     </div>
                   )}
@@ -3590,7 +3586,7 @@ export default function App() {
               </section>
 
               <p className="wb-settings-footnote">
-                桌面偏好与最近项目列表保存在用户配置目录（<code>~/.cairn</code>
+                桌面偏好与最近项目列表保存在用户配置目录（<code>~/.yifold</code>
                 ），仅用于工作台导航展示，不替代各工作区的 Event Journal 运行事实。
               </p>
             </>
@@ -3604,7 +3600,7 @@ export default function App() {
                   <div className="wb-setting-row">
                     <div className="wb-setting-meta">
                       <strong>
-                        外观模式 <code className="wb-setting-key">cairn.gui.colorScheme</code>
+                        外观模式 <code className="wb-setting-key">yifold.gui.colorScheme</code>
                       </strong>
                       <p>
                         宣纸暖石（Paper Stone）与玄武岩夜色（Basalt Night）双生主题，支持跟随系统或手动锁定。
@@ -3667,7 +3663,7 @@ export default function App() {
                   <div className="wb-setting-row">
                     <div className="wb-setting-meta">
                       <strong>
-                        基础字号 <code className="wb-setting-key">cairn.gui.fontSize</code>
+                        基础字号 <code className="wb-setting-key">yifold.gui.fontSize</code>
                       </strong>
                       <p>
                         调节桌面端全局排版基准字号（当前 {fontSize}px，范围 12px – 19px），不影响
@@ -3737,7 +3733,7 @@ export default function App() {
 
               <p className="wb-settings-footnote">
                 主题与字号偏好持久化于本机 <code>localStorage</code>（
-                <code>cairn.gui.colorScheme</code>、<code>cairn.gui.fontSize</code>），并在{" "}
+                <code>yifold.gui.colorScheme</code>、<code>yifold.gui.fontSize</code>），并在{" "}
                 <code>index.html</code> 首屏阶段同步写入 <code>&lt;meta name=&quot;color-scheme&quot;&gt;</code>{" "}
                 以实现明暗主题零闪烁启动。
               </p>
@@ -3908,7 +3904,7 @@ export default function App() {
                       <p>基于 Go 事件溯源内核与 Wails 桌面桥接构建的本地编码工作台。</p>
                     </div>
                     <div className="wb-actions">
-                      <strong>{healthInfo?.app_name || "Cairn"}</strong>
+                      <strong>{healthInfo?.app_name || "YiFold"}</strong>
                       <span
                         className={
                           "wb-badge " + (bridgeStatus === "healthy" ? "is-ok" : "is-warn")
@@ -3935,14 +3931,14 @@ export default function App() {
                   <div className="wb-setting-row">
                     <div className="wb-setting-meta">
                       <strong>
-                        用户配置根目录 <code className="wb-setting-key">~/.cairn</code>
+                        用户配置根目录 <code className="wb-setting-key">~/.yifold</code>
                       </strong>
                       <p>统一存放用户级配置、桌面偏好与本机 0600 权限环境变量引用文件。</p>
                     </div>
                     <div className="wb-actions">
-                      <code className="wb-setting-key">{healthInfo?.user_root || "~/.cairn"}</code>
+                      <code className="wb-setting-key">{healthInfo?.user_root || "~/.yifold"}</code>
                       <SettingsCopyButton
-                        value={healthInfo?.user_root || "~/.cairn"}
+                        value={healthInfo?.user_root || "~/.yifold"}
                         ariaLabel="复制用户配置目录"
                       />
                     </div>
@@ -4185,7 +4181,7 @@ export default function App() {
         (page !== "settings" && !sidebarOpen ? " wb-sidebar-collapsed" : "") +
         (page !== "settings" && expandedDiff ? " wb-review-expanded" : "")
       }
-      data-testid="cairn-workbench-shell"
+      data-testid="yifold-workbench-shell"
     >
       {page === "settings" ? (
         settingsShell
@@ -4452,7 +4448,7 @@ export default function App() {
         <div className="wb-sidebar-bottom">
           <span className="wb-sidebar-version">
             <i className={"wb-status-dot " + bridgeDotTone} aria-hidden="true" />
-            Cairn · {bridgeStatusText}
+            YiFold · {bridgeStatusText}
           </span>
           <button type="button" onClick={() => void openSettings()}>
             <svg
@@ -4490,7 +4486,7 @@ export default function App() {
                 ☷
               </button>
               <span className="wb-crumb" data-testid="workspace-chip">
-                {workspace.split("/").pop() || "Cairn"}
+                {workspace.split("/").pop() || "YiFold"}
                 {workspaceStatus?.dirty && (
                   <span className="wb-dirty" title="工作区存在未提交修改">
                     {" "}
@@ -4635,7 +4631,7 @@ export default function App() {
             <div className="wb-demo-banner" data-testid="demo-banner" role="status">
               <span className="wb-badge is-warn">离线演示模式</span>
               <span>
-                当前通过显式 ?cairn-demo=1 运行浏览器内存演示桥接，数据不会写入真实 SQLite Event Journal。
+                当前通过显式 ?yifold-demo=1 运行浏览器内存演示桥接，数据不会写入真实 SQLite Event Journal。
               </span>
             </div>
           )}
@@ -4647,7 +4643,7 @@ export default function App() {
             >
               <span className="wb-badge is-warn">桌面桥接不可用</span>
               <span>
-                未检测到 Wails 宿主或本地桥接服务；请通过 Cairn Studio 桌面端启动，或追加 ?cairn-demo=1 进入离线演示。
+                未检测到 Wails 宿主或本地桥接服务；请通过 YiFold 桌面端启动，或追加 ?yifold-demo=1 进入离线演示。
               </span>
             </div>
           )}
@@ -4663,8 +4659,8 @@ export default function App() {
             (!runId ? (
               <div className="wb-home">
                 <div className="wb-welcome">
-                  <img src={icon} alt="Cairn 石灵图标" />
-                  <h1>今天想让 Cairn 做什么？</h1>
+                  <img src={icon} alt="YiFold 图标" />
+                  <h1>今天想让 YiFold 做什么？</h1>
                   <div className="wb-hero-sentence" ref={heroSentenceRef}>
                     <span>在</span>
                     <div

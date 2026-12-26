@@ -204,7 +204,7 @@ export default function GoalHandoffPanel({ workspace, onInspectReconcile, onRese
   return (
     <details className="wb-wf-history-record">
       <summary>目标任务与验收标准</summary>
-      <p>选取由 <code>cairn task export-goal-handoff</code> 导出的 JSON。只核验当前工作区的记录，不启动或批准任务。</p>
+      <p>选取由 <code>yifold task export-goal-handoff</code> 导出的 JSON。只核验当前工作区的记录，不启动或批准任务。</p>
       <label>目标交接文件 <input type="file" accept=".json,application/json" onChange={(event) => select(event.currentTarget.files?.[0] ?? null)} /></label>
       <button type="button" disabled={!file || !workspace} aria-disabled={busy || undefined} onClick={() => void inspect()}>{busy ? "正在核验…" : view ? "重新核验" : "读取进度"}</button>
       <p role="status" aria-atomic="true" className={preview ? undefined : "wb-sr-only"}>

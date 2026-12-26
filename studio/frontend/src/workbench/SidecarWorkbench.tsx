@@ -81,7 +81,7 @@ type QuickFileIndex =
   | { request: QuickFileRequest; status: "ready"; files: FlatFileItem[] }
   | { request: QuickFileRequest; status: "failed"; error: string };
 
-const SIDECAR_WIDTH_STORAGE_KEY = "cairn.gui.sidecarWidth";
+const SIDECAR_WIDTH_STORAGE_KEY = "yifold.gui.sidecarWidth";
 const DEFAULT_SIDECAR_WIDTH = 500;
 const DEFAULT_DISCUSSION_SIDECAR_WIDTH = 420;
 const DEFAULT_REVIEW_SIDECAR_WIDTH = 840;

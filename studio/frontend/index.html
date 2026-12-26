@@ -1,4 +1,10 @@
 <!doctype html>
+<!--
+  [INPUT]: YiFold 外观偏好和本地图标。
+  [OUTPUT]: 设置首屏配色、窗口标题和工作台挂载点。
+  [POS]: 首屏和 App.tsx 共用同一个配色键。
+  [PROTOCOL]: Update this header on change, then check AGENTS.md
+-->
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
@@ -6,19 +12,17 @@
     <meta name="color-scheme" content="light dark" />
     <script>
       try {
-        const saved =
-          localStorage.getItem("cairn.gui.colorScheme") ??
-          localStorage.getItem("cairn.v2.colorScheme");
+        const saved = localStorage.getItem("yifold.gui.colorScheme");
         const meta = document.querySelector('meta[name="color-scheme"]');
         if (meta && (saved === "light" || saved === "dark")) {
           meta.content = saved;
         }
       } catch (_) {}
     </script>
-    <link rel="icon" type="image/png" sizes="32x32" href="/icons/cairn-icon-32.png" />
-    <link rel="icon" type="image/png" sizes="16x16" href="/icons/cairn-icon-16.png" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/icons/yifold-icon-32.png" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/icons/yifold-icon-16.png" />
     <link rel="icon" type="image/x-icon" href="/favicon.ico" />
-    <title>Cairn</title>
+    <title>YiFold</title>
   </head>
   <body>
     <div id="root"></div>

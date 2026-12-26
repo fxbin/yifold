@@ -3,18 +3,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 type BridgeGlobals = {
   _wails?: unknown;
   wails?: { invokeAsync?: unknown };
-  __CAIRN_HOST__?: string;
-  __CAIRN_BRIDGE__?: unknown;
-  __CAIRN_FORCE_DEMO__?: boolean;
+  __YIFOLD_HOST__?: string;
+  __YIFOLD_BRIDGE__?: unknown;
+  __YIFOLD_FORCE_DEMO__?: boolean;
 };
 
 function clearBridgeGlobals() {
   const w = window as unknown as BridgeGlobals;
   delete w._wails;
   delete w.wails;
-  delete w.__CAIRN_HOST__;
-  delete w.__CAIRN_BRIDGE__;
-  delete w.__CAIRN_FORCE_DEMO__;
+  delete w.__YIFOLD_HOST__;
+  delete w.__YIFOLD_BRIDGE__;
+  delete w.__YIFOLD_FORCE_DEMO__;
   try {
     window.history.replaceState({}, "", "/");
   } catch {
@@ -42,8 +42,8 @@ describe("N01 真实桥接与 Mock 隔离", () => {
     expect(mod.detectHttpTransport()).toBe(true);
   });
 
-  it("宿主标记 __CAIRN_HOST__ 被识别为 wails 模式", async () => {
-    (window as unknown as BridgeGlobals).__CAIRN_HOST__ = "wails";
+  it("宿主标记 __YIFOLD_HOST__ 被识别为 wails 模式", async () => {
+    (window as unknown as BridgeGlobals).__YIFOLD_HOST__ = "wails";
     const mod = await import("../desktop/wails-api");
     expect(mod.detectWailsRuntime()).toBe(true);
     expect(mod.bridgeMode()).toBe("wails");
@@ -57,8 +57,8 @@ describe("N01 真实桥接与 Mock 隔离", () => {
     expect(mod.bridgeMode()).not.toBe("wails");
   });
 
-  it("仅在显式 cairn-demo=1 时启用演示桥", async () => {
-    window.history.replaceState({}, "", "/?cairn-demo=1");
+  it("仅在显式 yifold-demo=1 时启用演示桥", async () => {
+    window.history.replaceState({}, "", "/?yifold-demo=1");
     const mod = await import("../desktop/wails-api");
     expect(mod.detectDemoBridge()).toBe(true);
     expect(mod.bridgeMode()).toBe("demo");
@@ -77,12 +77,12 @@ describe("N01 真实桥接与 Mock 隔离", () => {
     // 经 dispatchWailsEvent 的深度分发验证见 http-events-channel.test.ts。
     const off = events.subscribeStream(() => undefined);
     expect(typeof off).toBe("function");
-    expect((window as unknown as { __CAIRN_SUBSCRIBE__?: unknown }).__CAIRN_SUBSCRIBE__).toBeUndefined();
+    expect((window as unknown as { __YIFOLD_SUBSCRIBE__?: unknown }).__YIFOLD_SUBSCRIBE__).toBeUndefined();
     off();
   });
 
   it("显式演示桥订阅返回清理句柄", async () => {
-    (window as unknown as BridgeGlobals).__CAIRN_FORCE_DEMO__ = true;
+    (window as unknown as BridgeGlobals).__YIFOLD_FORCE_DEMO__ = true;
     const bridge = await import("../desktop/browserBridge");
     bridge.bindBrowserBridge();
     const events = await import("../desktop/events");

@@ -98,7 +98,7 @@ function selectionIssue(draft: MergeDraft, selection: string) {
 
 /** 保留当前窗口的最新收据定位。合并内容只保存在 App。 */
 function receiptKey(workspace: string) {
-  return `cairn.side-discussion.receipt:${workspace}`;
+  return `yifold.side-discussion.receipt:${workspace}`;
 }
 
 /** 操作旁路会话。关闭标签后可从宿主重新查询当前动作和已保存历史。 */

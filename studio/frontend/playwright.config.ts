@@ -1,10 +1,15 @@
 /**
- * Playwright 关键流程用例配置（issue #25 增量 7 前置切片）。
+ * [INPUT]: YiFold 演示桥和可选服务模式。
+ * [OUTPUT]: 本机浏览器测试与 DevProof 证据。
+ * [POS]: 原始产物留在私有目录。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ *
+ * Playwright 关键流程用例配置。
  *
  * 只服务本机验收，不接入 CI：ci.yml 的 frontend job 维持 typecheck/test/build
  * 三件套，CI 无桌面与 wails3 环境。演示桥用例经 vite preview 提供 dist；
  * 真实后端用例在 spec 内自行拉起 server 模式二进制，缺前置条件时如实跳过。
- * 截图与运行产物写入仓库根 .vidt/（Git 忽略），不进入提交。
+ * 截图与运行产物写入仓库根 .agents/evidence/（Git 忽略），不进入提交。
  */
 import { defineConfig } from "@playwright/test";
 
@@ -22,7 +27,7 @@ export default defineConfig({
   workers: 1,
   retries: 0,
   reporter: [["list"]],
-  outputDir: "../../.vidt/playwright-output",
+  outputDir: "../../.agents/evidence/playwright-output",
   use: {
     baseURL: `http://127.0.0.1:${demoPreviewPort}`,
     screenshot: "only-on-failure",

@@ -1,5 +1,8 @@
 /**
- * HTTP 传输通道事件订阅的守卫用例。
+ * [INPUT]: Wails 真实事件模块和 jsdom 的窗口。
+ * [OUTPUT]: HTTP 事件订阅与退订、错误负载和演示隔离断言。
+ * [POS]: 仅接管本文件内的轮询时钟。保留真实事件派发。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
  *
  * 事实依据（wails v3.0.0-beta.34 源码核对）：server 构建在 run() 里创建
  * WebSocketBroadcaster 并注册为 wails 事件监听器；HTTP mux 挂 /wails/custom.js
@@ -11,9 +14,25 @@
  * 这些用例锁定：HTTP 模式订阅必须走该通道并能收到后端事件（而非空句柄），
  * 以及演示桥不受影响。
  */
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+// Wails 在模块初始化时注册拖动检测轮询。先接管 interval，防止销毁窗口后回调。
+vi.hoisted(() => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+});
 
 import { STREAM_EVENT_NAME, subscribeStream } from "../desktop/events";
+
+afterAll(() => {
+  try {
+    vi.runOnlyPendingTimers();
+  } finally {
+    vi.clearAllTimers();
+    vi.useRealTimers();
+    clearBridgeGlobals();
+    Reflect.deleteProperty(window, "__YIFOLD_SUBSCRIBE__");
+  }
+});
 
 type WailsRuntimeGlobal = {
   _wails?: { dispatchWailsEvent?: (event: { name: string; data?: unknown }) => void };
@@ -30,9 +49,9 @@ function runtimeDispatch(): (event: { name: string; data?: unknown }) => void {
 
 // jsdom 下无宿主标记与演示入口、真实绑定存在，bridgeMode 为 http。
 function clearBridgeGlobals() {
-  delete (window as unknown as { __CAIRN_HOST__?: string }).__CAIRN_HOST__;
-  delete (window as unknown as { __CAIRN_BRIDGE__?: unknown }).__CAIRN_BRIDGE__;
-  delete (window as unknown as { __CAIRN_FORCE_DEMO__?: boolean }).__CAIRN_FORCE_DEMO__;
+  delete (window as unknown as { __YIFOLD_HOST__?: string }).__YIFOLD_HOST__;
+  delete (window as unknown as { __YIFOLD_BRIDGE__?: unknown }).__YIFOLD_BRIDGE__;
+  delete (window as unknown as { __YIFOLD_FORCE_DEMO__?: boolean }).__YIFOLD_FORCE_DEMO__;
 }
 
 describe("HTTP 传输通道的事件订阅", () => {
@@ -55,7 +74,7 @@ describe("HTTP 传输通道的事件订阅", () => {
   it("事件名不匹配或负载非法时不派发给处理器", () => {
     const seen: string[] = [];
     const off = subscribeStream((event) => seen.push(event.kind));
-    runtimeDispatch()({ name: "cairn:other", data: { kind: "run.event" } });
+    runtimeDispatch()({ name: "yifold:other", data: { kind: "run.event" } });
     runtimeDispatch()({ name: STREAM_EVENT_NAME, data: "not-an-object" });
     expect(seen).toHaveLength(0);
     off();
@@ -64,12 +83,12 @@ describe("HTTP 传输通道的事件订阅", () => {
   it("演示桥优先于 Events 通道，订阅走显式钩子", () => {
     const handlers: Array<(event: { kind: string }) => void> = [];
     (window as unknown as {
-      __CAIRN_BRIDGE__?: unknown;
-      __CAIRN_SUBSCRIBE__?: (fn: (event: { kind: string }) => void) => () => void;
-    }).__CAIRN_BRIDGE__ = {};
+      __YIFOLD_BRIDGE__?: unknown;
+      __YIFOLD_SUBSCRIBE__?: (fn: (event: { kind: string }) => void) => () => void;
+    }).__YIFOLD_BRIDGE__ = {};
     (window as unknown as {
-      __CAIRN_SUBSCRIBE__?: (fn: (event: { kind: string }) => void) => () => void;
-    }).__CAIRN_SUBSCRIBE__ = (fn) => {
+      __YIFOLD_SUBSCRIBE__?: (fn: (event: { kind: string }) => void) => () => void;
+    }).__YIFOLD_SUBSCRIBE__ = (fn) => {
       handlers.push(fn);
       return () => undefined;
     };

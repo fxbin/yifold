@@ -31,8 +31,8 @@ const labels: Record<string, string> = {
 };
 
 function sourceCommand(id: string) {
-  if (id.startsWith("study_")) return "cairn assistant discover report --id " + id;
-  if (id.startsWith("mandate_")) return "cairn assistant mandate status --id " + id;
+  if (id.startsWith("study_")) return "yifold assistant discover report --id " + id;
+  if (id.startsWith("mandate_")) return "yifold assistant mandate status --id " + id;
   return id;
 }
 

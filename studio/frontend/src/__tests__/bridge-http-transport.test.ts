@@ -3,23 +3,23 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // 真实绑定替身：验证浏览器客户端是否真的走了真实绑定（而不是演示桥），
 // 以及传输层不可达时是否失败关闭。
 const rawMock = vi.hoisted(() => ({
-  Health: vi.fn(async () => ({ ok: true, app_name: "Cairn", version: "9.9.9", go_version: "go" })),
+  Health: vi.fn(async () => ({ ok: true, app_name: "YiFold", version: "9.9.9", go_version: "go" })),
   ListRecentProjects: vi.fn(async () => []),
 }));
 
-vi.mock("../../bindings/github.com/fxbin/cairn/studio/backend/service.js", () => rawMock);
+vi.mock("../../bindings/github.com/fxbin/yifold/studio/backend/service.js", () => rawMock);
 
 type BridgeGlobals = {
-  __CAIRN_HOST__?: string;
-  __CAIRN_BRIDGE__?: unknown;
-  __CAIRN_FORCE_DEMO__?: boolean;
+  __YIFOLD_HOST__?: string;
+  __YIFOLD_BRIDGE__?: unknown;
+  __YIFOLD_FORCE_DEMO__?: boolean;
 };
 
 function clearBridgeGlobals() {
   const w = window as unknown as BridgeGlobals;
-  delete w.__CAIRN_HOST__;
-  delete w.__CAIRN_BRIDGE__;
-  delete w.__CAIRN_FORCE_DEMO__;
+  delete w.__YIFOLD_HOST__;
+  delete w.__YIFOLD_BRIDGE__;
+  delete w.__YIFOLD_FORCE_DEMO__;
   try {
     window.history.replaceState({}, "", "/");
   } catch {
@@ -43,7 +43,7 @@ describe("浏览器客户端经 HTTP 传输通道访问真实后端", () => {
   });
 
   it("显式演示入口优先于 HTTP 传输通道", async () => {
-    window.history.replaceState({}, "", "/?cairn-demo=1");
+    window.history.replaceState({}, "", "/?yifold-demo=1");
     const mod = await import("../desktop/wails-api");
     expect(mod.bridgeMode()).toBe("demo");
     await mod.Bindings.Health();

@@ -10,8 +10,8 @@ import { desktop } from "../desktop/client";
 import type { ChangeEntry, ChangeSet } from "../desktop/types";
 import DiffViewer, { countDiffStatsFromText, type DiffViewMode } from "./DiffViewer";
 
-const DIFF_VIEW_MODE_STORAGE_KEY = "cairn.gui.diffViewModeV2";
-const TREE_OPEN_STORAGE_KEY = "cairn.gui.changesTreeOpen";
+const DIFF_VIEW_MODE_STORAGE_KEY = "yifold.gui.diffViewModeV2";
+const TREE_OPEN_STORAGE_KEY = "yifold.gui.changesTreeOpen";
 const EAGER_DIFF_FILE_LIMIT = 24;
 
 type ReviewScope = "all" | "unstaged" | "staged";

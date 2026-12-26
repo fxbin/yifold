@@ -578,7 +578,7 @@ export default function CommandPalette({
 
         <div className="wb-cmdk-foot">
           <span>↑↓ 选择 · Enter 执行 · Esc 关闭</span>
-          <span>Cairn Command Deck</span>
+          <span>YiFold Command Deck</span>
         </div>
       </div>
     </div>

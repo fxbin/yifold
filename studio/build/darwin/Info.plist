@@ -3,15 +3,15 @@
 <plist version="1.0">
 	<dict>
 		<key>CFBundleExecutable</key>
-		<string>cairn-gui</string>
+		<string>yifold-gui</string>
 		<key>CFBundleGetInfoString</key>
-		<string>Cairn GUI</string>
+		<string>YiFold</string>
 		<key>CFBundleIconFile</key>
 		<string>icons</string>
 		<key>CFBundleIdentifier</key>
-		<string>dev.cairn.app</string>
+		<string>dev.yifold.app</string>
 		<key>CFBundleName</key>
-		<string>Cairn</string>
+		<string>YiFold</string>
 		<key>CFBundlePackageType</key>
 		<string>APPL</string>
 		<key>CFBundleShortVersionString</key>
@@ -23,6 +23,6 @@
 		<key>NSHighResolutionCapable</key>
 		<string>true</string>
 		<key>NSHumanReadableCopyright</key>
-		<string>(c) 2026 Cairn</string>
+		<string>(c) 2026 YiFold</string>
 	</dict>
 </plist>

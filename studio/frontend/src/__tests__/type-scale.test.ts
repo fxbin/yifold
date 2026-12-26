@@ -18,7 +18,7 @@ describe("Studio GUI workbench theme",()=>{
     expect(entry).not.toContain('import "./styles.css"');
     expect(entry).not.toContain('./v2/');
   });
-  it("defines the frozen Cairn brand colors",()=>{
+  it("defines the frozen YiFold brand colors",()=>{
     for(const token of ["--wb-shell","--wb-side","--wb-paper","--wb-ink","--wb-action","--wb-font-size-base"])expect(css).toContain(token);
     expect(css).toContain("#b55c35");
   });
@@ -29,7 +29,7 @@ describe("Studio GUI workbench theme",()=>{
     expect(css).toContain("@media (max-width: 1150px)");
   });
   it("persists user typography preference without changing runtime policy",()=>{
-    expect(app).toContain('localStorage.setItem("cairn.gui.fontSize"');
+    expect(app).toContain('localStorage.setItem("yifold.gui.fontSize"');
     expect(app).toContain('style.setProperty("--wb-font-size-base"');
     expect(css).toContain("font: var(--wb-font-size-base)/1.55");
   });

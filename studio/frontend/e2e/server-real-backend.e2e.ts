@@ -1,5 +1,10 @@
 /**
- * server 模式真实后端闭环（issue #25 增量 7）。
+ * [INPUT]: 显式启用的本机服务与真实模型和 YiFold 工作台。
+ * [OUTPUT]: 从审批决定到验证证据侧栏的浏览器回归。
+ * [POS]: 只在本地运行。结果和截图不入库。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ *
+ * server 模式真实后端闭环。
  *
  * 以 -tags server 构建的桌面后端在 127.0.0.1:8099 暴露静态资源、
  * /wails/runtime 调用通道与 /wails/events 事件广播，浏览器客户端经
@@ -23,23 +28,23 @@ import { expect, test } from "@playwright/test";
 /** serverPort 是 wails server 模式的固定监听端口。 */
 const serverPort = 8099;
 
-/** serverBin 是 -tags server 构建产物路径（gui/bin/cairn-gui-server）。 */
-const serverBin = path.resolve(process.cwd(), "../bin/cairn-gui-server");
+/** serverBin 是 -tags server 构建产物路径（gui/bin/yifold-gui-server）。 */
+const serverBin = path.resolve(process.cwd(), "../bin/yifold-gui-server");
 
 /**
  * 真实 Provider 参数经环境覆盖：默认 DeepSeek，密钥失效时可用
- * CAIRN_E2E_BASE_URL / CAIRN_E2E_MODEL / CAIRN_E2E_KEY_ENV 换用其他
+ * YIFOLD_E2E_BASE_URL / YIFOLD_E2E_MODEL / YIFOLD_E2E_KEY_ENV 换用其他
  * OpenAI-compatible 真实端点；不提供任何模拟替身。
  */
-const providerBaseURL = process.env.CAIRN_E2E_BASE_URL ?? "https://api.deepseek.com";
-const providerModel = process.env.CAIRN_E2E_MODEL ?? "deepseek-v4-flash";
-const apiKeyEnv = process.env.CAIRN_E2E_KEY_ENV ?? "DEEPSEEK_API_KEY";
+const providerBaseURL = process.env.YIFOLD_E2E_BASE_URL ?? "https://api.deepseek.com";
+const providerModel = process.env.YIFOLD_E2E_MODEL ?? "deepseek-v4-flash";
+const apiKeyEnv = process.env.YIFOLD_E2E_KEY_ENV ?? "DEEPSEEK_API_KEY";
 
-/** evidenceDir 是留证截图目录（仓库根 .vidt/，Git 忽略）。 */
-const evidenceDir = "../../.vidt/evidence/issue25-server";
+/** evidenceDir 是留证截图目录（仓库根 .agents/evidence/，Git 忽略）。 */
+const evidenceDir = "../../.agents/evidence/browser-server";
 
 const apiKey = process.env[apiKeyEnv] ?? "";
-const prerequisitesReady = existsSync(serverBin) && apiKey !== "" && process.env.CAIRN_E2E_SKIP_REAL !== "1";
+const prerequisitesReady = existsSync(serverBin) && apiKey !== "" && process.env.YIFOLD_E2E_SKIP_REAL !== "1";
 
 let server: ChildProcess | null = null;
 let tempHome = "";
@@ -65,15 +70,15 @@ test.beforeAll(async () => {
     test.skip(
       true,
       existsSync(serverBin)
-        ? `缺少 ${apiKeyEnv} 或设置 CAIRN_E2E_SKIP_REAL=1，真实闭环记 not_run`
-        : `未找到 ${serverBin}，先执行 go build -tags server -o gui/bin/cairn-gui-server ./gui，真实闭环记 not_run`,
+        ? `缺少 ${apiKeyEnv} 或设置 YIFOLD_E2E_SKIP_REAL=1，真实闭环记 not_run`
+        : `未找到 ${serverBin}，先执行 go build -tags server -o gui/bin/yifold-gui-server ./gui，真实闭环记 not_run`,
     );
     return;
   }
 
   // 一次性环境：HOME 重定向隔离 prefs 与用户根；工作区只含最小配置。
-  tempHome = await mkdtemp(path.join(tmpdir(), "cairn-e2e-home-"));
-  tempWorkspace = await mkdtemp(path.join(tmpdir(), "cairn-e2e-ws-"));
+  tempHome = await mkdtemp(path.join(tmpdir(), "yifold-e2e-home-"));
+  tempWorkspace = await mkdtemp(path.join(tmpdir(), "yifold-e2e-ws-"));
   await mkdir(path.join(tempWorkspace, ".agent"), { recursive: true });
   await writeFile(
     path.join(tempWorkspace, ".agent", "config.yaml"),
@@ -94,9 +99,9 @@ test.beforeAll(async () => {
     { mode: 0o600 },
   );
   // 预置最近项目，让浏览器端首屏直接装载该工作区（原生目录选择在 server 模式不可用）。
-  await mkdir(path.join(tempHome, ".cairn"), { recursive: true });
+  await mkdir(path.join(tempHome, ".yifold"), { recursive: true });
   await writeFile(
-    path.join(tempHome, ".cairn", "gui-preferences.json"),
+    path.join(tempHome, ".yifold", "gui-preferences.json"),
     JSON.stringify({
       recent_projects: [
         {
@@ -158,11 +163,11 @@ test("真实后端：新建任务→审批停点→批准→完成→证据", as
   // 浏览器客户端经 HTTP 传输通道连上真实后端：无演示身份、无失败关闭横幅。
   await expect(page.getByTestId("demo-banner")).toBeHidden();
   await expect(page.getByTestId("bridge-unavailable-banner")).toBeHidden();
-  await expect(page.getByTestId("workspace-chip")).toContainText("cairn-e2e-ws");  await page.screenshot({ path: `${evidenceDir}/01-workspace-ready.png`, fullPage: true });
+  await expect(page.getByTestId("workspace-chip")).toContainText("yifold-e2e-ws");  await page.screenshot({ path: `${evidenceDir}/01-workspace-ready.png`, fullPage: true });
 
   // 新建任务：写文件必然经过 提议→Policy→审批 的授权链
   await page.getByTestId("new-session").click();
-  await page.getByTestId("composer-input").fill("在工作区创建 note.txt，内容为一行 hello cairn，写完即结束，不要执行其他操作。");
+  await page.getByTestId("composer-input").fill("在工作区创建 note.txt，内容为一行 hello yifold，写完即结束，不要执行其他操作。");
   await page.getByTestId("composer-send").click();
   await expect(page.getByTestId("composer-stop")).toBeVisible();
 
@@ -177,9 +182,9 @@ test("真实后端：新建任务→审批停点→批准→完成→证据", as
   // 完成停点：run.finished 事件收口运行指示
   await expect(page.getByTestId("composer-stop")).toBeHidden({ timeout: 240_000 });
 
-  // 证据展示：检查器详情页签呈现真实 Journal 的结果分层与用量
-  await page.getByRole("button", { name: "详情" }).click();
-  const details = page.getByTestId("rail-body");
+  // 证据展示：验证证据侧栏呈现真实 Journal 的结果分层与用量
+  await page.getByRole("button", { name: "验证证据", exact: true }).click();
+  const details = page.getByTestId("rail-body").getByRole("region", { name: "验证与证据" });
   await expect(details.getByTestId("result-layers")).toBeVisible();
   await page.screenshot({ path: `${evidenceDir}/05-evidence-details.png`, fullPage: true });
 

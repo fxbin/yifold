@@ -1,52 +1,39 @@
 {
-  "brand": "Cairn",
-  "approved_source": "石头机器人图标尺寸展示稿.png",
-  "source_sha256": "695279d92a1e1efb4603ef8ee627a8a20a97a490f1af1f00e9c39a070ab65ba9",
-  "crop_xyxy": [
-    57,
-    64,
-    903,
-    910
-  ],
-  "crop_size": [
-    846,
-    846
-  ],
-  "master_sha256": "3929d0b4a042538e33f5f0f4f0bd258b4ee95df14db21ff21998c425ce447bcf",
-  "derivation": "Single PIL.Image.resize(LANCZOS) from frozen cropped board; no AI rerender",
+  "brand": "YiFold",
+  "source": "studio/branding/yifold.png",
+  "source_sha256": "f16c2b0c81a505a456c30df2681ce2d80ccb0477df345e1a65d69099b722f3c8",
   "sizes": {
-    "1024": {
-      "path": "studio/frontend/public/icons/cairn-icon-1024.png",
-      "sha256": "45c48b9172ad22cc0ae904eee6c04c1c54d1cd10e1071f412b5221177e6b7cb0"
-    },
-    "512": {
-      "path": "studio/frontend/public/icons/cairn-icon-512.png",
-      "sha256": "5df3f3ea277273bf483fdf36f31fe33b03d26c20dfdda81bef47d8997603c2f0"
-    },
-    "256": {
-      "path": "studio/frontend/public/icons/cairn-icon-256.png",
-      "sha256": "79f0fd0d7e7ac61bf9feddeeed78aa7e88d1b43a63033d3a869b5094d0f77bbf"
-    },
-    "128": {
-      "path": "studio/frontend/public/icons/cairn-icon-128.png",
-      "sha256": "0a6cb3390a78a0f324dd750571df35c910ccfdd41fabc1fcc9f23324b1318552"
-    },
-    "64": {
-      "path": "studio/frontend/public/icons/cairn-icon-64.png",
-      "sha256": "aab7a5006aa0298617ef36ff91700a921ceeb5c1b8aca22229ae7136dce08c45"
+    "16": {
+      "path": "studio/frontend/public/icons/yifold-icon-16.png",
+      "sha256": "d8a034ca762928dea8a7d93786a5850c7e44eb626535b8deb5c31190d218892a"
     },
     "32": {
-      "path": "studio/frontend/public/icons/cairn-icon-32.png",
-      "sha256": "c3577b255f1018447e6592b5cb34d86583e16be83db3def53e280c174392e95b"
+      "path": "studio/frontend/public/icons/yifold-icon-32.png",
+      "sha256": "bfd5f21300ea78a7a6c760591f01fa193036ee180a811ae22180b07d06ca854f"
     },
-    "16": {
-      "path": "studio/frontend/public/icons/cairn-icon-16.png",
-      "sha256": "f8f8edca3c0724618b7d0d9aaa9fbe77a8615f7ce1f9019b84869b14f23cb5e0"
+    "48": {
+      "path": "studio/frontend/public/icons/yifold-icon-48.png",
+      "sha256": "d3718102399ca175a573dc4cfe88079c86e0b7d314eb229cb19a4307989048da"
+    },
+    "64": {
+      "path": "studio/frontend/public/icons/yifold-icon-64.png",
+      "sha256": "4d9b4dcd8536418ec21f116a64a6a0aba8e6834722ac8042068ed1edd80a0a4b"
+    },
+    "128": {
+      "path": "studio/frontend/public/icons/yifold-icon-128.png",
+      "sha256": "08defbcf9a212e3fbb5714a0ca0ee4e23afd69a97f55c45bd01ddd6a338b52e8"
+    },
+    "256": {
+      "path": "studio/frontend/public/icons/yifold-icon-256.png",
+      "sha256": "aeebc2079943a4fa5f32f5056d5b9ec4263df6547694bb33a98a509b7a182b7b"
+    },
+    "512": {
+      "path": "studio/frontend/public/icons/yifold-icon-512.png",
+      "sha256": "5b7345cde6a683ed5e5a7c523ad92bafaf0f028e577e7945a3133cedb1576742"
+    },
+    "1024": {
+      "path": "studio/frontend/public/icons/yifold-icon-1024.png",
+      "sha256": "b566378a684cf398397a2f0a7fd8a69a850b570ea8edef110ed83593dce68ebd"
     }
-  },
-  "notes": [
-    "1024px is upscaled from an 846px crop; use only as raster export, not true high-res generation.",
-    "Mac icon composer Assets.car requires native macOS regenerate and inspection.",
-    "All size variants are precisely resized from identical cropped source."
-  ]
+  }
 }

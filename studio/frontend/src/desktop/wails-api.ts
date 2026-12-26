@@ -6,7 +6,7 @@
  * Author: fxbin
  */
 // @ts-ignore 生成的 JS bindings 无独立声明文件
-import * as RawAPI from "../../bindings/github.com/fxbin/cairn/studio/backend/service.js";
+import * as RawAPI from "../../bindings/github.com/fxbin/yifold/studio/backend/service.js";
 import type {
   AttentionView,
   ModelCatalogRequest,
@@ -353,9 +353,9 @@ export type BridgeMode = "wails" | "demo" | "http" | "unavailable";
 interface WailsGlobals {
   _wails?: { dispatchWailsEvent?: unknown };
   wails?: { invokeAsync?: unknown };
-  __CAIRN_HOST__?: "wails" | string;
-  __CAIRN_BRIDGE__?: DesktopBindings;
-  __CAIRN_FORCE_DEMO__?: boolean;
+  __YIFOLD_HOST__?: "wails" | string;
+  __YIFOLD_BRIDGE__?: DesktopBindings;
+  __YIFOLD_FORCE_DEMO__?: boolean;
 }
 
 function hostWindow(): (Window & typeof globalThis & WailsGlobals) | null {
@@ -365,14 +365,14 @@ function hostWindow(): (Window & typeof globalThis & WailsGlobals) | null {
 /**
  * detectWailsRuntime 判断是否运行在真实 Wails WebView。
  * 不能仅凭 window._wails：@wailsio/runtime 在纯浏览器也会写入该对象。
- * 采用宿主注入标记 __CAIRN_HOST__ 或原生 invokeAsync 桥作为真实信号。
+ * 采用宿主注入标记 __YIFOLD_HOST__ 或原生 invokeAsync 桥作为真实信号。
  */
 export function detectWailsRuntime(): boolean {
   const win = hostWindow();
   if (!win) {
     return false;
   }
-  if (win.__CAIRN_HOST__ === "wails") {
+  if (win.__YIFOLD_HOST__ === "wails") {
     return true;
   }
   return typeof win.wails?.invokeAsync === "function";
@@ -380,20 +380,20 @@ export function detectWailsRuntime(): boolean {
 
 /**
  * detectDemoBridge 判断是否显式启用了演示/测试桥。
- * 仅接受预注入的 __CAIRN_BRIDGE__/__CAIRN_FORCE_DEMO__，
- * 或 URL 查询参数 cairn-demo=1。生产桌面包不得静默落到模拟后端。
+ * 仅接受预注入的 __YIFOLD_BRIDGE__/__YIFOLD_FORCE_DEMO__，
+ * 或 URL 查询参数 yifold-demo=1。生产桌面包不得静默落到模拟后端。
  */
 export function detectDemoBridge(): boolean {
   const win = hostWindow();
   if (!win) {
     return false;
   }
-  if (win.__CAIRN_BRIDGE__ || win.__CAIRN_FORCE_DEMO__) {
+  if (win.__YIFOLD_BRIDGE__ || win.__YIFOLD_FORCE_DEMO__) {
     return true;
   }
   try {
     const params = new URLSearchParams(win.location?.search || "");
-    return params.get("cairn-demo") === "1";
+    return params.get("yifold-demo") === "1";
   } catch {
     return false;
   }
@@ -442,7 +442,7 @@ export class BridgeUnavailableError extends Error {
     super(
       detail
         ? `桌面后端不可用：${method} ${detail}`
-        : `桌面后端不可用：${method} 需要 Wails 运行时或显式演示入口（?cairn-demo=1）`,
+        : `桌面后端不可用：${method} 需要 Wails 运行时或显式演示入口（?yifold-demo=1）`,
     );
     this.name = "BridgeUnavailableError";
   }
@@ -511,8 +511,8 @@ function resolveBindings(): DesktopBindings {
   if (detectDemoBridge()) {
     if (!cachedDemo) {
       const win = hostWindow();
-      if (win?.__CAIRN_BRIDGE__) {
-        cachedDemo = win.__CAIRN_BRIDGE__;
+      if (win?.__YIFOLD_BRIDGE__) {
+        cachedDemo = win.__YIFOLD_BRIDGE__;
       } else {
         cachedDemo = bindBrowserBridge() as unknown as DesktopBindings;
       }

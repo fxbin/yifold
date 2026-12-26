@@ -14,17 +14,17 @@
 #include <stddef.h>
 #include <unistd.h>
 
-extern void cairnBoundedConsentFinished(uint64_t token, int outcome, uint32_t uid);
+extern void yifoldBoundedConsentFinished(uint64_t token, int outcome, uint32_t uid);
 
 enum {
-	CairnNativeAccepted = 1,
-	CairnNativeDeclined = 2,
-	CairnNativeUnavailable = 3,
-	CairnNativeCancelled = 4,
-	CairnNativeAuthFailed = 5
+	YiFoldNativeAccepted = 1,
+	YiFoldNativeDeclined = 2,
+	YiFoldNativeUnavailable = 3,
+	YiFoldNativeCancelled = 4,
+	YiFoldNativeAuthFailed = 5
 };
 
-@interface CairnBoundedNativeSession : NSObject
+@interface YiFoldBoundedNativeSession : NSObject
 @property(nonatomic) uint64_t token;
 @property(nonatomic) uid_t uid;
 @property(nonatomic) BOOL done;
@@ -35,13 +35,13 @@ enum {
 @property(nonatomic, copy) NSString *reason;
 @end
 
-@implementation CairnBoundedNativeSession
+@implementation YiFoldBoundedNativeSession
 @end
 
 // 所有会话状态只在 AppKit 主线程访问。
-static CairnBoundedNativeSession *cairnActiveNativeConsent = nil;
+static YiFoldBoundedNativeSession *yifoldActiveNativeConsent = nil;
 
-static BOOL cairnNativeLocalUser(uid_t *out) {
+static BOOL yifoldNativeLocalUser(uid_t *out) {
 	uid_t uid = 0;
 	gid_t gid = 0;
 	CFStringRef name = SCDynamicStoreCopyConsoleUser(NULL, &uid, &gid);
@@ -56,8 +56,8 @@ static BOOL cairnNativeLocalUser(uid_t *out) {
 	return YES;
 }
 
-static void cairnNativeFinish(CairnBoundedNativeSession *session, int outcome, BOOL closeSheet) {
-	if (session == nil || cairnActiveNativeConsent != session || session.done) {
+static void yifoldNativeFinish(YiFoldBoundedNativeSession *session, int outcome, BOOL closeSheet) {
+	if (session == nil || yifoldActiveNativeConsent != session || session.done) {
 		return;
 	}
 	session.done = YES;
@@ -72,16 +72,16 @@ static void cairnNativeFinish(CairnBoundedNativeSession *session, int outcome, B
 	if (closeSheet && parent != nil && sheet != nil && parent.attachedSheet == sheet) {
 		[parent endSheet:sheet returnCode:NSModalResponseAbort];
 	}
-	cairnActiveNativeConsent = nil;
-	cairnBoundedConsentFinished(session.token, outcome, (uint32_t)session.uid);
+	yifoldActiveNativeConsent = nil;
+	yifoldBoundedConsentFinished(session.token, outcome, (uint32_t)session.uid);
 }
 
-static void cairnNativeAuthenticate(CairnBoundedNativeSession *session) {
+static void yifoldNativeAuthenticate(YiFoldBoundedNativeSession *session) {
 	uid_t uid = 0;
 	NSWindow *parent = session.window;
-	if (cairnActiveNativeConsent != session || session.done || !cairnNativeLocalUser(&uid) || uid != session.uid ||
+	if (yifoldActiveNativeConsent != session || session.done || !yifoldNativeLocalUser(&uid) || uid != session.uid ||
 		parent == nil || ![parent isVisible] || ![NSApp isActive]) {
-		cairnNativeFinish(session, CairnNativeUnavailable, NO);
+		yifoldNativeFinish(session, YiFoldNativeUnavailable, NO);
 		return;
 	}
 	// 始终使用独立认证上下文，不复用此前认证或解锁宽限。
@@ -91,7 +91,7 @@ static void cairnNativeAuthenticate(CairnBoundedNativeSession *session) {
 	session.authContext = local;
 	NSError *policyError = nil;
 	if (![local canEvaluatePolicy:LAPolicyDeviceOwnerAuthentication error:&policyError]) {
-		cairnNativeFinish(session, CairnNativeUnavailable, NO);
+		yifoldNativeFinish(session, YiFoldNativeUnavailable, NO);
 		return;
 	}
 	[local evaluatePolicy:LAPolicyDeviceOwnerAuthentication localizedReason:session.reason reply:^(BOOL success, NSError *error) {
@@ -99,27 +99,27 @@ static void cairnNativeAuthenticate(CairnBoundedNativeSession *session) {
 		dispatch_async(dispatch_get_main_queue(), ^{
 			uid_t actualUID = 0;
 			NSWindow *originalWindow = session.window;
-			if (cairnActiveNativeConsent != session || session.done) {
+			if (yifoldActiveNativeConsent != session || session.done) {
 				return;
 			}
 			if (!success || error != nil) {
-				cairnNativeFinish(session, CairnNativeAuthFailed, NO);
+				yifoldNativeFinish(session, YiFoldNativeAuthFailed, NO);
 				return;
 			}
-			if (!cairnNativeLocalUser(&actualUID) || actualUID != session.uid || originalWindow == nil || ![originalWindow isVisible]) {
-				cairnNativeFinish(session, CairnNativeUnavailable, NO);
+			if (!yifoldNativeLocalUser(&actualUID) || actualUID != session.uid || originalWindow == nil || ![originalWindow isVisible]) {
+				yifoldNativeFinish(session, YiFoldNativeUnavailable, NO);
 				return;
 			}
-			cairnNativeFinish(session, CairnNativeAccepted, NO);
+			yifoldNativeFinish(session, YiFoldNativeAccepted, NO);
 		});
 	}];
 }
 
-int cairnBoundedNativeBegin(void *window, const char *detail, size_t detailLength, const char *reason, size_t reasonLength, uint64_t token, int revoke) {
+int yifoldBoundedNativeBegin(void *window, const char *detail, size_t detailLength, const char *reason, size_t reasonLength, uint64_t token, int revoke) {
 	uid_t uid = 0;
-	if (![NSThread isMainThread] || cairnActiveNativeConsent != nil || window == NULL || token == 0 || (revoke != 0 && revoke != 1) ||
+	if (![NSThread isMainThread] || yifoldActiveNativeConsent != nil || window == NULL || token == 0 || (revoke != 0 && revoke != 1) ||
 		detail == NULL || detailLength == 0 || detailLength > 16384 || reason == NULL || reasonLength == 0 || reasonLength > 512 ||
-		!cairnNativeLocalUser(&uid) || ![NSApp isActive]) {
+		!yifoldNativeLocalUser(&uid) || ![NSApp isActive]) {
 		return 0;
 	}
 	NSWindow *parent = (__bridge NSWindow *)window;
@@ -131,7 +131,7 @@ int cairnBoundedNativeBegin(void *window, const char *detail, size_t detailLengt
 	if (body == nil || why == nil) {
 		return 0;
 	}
-	CairnBoundedNativeSession *session = [[CairnBoundedNativeSession alloc] init];
+	YiFoldBoundedNativeSession *session = [[YiFoldBoundedNativeSession alloc] init];
 	session.token = token;
 	session.uid = uid;
 	session.window = parent;
@@ -163,29 +163,29 @@ int cairnBoundedNativeBegin(void *window, const char *detail, size_t detailLengt
 	[scroll setDocumentView:text];
 	[alert setAccessoryView:scroll];
 	[alert.window setDefaultButtonCell:(NSButtonCell *)[cancel cell]];
-	cairnActiveNativeConsent = session;
+	yifoldActiveNativeConsent = session;
 	session.closeObserver = [[NSNotificationCenter defaultCenter] addObserverForName:NSWindowWillCloseNotification object:parent queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *note) {
 		(void)note;
-		cairnNativeFinish(session, CairnNativeCancelled, YES);
+		yifoldNativeFinish(session, YiFoldNativeCancelled, YES);
 	}];
 	[alert beginSheetModalForWindow:parent completionHandler:^(NSModalResponse response) {
-		if (cairnActiveNativeConsent != session || session.done) {
+		if (yifoldActiveNativeConsent != session || session.done) {
 			return;
 		}
 		if (response != NSAlertFirstButtonReturn) {
-			cairnNativeFinish(session, CairnNativeDeclined, NO);
+			yifoldNativeFinish(session, YiFoldNativeDeclined, NO);
 			return;
 		}
-		cairnNativeAuthenticate(session);
+		yifoldNativeAuthenticate(session);
 	}];
 	// sheet 建立后再次明确默认拒绝，避免 AppKit 默认首按钮。
 	[alert.window setDefaultButtonCell:(NSButtonCell *)[cancel cell]];
 	return 1;
 }
 
-void cairnBoundedNativeCancel(uint64_t token) {
-	if (![NSThread isMainThread] || cairnActiveNativeConsent == nil || cairnActiveNativeConsent.token != token) {
+void yifoldBoundedNativeCancel(uint64_t token) {
+	if (![NSThread isMainThread] || yifoldActiveNativeConsent == nil || yifoldActiveNativeConsent.token != token) {
 		return;
 	}
-	cairnNativeFinish(cairnActiveNativeConsent, CairnNativeCancelled, YES);
+	yifoldNativeFinish(yifoldActiveNativeConsent, YiFoldNativeCancelled, YES);
 }

@@ -1,5 +1,5 @@
 /**
- * [INPUT]: Agent 输出的 cairn-workflow 蓝图草案或当前会话关联的多阶段工作流执行状态。
+ * [INPUT]: Agent 输出的 yifold-workflow 蓝图草案或当前会话关联的多阶段工作流执行状态。
  * [OUTPUT]: 对话内“工作流草案确认卡”（WorkflowBlueprintCard）与“多阶段实时流水线卡”（WorkflowExecutionCard）。
  * [POS]: studio/frontend/src/workbench 对话式工作流的核心内联视图组件，只读反映草案与真实 Run 状态。
  *

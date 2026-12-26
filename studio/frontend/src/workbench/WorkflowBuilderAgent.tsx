@@ -64,7 +64,7 @@ export default function WorkflowBuilderAgent({ workspace, draft, onOpenRun, onOu
     <button type="button" disabled={busy !== null} onClick={() => void preview()}>审阅 Agent 的发送范围</button>
     {busy && <p role="status">{busy === "launch" ? "等待运行回执…" : "读取固定版本…"}</p>}
     {message && <p role="alert">{message}</p>}
-    {lastLaunchID && <p>本窗口最近一次确认请求的启动标识：<code>{lastLaunchID}</code>（仅请求标识，不证明已启动；可用 <code>cairn workflow builder-agent-status</code> 核对该标识）</p>}
+    {lastLaunchID && <p>本窗口最近一次确认请求的启动标识：<code>{lastLaunchID}</code>（仅请求标识，不证明已启动；可用 <code>yifold workflow builder-agent-status</code> 核对该标识）</p>}
     {review && <div>
       <p>工作区：{review.view.workspace}；草案：{review.request.draft_id} / 版本 {review.request.revision}</p>
       <p>目的地：{review.view.destination}；模型：{review.view.model}；预设：{review.view.selection.preset}</p>

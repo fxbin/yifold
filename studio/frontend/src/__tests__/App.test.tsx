@@ -50,12 +50,12 @@ const sampleRun = (state = "completed", reconcile = false) => ({
 });
 
 function setup() {
-  mock.listRecentProjects.mockResolvedValue([{ path: "/tmp/cairn-a", name: "cairn-a", pinned: true, archived: false, last_used: "" }]);
+  mock.listRecentProjects.mockResolvedValue([{ path: "/tmp/yifold-a", name: "yifold-a", pinned: true, archived: false, last_used: "" }]);
   mock.rememberProject.mockResolvedValue({ ok: true });
-  mock.observeWorkspace.mockResolvedValue({ path: "/tmp/cairn-a", exists: true, has_config: true, config_loaded: true, dirty: false });
+  mock.observeWorkspace.mockResolvedValue({ path: "/tmp/yifold-a", exists: true, has_config: true, config_loaded: true, dirty: false });
   mock.listRuns.mockResolvedValue([sampleRun()]);
   mock.inspectRun.mockResolvedValue({ run_id: "r1", state: "completed", summary: {}, events: [] });
-  mock.listChanges.mockResolvedValue({ root: "/tmp/cairn-a", entries: [{ relative: "README.md", status: "modified", agent_owned: true }], added: 0, deleted: 0, modified: 1, untracked: 0 });
+  mock.listChanges.mockResolvedValue({ root: "/tmp/yifold-a", entries: [{ relative: "README.md", status: "modified", agent_owned: true }], added: 0, deleted: 0, modified: 1, untracked: 0 });
   mock.diffFile.mockResolvedValue("diff --git a/README.md b/README.md\n@@ -1,1 +1,1 @@\n-old\n+new");
   mock.evidence.mockResolvedValue({ state: "completed", outcome: "ok", trusted: false, verification: { verification_ok: false }, metrics: { input_tokens: 123, output_tokens: 42, usage_estimated: true } });
   mock.listProviderPresets.mockResolvedValue([]);
@@ -65,14 +65,14 @@ function setup() {
   mock.onStream.mockReturnValue(() => {});
 }
 
-describe("Cairn Studio GUI — real bridge contracts", () => {
+describe("YiFold — real bridge contracts", () => {
   beforeEach(() => { vi.clearAllMocks(); setup(); });
 
   it("displays composer-first home with real workspace and no fake runs", async () => {
     render(<App />);
-    expect(screen.getByTestId("cairn-workbench-shell")).toBeInTheDocument();
-    await waitFor(() => expect(mock.listRuns).toHaveBeenCalledWith({ workspace: "/tmp/cairn-a", include_archived: true }));
-    expect(screen.getByRole("heading", { name: "今天想让 Cairn 做什么？" })).toBeInTheDocument();
+    expect(screen.getByTestId("yifold-workbench-shell")).toBeInTheDocument();
+    await waitFor(() => expect(mock.listRuns).toHaveBeenCalledWith({ workspace: "/tmp/yifold-a", include_archived: true }));
+    expect(screen.getByRole("heading", { name: "今天想让 YiFold 做什么？" })).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: "描述任务" })).toBeInTheDocument();
   });
 
@@ -84,7 +84,7 @@ describe("Cairn Studio GUI — real bridge contracts", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "描述任务" }), { target: { value: "写测试" } });
     fireEvent.click(screen.getByRole("button", { name: "提交任务" }));
     await waitFor(() => expect(mock.startRun).toHaveBeenCalledWith(expect.objectContaining({
-      workspace: "/tmp/cairn-a", task: "写测试", session_id: "session1", prev_run_id: "r1", require_session_tail: true,
+      workspace: "/tmp/yifold-a", task: "写测试", session_id: "session1", prev_run_id: "r1", require_session_tail: true,
     })));
   });
 
@@ -93,13 +93,13 @@ describe("Cairn Studio GUI — real bridge contracts", () => {
     await screen.findByRole("button", { name: /修复登陆/ });
     fireEvent.click(screen.getByRole("button", { name: /修复登陆/ }));
     fireEvent.click(screen.getByRole("button", { name: "检查变更" }));
-    await waitFor(() => expect(mock.diffFile).toHaveBeenCalledWith("/tmp/cairn-a", "README.md"));
+    await waitFor(() => expect(mock.diffFile).toHaveBeenCalledWith("/tmp/yifold-a", "README.md"));
     const lineButton = (await screen.findAllByRole("button", { name: "为第 1 行添加意见" }))[0];
     fireEvent.click(lineButton);
     await userEvent.type(screen.getByRole("textbox", { name: "行级审查意见" }), "请核对变更");
     fireEvent.click(screen.getByRole("button", { name: "保存并带回会话" }));
     await waitFor(() => expect(mock.saveReviewNote).toHaveBeenCalledWith(expect.objectContaining({
-      workspace: "/tmp/cairn-a", relative: "README.md", line: "1", body: "请核对变更",
+      workspace: "/tmp/yifold-a", relative: "README.md", line: "1", body: "请核对变更",
     })));
     expect(mock.startRun).not.toHaveBeenCalled();
   });
@@ -138,7 +138,7 @@ describe("Workbench safety-first action panels", () => {
 
   it("requires operation, reason and evidence before recording a reconciliation", async () => {
     mock.resolveReconcile.mockResolvedValue({ state: "completed" });
-    render(<ReconciliationPanel workspace="/tmp/cairn-a" runId="r1" events={[]} onDone={vi.fn()} onError={vi.fn()} />);
+    render(<ReconciliationPanel workspace="/tmp/yifold-a" runId="r1" events={[]} onDone={vi.fn()} onError={vi.fn()} />);
     const submit = screen.getByRole("button", { name: "提交人工对账" });
     expect(submit).toBeDisabled();
     fireEvent.change(screen.getByLabelText("操作 ID"), { target: { value: "op1" } });
@@ -147,7 +147,7 @@ describe("Workbench safety-first action panels", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "证据引用" }), { target: { value: "git:abcd" } });
     fireEvent.click(submit);
     await waitFor(() => expect(mock.resolveReconcile).toHaveBeenCalledWith({
-      workspace: "/tmp/cairn-a", run_id: "r1", operation_id: "op1",
+      workspace: "/tmp/yifold-a", run_id: "r1", operation_id: "op1",
       verdict: "abort_run", note: "已检查本地文件", evidence: "git:abcd",
     }));
     expect(mock.resumeRun).not.toHaveBeenCalled();
@@ -157,11 +157,11 @@ describe("Workbench safety-first action panels", () => {
     mock.listQueue.mockResolvedValue([{ input_id: "q1", state: "pending", content_preview: "补测试" }]);
     mock.confirmQueue.mockResolvedValue({ run_id: "r3", state: "running" });
     const onRun = vi.fn();
-    render(<QueuePanel workspace="/tmp/cairn-a" revision={0} onRun={onRun} onError={vi.fn()} />);
+    render(<QueuePanel workspace="/tmp/yifold-a" revision={0} onRun={onRun} onError={vi.fn()} />);
     await screen.findByText("补测试");
     expect(mock.confirmQueue).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "确认启动" }));
-    await waitFor(() => expect(mock.confirmQueue).toHaveBeenCalledWith({ workspace: "/tmp/cairn-a", input_id: "q1" }));
+    await waitFor(() => expect(mock.confirmQueue).toHaveBeenCalledWith({ workspace: "/tmp/yifold-a", input_id: "q1" }));
     await waitFor(() => expect(onRun).toHaveBeenCalledWith("r3"));
   });
 });
@@ -176,7 +176,7 @@ describe("Workbench interaction parity — single App entry", () => {
   it("Ctrl+Enter queues exactly once and never invokes startRun",async()=>{
     mock.submitQueue.mockResolvedValue({input_id:"q",state:"pending"});
     render(<App/>);
-    await screen.findByRole("heading",{name:"今天想让 Cairn 做什么？"});
+    await screen.findByRole("heading",{name:"今天想让 YiFold 做什么？"});
     await waitFor(()=>expect(mock.listRuns).toHaveBeenCalled());
     const draft=screen.getByRole("textbox",{name:"描述任务"});
     fireEvent.change(draft,{target:{value:"排队执行测试"}});
@@ -241,8 +241,8 @@ describe("Workbench interaction parity — single App entry", () => {
     expect(req.require_session_tail).toBe(false);
   });
   it("shows real dirty state, bridge health and server-supplied Git counts",async()=>{
-    mock.observeWorkspace.mockResolvedValue({path:"/tmp/cairn-a",exists:true,has_config:true,dirty:true,config_loaded:true});
-    mock.listChanges.mockResolvedValue({root:"/tmp/cairn-a",entries:[],added:7,modified:3,deleted:2,untracked:4});
+    mock.observeWorkspace.mockResolvedValue({path:"/tmp/yifold-a",exists:true,has_config:true,dirty:true,config_loaded:true});
+    mock.listChanges.mockResolvedValue({root:"/tmp/yifold-a",entries:[],added:7,modified:3,deleted:2,untracked:4});
     render(<App/>);
     await waitFor(()=>expect(screen.getByText("● 未提交")).toBeInTheDocument());
     expect(screen.getByText(/桥接已连接/)).toBeInTheDocument();
@@ -274,10 +274,10 @@ describe("Workbench Journal and workspace isolation",()=>{
   expect(await screen.findByRole("button",{name:"允许并继续"})).toBeInTheDocument();
  },8500);
  it("drops stale A→B→A workspace data instead of overwriting the current project",async()=>{
-  const a="/tmp/cairn-a",b="/tmp/cairn-b";
+  const a="/tmp/yifold-a",b="/tmp/yifold-b";
   mock.listRecentProjects.mockResolvedValue([
-    {path:a,name:"cairn-a",pinned:false,archived:false,last_used:""},
-    {path:b,name:"cairn-b",pinned:false,archived:false,last_used:""}
+    {path:a,name:"yifold-a",pinned:false,archived:false,last_used:""},
+    {path:b,name:"yifold-b",pinned:false,archived:false,last_used:""}
   ]);
   let oldA!: (value:unknown)=>void; let aCalls=0;
   mock.listRuns.mockImplementation(({workspace}:{workspace:string})=>{
@@ -289,11 +289,11 @@ describe("Workbench Journal and workspace isolation",()=>{
   mock.onStream.mockImplementation((cb?: (evt:unknown)=>void)=>{handler=cb || null;return ()=>{};});
   render(<App/>);
   await waitFor(()=>expect(mock.listRuns).toHaveBeenCalledWith({workspace:a, include_archived: true}));
-  fireEvent.click(screen.getByRole("button",{name:/cairn-b/}));
+  fireEvent.click(screen.getByRole("button",{name:/yifold-b/}));
   await screen.findByRole("button",{name:/打开会话 CURRENT_B/});
   if(handler)await act(async()=>{handler!({kind:"run.event",workspace:a,run_id:"foreign",event:{run_id:"foreign",seq:1,event_id:"for",type:"assistant_message_appended",payload:{text:"FOREIGN_BODY"}}});});
   expect(document.querySelector(".wb-transcript")?.textContent||"").not.toContain("FOREIGN_BODY");
-  fireEvent.click(screen.getByRole("button",{name:/cairn-a/}));
+  fireEvent.click(screen.getByRole("button",{name:/yifold-a/}));
   await screen.findByRole("button",{name:/打开会话 CURRENT_A/});
   await act(async()=>oldA([{...sampleRun(),title:"STALE_A",task:"STALE_A"}]));
   expect(screen.queryByRole("button",{name:/打开会话 STALE_A/})).not.toBeInTheDocument();
@@ -320,7 +320,7 @@ describe("Workbench narrow window accessibility",()=>{
    const previous=window.innerWidth;
    Object.defineProperty(window,"innerWidth",{configurable:true,value:720,writable:true});
    try {
-     mock.observeWorkspace.mockResolvedValue({path:"/tmp/cairn-a",exists:true,has_config:true,config_loaded:true,dirty:true});
+     mock.observeWorkspace.mockResolvedValue({path:"/tmp/yifold-a",exists:true,has_config:true,config_loaded:true,dirty:true});
      const {unmount}=render(<App/>);
      await waitFor(()=>expect(mock.listRuns).toHaveBeenCalled());
      expect(screen.getByRole("button",{name:"显示或隐藏侧栏"})).toHaveAttribute("aria-expanded","false");
@@ -328,7 +328,7 @@ describe("Workbench narrow window accessibility",()=>{
      fireEvent.click(screen.getByRole("button",{name:"显示或隐藏侧栏"}));
      expect(screen.getByRole("button",{name:"关闭导航抽屉"})).toBeInTheDocument();
      expect(screen.getByRole("button",{name:/打开会话 修复登陆/})).toBeInTheDocument();
-     expect(screen.getAllByRole("button",{name:/cairn-a/}).length).toBeGreaterThan(0);
+     expect(screen.getAllByRole("button",{name:/yifold-a/}).length).toBeGreaterThan(0);
      expect(screen.getByText("● 未提交")).toBeInTheDocument();
      fireEvent.keyDown(window,{key:"Escape"});
      expect(screen.queryByRole("button",{name:"关闭导航抽屉"})).not.toBeInTheDocument();
@@ -384,13 +384,13 @@ describe("Workbench live refresh after same-project reselection (R1 regression)"
  });
 });
 
-describe("Workbench workspace-switch submit state (issue #33 A)",()=>{
+describe("Workbench workspace-switch submit state",()=>{
  beforeEach(()=>{vi.useRealTimers();vi.clearAllMocks();setup();});
  it("resets sending when switching workspace mid-submit so the new workspace can submit",async()=>{
-  const a="/tmp/cairn-a",b="/tmp/cairn-b";
+  const a="/tmp/yifold-a",b="/tmp/yifold-b";
   mock.listRecentProjects.mockResolvedValue([
-   {path:a,name:"cairn-a",pinned:false,archived:false,last_used:""},
-   {path:b,name:"cairn-b",pinned:false,archived:false,last_used:""}
+   {path:a,name:"yifold-a",pinned:false,archived:false,last_used:""},
+   {path:b,name:"yifold-b",pinned:false,archived:false,last_used:""}
   ]);
   let resolveStart!:(value:{run_id:string;state:string})=>void;
   mock.startRun.mockReturnValue(new Promise(resolve=>{resolveStart=resolve;}));
@@ -399,7 +399,7 @@ describe("Workbench workspace-switch submit state (issue #33 A)",()=>{
   fireEvent.change(screen.getByRole("textbox",{name:"描述任务"}),{target:{value:"A 的任务"}});
   fireEvent.click(screen.getByRole("button",{name:"提交任务"}));
   await waitFor(()=>expect(mock.startRun).toHaveBeenCalled());
-  fireEvent.click(screen.getByRole("button",{name:/cairn-b/}));
+  fireEvent.click(screen.getByRole("button",{name:/yifold-b/}));
   await waitFor(()=>expect(mock.observeWorkspace).toHaveBeenCalledWith(b));
   await act(async()=>{resolveStart({run_id:"rA",state:"starting"});});
   fireEvent.change(screen.getByRole("textbox",{name:"描述任务"}),{target:{value:"B 的任务"}});
@@ -408,7 +408,7 @@ describe("Workbench workspace-switch submit state (issue #33 A)",()=>{
  });
 });
 
-describe("Workbench archived selected run state (issue #33 B)",()=>{
+describe("Workbench archived selected run state",()=>{
  beforeEach(()=>{vi.useRealTimers();vi.clearAllMocks();setup();});
  it("keeps an archived selected run idle via Journal state and lists it in the archive view",async()=>{
   let runs=[{...sampleRun("completed"),run_id:"r1",session_id:"session1",archived:false}];
