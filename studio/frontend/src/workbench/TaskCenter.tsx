@@ -2,8 +2,6 @@
  * [INPUT]: 持久 Task 目录、Run 历史、Workflow 实例和已有控制门面。
  * [OUTPUT]: 持续读取当前工作区任务目录，按已确认的搜索词和状态筛选目录，手动选择不自动换成其他任务，展示进度、阻塞和下一步；已观察的步骤变化只提示一次，进入人工验收时不抢焦点；显式创建后从目录核验身份。
  * [POS]: 固定目标待对账导航只读核对原挂接及 Run 的当前记录。运行与审批复用原有执行边界。
- * [PROTOCOL]: Update this header on change, then check AGENTS.md
- * Author: fxbin
  */
 import { useEffect, useRef, useState } from "react";
 import { desktop } from "../desktop/client";

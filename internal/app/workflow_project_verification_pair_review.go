@@ -3,7 +3,6 @@
 // [INPUT]: 明确选择的单次离线验证、原任务修订和一条验收标准。
 // [OUTPUT]: 冷读唯一领取、独立的两份实际命令结果及原始输出摘要，给出仅供审阅的检查结果。
 // [POS]: 只读事实核验；不运行命令、创建制品、完成任务、复用权限或写入记忆。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package app
 

@@ -1,10 +1,8 @@
 // [INPUT]: 接收任务 ID、预期模板修订、可选单次请求上限、明确 Git 基线及审阅摘要。
 // [OUTPUT]: 输出离线计划、已保存的模板修订或无路径的投影审阅状态，不启动工作流。
 // [POS]: 将计划行为委托给 App，JSON 输出为 NDJSON。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件提供任务计划的预览和显式保存入口。
-// Author: fxbin
 package cli
 
 import (

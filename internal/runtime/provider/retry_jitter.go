@@ -1,6 +1,5 @@
 // retry_jitter.go 实现指数退避与抖动，避免重试风暴；对齐 opencode
 // 「capped retries + jitter」语义。
-// Author: fxbin
 package provider
 
 import (

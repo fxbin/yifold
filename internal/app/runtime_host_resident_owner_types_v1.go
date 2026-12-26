@@ -1,9 +1,6 @@
 // [INPUT]: 明确的居民宿主原控制坐标及选择、版本化启动摘要。
 // [OUTPUT]: 原进程出生身份与物理租约观察；接管观察永远非派发授权。
 // [POS]: 只连接本机窄租约与冷查，不读取配置、凭据或运行效果。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
-//
-// Author: fxbin
 package app
 
 import (

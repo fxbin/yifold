@@ -1,9 +1,7 @@
 // [INPUT]: 显式草案位置、本机固定响应或原尝试标识。
 // [OUTPUT]: 精确本机审阅、整波或逐根回执，以及冻结双根的只读文本汇合预览。
 // [POS]: 不调用真实模型、不启动普通 Agent Run、不过人工门。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package cli
 
 import (

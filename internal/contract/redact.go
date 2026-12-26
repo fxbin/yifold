@@ -1,7 +1,5 @@
 // redact.go 提供文本与 JSON 载荷的凭据脱敏合同：事件持久化、工具结果和
 // 制品写入共用同一实现，避免各入口产生不同的脱敏输出。
-//
-// Author: fxbin
 package contract
 
 import (

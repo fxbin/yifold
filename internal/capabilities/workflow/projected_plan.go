@@ -1,9 +1,7 @@
 // [INPUT]: 精确基线、可见工作区度量、保护清单摘要及有效配置指纹。
 // [OUTPUT]: 仅供审阅与持久化的投影基线合同。
 // [POS]: 不打开仓库、不授予执行；完整范围和任务来源由外层冻结定义绑定。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package workflow
 
 import (

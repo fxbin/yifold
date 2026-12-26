@@ -1,5 +1,4 @@
 // Package mcpclient 区分当前本机凭据与活会话实际使用的认证身份。
-// Author: fxbin
 package mcpclient
 
 import (

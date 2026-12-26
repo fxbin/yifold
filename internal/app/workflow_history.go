@@ -1,10 +1,8 @@
 // [INPUT]: 依赖工作流实例重放、Run Journal 和冻结制品。
 // [OUTPUT]: 提供实例、步骤、审批和当前命令存活视图。
 // [POS]: 只读应用用例。丢失的历史不由界面或缓存推断。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件投影版本化工作流状态与执行历史。
-// Author: fxbin
 package app
 
 import (

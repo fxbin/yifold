@@ -1,9 +1,7 @@
 // [INPUT]: 本机日程、委托与宿主回执、探索报告和当前有效材料。
 // [OUTPUT]: 只读关注清单、未覆盖来源与需复核的异常。
 // [POS]: 向原生桌面提供最小展示字段。禁止转交记忆原文和模型请求。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

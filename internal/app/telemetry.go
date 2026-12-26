@@ -1,11 +1,8 @@
 // [INPUT]: 依赖遥测能力、配置与成功持久化事件。
 // [OUTPUT]: 提供可选装配、运行收束与工作区统计投影。
 // [POS]: 应用保有资源所有权，Doctor共用能力接线判定。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件装配可选的语义观测导出面：配置门、事件接线、导出统计与运行边界收束。
-//
-// Author: fxbin
 package app
 
 import (

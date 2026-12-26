@@ -1,9 +1,7 @@
 // [INPUT]: 明确选择的来源文件、固定工作区与状态目录、查询短语。
 // [OUTPUT]: 已验收标准的匹配证据锚和建议摘要；仅在请求时返回标准原文。
 // [POS]: 本地只读经验检索；不扫描其他任务、不改变记忆或上下文。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package benchmark
 
 import (

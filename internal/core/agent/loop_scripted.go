@@ -1,7 +1,6 @@
 // [INPUT]: 固定工具计划与同一授权、释放和执行端口。
 // [OUTPUT]: 提供无模型请求的受审计执行。
 // [POS]: 脚本计划从已记录的操作终态恢复。失败关闭运行。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package agent
 

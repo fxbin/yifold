@@ -1,7 +1,5 @@
 // client_test 覆盖 Gemini GenerateContent 合同：文本流、工具调用、工具结果、
 // usage 与 finishReason。无真实凭据，仅离线验证。
-//
-// Author: fxbin
 package geminigen
 
 import (

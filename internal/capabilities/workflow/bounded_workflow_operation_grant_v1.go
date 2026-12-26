@@ -1,9 +1,6 @@
 // [INPUT]: 明确操作者预授清单、冻结工作流/Host 坐标与原 pending Ask 声明。
 // [OUTPUT]: 仅固定合成两槽的版本化授权事实、严格一次消费及撤销投影；不授予实际工具权限。
 // [POS]: 独立于旧 schema6 实时审批；来源认证和真实 Journal 仍由未来 App 入口核验。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
-//
-// Author: fxbin
 package workflow
 
 import (

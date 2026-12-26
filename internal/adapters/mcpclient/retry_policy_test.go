@@ -1,6 +1,4 @@
 // retry_policy_test 锁定 MCP 幂等重试策略边界。
-//
-// Author: fxbin
 package mcpclient
 
 import "testing"

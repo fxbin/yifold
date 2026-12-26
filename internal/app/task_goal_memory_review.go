@@ -1,9 +1,7 @@
 // [INPUT]: 同一工作区、精确目标交接和一次性的前序记忆审阅请求；另一个明确已验收前缀交接仅供只读核验。
 // [OUTPUT]: 下一份已冻结计划与最近已验收前驱之间的逐项证据比对；可显式查看单项差异；仅经摘要复核时输出精确匹配标准。
 // [POS]: 只读人工审阅；不生成授权、写记忆、派发或改变模型输入。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

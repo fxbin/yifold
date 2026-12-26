@@ -1,7 +1,6 @@
 // [INPUT]: 临时用户角色、状态根和公开命令。
 // [OUTPUT]: 验证无模型使用、角色选择、跨角色隔离和事项收尾。
 // [POS]: 通过 CLI 根分发核对输出与退出码。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package cli
 

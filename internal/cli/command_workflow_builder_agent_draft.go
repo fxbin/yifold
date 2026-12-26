@@ -1,9 +1,7 @@
 // [INPUT]: 本地模板与目标、显式本案分工，或已确认的预设来源摘要。
 // [OUTPUT]: 可审核的发送范围或可交给既有保存入口的候选。
 // [POS]: 仅生成草案，不保存、排期和启动。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package cli
 
 import (

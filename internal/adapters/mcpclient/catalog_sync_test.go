@@ -1,6 +1,4 @@
 // catalog_sync_test 锁定目录同步状态与 TTL 失效。
-//
-// Author: fxbin
 package mcpclient
 
 import (

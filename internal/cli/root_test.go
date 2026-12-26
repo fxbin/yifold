@@ -1,7 +1,6 @@
 // [INPUT]: 根命令、临时工作区与评测独立 Git 基线。
 // [OUTPUT]: 退出码、结构化结果与诊断断言。
 // [POS]: 覆盖命令分发和评测失败报告。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package cli
 

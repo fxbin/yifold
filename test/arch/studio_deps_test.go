@@ -1,7 +1,6 @@
 // [INPUT]: Studio 各平台生产 Go 源文件的 import 声明。
 // [OUTPUT]: 与 go list 同形的桌面包依赖，包含原生与 server 路径。
 // [POS]: 默认门禁不依赖 Wails、CGO 或未生成的前端嵌入产物。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package arch_test
 

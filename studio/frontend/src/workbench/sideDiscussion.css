@@ -2,8 +2,6 @@
  * [INPUT]: 伴随工作台现有标题、面板和按钮样式。
  * [OUTPUT]: 旁路对话、原文选段和回执的布局。
  * [POS]: 只作用于旁路标签。
- * [PROTOCOL]: Update this header on change, then check AGENTS.md
- * Author: fxbin
  */
 .wb-side-discussion {
   min-height: 0;

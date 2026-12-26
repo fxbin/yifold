@@ -3,7 +3,6 @@
 // sandbox_temp_exec_test.go 锁定自定义临时目录在真实 OS 沙箱下的行为：子进程继承的
 // TMPDIR 位于系统临时根之外时可以写，其他工作区外位置仍然不可写；过宽的 TMPDIR，以及
 // 只读档下覆盖工作区的 TMPDIR，让命令在启动前失败关闭。
-// Author: fxbin
 package tools
 
 import (

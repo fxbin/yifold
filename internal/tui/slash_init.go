@@ -1,6 +1,5 @@
 // Package tui 的 /init 命令：在工作区原子写入 AGENTS.md 项目规约骨架，
 // 已存在时只读展示摘要并拒绝覆盖；不解释正文命令。
-// Author: fxbin
 package tui
 
 import (

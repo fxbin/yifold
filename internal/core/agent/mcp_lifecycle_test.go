@@ -1,7 +1,6 @@
 // [INPUT]: 真实 Core、Journal 与显式 MCP 生命周期。
 // [OUTPUT]: 验证释放失败、冷恢复及预算分类。
 // [POS]: 生命周期能力组合回归，保持既有不重发断言。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package agent
 

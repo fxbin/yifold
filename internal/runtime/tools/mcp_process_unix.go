@@ -1,7 +1,5 @@
 // mcp_process.go 为 MCP stdio 复用工作区、环境、进程组与 Docker 隔离边界；
 // 进程组/整树终止由 process_unix.go / process_windows.go 提供。
-//
-// Author: fxbin
 package tools
 
 import (

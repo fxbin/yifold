@@ -1,7 +1,5 @@
 // store.go 实现 Provider 内容寻址存储的目录持久化与 no-replace 发布；
 // 目录同步的平台差异由 syncProviderDirectory 的平台实现处理。
-//
-// Author: fxbin
 package provider
 
 import (

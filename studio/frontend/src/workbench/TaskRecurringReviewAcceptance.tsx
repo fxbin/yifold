@@ -2,9 +2,7 @@
  * [INPUT]: 当前原生 Task、系列和后台已有确认验收动作；提示选项初始关闭。
  * [OUTPUT]: 同一次成功验收的一条限时只读提醒，离开作用域或关闭试点后丢弃。
  * [POS]: 只在本面板内存启用，验收后最多一次独立只读，不轮询、派发或转交授权。
- * [PROTOCOL]: Update this header on change, then check AGENTS.md
  *
- * Author: fxbin
  */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { TaskDetail, TaskListItem, TaskRecurringReviewHint, TaskRecurringReviewReadAck, TaskRecurringReviewReadRequest,

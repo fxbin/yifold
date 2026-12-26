@@ -1,9 +1,7 @@
 // [INPUT]: 当前工作区与一个调度登记 ID。
 // [OUTPUT]: 分开呈现冻结确认、持久领取和经对账的 Run 事实。
 // [POS]: Studio 只读取原事实源；不会刷新、写入或重新派发。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

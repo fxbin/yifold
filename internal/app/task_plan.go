@@ -1,10 +1,8 @@
 // [INPUT]: 读取任务修订、可选 Issue 来源、冻结验收条件、已确认进度、显式单次模型请求上限及 Studio 已观察的预算选择。
 // [OUTPUT]: 生成只读计划，或显式保存经审阅的工作流定义。
 // [POS]: 复用工作流定义验证和存储。不创建绑定、实例或 Run。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件提供离线任务计划及其审阅边界。
-// Author: fxbin
 package app
 
 import (

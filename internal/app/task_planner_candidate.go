@@ -1,9 +1,7 @@
 // [INPUT]: 当前选中任务和成员名精确且无重复的未受信任离线规划候选。
 // [OUTPUT]: 固定作用域和版本的只读对照，不保存或下发执行。
 // [POS]: 独立于 TaskPlan 审阅保存及运行入口，不调用 Provider 或工具。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

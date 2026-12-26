@@ -1,7 +1,6 @@
 // [INPUT]: 应用工作区与过滤规则。
 // [OUTPUT]: 桌面文件树与受限预览。
 // [POS]: 文件树隐藏 .agents。预览同时检查别名与目标。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package desktop
 

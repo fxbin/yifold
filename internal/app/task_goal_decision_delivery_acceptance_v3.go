@@ -1,9 +1,6 @@
 // [INPUT]: 原独立 schema6 真实待人审证据、显式已关闭宿主选择、准确人类接受并完成选择。
 // [OUTPUT]: 专属真实 Task3→4 单次验收 CAS 及独立原证据/已验收 Task4 冷读，不改 Goal 或工作流。
 // [POS]: 不调用模型、命令、宿主执行/恢复或通用验收；工具批准不作为人工接受。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
-//
-// Author: fxbin
 package app
 
 import (

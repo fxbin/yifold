@@ -1,9 +1,7 @@
 // [INPUT]: 同工作区的已核验制品摘要与明确目标根节点。
 // [OUTPUT]: 独立来源审阅，确认后返回本地运算结果。
 // [POS]: 不写入文件、不接模型/调度，不把制品当权限。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package desktop
 
 import (

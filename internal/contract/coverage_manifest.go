@@ -1,7 +1,5 @@
 // coverage_manifest.go 定义领域无关的验证覆盖清单：逐对象状态、分母保护、
 // 证据复用条件与保守失效。覆盖度与结论分离，清单本身不授予权限、不决定终态。
-//
-// Author: fxbin
 package contract
 
 import (

@@ -1,6 +1,4 @@
 // action_test 锁定 BRW-04 受控页面操作的风险分级与目标绑定。
-//
-// Author: fxbin
 package browser
 
 import "testing"

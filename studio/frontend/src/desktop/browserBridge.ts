@@ -2,8 +2,6 @@
  * [INPUT]: 显式演示入口和合成工作区。
  * [OUTPUT]: 浏览器验收的模拟会话、状态及事件。
  * [POS]: 不访问本机项目。原生桌面使用真实绑定。
- * [PROTOCOL]: Update this header on change, then check AGENTS.md
- * Author: fxbin
  */
 import type {
   ChangeSet,

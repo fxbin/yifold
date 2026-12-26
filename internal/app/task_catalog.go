@@ -1,9 +1,6 @@
 // [INPUT]: 工作区任务库、只读任务投影与工作区绑定游标。
 // [OUTPUT]: 返回任务摘要及已核验的运行和工作流身份。保留不可核实记录。
 // [POS]: CLI 与 Studio 共用的发现入口。Task 与 Journal 保持权威。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
-//
-// Author: fxbin
 package app
 
 import (

@@ -1,9 +1,7 @@
 // [INPUT]: 独立固定的 PR 检出锚点、已复核工作流摘要及逐层 Git 对象。
 // [OUTPUT]: 仅报告预期集成提交中的固定工作流与已复核的字节一致。
 // [POS]: 纯内存离线核对，不证明 GitHub 如何选取或执行工作流，不授权合并。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package review
 
 import (

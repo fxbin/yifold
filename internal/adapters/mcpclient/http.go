@@ -1,5 +1,4 @@
 // Package mcpclient 限制 MCP 与 OAuth 网络请求的目标、凭据和响应大小。
-// Author: fxbin
 package mcpclient
 
 import (

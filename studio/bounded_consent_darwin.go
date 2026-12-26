@@ -3,9 +3,6 @@
 // [INPUT]: 原生 Studio 实际已审阅的清单文本与当前窗口；不接受前端认证值。
 // [OUTPUT]: 系统本机认证成功或有界失败，仅供进程内受信 App 发行者调用。
 // [POS]: 不创建持久授权、密钥、Host 或业务状态；没有系统成功回调一律拒绝。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
-//
-// Author: fxbin
 package main
 
 /*

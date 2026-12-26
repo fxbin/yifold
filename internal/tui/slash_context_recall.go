@@ -1,10 +1,8 @@
 // [INPUT]: 用户显式发起的检索词、当前主 Run 和工作区。
 // [OUTPUT]: 只读的脱敏命中及来源位置。
 // [POS]: 支持 Unicode 空白分隔的只读命令；结果不会写到 Journal、误入任务队列或发送给 Provider。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 当前运行历史的终端查找。
-// Author: fxbin
 package tui
 
 import (

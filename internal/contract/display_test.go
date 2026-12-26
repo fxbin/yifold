@@ -1,7 +1,5 @@
 // display_test 锁定运行展示词表：阶段与完成证据可信等级都是封闭枚举，未知
 // 取值回落到"未知"，同一事实只有一个展示词。词表不得引入事件 schema 依赖。
-//
-// Author: fxbin
 package contract
 
 import (

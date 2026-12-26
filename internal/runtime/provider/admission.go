@@ -2,8 +2,6 @@
 // 决定按 request_profile_fingerprint 分区成链，supersedes 只能引用同分区
 // 决定，断链、环或多链头一律失败关闭；时间戳仅审计，链结构是唯一顺序
 // 事实源。门是门不是源：admission 决定不覆盖配置，只决定能否启动。
-//
-// Author: fxbin
 package provider
 
 import (

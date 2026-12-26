@@ -1,10 +1,8 @@
 // [INPUT]: 依赖候选合同与本包连接。
 // [OUTPUT]: 提供候选捕获、召回、撤销与审计校验。
 // [POS]: 候选与来源关系在同一事务内闭合。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // Package sqlite 提供能力内的SQLite持久化叶子。
-// Author: fxbin
 package sqlite
 
 import (

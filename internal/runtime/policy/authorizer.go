@@ -1,6 +1,5 @@
 // authorizer.go 以纯合同暴露授权门禁的补丁规划与工作区观察能力。
 // Core 无需访问 Gate 内部字段；策略求值仍由 Gate 的既有实现负责。
-// Author: fxbin
 package policy
 
 import (

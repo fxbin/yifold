@@ -2,8 +2,6 @@
  * [INPUT]: 当前主 Run、工作区、运行证据和标签动作。
  * [OUTPUT]: 伴随工作台的文件、证据、只读宿主观察、队列和旁路讨论标签及按请求代次绑定的快捷文件查找。
  * [POS]: 旁路面板通过独立桌面入口操作旁路；其余面板消费原运行投影。
- * [PROTOCOL]: Update this header on change, then check AGENTS.md
- * Author: fxbin
  */
 import { useEffect, useMemo, useRef, useState, type Ref } from "react";
 import { desktop } from "../desktop/client";

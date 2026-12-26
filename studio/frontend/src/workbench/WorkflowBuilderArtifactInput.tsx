@@ -2,8 +2,6 @@
  * [INPUT]: 当前冻结图、未填写或明确清空的所选输入节点与同工作区的制品摘要。
  * [OUTPUT]: 供确认的来源锚点、依赖及实际本地运算。
  * [POS]: 不调用模型、不保存结果、不启动任务或排期。
- * [PROTOCOL]: Update this header on change, then check AGENTS.md
- * Author: fxbin
  */
 import { useRef, useState } from "react";
 import WorkflowBuilderArtifactModelInput from "./WorkflowBuilderArtifactModelInput";

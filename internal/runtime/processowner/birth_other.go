@@ -3,9 +3,6 @@
 // [INPUT]: 未提供本版本居民宿主出生身份契约的平台。
 // [OUTPUT]: 保守返回未知。
 // [POS]: 不扩展现有 PID 查询为本版本接管证据。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
-//
-// Author: fxbin
 package processowner
 
 // processBirthMaterial 当前平台不提供本版本所需的出生时间。

@@ -3,7 +3,6 @@
 // sandbox_temp_profile_test.go 锁定 profile 的写范围在自定义临时目录下的形态：除固定
 // 临时根与工作区外，只多出当前临时目录的规范路径，且每条放行恰好出现一次；过宽、吞掉
 // 工作区（仅只读档）或无法安全引用的临时目录让 profile 生成失败关闭。
-// Author: fxbin
 package tools
 
 import (

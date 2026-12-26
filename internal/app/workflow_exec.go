@@ -2,13 +2,11 @@
  * [INPUT]: 依赖workflow 能力、配置与 Service 运行用例。
  * [OUTPUT]: 提供显式 WorkflowRun、WorkflowResume 与 WorkflowAccept。
  * [POS]: 应用执行用例；步骤事实与普通 Run 事实分别持久化。
- * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 // workflow_exec.go 提供工作流执行链的显式执行、恢复与人工门用例：固定顺序计划 [execute, verify, accept]，执行与验证步骤分别经普通
 // run 与零调用脚本化 run 驱动并在步骤事件中绑定 run_id，恢复唯一性来自链重
 // 放与 run 投影回填。执行器自身不装配 Boot、不持有工作区排他锁：锁唯一归
 // 属步骤 run 的执行路径，工作流状态只经独立 workflow.db 以链头 CAS 追加。
-// Author: fxbin
 package app
 
 import (

@@ -1,6 +1,5 @@
 // studio_tui_tools.go 为 TUI 提供补丁预览、引用展开与工作区信任状态的
 // Application 门面；Studio 层不得直接依赖 internal/tools。
-// Author: fxbin
 package app
 
 import (

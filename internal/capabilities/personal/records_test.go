@@ -1,7 +1,6 @@
 // [INPUT]: 固定时钟、用户记录和受限工具。
 // [OUTPUT]: 验证过期、到期、跨日、撤回与授权范围。
 // [POS]: 不加载用户文件或模型。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package personal
 

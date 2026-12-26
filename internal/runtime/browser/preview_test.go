@@ -1,6 +1,4 @@
 // preview_test 锁定 BRW-05 本地预览禁用桌面特权与反馈边界。
-//
-// Author: fxbin
 package browser
 
 import "testing"

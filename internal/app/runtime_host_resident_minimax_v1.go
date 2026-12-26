@@ -1,9 +1,7 @@
 // [INPUT]: DevProof 本地证据目录。专属居留试点冻结选择、Provider 审阅、准入及私有状态。
 // [OUTPUT]: 含准入用量绑定的单次非授权证据、普通控制的失败关闭边界。
 // [POS]: 仅版本化试点，普通 Provider 与历史工作流默认行为不变。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

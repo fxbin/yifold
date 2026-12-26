@@ -1,7 +1,6 @@
 // [INPUT]: 四协议回环服务和私有临时状态。
 // [OUTPUT]: 请求上限、唯一领取、故障与无正文回执回归。
 // [POS]: 应用装配验证，无外部网络和真实凭据。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package app
 

@@ -1,6 +1,4 @@
 // thinking_effort_test 锁定档位解析与归一化。
-//
-// Author: fxbin
 package config
 
 import "testing"

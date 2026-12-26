@@ -1,9 +1,7 @@
 // [INPUT]: 明确确认的周期摘要与独立的首启审阅摘要。
 // [OUTPUT]: 已在原前台执行器运行的事实，或启动前拒绝。
 // [POS]: 不改既有 CLI 合同，不扩权限，不安装或自动启动。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

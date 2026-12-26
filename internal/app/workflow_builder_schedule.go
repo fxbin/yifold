@@ -1,9 +1,7 @@
 // [INPUT]: 显式冻结的流程草案版本、精确摘要和操作员独立输入的周期。
 // [OUTPUT]: 只读时隙与假定时钟下的观察，不代表一次性或周期授权。
 // [POS]: 没有写入、领取、任务、计时器、Provider 或派发入口。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

@@ -1,10 +1,8 @@
 // [INPUT]: 显式配置、环境变量和命令覆盖。
 // [OUTPUT]: 有效配置与来源。
 // [POS]: 助手只加载用户连接，不解引用工作区角色文件。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // YAML 配置装载。
-// Author: fxbin
 package config
 
 import (

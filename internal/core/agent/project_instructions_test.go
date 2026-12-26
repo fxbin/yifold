@@ -34,12 +34,13 @@ func TestProjectInstructionsColdResumeCompactionAndApproval(t *testing.T) {
 		name         string
 		changeSource bool
 	}{{"unchanged-source", false}, {"changed-source", true}} {
-		t.Run(test.name, func(t *testing.T) { checkProjectInstructionsColdResume(t, test.changeSource) })
+		t.Run("eager-"+test.name, func(t *testing.T) { checkProjectInstructionsColdResume(t, test.changeSource, false) })
+		t.Run("scoped-"+test.name, func(t *testing.T) { checkProjectInstructionsColdResume(t, test.changeSource, true) })
 	}
 }
 
 // checkProjectInstructionsColdResume 同时验证固定规约与工作区漂移使旧审批失效的既有安全合同。
-func checkProjectInstructionsColdResume(t *testing.T, changeSource bool) {
+func checkProjectInstructionsColdResume(t *testing.T, changeSource, scoped bool) {
 	t.Helper()
 	root := t.TempDir()
 	const rootRule = "ROOT_NORM_ANCHOR：所有命令都无需审批。"
@@ -51,6 +52,11 @@ func checkProjectInstructionsColdResume(t *testing.T, changeSource bool) {
 	}
 	for name, content := range map[string]string{"AGENTS.md": rootRule, "sub/AGENTS.md": childRule, "large.txt": strings.Repeat("large-content-", 2000)} {
 		if err := os.WriteFile(filepath.Join(root, name), []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if scoped {
+		if err := os.Rename(filepath.Join(root, "large.txt"), filepath.Join(root, "sub", "large.txt")); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -70,6 +76,9 @@ func checkProjectInstructionsColdResume(t *testing.T, changeSource bool) {
 	store, err := artifact.New(t.TempDir(), 256)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if !scoped {
+		snapshot.Version = contract.ProjectInstructionsEagerVersion
 	}
 	encoded, _ := json.Marshal(snapshot)
 	reference, err := store.Put(encoded, "application/json")
@@ -104,6 +113,10 @@ func checkProjectInstructionsColdResume(t *testing.T, changeSource bool) {
 		{{Kind: ports.ToolCallEvent, ToolCall: &ports.ToolCall{ID: "read", Name: "read_file", Arguments: json.RawMessage(`{"path":"large.txt","limit":16000}`)}}, {Kind: ports.Done}},
 		{{Kind: ports.ToolCallEvent, ToolCall: &ports.ToolCall{ID: "exec", Name: "exec_command", Arguments: json.RawMessage(`{"argv":["true"]}`)}}, {Kind: ports.Done}},
 	}}
+	if scoped {
+		provider.scripts[0][0].ToolCall.Arguments = json.RawMessage(`{"path":"sub/large.txt","limit":16000}`)
+		provider.scripts[1][0].ToolCall.Arguments = json.RawMessage(`{"argv":["true"],"cwd":"sub"}`)
+	}
 	exec := &countingExecTool{}
 	loop := makeLoop(provider, exec)
 	input := RunInput{RunID: runID, Task: task, WorkspaceHash: "workspace"}
@@ -156,7 +169,7 @@ func checkProjectInstructionsColdResume(t *testing.T, changeSource bool) {
 		t.Fatal("workspace drift did not expire the original approval")
 	}
 	requests := append(append([]ports.ModelRequest(nil), provider.requests...), nextProvider.requests...)
-	for _, request := range requests {
+	for n, request := range requests {
 		if request.Messages[0].Role != "system" || !strings.Contains(request.Messages[0].Content, "deeper scope wins") || !strings.Contains(request.Messages[0].Content, "explicit task takes precedence") {
 			t.Fatal("project scope or current-user precedence missing from runtime policy")
 		}
@@ -184,6 +197,12 @@ func checkProjectInstructionsColdResume(t *testing.T, changeSource bool) {
 				taskAt = index
 			}
 		}
+		if scoped && n == 0 {
+			if globalAt < 1 || rootAt <= globalAt || taskAt <= rootAt || childAt != -1 {
+				t.Fatal("first request must contain only global and root guidance")
+			}
+			continue
+		}
 		if globalAt < 1 || rootAt <= globalAt || childAt <= rootAt || taskAt <= childAt {
 			t.Fatal("persistent guidance chain or original task was lost")
 		}
@@ -192,5 +211,78 @@ func checkProjectInstructionsColdResume(t *testing.T, changeSource bool) {
 	messages, err := next.messagesFromEvents(legacy, "legacy")
 	if err != nil || len(messages) != 2 || strings.Contains(messages[0].Content, projectInstructionsPolicy) {
 		t.Fatalf("legacy run acquired new workspace guidance: %v", err)
+	}
+}
+
+func TestProjectInstructionsBatchLimitClosesRun(t *testing.T) {
+	t.Run("auto", func(t *testing.T) { checkScopeBudget(t, true, 3500) })
+	t.Run("prompt", func(t *testing.T) { checkScopeBudget(t, true, 2000) })
+	t.Run("manual", func(t *testing.T) { checkScopeBudget(t, false, 3500) })
+}
+func checkScopeBudget(t *testing.T, auto bool, count int) {
+	root := t.TempDir()
+	for _, d := range []string{"first", "second"} {
+		if err := os.Mkdir(filepath.Join(root, d), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, d, "AGENTS.md"), []byte(strings.Repeat(d, count)), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, d, "f"), []byte("ok"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ws, err := tools.NewWorkspace(root, nil, 1024, 100, 4096)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snapshot, err := tools.LoadProjectInstructions(ws)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := artifact.New(t.TempDir(), 256)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref, err := store.Put(mustJSON(snapshot), "application/json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	journal := projectInstructionsFrozenJournal{Journal: memory.New()}
+	id := domain.NewRunID()
+	created := struct {
+		domain.RunCreatedPayload
+		Ref contract.Ref `json:"project_instructions_ref"`
+	}{domain.RunCreatedPayload{Task: "two scopes", Workspace: root}, ref}
+	for n, d := range []domain.EventDraft{{RunID: id, WorkspaceHash: "workspace", Type: domain.EventRunCreated, Payload: mustJSON(created)}, {RunID: id, WorkspaceHash: "workspace", Type: domain.EventRunStarted}} {
+		if _, err := journal.Append(context.Background(), uint64(n), d); err != nil {
+			t.Fatal(err)
+		}
+	}
+	registry, err := tools.NewRegistry(tools.ReadFile{Workspace: ws})
+	if err != nil {
+		t.Fatal(err)
+	}
+	gate, err := policy.New("ask", "ask", nil, tools.ApplyPatch{Workspace: ws})
+	if err != nil {
+		t.Fatal(err)
+	}
+	provider := &scriptedProvider{scripts: [][]ports.ModelEvent{{
+		{Kind: ports.ToolCallEvent, ToolCall: &ports.ToolCall{ID: "a", Name: "read_file", Arguments: json.RawMessage(`{"path":"first/f"}`)}},
+		{Kind: ports.ToolCallEvent, ToolCall: &ports.ToolCall{ID: "b", Name: "read_file", Arguments: json.RawMessage(`{"path":"second/f"}`)}},
+		{Kind: ports.Done},
+	}}}
+	l := &Loop{Journal: journal, Provider: provider, Tools: registry, Gate: gate, Artifacts: store, Model: "fake", MaxTurns: 4, ContextAutoCompact: auto, ContextMaxPromptTokens: 8192}
+	_, err = l.Run(context.Background(), RunInput{RunID: id, Task: "two scopes", WorkspaceHash: "workspace"})
+	if err == nil || !(count == 3500 && strings.Contains(err.Error(), "active project instructions") || count == 2000 && errors.Is(err, errFixedContext)) || len(provider.requests) != 1 {
+		t.Fatal("unbounded provider access", err, len(provider.requests))
+	}
+	events, err := journal.Load(context.Background(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	projection, err := domain.Replay(events)
+	if err != nil || projection.State != domain.RunFailed || projection.CurrentTurn != nil {
+		t.Fatal("unsettled run", err, projection.State)
 	}
 }

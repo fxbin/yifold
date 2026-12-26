@@ -1,7 +1,6 @@
 // [INPUT]: 独立用户根和真实编译模式。
 // [OUTPUT]: 核对原生读取和服务模式拒绝。
 // [POS]: 不连接模型，不使用宿主个人资料。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package desktop
 

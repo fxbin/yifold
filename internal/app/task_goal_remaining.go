@@ -1,9 +1,7 @@
 // [INPUT]: 已保存交接正文，与显式工作区及状态目录。
 // [OUTPUT]: 现行目标进度及尚未轮到的任务计划锚点观察。
 // [POS]: 遍历有界后缀，不改变进度、不核准后续项，不持锁或写状态。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

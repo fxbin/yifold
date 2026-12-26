@@ -3,7 +3,6 @@
 // seatbelt_profile_temp_test.go 锁定临时目录写规则的规范路径覆盖：macOS
 // 内核按符号链接解析后的路径匹配 subpath 规则，用户级临时目录的规范路径是
 // /private/var/folders，缺少该规则时编译器/测试缓存等临时写全部被拒。
-// Author: fxbin
 package tools
 
 import (

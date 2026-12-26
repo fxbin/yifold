@@ -1,7 +1,6 @@
 //go:build !darwin && !linux
 
 // ossandbox_other.go 非 macOS/Linux 无 OS 级 host 约束。
-// Author: fxbin
 package tools
 
 // OSSandboxAvailable 非桌面 Unix 目标恒为 false。

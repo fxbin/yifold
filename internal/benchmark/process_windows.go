@@ -2,8 +2,6 @@
 
 // process_windows.go 在 Windows 平台用 Job Object 管理评测子进程树。Windows 无
 // 优雅信号，任意终止阶段都对 Job 整体强制终止。
-//
-// Author: fxbin
 package benchmark
 
 import (

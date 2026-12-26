@@ -1,10 +1,8 @@
 // [INPUT]: 依赖受限的工作区根、普通本地 Git 元数据和系统 Git 只读管道。
 // [OUTPUT]: 提供交付核对专用的严格布局预检与有界原始字节读取。
 // [POS]: 不与模型工具共享环境或截断结果，不接受调用方指定的 Git 选项。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件只支持完整的本地普通克隆；不尝试修复、抓取或刷新其元数据。
-// Author: fxbin
 package tools
 
 import (

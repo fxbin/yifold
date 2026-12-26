@@ -1,9 +1,7 @@
 // [INPUT]: 操作者明确选择的同一工作区任务。
 // [OUTPUT]: 当前可捕获标准、审查 Run 出处、已有候选的有效状态及显式复核的一条历史参考。
 // [POS]: 独立只读旧模式入口；并行 V2 与专属 Batch 不具备旧记忆资格，不创建数据库、不续期、不注入。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

@@ -1,7 +1,6 @@
 // [INPUT]: 内建排练标识、首轮冻结的候选锚点、现存工作流和独立合成对象。
 // [OUTPUT]: 只在当前仍停原人审门且所有证据相同时返回原候选；不授予权限。
 // [POS]: 复用 Workflow 和 Run 的只读重放，不补写旧快照或触发任何执行。
-// Author: fxbin
 package app
 
 import (

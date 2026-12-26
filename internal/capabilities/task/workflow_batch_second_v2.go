@@ -1,9 +1,7 @@
 // [INPUT]: 第二项原任务修订、原批计划与显式来源坐标。
 // [OUTPUT]: 版本2信封的专属准备、挂接、完成形状和精确原修订 CAS 边界。
 // [POS]: 只核领域形状与迁移；真实来源、派生身份、Created、Gate、验收报告均须应用层独立验证。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package task
 
 import (

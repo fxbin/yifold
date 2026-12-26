@@ -1,10 +1,8 @@
 // [INPUT]: 通过 App 审阅用例核对。独立指定的 PR、运行、尝试和三个提交，可选复核摘要和制品目录或完整观察及按编号提供的归档，均限有界标准输入。
 // [OUTPUT]: 仅报告未经认证的 v2 或组合证据一致性，不返回原始输入。
 // [POS]: 命令边界不读取凭据、文件路径或远端，不进入任务验收。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件提供离线检出核对入口。
-// Author: fxbin
 package cli
 
 import (

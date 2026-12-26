@@ -1,10 +1,8 @@
 // [INPUT]: 使用冻结验收合同、工作流定义及事件草稿。
 // [OUTPUT]: 回归合同快照、验证步骤边界和版本化尝试重放。
 // [POS]: 纯合同测试。能力层以步骤锚点重放独立审查。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件验证独立审查模板的冻结与回放。
-// Author: fxbin
 package workflow
 
 import (

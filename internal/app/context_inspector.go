@@ -1,10 +1,8 @@
 // [INPUT]: 同一工作区的主 Run 和已校验的 Journal。
 // [OUTPUT]: 有来源的用量、检查点、固定内容数量与手动压缩回执；终态不再显示活动压缩队列。
 // [POS]: 只读证据投影；不承诺现在的请求大小或 Provider 未回报的数据。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 上下文用量和压缩证据检查。
-// Author: fxbin
 package app
 
 import (

@@ -4,7 +4,6 @@
 // 临时目录根可写、工作区挂载后整体重挂只读。该参数曾导致 ubuntu-26.04
 // runner 上 execvp /bin/sh 返回 ENOENT（沙箱根缺少 /lib64，动态链接的 dash
 // 找不到 PT_INTERP），因此用参数层测试固化「根级条目必须完整映射」。
-// Author: fxbin
 package tools
 
 import (

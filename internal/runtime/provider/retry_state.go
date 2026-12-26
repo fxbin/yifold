@@ -1,6 +1,5 @@
 // retry_state.go 记录 Provider 调用的可见重试状态，供诊断与界面展示；
 // 不发起网络探测，不改变重试策略。
-// Author: fxbin
 package provider
 
 import (

@@ -1,10 +1,8 @@
 // [INPUT]: 宿主控制用例提供本机身份核验。明确专属已接受来源、原交接及启动选择、独立标准、目标只读分析与确认摘要。
 // [OUTPUT]: 一条有到期/撤销约束的历史标准制品，及独立无工具 Run 的精确前情引用。
 // [POS]: 不进入通用 Memory、Goal 调度或 Task 验收；不授予工具、执行或任务权限。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件只复用已接受证据和既有前情通道，保留独立显式使用边界。
-// Author: fxbin
 package app
 
 import (

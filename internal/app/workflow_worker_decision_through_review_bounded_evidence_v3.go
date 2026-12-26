@@ -1,9 +1,7 @@
 // [INPUT]: schema7 原真实 Writer/Program/Reviewer Journal、内容寻址制品及当前受租约工作区。
 // [OUTPUT]: 唯一实际写入、独立固定程序、全文件读取及最终待审查报告证据，沿用原完整审阅预算及严格原引用。
 // [POS]: 只读验证与已验证证据组装；不执行工具，不授予任何验收或恢复权。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

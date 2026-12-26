@@ -1,9 +1,7 @@
 // [INPUT]: 独立续推确认范围的规范字节、摘要以及实例身份。
 // [OUTPUT]: 保存、冷读或撤销独立回执；支持同一快照读取少量精确键，不覆盖历史确认。
 // [POS]: 独立库，不迁移一次性首启库，不参与执行。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package sqlite
 
 import (

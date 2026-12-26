@@ -1,12 +1,10 @@
 // [INPUT]: 持久委派事实、父工具集合与组合工具视图。
 // [OUTPUT]: 提供受控子运行启动和工具范围收窄。
 // [POS]: 应用委派准入，不依赖具体工具注册表。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // subagent_start.go 实现 AGT-02 显式委派与受控启动：子 run 必须先有
 // delegated 事实，工具集从父收窄，共享工作区保持排他锁语义；无运行时
 // 不得虚构子代理身份。
-// Author: fxbin
 package app
 
 import (

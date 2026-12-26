@@ -1,9 +1,6 @@
 // [INPUT]: 经审批的测试 argv、装配的执行边界与环境白名单。
 // [OUTPUT]: 返回进程退出码、合并输出和结构化测试计数。
 // [POS]: 复用 ExecRunner 的工作区、HOME 和进程生命周期。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
-//
-// Author: fxbin
 package tools
 
 import (

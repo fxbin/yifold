@@ -1,7 +1,6 @@
 // [INPUT]: 内建的合成文件与本机 Git。
 // [OUTPUT]: 可核对基线与撤除的 detached worktree、显式生成的独立合成候选。
 // [POS]: 只服务离线排练，不接收外部仓库路径或发布权限。
-// Author: fxbin
 package sandboxeval
 
 import (

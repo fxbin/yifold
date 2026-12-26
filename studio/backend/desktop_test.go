@@ -1,7 +1,6 @@
 // [INPUT]: 隔离工作区与合成运行事实。
 // [OUTPUT]: 桌面服务、文件预览与审批接口的行为断言。
 // [POS]: 核对调用边界及 DevProof 私有材料隔离。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package desktop
 

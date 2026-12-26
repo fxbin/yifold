@@ -1,10 +1,8 @@
 // [INPUT]: 依赖 App 任务生命周期、工作流控制和证据判定入口。
 // [OUTPUT]: 将控制台的显式修订、链头与操作身份传给 App。
 // [POS]: 命令适配层。任务状态、返工与对账由 App 判定。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件接线持久任务和工作流的控制命令。
-// Author: fxbin
 package tui
 
 import (

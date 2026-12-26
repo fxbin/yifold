@@ -1,7 +1,5 @@
 // redact_equivalence_test.go 锁定脱敏合同迁移后的行为等价：词干判定、
 // 兼容入口与文本脱敏输出必须与迁移前逐字节一致。
-//
-// Author: fxbin
 package contract_test
 
 import (

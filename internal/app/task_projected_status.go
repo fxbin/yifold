@@ -1,7 +1,6 @@
 // [INPUT]: 已审阅任务和明确的计划锚点。
 // [OUTPUT]: 仅从冷状态复核已保存的投影计划。
 // [POS]: 不创建状态、不物化副本、不联系远端、不授予执行权限。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package app
 

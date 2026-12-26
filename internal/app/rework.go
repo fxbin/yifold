@@ -1,10 +1,8 @@
 // [INPUT]: 依赖已确认的 Finding、返工预算与冻结策略的授权返工起点。
 // [OUTPUT]: 经资格检查后复用既有有界返工入口，返回可审计的返工决定。
 // [POS]: 不重建重试状态机；所有返工走 workflow.RetryStep 的冻结授权。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件连接确认 Finding 与有界自动返工。
-// Author: fxbin
 package app
 
 import (

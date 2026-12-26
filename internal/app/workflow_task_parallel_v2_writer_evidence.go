@@ -1,9 +1,7 @@
 // [INPUT]: 已核真实 V2 Writer 的原 Journal、内容寻址结果及结算工作区视图。
 // [OUTPUT]: 仅原固定唯一成功 ApplyPatch 的不可替代证据；失败或错关联不允许 Program。
 // [POS]: V2 固定响应专用只读核验，不执行任何写入、不签发审批、不修改旧 V1。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

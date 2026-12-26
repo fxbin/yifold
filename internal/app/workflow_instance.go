@@ -2,10 +2,8 @@
 // [OUTPUT]: 提供普通实例创建、任务实例追加、人工门决策与实例推进锁。
 // [POS]: 普通实例读取保存的修订。任务实例使用任务先行持久化的身份。
 // 过期工具审批和实例锁冲突保留可识别原因。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件装配版本化工作流实例。
-// Author: fxbin
 package app
 
 import (

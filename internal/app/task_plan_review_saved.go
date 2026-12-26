@@ -1,9 +1,7 @@
 // [INPUT]: 已观察任务修订、可选 Issue 来源和已保存的精确计划修订与冻结预算。
 // [OUTPUT]: 原草案和当前只读准备状态，不代表允许或已经开始执行。
 // [POS]: App 复用计划完整性和执行前检查，不创建绑定、不启动 Provider。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

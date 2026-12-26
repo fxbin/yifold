@@ -1,10 +1,8 @@
 // [INPUT]: 依赖任务作用域、用户指定的精确 HEAD、工作流序号和可选 Issue 锚点。
 // [OUTPUT]: 只读候选一致性、独立 Issue 绑定候选或显式选用的公开 Issue 元数据复核。
 // [POS]: 不执行 Git 写入，不提交验收，不重新运行任务。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件提供交付前核对入口。
-// Author: fxbin
 package cli
 
 import (

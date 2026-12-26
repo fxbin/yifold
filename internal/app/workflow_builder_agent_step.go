@@ -1,9 +1,7 @@
 // [INPUT]: 手动 Agent 实例、已持久化的上游回执及显式确认。
 // [OUTPUT]: 只读续跑审阅，或最多一个全新 Worker 的执行结果。
 // [POS]: 不经过续跑循环，不接续已派发尝试或周期实例。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

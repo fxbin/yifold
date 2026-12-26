@@ -1,9 +1,7 @@
 // [INPUT]: 冻结 Agent 草案、唯一周期标识、已审阅的有限前台时隙。
 // [OUTPUT]: 实际领取的时隙和原 Workflow/Worker Run 身份。
 // [POS]: 按墙钟等到时隙后才复验并尝试领取；不装后台、不补跑、不替代人工验收。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

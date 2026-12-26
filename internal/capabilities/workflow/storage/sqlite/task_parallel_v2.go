@@ -2,10 +2,8 @@
  * [INPUT]: 同一 workflow.db 的既有事件表、已保存定义索引、Task V2 规范事件与预期完整链头。
  * [OUTPUT]: 事务内候选重放、一次身份追加、独立冷读回执和严格 Run 领取归属查询。
  * [POS]: 新事件世代专用存储；不修改旧迁移，不签发权限、不启动或恢复 Run。
- * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 // 本文件持久化 Task 并行实例的独立事件世代。
-// Author: fxbin
 package sqlite
 
 import (

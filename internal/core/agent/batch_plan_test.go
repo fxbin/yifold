@@ -1,6 +1,4 @@
 // batch_plan_test 锁定批次并行计划的分组与失败关闭。
-//
-// Author: fxbin
 package agent
 
 import (

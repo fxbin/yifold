@@ -1,10 +1,8 @@
 // [INPUT]: 依赖父能力合同与SQLite驱动。
 // [OUTPUT]: 提供私有连接、只读打开与历史预检。
 // [POS]: 连接由应用持有；存储不读取运行Journal。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // Package sqlite 提供能力内的SQLite持久化叶子。
-// Author: fxbin
 package sqlite
 
 import (

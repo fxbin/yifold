@@ -1,10 +1,8 @@
 // [INPUT]: 本次组合根持有资源的只读占用源。
 // [OUTPUT]: 提供原 MCP 释放提议与内部名称分类。
 // [POS]: MCP 生命周期能力；实际审计执行留在 Core。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // Package mcp 提供本次 MCP 资源的固定释放提议。
-// Author: fxbin
 package mcp
 
 import (

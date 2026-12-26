@@ -1,7 +1,6 @@
 // [INPUT]: 非法钩子配置、真实执行入口与隔离状态目录。
 // [OUTPUT]: 验证执行前置拒绝、冻结规则与Doctor口径。
 // [POS]: 应用层Hooks准入回归；不发送真实模型请求。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package app
 

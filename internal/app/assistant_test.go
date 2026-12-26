@@ -1,7 +1,6 @@
 // [INPUT]: 模拟模型、隔离状态目录和可选能力。
 // [OUTPUT]: 校验定义、准入、冻结身份、会话隔离与冷读。
 // [POS]: 经过应用门面和真实 SQLite 日志，不向外发送请求。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package app
 

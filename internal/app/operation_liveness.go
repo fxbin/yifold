@@ -1,9 +1,6 @@
 // [INPUT]: 已回放的命令启动锚点与执行器实际建立的进程句柄通知。
 // [OUTPUT]: 操作执行中、宿主失联或未知的视图与只读刷新信号。
 // [POS]: App 瞬态观测与冷读投影。Journal 结果和原对账授权保留优先级。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
-//
-// Author: fxbin
 package app
 
 import (

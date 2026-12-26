@@ -2,7 +2,6 @@
 // 期间 steering 可消费（不被同步 Join 卡死）、单写入者门禁、取消传播与
 // goroutine 回收、未启用配置失败关闭、重启恢复矩阵（非终态子失败关闭、
 // 已完成子经恢复交付）以及同步与异步的编排顺序与预算对比。
-// Author: fxbin
 package app
 
 import (

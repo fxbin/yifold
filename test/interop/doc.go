@@ -18,6 +18,4 @@
 // 拉起 Codex / Claude Code 进程的部分（完整能力矩阵与受控对照实验）带
 // `interop` 构建标签，不进入默认门禁，以免外部 CLI 依赖与进程负载把默认
 // 门禁拖长并抬高无关既有用例的失败概率。
-//
-// Author: fxbin
 package interop

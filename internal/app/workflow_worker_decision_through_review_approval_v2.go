@@ -1,9 +1,6 @@
 // [INPUT]: 新通过审阅实例真实原 Boot、唯一已绑定 Writer/Program、原待批准 Journal 与独立显式操作者答复。
 // [OUTPUT]: 一次确切持久审批意图 CAS 及同一原 Core 批准入口；结果和后续事实另由实际 Journal 核验。
 // [POS]: 不签发默认许可，不恢复旧实例，不重试、不扩大工具或批准范围，不自动验收。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
-//
-// Author: fxbin
 package app
 
 import (

@@ -1,7 +1,6 @@
 // [INPUT]: 冻结目标清单与部分已核验的任务。
 // [OUTPUT]: 验证有序进度、未核验后缀、必需缺项及混合版本拒绝。
 // [POS]: 不写任务库或访问模型。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package goal
 

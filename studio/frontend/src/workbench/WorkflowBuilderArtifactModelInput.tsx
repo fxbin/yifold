@@ -2,8 +2,6 @@
  * [INPUT]: 明确选择的本地制品、冻结根节点与单一模型汇总节点。
  * [OUTPUT]: 可核对的制品来源、出站消息和实际结果。
  * [POS]: 需要另外明确发送，与本地运算互不授权；不重送或排期。
- * [PROTOCOL]: Update this header on change, then check AGENTS.md
- * Author: fxbin
  */
 import { useRef, useState } from "react";
 import { desktop } from "../desktop/client";

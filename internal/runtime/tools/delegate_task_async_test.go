@@ -1,6 +1,5 @@
 // delegate_task_async_test.go 锁定 delegate_task 的 async 参数声明与解析：
 // schema 暴露布尔 async，缺省行为与同步委派完全一致。
-// Author: fxbin
 package tools
 
 import (

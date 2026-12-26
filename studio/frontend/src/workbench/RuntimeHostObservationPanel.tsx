@@ -2,8 +2,6 @@
  * [INPUT]: 已选 Run 与工作区；操作者主动触发观察。
  * [OUTPUT]: 运行日志阶段、工作流归属、当前待结算操作及可直接核对的启动事件哈希。
  * [POS]: 不读取 PID 或运行正文，不改变现有运行、审批和对账入口。
- * [PROTOCOL]: Update this header on change, then check AGENTS.md
- * Author: fxbin
  */
 import { useEffect, useRef, useState } from "react";
 import { desktop } from "../desktop/client";

@@ -1,9 +1,7 @@
 // [INPUT]: 原批计划、第一项实际已准备/挂接任务、独立 Host 领取门及冻结制品。
 // [OUTPUT]: schema3 专属原链、实际 Run 双向归属、同租约尾链、独立人门；旧 ledger 入口拒新世代。
 // [POS]: 只允许固定私有第一项；不准备第二项、不批准工具、不自动接受或通用恢复。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

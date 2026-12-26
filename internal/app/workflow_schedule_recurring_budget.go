@@ -1,9 +1,7 @@
 // [INPUT]: 周期确认、准确时隙、原配方和新建任务的冻结身份。
 // [OUTPUT]: 专属请求上限绑定与可跨进程核验的已审计划摘要。
 // [POS]: 只派生原四段计划；普通已审计划和公开模板不能获得周期首启权限。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

@@ -1,9 +1,6 @@
 // [INPUT]: 平台的系统启动身份、进程命名空间和 PID 存在性。
 // [OUTPUT]: 提供脱敏范围摘要和确定的进程缺席证据。
 // [POS]: Runtime 的宿主探测。调用方先核对持久化来源的范围。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
-//
-// Author: fxbin
 package processowner
 
 import (

@@ -3,9 +3,7 @@
 // [INPUT]: 驻留试点的原准入领取、固定请求体及前次实际输出。
 // [OUTPUT]: 每次出网前的独占意图、冷读核对和 Worker 剩余额度检查。
 // [POS]: 只收紧驻留试点。通用模型与其他试点沿用原预算。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

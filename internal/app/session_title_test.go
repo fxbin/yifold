@@ -1,6 +1,4 @@
 // session_title_test 锁定标题模型选择与修剪。
-//
-// Author: fxbin
 package app
 
 import "testing"

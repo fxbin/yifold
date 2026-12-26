@@ -1,9 +1,7 @@
 // [INPUT]: 冻结命令、验收合同与环境摘要。
 // [OUTPUT]: 验证计划、依序执行、证据绑定与终态。
 // [POS]: 保留完成与可信的区分，先确认资源释放。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package agent
 
 import (

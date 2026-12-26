@@ -1,10 +1,8 @@
 // [INPUT]: 依赖 App 模板修订门面、旧偏好快照与桌面配置装载。
 // [OUTPUT]: 提供模板保存、明确迁移、预演和启动绑定。
 // [POS]: 桌面适配层把模板草案交给 App。历史偏好只供读取。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件投影宿主保存的工作流模板。
-// Author: fxbin
 package desktop
 
 import (

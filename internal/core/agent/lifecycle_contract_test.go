@@ -1,7 +1,6 @@
 // [INPUT]: 通用资源替身、真实审计链与 MCP 接线夹具。
 // [OUTPUT]: 验证资源名称无关的释放及不完整接线拒绝。
 // [POS]: Core 生命周期和授权执行端口回归。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package agent
 

@@ -1,7 +1,5 @@
 // main_test 锁定 server 模式监听端口的解析口径：环境变量可覆盖，
 // 非法取值回落到默认端口，不改变默认值本身。
-//
-// Author: fxbin
 package main
 
 import "testing"

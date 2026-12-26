@@ -2,7 +2,6 @@
  * [INPUT]: 隔离的个人清单与工作区操作。
  * [OUTPUT]: 核对待决去重、导航以及刷新失败后的个人资料清除。
  * [POS]: 不连接外部服务。
- * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { describe, expect, it, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";

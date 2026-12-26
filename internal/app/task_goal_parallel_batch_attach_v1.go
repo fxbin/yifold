@@ -1,7 +1,6 @@
 // [INPUT]: 原批双配置、原第一项准备选择、实际专属 Host gate 与冻结制品。
 // [OUTPUT]: 原工作区锁内真实 schema3 Created 的冷证实和专属 Task 挂接 CAS。
 // [POS]: 不领取或执行节点；未知创建/挂接拒绝补派，后续 Host 另由实际专属调度。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package app
 

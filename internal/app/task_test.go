@@ -1,6 +1,4 @@
 // task_test.go 回归任务创建时的验收检查身份可用性门禁。
-//
-// Author: fxbin
 package app
 
 import (

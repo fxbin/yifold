@@ -1,7 +1,6 @@
 // [INPUT]: 内存 Journal、既有恢复夹具和脚本响应。
 // [OUTPUT]: 验证中断不重发、等额耗尽和剩余输出量。
 // [POS]: Core 在真实网络之前的预算与恢复合同。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package agent
 

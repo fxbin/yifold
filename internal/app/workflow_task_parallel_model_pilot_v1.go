@@ -1,9 +1,7 @@
 // [INPUT]: 专属试点准入、冻结计划和双根工作流。
 // [OUTPUT]: 试点启动、物理用量和 Run Journal 冷读。
 // [POS]: 不接管普通工作流，也不替代 Task 验收。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

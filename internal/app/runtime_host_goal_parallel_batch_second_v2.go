@@ -1,9 +1,7 @@
 // [INPUT]: 原 B 已准备 Task、两份冻结配置原字节、原交接、明确源/材料及 B 专属首启锚点。
 // [OUTPUT]: 只读真实准备审阅与新 Host 独占首启控制；通过专属 driver 推进至人门。
 // [POS]: 仅明确 B 专属首启；不调用 A/旧 V2/恢复入口，不替代人工门或 Task 完成。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

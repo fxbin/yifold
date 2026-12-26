@@ -1,10 +1,8 @@
 // [INPUT]: 操作者单独指定的 Issue 元数据、任务修订和审阅摘要，以及本机交付核对与任务冻结来源。
 // [OUTPUT]: 只读绑定候选，或与调用者先前另存的候选摘要比对的结果。
 // [POS]: 不读远端正文，不持久化；不是历史来源证明、人工验收或合并授权。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件限定一次性已审任务在人工门前的本地 Issue 绑定观察。
-// Author: fxbin
 package app
 
 import (

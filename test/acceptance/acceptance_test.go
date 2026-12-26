@@ -3,12 +3,9 @@
 // [INPUT]: 显式验收标签、临时工作区与本地 Docker 镜像。
 // [OUTPUT]: 核对取消收尾、拒绝和恢复。
 // [POS]: 验收镜像可通过 YIFOLD_ACCEPTANCE_IMAGE 指定。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 发布前验收：Docker 取消清理、审批/拒绝、取消链、TUI 审批接线。
 // go test -tags=acceptance ./test/acceptance
-//
-// Author: fxbin
 package acceptance
 
 import (

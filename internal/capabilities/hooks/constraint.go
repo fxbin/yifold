@@ -1,10 +1,8 @@
 // [INPUT]: 已声明的钩子规则与共享授权效果。
 // [OUTPUT]: 提供显式Constraint构造与pre_tool收紧候选。
 // [POS]: 钩子授权能力；规则只读快照不执行工具或授予权限。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // Package hooks 提供可选钩子规则、匹配与受限动作。
-// Author: fxbin
 package hooks
 
 import (

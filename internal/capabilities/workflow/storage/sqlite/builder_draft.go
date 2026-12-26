@@ -1,9 +1,7 @@
 // [INPUT]: 工作区本地已审阅草案的规范字节和精确前置修订。
 // [OUTPUT]: 草案独立历史版本；不接普通 Workflow Registry。
 // [POS]: 单库事务锁住比较与新版本插入，不修改已有版本。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package sqlite
 
 import (

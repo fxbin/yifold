@@ -1,10 +1,8 @@
 // [INPUT]: 绑定的仓库和工作流身份、显式 PR、Actions 运行编号与源提交。
 // [OUTPUT]: GitHub 只读 CI 元数据、可选检查关联与可分类的错误。不会代填 CI 实际检出提交。
 // [POS]: 不执行写请求，不读取授权令牌或签发合并资格。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件为操作者提供有限的 GitHub 公共元数据观察。
-// Author: fxbin
 package review
 
 import (

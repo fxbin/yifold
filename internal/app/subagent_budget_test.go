@@ -1,6 +1,4 @@
 // subagent_budget_test 锁定预算余量扣减与用量解析。
-//
-// Author: fxbin
 package app
 
 import (

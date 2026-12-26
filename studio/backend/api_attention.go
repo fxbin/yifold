@@ -1,9 +1,7 @@
 // [INPUT]: 桌面构建模式与默认用户状态。
 // [OUTPUT]: 原生个人关注清单。服务模式在读取磁盘前拒绝。
 // [POS]: Wails 门面不接受路径、账户或模型参数。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package desktop
 
 import (

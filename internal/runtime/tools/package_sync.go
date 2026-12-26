@@ -1,10 +1,8 @@
 // [INPUT]: 已验证的清单资源路径，或临时包根句柄与有界目录遍历。
 // [OUTPUT]: 核查可确定的目录项预算下界（忽略歧义目录），或由深到浅同步目录并保留错误证据。
 // [POS]: 内容包发布的持久化边界。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // Package tools 保持内容包发布前的根句柄同步与有界目录遍历。
-// Author: fxbin
 package tools
 
 import (

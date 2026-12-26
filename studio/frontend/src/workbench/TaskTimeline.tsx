@@ -2,8 +2,6 @@
  * [INPUT]: Task Center 的工作区、任务标识和 Wails 时间线分页。
  * [OUTPUT]: 显示事件、来源缺口及原始运行与验证入口。
  * [POS]: 展开后只读查询。续页失败保留上次成功记录；来源恢复时须从最新重读，避免漏掉较新事件。
- * [PROTOCOL]: Update this header on change, then check AGENTS.md
- * Author: fxbin
  */
 import { useEffect, useState } from "react";
 import { desktop } from "../desktop/client";

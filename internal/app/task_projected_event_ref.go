@@ -1,9 +1,7 @@
 // [INPUT]: 调用者独立核对的运行事件位置、视图绑定和投影回执引用。
 // [OUTPUT]: 封闭且规范的单字段 JSON 片段，不是可写入的完整事件。
 // [POS]: 仅 App 离线编解码；不注册事件、不验证制品、不推导授权。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

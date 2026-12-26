@@ -1,6 +1,4 @@
 // web_fetch_test 锁定协议白名单、大小截断与失败关闭。
-//
-// Author: fxbin
 package tools
 
 import (

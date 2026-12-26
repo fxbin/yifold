@@ -1,5 +1,4 @@
 // Package config 声明显式启用的本地技能视图，技能不能变更执行权限。
-// Author: fxbin
 package config
 
 import (

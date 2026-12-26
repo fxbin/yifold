@@ -2,8 +2,6 @@
  * [INPUT]: 桌面中明确选定的主 Run 与工作区。
  * [OUTPUT]: 区分回报与估算的可核验证据；不展示历史正文。
  * [POS]: 证据面板，只读且按需请求。
- * [PROTOCOL]: Update this header on change, then check AGENTS.md
- * Author: fxbin
  */
 import { useEffect, useRef, useState } from "react";
 import { desktop } from "../desktop/client";

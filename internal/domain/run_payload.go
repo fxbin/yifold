@@ -1,9 +1,7 @@
 // [INPUT]: 构建身份、会话来源与运行事件字段。
 // [OUTPUT]: 构建指纹及创建、验证、压缩和终态载荷。
 // [POS]: 固定 YiFold 构建域及 JSON 字段顺序。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package domain
 
 import (

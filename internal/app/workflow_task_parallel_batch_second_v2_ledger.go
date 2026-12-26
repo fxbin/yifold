@@ -1,9 +1,6 @@
 // [INPUT]: 兼容层认定的工作流世代。专属 schema4 原事件与冻结定义/批计划/前序来源/材料四份原字节。
 // [OUTPUT]: 私有类型分离的声明投影及精确链头和共有绑定、结算、收束的 schema4 CAS 适配。
 // [POS]: 不创建或领取、不决定人门、不证明 Task 已挂接或来源真实；未连接实际运行、恢复或公开状态。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
-//
-// Author: fxbin
 package app
 
 import (

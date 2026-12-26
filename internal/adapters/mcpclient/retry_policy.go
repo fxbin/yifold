@@ -1,6 +1,5 @@
 // retry_policy.go 定义 MCP 工具失败后的重试策略：只允许只读或幂等工具
 // 自动重试；副作用未知或非幂等时失败关闭，不隐式重放。
-// Author: fxbin
 package mcpclient
 
 import "strings"

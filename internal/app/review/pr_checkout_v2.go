@@ -1,10 +1,8 @@
 // [INPUT]: 冻结的检出锚点、独立读取的作业及步骤和同次尝试的四份 v2 制品。
 // [OUTPUT]: 只返回未认证的离线一致性观测；不接受旧版混用或回退。
 // [POS]: 不联网、不写入，不证明来源、执行结果或可合并性。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件比对检查编号、工作流提交和上传制品的独立声明。
-// Author: fxbin
 package review
 
 import (

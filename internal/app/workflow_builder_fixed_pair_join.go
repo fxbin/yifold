@@ -1,9 +1,7 @@
 // [INPUT]: 已完成的本机双根回执标识，以及操作者再次明确提供的原固定响应文件。
 // [OUTPUT]: 由冷读证据与冻结依赖复核的有界文本汇合摘要，按需仅在当前调用回显正文。
 // [POS]: 只有读取与纯文本拼接，不运行节点、不写回执、不改变人工门。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

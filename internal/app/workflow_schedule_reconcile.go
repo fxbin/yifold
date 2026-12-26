@@ -1,10 +1,8 @@
 // [INPUT]: 已持久领取、Task 绑定以及现有 Workflow 和 Run 日志事实。
 // [OUTPUT]: 只读区分 Run 操作或 Workflow 步骤待对账、不同来源及已核验的 Workflow；不授予重派许可。
 // [POS]: App 复用 Task / Workflow 投影，不新增运行事实源。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 派发与实际运行之间只凭可核验的唯一身份关联。
-// Author: fxbin
 package app
 
 import (

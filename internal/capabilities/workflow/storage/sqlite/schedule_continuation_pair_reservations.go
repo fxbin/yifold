@@ -1,9 +1,7 @@
 // [INPUT]: 双验证专属回执库的原 SQLite 连接。
 // [OUTPUT]: 同一只读事务中全部有界历史原回执；未知、撤销、损坏或超限失败关闭。
 // [POS]: 只为双验证准入做否定核对；不变更原通用回执读取、schema 或执行权。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package sqlite
 
 import (

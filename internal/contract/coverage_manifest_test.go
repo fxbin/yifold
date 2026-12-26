@@ -1,6 +1,4 @@
 // coverage_manifest_test.go 回归覆盖清单的状态机、分母保护、复用与失效。
-//
-// Author: fxbin
 package contract
 
 import "testing"

@@ -1,6 +1,5 @@
 // model_search.go 提供模型目录的只读检索：按关键字过滤名称/标识，结果
 // 有界；不触网络、不改配置。
-// Author: fxbin
 package tools
 
 import (

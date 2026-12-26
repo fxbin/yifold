@@ -1,6 +1,4 @@
 // acceptance_test.go 回归验收合同在冻结验证计划中的覆盖门禁与证据生成。
-//
-// Author: fxbin
 package agent
 
 import (

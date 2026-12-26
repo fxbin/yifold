@@ -1,9 +1,7 @@
 // [INPUT]: DevProof 本地证据目录。宿主控制用例提供本机身份核验。显式 V2 Task/Goal/Host 锚点、独立状态目录和冻结配置。
 // [OUTPUT]: 两轮一致的原领取、Journal 与控制回执只读观察；不判定宿主活性或推进权限。
 // [POS]: 独立冷查；不装配 Provider、不取得执行租约、不修复或恢复。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

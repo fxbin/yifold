@@ -1,7 +1,6 @@
 // tool_result.go 定义工具调用的标准结果合同：字段顺序与 JSON 名称绑定事件
 // 日志中的工具回执，迁移前后序列化字节必须逐位一致。构造助手只生成结果值，
 // 不执行工具，也不授予权限。
-// Author: fxbin
 package contract
 
 import "encoding/json"

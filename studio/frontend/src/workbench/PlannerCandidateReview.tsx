@@ -2,8 +2,6 @@
  * [INPUT]: 当前计划基线和由同一审阅面板暂存的有限 JSON 输入。
  * [OUTPUT]: 独立对照只读候选，不改变原计划。
  * [POS]: 没有调用模型、保存候选或开始任务的动作。
- * [PROTOCOL]: Update this header on change, then check AGENTS.md
- * Author: fxbin
  */
 import { useRef, useState } from "react";
 import { desktop } from "../desktop/client";

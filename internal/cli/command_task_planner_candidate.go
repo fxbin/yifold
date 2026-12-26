@@ -1,9 +1,7 @@
 // [INPUT]: 用户明确选择的本地候选文件及 Task 修订。
 // [OUTPUT]: 带来源锚点的人工审阅候选，不给出工作流授权。
 // [POS]: 只读预览，不接收执行字段，不调用模型。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package cli
 
 import (

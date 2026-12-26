@@ -1,9 +1,7 @@
 // [INPUT]: Run 验证事件、冻结合同和限定范围的制品读取函数。
 // [OUTPUT]: 精确的验证开始记录、标准证据及验收结论。
 // [POS]: 不持有状态目录。证据损坏报错，合法未满足不视为已验收。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package verification
 
 import (

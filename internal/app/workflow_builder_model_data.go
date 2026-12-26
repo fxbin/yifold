@@ -1,9 +1,7 @@
 // [INPUT]: 模型发送回执目录、已冻结的草案、显式文本绑定、单独开启的准入预设与发送确认。
 // [OUTPUT]: 实际将发送的文本和精确范围，或一次同步数据运算。
 // [POS]: 不送草案目标、项目资料或工具，不请求重试，不持久化原文。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

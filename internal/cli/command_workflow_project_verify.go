@@ -3,9 +3,7 @@
 // [INPUT]: 单次显式阶段、规范 stdin 请求、已保存任务及原配置身份。
 // [OUTPUT]: 双检查计划审阅、一次领取及结果回执，或独立冷读检查与未知状态摘要。
 // [POS]: 不解析配置文件、凭据或环境，不授予任务完成、记忆写入或其它执行权。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package cli
 
 import (

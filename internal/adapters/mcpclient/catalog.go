@@ -1,10 +1,8 @@
 // [INPUT]: 显式配置、受控传输与共享 MCP 提议合同。
 // [OUTPUT]: 受审计目录、本地权限投影及审批和实际调用共用的规范参数。
 // [POS]: 协议叶子适配；组合与授权由能力层和应用层完成。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // Package mcpclient 以显式配置、受审计发现快照和惰性连接接入外部 MCP 工具。
-// Author: fxbin
 package mcpclient
 
 import (

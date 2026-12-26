@@ -1,6 +1,5 @@
 // browser_tools.go 将受控 Chrome CDP 驱动暴露为模型工具：
 // open/navigate/evaluate/screenshot，默认不注册；无驱动时失败关闭。
-// Author: fxbin
 package tools
 
 import (

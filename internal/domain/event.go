@@ -1,9 +1,7 @@
 // [INPUT]: 事件草稿、载荷字段表和前序摘要。
 // [OUTPUT]: 事件信封、链校验及稳定的哈希编码。
 // [POS]: 载荷规则由同包校验函数提供，不读取外部状态。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package domain
 
 import (

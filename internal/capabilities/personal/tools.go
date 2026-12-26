@@ -1,9 +1,7 @@
 // [INPUT]: 本轮明确授权的单类资料快照。
 // [OUTPUT]: 无参数的有界只读工具和拒绝默认的授权判断。
 // [POS]: 不持有文件、写端口、凭据或外部客户端。由 App 注册到执行环境。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package personal
 
 import (

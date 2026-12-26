@@ -1,9 +1,7 @@
 // [INPUT]: DevProof 本地证据目录。实际准备/挂接的 V2 Task、冻结 Goal 交接、原私有 Host 控制及实际 workflow.db。
 // [OUTPUT]: 一次原子双研究领取、独立真实 Run 绑定和按 Journal 收束的只读状态。
 // [POS]: 当前明确固定响应隔离范围；无通用恢复、返工、委派或生产入口。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

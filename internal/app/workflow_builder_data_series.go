@@ -1,9 +1,7 @@
 // [INPUT]: 明确草案、显式数据计划和有限前台周期。
 // [OUTPUT]: 精确审核范围，或每个实际从新时隙运行所得的本地回执。
 // [POS]: 操作者启动的单实例前台循环；按墙钟等待，不保存素材、不安装、不补跑、不接外部调用。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

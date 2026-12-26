@@ -3,9 +3,6 @@
 // [INPUT]: Darwin kern.proc.pid 的真实开始时间。
 // [OUTPUT]: PID 相同且时间有效时提供内部出生材料。
 // [POS]: 不使用命令或用户资料，查询失败保留未知。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
-//
-// Author: fxbin
 package processowner
 
 import (

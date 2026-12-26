@@ -1,10 +1,8 @@
 // [INPUT]: 显式提供的假设时间、间隔、错过策略及运行条件。
 // [OUTPUT]: 不落盘、不授予权限的工作流调度判断。
 // [POS]: App 的纯计算入口，供 CLI 展示，未接入执行路径。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 工作流调度预览只回答假设，不读取真实运行或配置。
-// Author: fxbin
 package schedule
 
 import (

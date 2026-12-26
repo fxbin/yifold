@@ -1,9 +1,7 @@
 // [INPUT]: 明确工作流节点、保留时长与单独的记忆捕获确认。
 // [OUTPUT]: 只读出处审阅或一个本地记忆候选。
 // [POS]: 不调用模型、不保存正文，也不注入或晋升。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package cli
 
 import (

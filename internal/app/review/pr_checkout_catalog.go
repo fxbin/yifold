@@ -1,10 +1,8 @@
 // [INPUT]: 独立固定的仓库与 PR 锚点、公开检查与同次作业、完整的 Actions 制品目录。
 // [OUTPUT]: 与四门上传步骤一致的目录条目；不证明下载内容、工作流来源或实际检出。
 // [POS]: 纯内存比对，不联网、不落地、不授予审批或合并权限。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件将固定工作流的检出步骤与制品目录关联。
-// Author: fxbin
 package review
 
 import (

@@ -1,7 +1,6 @@
 // [INPUT]: 真实 Loop、Policy 和同一技能能力实例。
 // [OUTPUT]: 验证历史正文、冷恢复与观察器前置门禁。
 // [POS]: Core 对技能装配与权限合同的回归。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package agent
 

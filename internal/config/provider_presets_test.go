@@ -1,7 +1,5 @@
 // provider_presets_test 覆盖已命名连接预设的配置解析与激活：use 命中预设、
 // 与内联字段互斥、未知协议失败关闭。
-//
-// Author: fxbin
 package config
 
 import (

@@ -1,9 +1,7 @@
 // [INPUT]: 个人助手命令、导出输入、角色选择和本次显式授权。
 // [OUTPUT]: 个人对话、工作接续、长期委托、机会探索、模型准入与中断收尾。
 // [POS]: 对话调用 App。离线查询不加载模型或项目配置。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package cli
 
 import (

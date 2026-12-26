@@ -1,7 +1,5 @@
 // taskcontext_test.go 回归任务上下文只读投影：逐字段落状态的触发条件、封闭的锚点与
 // 原因码、摘要的确定性，以及交接摘要的结构与体积上限。
-//
-// Author: fxbin
 package contract
 
 import (

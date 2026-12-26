@@ -1,9 +1,7 @@
 // [INPUT]: 经 App 读取工作流合同。当前工作区、明确选择的登记和独立续跑授权摘要。
 // [OUTPUT]: 续跑范围预览及独立回执状态，不启动任何运行。
 // [POS]: Studio 桥委托 App 在锁下复核与持久化，不接执行控制器。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package desktop
 
 import (

@@ -1,10 +1,8 @@
 // [INPUT]: 依赖规范化工作区、YiFold 用户目录和 DevProof 私有材料排除规则和文件内容。
 // [OUTPUT]: 暴露受限文件系统视图，并为普通观察和本地交付核对复用同一摘要格式。
 // [POS]: 工具级忽略项不影响 verifier 观察范围。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件统一工作区边界和观察编码。
-// Author: fxbin
 package tools
 
 import (
@@ -333,15 +331,20 @@ func observationDigest(entries []string) string {
 }
 
 // walk 在工作区边界和忽略规则内遍历 start，并跳过符号链接实体。
-func (workspace Workspace) walk(start string, visit func(path string, entry os.DirEntry, relative string) error) error {
+func (workspace Workspace) walk(start string, visit func(path string, entry os.DirEntry, relative string) error) (string, error) {
 	root, rootRelative, err := workspace.Resolve(start)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if workspace.Ignore(rootRelative) {
-		return nil
+		return ".", nil
 	}
-	return filepath.WalkDir(root, func(path string, entry os.DirEntry, walkErr error) error {
+	// 回执只在路径发生规范化时增加字段。不能在回放时重新解析符号链接。
+	recorded := ""
+	if rootRelative != filepath.ToSlash(start) && !(rootRelative == "." && start == "") {
+		recorded = rootRelative
+	}
+	return recorded, filepath.WalkDir(root, func(path string, entry os.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
 		}

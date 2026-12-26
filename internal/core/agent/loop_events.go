@@ -1,7 +1,6 @@
 // [INPUT]: Journal 事件、内容制品与固定释放提议。
 // [OUTPUT]: 广播已持久化事实并重建含合并的模型消息。
 // [POS]: 内部释放保持审计可见，模型消息不包含其回执。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package agent
 

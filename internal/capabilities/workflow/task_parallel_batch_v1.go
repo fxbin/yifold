@@ -2,10 +2,8 @@
  * [INPUT]: 原批计划及定义制品精确字节、第一项冻结身份与新世代事件。
  * [OUTPUT]: 严格批计划字节核验、独立事件哈希链及原子领取/审查投影。
  * [POS]: 纯领域声明；不读取任务、运行 Journal、配置或实际人工授权，不派发。
- * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 // 第一项合成预算批次的专属事件世代，复用 V2 冻结节点的状态核。
-// Author: fxbin
 package workflow
 
 import (

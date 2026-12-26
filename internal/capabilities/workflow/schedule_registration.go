@@ -1,10 +1,8 @@
 // [INPUT]: 已核验的任务、定义锚点、计划摘要、配置指纹与固定时间规则。
 // [OUTPUT]: 可持久化的调度登记草案形状，不承载执行授权。
 // [POS]: 工作流能力合同，不访问文件、数据库或运行环境。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 调度登记与执行状态分离；本文件没有启用或触发入口。
-// Author: fxbin
 package workflow
 
 import (

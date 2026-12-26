@@ -2,7 +2,6 @@
  * [INPUT]: App 工作流报告及打开持久 Run 的回调。
  * [OUTPUT]: 逐标准结论、覆盖状态、权威阻断与已复核发现的证据入口。
  * [POS]: 工作流历史的只读视图，验收权留在 App。
- * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import type { WorkflowVerificationView } from "../desktop/types";
 

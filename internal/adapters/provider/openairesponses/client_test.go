@@ -1,7 +1,5 @@
 // client_test 覆盖 OpenAI Responses 合同：文本流、工具参数增量、工具回执映射、
 // usage 与终态。
-//
-// Author: fxbin
 package openairesponses
 
 import (

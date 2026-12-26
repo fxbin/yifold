@@ -1,6 +1,5 @@
 // config_async_delegate_test.go 锁定异步委派配置门禁：默认关闭、指纹进入、
 // read-only Preset 拒绝与 YAML 解析。
-// Author: fxbin
 package config
 
 import (

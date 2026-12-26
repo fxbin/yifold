@@ -2,8 +2,6 @@
  * [INPUT]: 原生个人清单、当前工作区的会话与流程观察。
  * [OUTPUT]: 今日决策、异常、承诺、机会与委托的只读首页。
  * [POS]: 复用工作台导航。外部文本按纯文本显示，不解释为链接或指令。
- * [PROTOCOL]: Update this header on change, then check AGENTS.md
- * Author: fxbin
  */
 import { useEffect, useState } from "react";
 import { desktop } from "../desktop/client";

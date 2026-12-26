@@ -1,6 +1,5 @@
 // slash_models.go 实现 TUI 命令 /models：基于 SearchModels 的模型目录
 // 只读检索；不触网络、不改配置。
-// Author: fxbin
 package tui
 
 import (

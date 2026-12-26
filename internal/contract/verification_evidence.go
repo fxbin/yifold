@@ -1,6 +1,4 @@
 // verification_evidence.go 从已校验的 Journal 事件中核对冻结验证命令的完整执行链。
-//
-// Author: fxbin
 package contract
 
 import (

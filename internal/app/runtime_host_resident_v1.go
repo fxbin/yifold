@@ -1,9 +1,7 @@
 // [INPUT]: 宿主控制用例提供本机身份核验。原手动首启的精确任务、配置、工作区和状态范围；已建立的私有宿主控制根。
 // [OUTPUT]: 有界启动意图、唯一派发尝试与关闭结果回执，不授予或接管任务。
 // [POS]: 居留宿主单次启动的持久事实；原 App 与 Journal 仍负责真正首启及所有副作用。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

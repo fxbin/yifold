@@ -1,9 +1,7 @@
 // [INPUT]: 并行 Task 工作流声明的摘要、Run 锚点与输出制品引用。
 // [OUTPUT]: 仅形状/编码/界限验证；不认证实际 Journal、正文或执行授权。
 // [POS]: schema2/3/4 共用纯领域验证器；不依赖私有试验模式。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package workflow
 
 import (

@@ -1,10 +1,8 @@
 // [INPUT]: 已复核保存定义、所属任务、可选 Issue 来源和冻结验收合同。
 // [OUTPUT]: 确认初始执行入口可接收的四阶段计划形状。
 // [POS]: 只验证，区分单次任务限额和独立调度授权，不启动 Provider 或扩大步骤权限。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 显式任务计划的执行准入形状。
-// Author: fxbin
 package app
 
 import (

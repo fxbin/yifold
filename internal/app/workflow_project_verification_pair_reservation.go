@@ -3,9 +3,7 @@
 // [INPUT]: 已持原工作区租约的双验证专属历史库及独立选择的新启动身份。
 // [OUTPUT]: 全部旧领取与精确两份真实终态都已冷核，或拒绝新的领取。
 // [POS]: 否定式准入；未知、未决、撤销或超限均阻断，不推断活性、恢复或授权。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

@@ -3,9 +3,7 @@
 // [INPUT]: 原生 Studio 编译模式。
 // [OUTPUT]: 个人关注清单构建开关。允许通过原生绑定读取目标续批草案。
 // [POS]: 不改变公开状态查询或已有执行权限。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package desktop
 
 const nativeGoalDraftEnabled = true

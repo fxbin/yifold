@@ -1,10 +1,8 @@
 // [INPUT]: 依赖 verifier 工作区视图、显式 SHA-1 HEAD、普通索引及有界本地对象。
 // [OUTPUT]: 暴露当前物化内容与单父 Git 候选的一致性观察，不生成提交或授权。
 // [POS]: 只读交付核对，不把 Git 标识当成工作区验证版本或跨机器权限保证。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件按 Git 原始对象和原有 SHA-256 观察两种格式核对同一批文件。
-// Author: fxbin
 package tools
 
 import (

@@ -1,6 +1,5 @@
 // deliver_run_message.go 把 send_message 内容写入对端 run 的 Journal：
 // 内容入制品库，事件用 steering_input_submitted 携带 content_ref。
-// Author: fxbin
 package app
 
 import (

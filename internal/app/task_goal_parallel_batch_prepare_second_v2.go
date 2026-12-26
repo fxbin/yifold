@@ -1,9 +1,7 @@
 // [INPUT]: 原批0/2交接、原双配置、实际第一项验收及第二项独立来源审阅。
 // [OUTPUT]: 原锁内真实重核后两个有界来源制品的专属 Task 准备 CAS 和只读定位。
 // [POS]: 裸任务先核原角色再投影；历史四制品核验不代替严格准备定位、不授予挂接或执行权限；孤立制品不授权。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

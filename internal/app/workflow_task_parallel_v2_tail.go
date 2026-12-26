@@ -1,9 +1,7 @@
 // [INPUT]: 同一个实际 V2 Host 的工作区租约、已成功的双研究 Run、冻结定义及显式操作决定。
 // [OUTPUT]: 唯一写入 Run、原固定程序验证、独立 Review 及等待人工验收；不自动批准或下一任务。
 // [POS]: 仅固定响应私有 fixture，复用真实 Core 策略、审批、Journal 与独立报告；无通用恢复。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

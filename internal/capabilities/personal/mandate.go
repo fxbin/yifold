@@ -1,9 +1,7 @@
 // [INPUT]: 用户限定的资料范围、检查窗口、次数、时钟与简报摘要。
 // [OUTPUT]: 长期只读委托的状态转换、下一次检查和去重回执。
 // [POS]: 不调用模型或执行任务。宿主在独占锁内加载、核验和保存。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package personal
 
 import (

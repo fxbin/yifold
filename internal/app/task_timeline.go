@@ -1,10 +1,8 @@
 // [INPUT]: 工作区 Task SQLite、绑定的工作流链和已关联的 Run Journal。
 // [OUTPUT]: 分页时间线携带持久锚点与来源缺口。
 // [POS]: 只读应用门面。仅通过校验的运行可跳转。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件把持久任务相关的事实投影成可追溯的时间线。
-// Author: fxbin
 package app
 
 import (

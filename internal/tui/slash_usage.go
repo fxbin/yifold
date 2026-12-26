@@ -1,6 +1,5 @@
 // slash_usage.go 实现 TUI 命令 /usage：展示用量告警并给出可一键应用的
 // 修复建议；/usage fix 应用安全修复（不改 Policy/网络工具）。
-// Author: fxbin
 package tui
 
 import (

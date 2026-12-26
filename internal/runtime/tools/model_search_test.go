@@ -1,6 +1,4 @@
 // model_search_test 锁定模型目录检索的过滤、排序与结果上限。
-//
-// Author: fxbin
 package tools
 
 import "testing"

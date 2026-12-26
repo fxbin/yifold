@@ -1,7 +1,6 @@
 // [INPUT]: 依赖 App 用例错误与端口审批错误。
 // [OUTPUT]: 提供稳定前端错误体。明确区分过期审批与实例正在处理。
 // [POS]: GUI 错误分类为展示与动作回执服务。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package desktop
 

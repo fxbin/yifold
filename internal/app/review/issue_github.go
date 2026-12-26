@@ -1,10 +1,8 @@
 // [INPUT]: 固定仓库身份和操作者指定的 YiFold 公开 Issue 编号。
 // [OUTPUT]: 未绑定错误或限定字段的身份与状态摘要；不含标题、正文、评论或作者信息。
 // [POS]: 匿名只读观察，不能证明内容版本，不创建任务或授予权限。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件读取固定公开仓库的 Issue 元数据。
-// Author: fxbin
 package review
 
 import (

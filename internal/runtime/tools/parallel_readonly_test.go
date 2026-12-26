@@ -1,6 +1,4 @@
 // parallel_readonly_test 锁定只读并行分组与副作用串行。
-//
-// Author: fxbin
 package tools
 
 import (

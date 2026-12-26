@@ -1,7 +1,6 @@
 // [INPUT]: 明确的原 V2 目标交接、有序已验收前缀、精确任务修订与通过标准。
 // [OUTPUT]: 独立的 V2 已验收来源锚和只读结构化 Run 候选审阅摘要。
 // [POS]: 仅从真实 Task/Workflow/Run 证据推导；不打开或写入记忆库，不注入上下文，不授予执行或晋升权限。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package app
 

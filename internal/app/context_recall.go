@@ -1,10 +1,8 @@
 // [INPUT]: 同工作区的普通 Run、按可见内容规范空白的明确查询、可选来源筛选和有界分页参数。
 // [OUTPUT]: 任务及用户可见答复中的脱敏片段，绑定原 Journal 事件及有记录的答复轮次。
 // [POS]: 只读历史检索。不访问工具正文、模型请求、内部推理或长期记忆。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 当前运行的安全历史查找。
-// Author: fxbin
 package app
 
 import (

@@ -1,9 +1,6 @@
 // [INPUT]: 实际已挂接第二项首个 Created、原四制品、原 A 验收观察和专属 Host/实例/工作区租约。
 // [OUTPUT]: 私有 schema4 原子双根领取、实际 Run 归属/全波绑定/只读请求和已观察根结果。
 // [POS]: 仅供未来同一 Host 完整链内部使用；没有独立根 Host 入口，尾节点须另经同一私有领取和真实审批；不恢复。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
-//
-// Author: fxbin
 package app
 
 import (

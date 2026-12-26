@@ -2,8 +2,6 @@
  * [INPUT]: 用户选择的已保存计划及 Task 修订。
  * [OUTPUT]: 实际保存的草案、精确冻结限额及当前执行前置检查；折叠时保留准备回执。
  * [POS]: 只读核验后可显式准备；准备不启动执行。
- * [PROTOCOL]: Update this header on change, then check AGENTS.md
- * Author: fxbin
  */
 import { useEffect, useRef, useState } from "react";
 import { desktop } from "../desktop/client";

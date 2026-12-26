@@ -1,9 +1,6 @@
 // [INPUT]: 实际 B schema4 事件、原四制品及真实 Run Journal 与原操作制品。
 // [OUTPUT]: 唯一固定 B Writer/Program、真实有序双根及独立报告的可核来源。
 // [POS]: 只读核验，不派发、不审批；历史 A 不替代 B 自身证据。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
-//
-// Author: fxbin
 package app
 
 import (

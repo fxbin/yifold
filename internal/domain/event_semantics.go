@@ -1,9 +1,7 @@
 // [INPUT]: 已通过形状校验的事件类型与载荷。
 // [OUTPUT]: 逐事件核对类型、证据关系与取值范围。
 // [POS]: 创建和回放共用，不推断存储状态。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package domain
 
 import (

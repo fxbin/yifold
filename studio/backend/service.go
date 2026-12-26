@@ -1,10 +1,8 @@
 // [INPUT]: 依赖桌面 API 用例和受限绑定 DTO。
 // [OUTPUT]: 为 Wails 注册旁路讨论、持久任务、工作流和基础工具门面。
 // [POS]: 前端调用统一经过 API。内部控制器未绑定。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // Service 桌面端 Wails 前端桥接门面。
-// Author: fxbin
 package desktop
 
 import (

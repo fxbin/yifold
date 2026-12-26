@@ -3,7 +3,6 @@
 // [INPUT]: 独立合成已结算及未知回执与私有临时查询库。
 // [OUTPUT]: 旧领取、不同标识竞争、制品缺口及容量的拒绝回归。
 // [POS]: 不创建真实任务、Provider、程序或 Host；合成回执不证明 Docker 实测。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package app
 

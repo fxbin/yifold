@@ -1,10 +1,8 @@
 // [INPUT]: YAML钩子形状、Hooks能力与Core动作合同。
 // [OUTPUT]: 提供纯配置校验和冻结动作投影。
 // [POS]: 应用执行与Workflow入口先校验；Boot显式创建能力。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // Package app 连接显式能力与运行用例。
-// Author: fxbin
 package app
 
 import (

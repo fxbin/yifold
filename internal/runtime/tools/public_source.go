@@ -1,9 +1,7 @@
 // [INPUT]: 用户指定的公开 HTTPS 地址。
 // [OUTPUT]: 单次无凭据请求得到的有界文本或 HTML 正文。
 // [POS]: 仅供应用层显式取材。禁止代理、跳转、内网和工具自动发现。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package tools
 
 import (

@@ -2,7 +2,6 @@
 
 // sandbox_confinement_test.go 锁定沙箱规则无法生成时的稳定原因码：错误文本保持原样，
 // 只读推导与真实启动给出同一个原因码。只在有原生沙箱的平台上编译。
-// Author: fxbin
 package tools
 
 import (

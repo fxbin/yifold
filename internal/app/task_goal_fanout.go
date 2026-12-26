@@ -1,9 +1,7 @@
 // [INPUT]: 2–6 个不同工作区各自已准备的目标下一项、原交接文件及精确扇出确认。
 // [OUTPUT]: 固定顺序的首个 Worker 结果；下游验证与人工验收留在原工作流。
 // [POS]: 单次本地调用，复用任务/工作流/Run 锁及 Provider 准入；无后台服务、重试或合并权限。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

@@ -1,9 +1,7 @@
 // [INPUT]: 已复核的 Worker、Program 和独立审查证据。
 // [OUTPUT]: 工作流的验证范围、覆盖、阻塞发现及验收判定。
 // [POS]: 不访问制品和数据库。多版本研究来源由应用根绑定。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package verification
 
 import (

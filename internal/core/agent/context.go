@@ -1,7 +1,6 @@
 // [INPUT]: 冻结消息、宿主检查点提示与上下文预算。
 // [OUTPUT]: 压缩、回放和摘要的统一角色边界。
 // [POS]: 只提取成功历史，不生成新权限。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package agent
 
@@ -125,7 +124,7 @@ func (loop *Loop) compactContextIfNeeded(ctx context.Context, projection *domain
 			if len(pins) > 0 {
 				return nil, &ports.ContextPinBudgetError{Limit: loop.ContextMaxPromptTokens}
 			}
-			return nil, fmt.Errorf("context limit %d cannot fit the persistent prompt and tool definitions", loop.ContextMaxPromptTokens)
+			return nil, fmt.Errorf("context limit %d %w", loop.ContextMaxPromptTokens, errFixedContext)
 		}
 		return history, loop.skipManualCompaction(ctx, projection, input, requestSeq)
 	}
@@ -134,7 +133,7 @@ func (loop *Loop) compactContextIfNeeded(ctx context.Context, projection *domain
 		if len(pins) > 0 {
 			return nil, &ports.ContextPinBudgetError{Limit: loop.ContextMaxPromptTokens}
 		}
-		return nil, fmt.Errorf("context limit %d cannot fit the persistent prompt and tool definitions", loop.ContextMaxPromptTokens)
+		return nil, fmt.Errorf("context limit %d %w", loop.ContextMaxPromptTokens, errFixedContext)
 	}
 	summary := loop.summarizeHistory(history, maximumSummaryBytes, loop.contextInventoryBudgetPercent(), historyStart)
 	compacted := loop.contextMessages(task, priorContext, summary)
@@ -146,7 +145,7 @@ func (loop *Loop) compactContextIfNeeded(ctx context.Context, projection *domain
 		if len(pins) > 0 {
 			return nil, &ports.ContextPinBudgetError{Limit: loop.ContextMaxPromptTokens}
 		}
-		return nil, fmt.Errorf("context checkpoint requires %d tokens, exceeding configured limit %d", after, loop.ContextMaxPromptTokens)
+		return nil, fmt.Errorf("context checkpoint requires %d tokens, exceeding configured limit %d: %w", after, loop.ContextMaxPromptTokens, errFixedContext)
 	}
 	evidence := compactionEvidenceFromEvents(boundedEvents)
 	trigger := domain.ContextCompactionTriggerPromptEstimate
@@ -504,4 +503,20 @@ func estimateResponseTokens(response collectedResponse) int {
 		total += len(call.ID) + len(call.Name) + len(call.Arguments)
 	}
 	return (total + contextBytesPerEstimatedToken - 1) / contextBytesPerEstimatedToken
+}
+
+var errFixedContext = errors.New("cannot fit the persistent prompt and tool definitions")
+
+// 只在已结算的轮次边界持久化确定性的容量失败。制品读取和并发冲突仍走原恢复路径。
+func (loop *Loop) compactForNextRequest(ctx context.Context, projection *domain.RunProjection, input RunInput, messages []ports.Message) ([]ports.Message, error) {
+	if loop.guidanceOverBudget() {
+		err := errors.New("active project instructions exceed combined byte limit")
+		_, err = loop.persistRunFailure(ctx, projection, input, nil, runFailurePayload{Error: err.Error(), ErrorClass: "project_instructions_budget"}, err)
+		return nil, err
+	}
+	next, err := loop.compactContextIfNeeded(ctx, projection, input, messages)
+	if errors.Is(err, errFixedContext) {
+		_, err = loop.persistRunFailure(ctx, projection, input, nil, runFailurePayload{Error: err.Error(), ErrorClass: "context_budget"}, err)
+	}
+	return next, err
 }

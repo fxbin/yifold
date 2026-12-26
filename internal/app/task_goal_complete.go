@@ -1,9 +1,7 @@
 // [INPUT]: 原工作区交接、操作者确认的清单摘要及显式继续或验收请求。
 // [OUTPUT]: 只推进已起跑的同一工作流或显式验收当前项，不启动下一项。
 // [POS]: 在工作区锁内共用顺序与计划核查，复用原有前台执行和验收边界。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

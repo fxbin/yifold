@@ -1,6 +1,4 @@
 // worker_pool_test 锁定有界并行、顺序保真与取消传播。
-//
-// Author: fxbin
 package tools
 
 import (

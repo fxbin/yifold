@@ -1,5 +1,4 @@
 // 本文件覆盖程序真实退出、证据缺口与制品错配。
-// Author: fxbin
 package app
 
 import (

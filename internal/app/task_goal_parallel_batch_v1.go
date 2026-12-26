@@ -1,7 +1,6 @@
 // [INPUT]: 显式私有固定夹具、同一未运行 Goal、两个已保存 V2 计划及各自配置。
 // [OUTPUT]: 独立版本的双任务冻结审阅、规范清单交接、未准备草案冷读与唯一首项审阅。
 // [POS]: 只核实际计划、标准、目标预条件及合成逻辑请求上限；不准备、批准、派发或捕获先前任务来源。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package app
 

@@ -2,8 +2,6 @@
  * [INPUT]: 已冻结版本与用户逐根节点粘贴的小段文本；普通本地预览提前核对整包字节。
  * [OUTPUT]: 可确认的操作、依赖及实际文本结果，可选仅摘要回执。
  * [POS]: 默认本地运算；可选模型和排期均由独立范围确认。
- * [PROTOCOL]: Update this header on change, then check AGENTS.md
- * Author: fxbin
  */
 import { useRef, useState } from "react";
 import WorkflowBuilderArtifactInput from "./WorkflowBuilderArtifactInput";

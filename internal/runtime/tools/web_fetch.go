@@ -1,6 +1,5 @@
 // web_fetch.go 实现受限 HTTP 抓取工具：只允许 http/https，限制大小与超时，
 // 结果截断预览；网络副作用归类为 Process，需经 Policy 与审批。
-// Author: fxbin
 package tools
 
 import (

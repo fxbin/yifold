@@ -1,10 +1,8 @@
 // [INPUT]: 工作区内已验收的任务锚点与显式冻结的本地两臂决策记录。
 // [OUTPUT]: 复用应用层来源锚，导出已验收来源，或报告指定案例的汇总及可选逐案对照，不认证试验来源、不写入记忆。
 // [POS]: 带外只读评测，不进入 Agent 执行、验收或晋升链。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件比较明确提供的带经验和不带经验的本地决策记录。
-// Author: fxbin
 package benchmark
 
 import (

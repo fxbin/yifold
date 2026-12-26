@@ -1,9 +1,7 @@
 // [INPUT]: 根命令分发和公开参数。
 // [OUTPUT]: YiFold 公开命令帮助及退出码。
 // [POS]: 交互与脚本共用命令目录。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package cli
 
 import "fmt"
@@ -18,7 +16,7 @@ func (command Command) usage() {
   yifold assistant    个人助手。输入 yifold assistant --help 查看问答、续聊和模型准入。
 
 AGENTS.md 规约:
-  编码运行自动读取 YiFold 用户配置目录及工作区内可见的 AGENTS.md；项目规则优先于用户全局规则。
+  编码运行冻结可见的 AGENTS.md。先注入用户与根规约，成功访问路径后按目录加载局部规约。项目规则优先。
   子目录规则仅适用于所在目录及后代。
   文件修改从下一次新运行生效；恢复运行沿用开始时的规约。
 

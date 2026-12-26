@@ -1,7 +1,6 @@
 // [INPUT]: 只读事务中原 Run、原进程操作和启动事件的确切锚点。
 // [OUTPUT]: 已验证原日志中的 Run 阶段、原操作结算事件及可选围栏代次，不返回正文或操作者标记；原操作仍待结算时供 App 内部读取原进程范围。
 // [POS]: 同一 SQLite 读快照；不初始化围栏、不修改权限。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 package sqlite
 
 import (

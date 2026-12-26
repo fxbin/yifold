@@ -1,8 +1,6 @@
 // [INPUT]: 明确原冻结包、原同进程审阅、原 Host 定位和用户单次操作。
 // [OUTPUT]: 分开显示启动/停止尝试和持久冷核回执；只在完整证据时显示待验收。
 // [POS]: 不重建授权、不自动重试、不接普通控制；离开页面不代替应用级取消。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
-// Author: fxbin
 
 import {useEffect,useRef,useState} from "react";
 import {desktop} from "../desktop/client";

@@ -4,9 +4,6 @@
 // [INPUT]: 工具参数、工作区、环境白名单和固定验证标记。
 // [OUTPUT]: 运行命令。按宿主进程句柄发布可选观测。固定验证排除未冻结的 GOFLAGS。
 // [POS]: 通过 ExecRunner 启动普通命令或受限诊断命令。工具参数与结果由调用者定义。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
-//
-// Author: fxbin
 package tools
 
 import (
@@ -107,6 +104,10 @@ func (tool ExecCommand) executeArgv(ctx context.Context, arguments ExecArguments
 				delete(envAllow, name)
 			}
 		}
+	}
+	// 回执记录本次真实工作目录，冷恢复不依赖别名之后的指向。
+	if arguments.CWD != "" {
+		arguments.CWD = relativeCWD
 	}
 	return runner.Run(ctx, ExecRunRequest{
 		Arguments:        arguments,

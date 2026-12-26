@@ -1,9 +1,7 @@
 // [INPUT]: 验证记录、已冻结的计划和当前观察。
 // [OUTPUT]: 中断、取消和反馈缺口的收尾。
 // [POS]: 已结算命令不可重复执行，环境漂移时停止。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package agent
 
 import (

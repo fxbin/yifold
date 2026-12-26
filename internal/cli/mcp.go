@@ -1,5 +1,4 @@
 // Package cli 提供显式 MCP 配置查询和 OAuth 登录入口，JSON 模式只输出 NDJSON。
-// Author: fxbin
 package cli
 
 import (

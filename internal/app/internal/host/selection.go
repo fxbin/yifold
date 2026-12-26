@@ -1,9 +1,7 @@
 // [INPUT]: 一次由操作者显式选择的单任务宿主控制身份及原任务、工作流修订。
 // [OUTPUT]: 与本次宿主绑定的私有选择记录；不证明任务已准备、启动或完成。
 // [POS]: 只供前台单任务入口登记及状态冷查，不进入停止、准入或执行路径。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package host
 
 import (

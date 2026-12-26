@@ -1,7 +1,6 @@
 // session_backend_tmux.go 实现 SessionBackend 的 tmux 会话后端：
 // open 用 tmux new-session，write 用 send-keys，read 用 capture-pane，
 // close 用 kill-session + SIGHUP。无 tmux 时失败关闭。
-// Author: fxbin
 package tools
 
 import (

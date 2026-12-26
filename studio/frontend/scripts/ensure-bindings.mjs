@@ -4,7 +4,6 @@
  * 职责：在本地开发、类型检查、单测与构建前确保 studio/frontend/bindings/ 已就绪且未落后于
  * 仓库 Go 模块定义与 studio/ 源码；支持 --force 强制重生成，以及通过 WAILS_BINDINGS_SKIP=1 跳过。
  *
- * Author: fxbin
  */
 
 import { execFileSync } from "node:child_process";

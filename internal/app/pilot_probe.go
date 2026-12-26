@@ -1,9 +1,7 @@
 // [INPUT]: 冻结试点审阅、单次请求预算与探测状态目录。
 // [OUTPUT]: 先核配置再独占领取的显式探测和历史回执核验。
 // [POS]: 只返回专属试点证据，不改变普通 Provider 的准入。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

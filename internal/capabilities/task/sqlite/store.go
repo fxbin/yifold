@@ -1,10 +1,8 @@
 // [INPUT]: 依赖 Task 合同与 SQLite 驱动。
 // [OUTPUT]: 提供只读快照、无边车冷查、按 Run 定位任务、拒绝创建来源降级的版本更新与原子的分配写入。
 // [POS]: 存储任务自身事实与跨库锚点；新批原绑定仅专属挂接及验收 CAS 可推进，第二项准备/挂接/完成专属 CAS 外拒绝改写。Run 事实由应用层读取。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // Package sqlite 持久化工作区任务和分配。
-// Author: fxbin
 package sqlite
 
 import (

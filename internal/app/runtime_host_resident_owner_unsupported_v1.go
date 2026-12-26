@@ -3,9 +3,6 @@
 // [INPUT]: 未支持本版本实体宿主租约的平台调用。
 // [OUTPUT]: 失败关闭，不建立文件、租约或运行。
 // [POS]: macOS 以外不启用新居民宿主契约。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
-//
-// Author: fxbin
 package app
 
 // ResidentHostLease 在当前平台没有实际租约。

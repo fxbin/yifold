@@ -2,8 +2,6 @@
  * [INPUT]: YiFold 外观偏好、原生就绪通知、desktop 配置、工作流实例与 Run Journal 投影。
  * [OUTPUT]: 原生关注首页、工作区、Task Center、对话、旁路讨论、工作流控制和证据导航。审批提交状态跨视图共享；祖先正文缓存限定于工作区代际。
  * [POS]: Studio 主工作台入口。流程状态由 App 提供；并行记录仅读，不调用独立证据试点。
- * [PROTOCOL]: Update this header on change, then check AGENTS.md
- * Author: fxbin
  */
 import {
   createContext,

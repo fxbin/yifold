@@ -3,7 +3,6 @@
 // exec_workspace_boundary_test.go 锁定 exec_command 的工作区写边界：
 // 工作区父目录不在临时写范围之内时，写入父目录必须被显式拒绝；合法的工作
 // 区内写入与工作区外只读引用不受影响。
-// Author: fxbin
 package tools
 
 import (

@@ -1,5 +1,4 @@
 // 本文件约束显式最小内核组合，防止能力配置被静默忽略。
-// Author: fxbin
 package config
 
 import "errors"

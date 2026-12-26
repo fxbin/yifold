@@ -1,10 +1,8 @@
 // [INPUT]: 依赖显式阶段词表与本地候选。
 // [OUTPUT]: 提供受控评测、晋升、沙箱试运行与回退门。
 // [POS]: 保留既有阶段状态机，不装配后台任务。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // Package memory 承载受控记忆能力。
-// Author: fxbin
 package memory
 
 import (

@@ -1,9 +1,7 @@
 // [INPUT]: 精确本机固定响应回执、原显式文件与精确目标草案的一个文本根槽。
 // [OUTPUT]: 只读来源和目标绑定的已核摘要，不返回绑定正文或执行摘要。
 // [POS]: 不建立制品来源类型；不导入、不执行也不写入状态。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

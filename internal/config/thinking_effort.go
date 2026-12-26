@@ -1,5 +1,4 @@
 // thinking_effort.go 定义思考力度档位，供 Provider 请求画像与 UI 调节。
-// Author: fxbin
 package config
 
 import "strings"

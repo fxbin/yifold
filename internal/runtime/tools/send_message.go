@@ -1,6 +1,5 @@
 // send_message.go 实现父子 run 双向跟进消息工具：校验参数并经 Deliver
 // 回调把消息交给应用层写入对端 Journal；不绕过 Policy，不启动外部进程。
-// Author: fxbin
 package tools
 
 import (

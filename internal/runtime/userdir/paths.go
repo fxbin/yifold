@@ -1,10 +1,8 @@
 // [INPUT]: 当前用户主目录和安全相对名。
 // [OUTPUT]: 返回独立的 YiFold 用户资源路径。
 // [POS]: 只解析路径，不创建目录或迁移旧数据。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // Package userdir 统一当前用户的 YiFold 根目录。
-// Author: fxbin
 package userdir
 
 import (

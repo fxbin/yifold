@@ -1,10 +1,8 @@
 // [INPUT]: 安全点的已回放 Pin 投影和内容寻址制品。
 // [OUTPUT]: 仅本次模型请求的用户级固定文字及有界预算。
 // [POS]: 不把固定文字写入历史摘要、提升角色权限或披露制品内容。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // Core 在请求边界装配仍然有效的 Pin。
-// Author: fxbin
 package agent
 
 import (

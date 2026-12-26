@@ -1,7 +1,5 @@
 // 本文件实现 Provider 权威记录的严格 JSON 解码：拒绝未知字段、重复键、
 // 非 UTF-8、尾随值及非规范编码，避免宽松解码让篡改内容逃出指纹投影。
-//
-// Author: fxbin
 package provider
 
 import (

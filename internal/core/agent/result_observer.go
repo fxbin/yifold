@@ -1,10 +1,8 @@
 // [INPUT]: 持久化双回执、固定生命周期和授权执行需求。
 // [OUTPUT]: 拒绝缺失接线并按 Journal 顺序恢复能力投影。
 // [POS]: 观察器只接纳事实，回放不执行外部操作。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // Package agent 按持久化事实调度显式装配的能力投影，不执行扩展回放中的外部动作。
-// Author: fxbin
 package agent
 
 import (

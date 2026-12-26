@@ -1,7 +1,6 @@
 // [INPUT]: 原生确认展示的固定参数、独立配置和已冻结操作槽。
 // [OUTPUT]: 验证交换、篡改、错误引用与配置扩权时拒绝展示。
 // [POS]: 仅验证应用边界，不执行操作或调用原生认证。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package app
 

@@ -1,9 +1,7 @@
 // [INPUT]: 操作者明确选定的本机工作区、状态目录和已准备的任务或目标锚点。
 // [OUTPUT]: 单任务或由本机终端连续显式授权的任务结果。
 // [POS]: 独立 CLI 进程，沿用进程信号上下文；不接收任意命令，不安装服务，不自动续跑。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package cli
 
 import (

@@ -2,7 +2,6 @@
  * [INPUT]: 显式启用的本机服务与真实模型和 YiFold 工作台。
  * [OUTPUT]: 从审批决定到验证证据侧栏的浏览器回归。
  * [POS]: 只在本地运行。结果和截图不入库。
- * [PROTOCOL]: Update this header on change, then check AGENTS.md
  *
  * server 模式真实后端闭环。
  *

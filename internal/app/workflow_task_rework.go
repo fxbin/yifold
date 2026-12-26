@@ -1,10 +1,8 @@
 // [INPUT]: 读取自主 Task 授权、持久工作流失败、冻结范围与程序证据。
 // [OUTPUT]: 追加一次有界返工决定，并提供下一 Worker 的核验摘要。
 // [POS]: 与人工返工共用事件和重放规则。审批、沙箱与执行预算仍由 Run 强制。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件在自主 Task 工作流中推进确定性验证失败的返工。
-// Author: fxbin
 package app
 
 import (

@@ -1,6 +1,5 @@
 // heartbeat.go 定义 Provider 心跳与可见重试状态端口：探测连通性并暴露
 // 最近一次重试事实，供诊断与 TUI 投影；不隐式重放工具调用。
-// Author: fxbin
 package ports
 
 import (

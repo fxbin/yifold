@@ -1,6 +1,4 @@
 // 本文件定义可选语义观测导出的配置面。
-//
-// Author: fxbin
 package config
 
 import "fmt"

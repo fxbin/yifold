@@ -1,8 +1,6 @@
 //go:build darwin || linux
 
 // 回归离线项目投影双程序的纯声明、容器观察及唯一命令参数。无 Docker 或进程。
-//
-// Author: fxbin
 package tools
 
 import (

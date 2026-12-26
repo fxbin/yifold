@@ -1,10 +1,8 @@
 // [INPUT]: 冻结登记、经过复核的确认和领取，以及首个尝试的固定身份。
 // [OUTPUT]: 单次持久保留；查询与重复写入都不会获得新许可。
 // [POS]: 同一调度数据库的原子首次启动门禁，不执行 Run。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 启动保留是意图，不证明工作流或 Run 日志已成功写入。
-// Author: fxbin
 package sqlite
 
 import (

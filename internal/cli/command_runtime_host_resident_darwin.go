@@ -3,9 +3,7 @@
 // [INPUT]: 手动选择的已准备任务、固定配置和工作区；父子进程继承私有管道与已打开目录句柄。
 // [OUTPUT]: 独立宿主控制标识及实际确认；未知握手停止，不杀死、重派或伪造运行效果。
 // [POS]: Darwin 一次性居留入口；调用原手动首启及取消控制，不安装服务或接管。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package cli
 
 import (

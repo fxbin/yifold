@@ -5,6 +5,4 @@
 //   - 不引入 Domain/Agent 内核改动；Event Journal 仍是运行事实源。
 //   - Wails 仅通过 Emitter 突口通知前端；本包不直接依赖 Wails 类型。
 //   - 前端不得获得密钥、OAuth token 或任意宿主 shell 权限。
-//
-// Author: fxbin
 package desktop

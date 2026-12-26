@@ -1,9 +1,7 @@
 // [INPUT]: 宿主角色、能力清单、个人资料类别和版本。
 // [OUTPUT]: AgentDefinition 校验定义并生成不含角色正文的稳定身份。
 // [POS]: 定义声明所需能力。宿主仍须核对可用范围和授权。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package contract
 
 import (

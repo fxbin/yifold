@@ -1,9 +1,6 @@
 // [INPUT]: 新有界模式的明确原生进程交互与精确审阅坐标。
 // [OUTPUT]: 只读状态 DTO、进程私有同意句柄及新 Host 的受控拥有关系。
 // [POS]: 不能从序列化回执、模型、普通 CLI 或历史库恢复任何许可。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
-//
-// Author: fxbin
 package app
 
 import (

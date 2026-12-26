@@ -1,9 +1,7 @@
 // [INPUT]: DevProof 本地证据目录。宿主控制用例提供本机身份核验。显式静止的 V2 合成证据副本、原工作区身份和 Task/Goal/Host/链头。
 // [OUTPUT]: 原双轮观察及同次已核验的 typed Workflow DTO，十进制锚点不经浮点。
 // [POS]: 只读证据入口；不装配、执行、读取默认配置或复制文件。SQLite 副文件可能由驱动维护。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

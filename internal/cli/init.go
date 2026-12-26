@@ -2,8 +2,6 @@
 // 语义全部委托给应用层 SetupService（目录预填、零期望探测、能力硬性
 // 校验、最小 YAML 与回读自证），本文件只负责提问与结论呈现；TUI/GUI 可
 // 复用同一服务。密钥永不落盘——向导只生成引用环境变量名的配置。
-//
-// Author: fxbin
 package cli
 
 import (

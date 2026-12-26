@@ -1,7 +1,6 @@
 // [INPUT]: 无凭据回环服务和两次工具握手响应。
 // [OUTPUT]: 首程耗尽阻断第二程；未耗尽仅允许发送余额。
 // [POS]: 通过公共 check-provider 命令验证预算收紧和独立回执。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package cli
 

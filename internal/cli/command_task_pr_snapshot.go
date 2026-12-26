@@ -1,9 +1,7 @@
 // [INPUT]: 通过 App 审阅用例核对。本地候选、可选的独立交付摘要与离线 PR 快照，或单次指定的 PR、运行编号及源提交。
 // [OUTPUT]: 离线快照标识、可选的只读复查命令或显式 CI 观测结果。
 // [POS]: 仅显式 CI 观测访问 GitHub，不提交或签发授权。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package cli
 
 import (

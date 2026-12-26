@@ -1,5 +1,4 @@
 // 向导中继与事件落盘摘要。
-// Author: fxbin
 package tui
 
 import (

@@ -1,6 +1,5 @@
 // bridge_contract_test.go 锁定 QA-01 桥接契约：ErrorBody DTO 往返、MapError
 // 码表、runContext 与绑定取消隔离、取消注册；不 Mock 整个 desktop client。
-// Author: fxbin
 package desktop
 
 import (

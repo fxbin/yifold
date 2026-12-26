@@ -1,6 +1,4 @@
 // archive_preview_test 锁定 ZIP 条目列举与边界。
-//
-// Author: fxbin
 package tools
 
 import (

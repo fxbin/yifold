@@ -1,10 +1,8 @@
 // [INPUT]: Journal 事件、冻结合同与内容寻址制品。
 // [OUTPUT]: 验证运行及冻结任务验收引用，支持只读制品查询。
 // [POS]: 正常恢复核对合并正文。只结束运行仍允许撤销审批。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 制品引用完整性检查与只读取回。
-// Author: fxbin
 package app
 
 import (

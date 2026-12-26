@@ -1,7 +1,6 @@
 /**
  * 后续任务队列：提交仅记录候选，人工确认才创建真实 Run。
  * 所有动作经现有 desktop bridge；列表只采纳当前工作区最新读取，迟回确认不改变已退出面板后的导航。
- * Author: fxbin
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { desktop } from "../desktop/client";

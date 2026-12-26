@@ -1,9 +1,7 @@
 // [INPUT]: 用户显式表达的目标、当前工作区与可选的隔离建议接口。
 // [OUTPUT]: 可审阅的受限依赖图，不保存、启动或生成授权。
 // [POS]: 不连接真实模型、工具、工作流存储和调度器。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

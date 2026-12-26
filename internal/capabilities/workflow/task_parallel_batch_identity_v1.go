@@ -1,7 +1,6 @@
 // [INPUT]: 显式新批第一项的清单域摘要、制品与该项冻结身份。
 // [OUTPUT]: 原保留命名空间内的新独立实例身份，不创建事件或授权。
 // [POS]: 旧普通入口按保留前缀拒绝，旧专属 V2 事件不能接受新子域。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package workflow
 

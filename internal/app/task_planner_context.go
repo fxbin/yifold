@@ -1,9 +1,7 @@
 // [INPUT]: 当前任务版本、已解析的工作区及宿主选择的决策账本和身份。
 // [OUTPUT]: 有界的规划输入预览；仅引用现行已确认的项目决策。
 // [POS]: 不连模型、不在全局注入、不访问其他工作区、不持久化或授权。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

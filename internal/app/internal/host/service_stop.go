@@ -1,9 +1,7 @@
 // [INPUT]: 已核对的私有本机宿主控制根，可选的准确监督槽位。
 // [OUTPUT]: 单次取消请求；不证明进程存活、任务终态或成功取消。
 // [POS]: 共享下一步入场锁；不交接、补跑、接受其它任务或调用 Provider。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package host
 
 import (

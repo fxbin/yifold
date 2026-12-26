@@ -1,9 +1,7 @@
 // [INPUT]: 明确的周期 ID、本地工作区、状态目录及一个或多个准确时隙编号。
 // [OUTPUT]: 一行可留存和复核的历史验收 JSON；任何时隙无足够证据则不输出。
 // [POS]: 仅适配本地证据查询，不启动、重试、批准或保存文件。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package cli
 
 import (

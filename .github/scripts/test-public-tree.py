@@ -2,7 +2,6 @@
 # [INPUT]: Git 忽略规则与完整索引检查脚本。
 # [OUTPUT]: 验证决策笔记准入和强制暂存时的隐私拒绝。
 # [POS]: 只操作独立临时仓库，不触碰当前仓库的索引。
-# [PROTOCOL]: Update this header on change, then check AGENTS.md
 """验证本地忽略和公开内容检查的实际边界。"""
 
 import os

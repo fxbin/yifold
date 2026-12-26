@@ -1,8 +1,6 @@
 //go:build acceptance
 
 // TUI 审批实机验收：按键产生 Resume，且理由文案与事件一致。
-//
-// Author: fxbin
 package tui
 
 import (

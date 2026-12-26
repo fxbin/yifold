@@ -1,7 +1,5 @@
 // 本文件实现 Provider 合同探测命令：装配与探测在 app.CheckProvider，
 // 本层只负责旗标、人类可读输出与退出码。
-//
-// Author: fxbin
 package cli
 
 import (

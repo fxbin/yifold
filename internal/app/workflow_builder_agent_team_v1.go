@@ -3,8 +3,6 @@
 // [INPUT]: 独占的合成 Git 基线、明确目标、三个独立本机注入模型端口及草案审阅。
 // [OUTPUT]: 独立两根真实只读 Run 和依赖审查 Run 的冷读回执，停在人工门。
 // [POS]: 独立合成模式；不装配真实 Provider、不接旧工作流/Task、不批准权限或验收。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
-// Author: fxbin
 package app
 
 import (

@@ -1,7 +1,5 @@
 // acceptance.go 定义领域无关的验收合同：标准身份、必需性、检查绑定与稳定摘要。
 // 合同只描述“什么算完成”，不执行检查，也不授予权限。
-//
-// Author: fxbin
 package contract
 
 import (

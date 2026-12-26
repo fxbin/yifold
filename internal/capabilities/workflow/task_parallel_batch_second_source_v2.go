@@ -1,9 +1,6 @@
 // [INPUT]: 原 B1 审阅来源及结构化材料的规范原字节、原冻结批计划及定义。
 // [OUTPUT]: 第二项独立身份与精确来源 wire 一致性核验，不签发真实验收或执行许可。
 // [POS]: 纯领域；历史 A 实际 Journal、Task、目标及授权由显式 App 另行核验。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
-//
-// Author: fxbin
 package workflow
 
 import (

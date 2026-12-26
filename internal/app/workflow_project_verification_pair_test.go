@@ -1,6 +1,5 @@
 //go:build darwin || linux
 
-// Author: fxbin
 package app
 
 import (

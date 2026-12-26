@@ -1,10 +1,8 @@
 // [INPUT]: 用户显式固定或撤销上下文的 Journal 事件与正文制品引用。
 // [OUTPUT]: 有界、可按历史顺序回放的活动 Pin 投影，不包含正文。
 // [POS]: Domain 只校验身份和状态迁移；模型上下文由 Core 在安全点装配。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 上下文固定不改变任务合同、工具权限或审批状态。
-// Author: fxbin
 package domain
 
 import (

@@ -1,9 +1,6 @@
 // [INPUT]: 原 schema4 已挂接 Task、独立实际验收审阅及明确用户接受声明。
 // [OUTPUT]: 仅一次 schema5 完成形状及原 Task3 的可复核语义摘要；不写工作流或 Goal。
 // [POS]: 纯 Task 领域；应用层负责原证据、用户决定和排他租约的真实性核验。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
-//
-// Author: fxbin
 package task
 
 import (

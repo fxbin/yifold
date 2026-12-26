@@ -3,9 +3,6 @@
 // [INPUT]: 原限定操作者同意声明、精确链头和真实 pending 资料。
 // [OUTPUT]: 独立私库排他创建、一次消费/撤销 CAS、独立冷读和提交未知回执。
 // [POS]: 不修改旧库或 Journal，不认证操作者、不返回 Core Approval、不执行或重试。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
-//
-// Author: fxbin
 package sqlite
 
 import (

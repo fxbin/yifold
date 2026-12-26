@@ -1,10 +1,8 @@
 // [INPUT]: 依赖父能力巩固计划与当前事务。
 // [OUTPUT]: 提供批量巩固、派生替代和来源级联撤销。
 // [POS]: 整个计划在单事务内提交或回滚。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // Package sqlite 提供能力内的SQLite持久化叶子。
-// Author: fxbin
 package sqlite
 
 import (

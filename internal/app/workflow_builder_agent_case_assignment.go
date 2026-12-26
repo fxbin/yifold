@@ -1,9 +1,7 @@
 // [INPUT]: 唯一工作区、单一事项目标及操作者明确指定的两份临时角色职责。
 // [OUTPUT]: 可独立确认冻结的普通只读 Agent 草案；不产生团队、执行定义或批准。
 // [POS]: 只读取调用参数，不读取工作区正文、保存角色或调用 Worker/Provider。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

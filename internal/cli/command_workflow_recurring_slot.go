@@ -1,9 +1,7 @@
 // [INPUT]: 已确认周期、精确时隙编号及显式准备摘要。
 // [OUTPUT]: 冷读领取或准备独立 Task；无执行入口。
 // [POS]: 拒绝时窗外及重复领取；任务状态以 App 核验为准。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package cli
 
 import (

@@ -1,9 +1,7 @@
 // [INPUT]: 当前工作区、任务身份与 Studio 已观察到的任务修订、可选冻结预算选择。
 // [OUTPUT]: 绑定已保存模板基线及明确请求上限的确定性计划预览，不保存或派发。
 // [POS]: App 复用原任务规划内核，不调用 Provider。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

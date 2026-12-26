@@ -1,5 +1,4 @@
 // Package tools 为共享工作区视图提供有界普通文件读取。
-// Author: fxbin
 package tools
 
 import (

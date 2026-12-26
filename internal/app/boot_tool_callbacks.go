@@ -1,10 +1,8 @@
 // [INPUT]: 依赖Memory召回合同、当前工作区与本次Journal。
 // [OUTPUT]: 提供实例召回和消息回调。
 // [POS]: 应用强制工作区范围，最小组合和隔离宿主不创建可选回调。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件装配仅属于当前 Boot 的记忆与消息工具回调。
-// Author: fxbin
 package app
 
 import (

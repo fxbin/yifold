@@ -1,10 +1,8 @@
 // [INPUT]: 一次性调度登记、确认摘要及 UTC 时间。
 // [OUTPUT]: 原子写入、查询及撤销确认记录。
 // [POS]: 同一独立调度库的版本化确认表，不领取时隙或派发。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 确认事实只供应用层核验，不直接授予运行能力。
-// Author: fxbin
 package sqlite
 
 import (

@@ -1,7 +1,6 @@
 // [INPUT]: recovery status 的显式本机路径、Run ID 与原命令启动锚点。
 // [OUTPUT]: 文字或 JSON 的持久证据，不回显人工备注与证据正文。
 // [POS]: 不加载运行配置，不触发执行、持久写入或恢复。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 package cli
 
 import (

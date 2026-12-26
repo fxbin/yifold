@@ -1,6 +1,4 @@
 // subagent_start_test 锁定 AGT-02 受控启动：工具收窄、委派校验、无虚构身份。
-//
-// Author: fxbin
 package app
 
 import (

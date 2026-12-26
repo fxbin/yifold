@@ -1,9 +1,6 @@
 // [INPUT]: 宿主控制用例提供本机身份核验。显式新 schema6 任务选择、受支持的原本机 Host 控制及固定合成 Program 配置。
 // [OUTPUT]: 原 Host 的专属入场门和程序沙箱前置核验；不签发执行、批准或恢复。
 // [POS]: 当前只允许 macOS 原生 Seatbelt 的隔离通过审阅模式，旧 schema1–5 路径不变。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
-//
-// Author: fxbin
 package app
 
 import (

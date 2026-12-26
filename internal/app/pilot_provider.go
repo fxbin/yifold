@@ -1,9 +1,7 @@
 // [INPUT]: 显式路由、物理预算、空白工作区和专属审阅配置。
 // [OUTPUT]: 专属模型客户端与按角色计数的物理回执。
 // [POS]: 持久领取和观测由 pilot 提供，普通模型请求不使用此路由。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

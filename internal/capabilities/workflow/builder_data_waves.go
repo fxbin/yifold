@@ -1,9 +1,7 @@
 // [INPUT]: 已编译的纯本地文本 DAG、显式并发上限和取消信号。
 // [OUTPUT]: 稳定拓扑顺序的结果及待人工复核标记。
 // [POS]: 仅在单进程内运行固定运算；不接模型、工作区、工具、网络或调度。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package workflow
 
 import (

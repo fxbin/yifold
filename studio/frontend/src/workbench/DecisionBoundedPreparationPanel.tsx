@@ -1,8 +1,6 @@
 // [INPUT]: 明确选中的已审 schema7 准备包、当前工作区与真实原生桥。
 // [OUTPUT]: 原审阅与独立一次 Task2 CAS、冷查冻结包，明确转入原同意面板。
 // [POS]: 不调用认证、模型或 Host；新进程冷查不启用后续动作。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
-// Author: fxbin
 import {useEffect,useRef,useState} from "react";
 import {desktop} from "../desktop/client";
 import type {NativeBoundedPreparationView} from "../desktop/types";

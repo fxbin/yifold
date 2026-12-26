@@ -1,8 +1,6 @@
 // slash_init_compact.go 实现 TUI 通用命令 /init 与 /compact：
 // /init 在工作区生成或更新 AGENTS.md 骨架；/compact 展示上下文用量与最近压缩检查点。
 // 两者只做本地文件写入或只读投影，不触碰 Journal、不授予执行权限。
-//
-// Author: fxbin
 package tui
 
 import (

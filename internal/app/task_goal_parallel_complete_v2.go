@@ -1,7 +1,6 @@
 // [INPUT]: 原显式 V2 目标交接、真实已完成并获人工门批准的专属事件链及独立审查报告。
 // [OUTPUT]: 只读确切验收选择；明确确认后通过原 Task CAS 保存验收证据，供原目标前缀重验。
 // [POS]: 只消费既有实际 Run、不可变制品和人工门；不创建或批准运行，不代表父目标达成，不捕获记忆或派发下一项。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package app
 

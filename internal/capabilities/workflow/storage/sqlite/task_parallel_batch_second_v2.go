@@ -1,9 +1,6 @@
 // [INPUT]: 原 workflow.db、冻结第二项定义/批计划/B1 来源与材料的原始字节、schema4 事件声明和预期链头。
 // [OUTPUT]: 同表独立 typed CAS、完整本链候选重放、原尝试的冷读回执及唯一 Run/creation 保留归属。
 // [POS]: 不迁移、不保存材料、不验证真正 A Task/Journal 或签发执行授权；不派发。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
-//
-// Author: fxbin
 package sqlite
 
 import (

@@ -1,10 +1,8 @@
 // [INPUT]: 依赖封存计划与库内原始候选。
 // [OUTPUT]: 提供写入前重算和派生结构不变量校验。
 // [POS]: 校验失败拒绝事务，不修补历史事实。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // Package sqlite 提供能力内的SQLite持久化叶子。
-// Author: fxbin
 package sqlite
 
 import (

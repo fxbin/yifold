@@ -1,9 +1,6 @@
 // [INPUT]: 实际挂接 B Task、原批/历史 A、四制品与唯一专属 Host。
 // [OUTPUT]: 同一租约首波及唯一 Writer、固定 Program、独立 Review，真正停在独立人工门。
 // [POS]: 仅私有固定隔离驱动；不注册入口、不自动批准、不恢复或完成 Task。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
-//
-// Author: fxbin
 package app
 
 import (

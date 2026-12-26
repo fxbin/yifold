@@ -1,9 +1,7 @@
 // [INPUT]: 原生前台显式通过的当前 Task、精确选中系列和已提交验收回执。
 // [OUTPUT]: 经只读复核的短时下一槽审阅提示，不含执行、领取或再次验收权。
 // [POS]: 掉线、核验失败和时隙变化都静默，不改变原 Task 事实或回执。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package desktop
 
 import (

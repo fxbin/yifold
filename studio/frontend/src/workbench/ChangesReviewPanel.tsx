@@ -3,7 +3,6 @@
  * OUTPUT: Diff 卡片按工作区、变更范围及最新请求展示（未暂存视图含未跟踪差异）；旧响应不会覆盖当前审查。
  * POS: studio/frontend/src/workbench 变更审查子视图，由 SidecarWorkbench 承载渲染。
  *
- * Author: fxbin
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { desktop } from "../desktop/client";

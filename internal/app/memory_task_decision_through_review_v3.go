@@ -1,9 +1,7 @@
 // [INPUT]: 原决策交付通过审阅的明确已接受任务、同一完整原 scope/交接/启动审阅及独立标准选择。
 // [OUTPUT]: 仅含真实原接受及独立审查来源的有界元数据审阅。
 // [POS]: 不捕获、不导入、不召回任何 Memory；旧通用来源拒绝保持不变；不授予权限。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

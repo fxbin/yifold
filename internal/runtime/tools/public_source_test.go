@@ -1,7 +1,6 @@
 // [INPUT]: 保留地址、非法地址和静态网页片段。
 // [OUTPUT]: 验证取材边界与脚本过滤。
 // [POS]: 全部离线。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package tools
 

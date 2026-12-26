@@ -3,7 +3,6 @@
 // [INPUT]: 其它平台上的独立决策交付 API 和刻意不可解析的合成路径。
 // [OUTPUT]: 无状态、副作用、凭据或 Provider 访问的稳定不支持拒绝。
 // [POS]: 纯边界回归；不启用该平台的私库、宿主或实际运行。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package app
 

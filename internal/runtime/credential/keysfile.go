@@ -1,8 +1,6 @@
 // keysfile 承载本机凭据文件：0600 的 KEY=VALUE 文件装载
 // 与合并写入。密钥值只在本文件与进程环境间流动，永不进入配置 YAML、事
 // 件、制品、遥测或错误信息；错误文本只携带行号与变量名定位，不携带值。
-//
-// Author: fxbin
 package credential
 
 import (

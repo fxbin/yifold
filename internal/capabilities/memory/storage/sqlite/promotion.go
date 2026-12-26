@@ -1,10 +1,8 @@
 // [INPUT]: 依赖已通过的评测和人工批准合同。
 // [OUTPUT]: 提供晋升版本、沙箱激活与回退事务。
 // [POS]: 创建决定不改变激活指针，各阶段分别审计。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // Package sqlite 提供能力内的SQLite持久化叶子。
-// Author: fxbin
 package sqlite
 
 import (

@@ -1,10 +1,8 @@
 // [INPUT]: 依赖 App 运行用例、桌面偏好和事件出口。
 // [OUTPUT]: 提供普通 Run 的启停、取消、补充输入和事件转发。
 // [POS]: 运行控制器只追踪进程内活动。历史状态来自 App。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 运行控制器：启停、取消、Steering 与事件转发。
-// Author: fxbin
 package desktop
 
 import (

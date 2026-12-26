@@ -1,9 +1,7 @@
 // [INPUT]: 经 App 读取工作流合同。已记录尝试、用户明确保存的产出，或选定的制品摘要。
 // [OUTPUT]: 经过原模型节点摘要核验的本地制品，读取不外发。
 // [POS]: 不启用模型、不发送输入、不尝试恢复运行。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package desktop
 
 import (

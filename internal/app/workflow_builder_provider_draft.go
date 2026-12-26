@@ -1,9 +1,7 @@
 // [INPUT]: 宿主显式注入的模型端口与用户提供的目标；没有工作区正文。
 // [OUTPUT]: 用现有规则严格复核的只读草案，不保存、排期或授权。
 // [POS]: 候选端仅消费一次文本流，不装配模型、不暴露工具。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

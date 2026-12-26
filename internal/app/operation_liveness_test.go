@@ -1,7 +1,6 @@
 // [INPUT]: Journal 投影、当前 OS 进程与不同启动锚点。
 // [OUTPUT]: 验证缺少匹配证据时保留未知，终态优先。
 // [POS]: App 只读存活投影的边界回归。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package app
 

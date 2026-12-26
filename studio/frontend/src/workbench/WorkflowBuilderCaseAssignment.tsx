@@ -1,8 +1,6 @@
 // [INPUT]: 当前工作区、单一事项和两个角色的显式分工。
 // [OUTPUT]: UTF-8 字段长度反馈与已核对的临时草案；明确带入时只转交普通候选文字。
 // [POS]: 复用只读候选预览，不连接保存、排期或运行。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
-// Author: fxbin
 import { Fragment, useEffect, useId, useRef, useState } from "react";
 import { desktop } from "../desktop/client";
 import type { BuilderCandidateView } from "../desktop/types";

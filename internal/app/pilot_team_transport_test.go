@@ -3,8 +3,6 @@
 // [INPUT]: 明确合成夹具、独立目录、私有 SSE 响应端和明确审阅函数。
 // [OUTPUT]: 四独立准入、十五个一次性物理请求槽、动态双根/审查的真实 Run 与冷读。
 // [POS]: 仅测试构建的离线合同验证；不连接 Provider、不读取凭据、不授予真实模型或任务权限。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
-// Author: fxbin
 package app
 
 import (

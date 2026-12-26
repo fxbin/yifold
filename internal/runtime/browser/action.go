@@ -1,6 +1,5 @@
 // Package browser 的受控页面操作：点击/输入/滚动/上传均需经授权链；
 // 高风险动作额外标注，由策略层决定是否放行。
-// Author: fxbin
 package browser
 
 import (

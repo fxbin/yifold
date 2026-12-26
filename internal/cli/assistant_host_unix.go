@@ -3,9 +3,7 @@
 // [INPUT]: 委托身份、已见修订、状态目录和可选工作区。
 // [OUTPUT]: 从独立会话收到的单条就绪回执。
 // [POS]: 仅启动当前 CLI。隔离标准流与凭据，不注册系统服务。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package cli
 
 import (

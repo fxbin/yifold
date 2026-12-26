@@ -1,9 +1,7 @@
 // [INPUT]: 用户已选工作区、已导入的有界交接正文和显式预算建议。
 // [OUTPUT]: Studio 只读下一批任务简报，不透出 Run 凭据或可执行命令。
 // [POS]: 仅原生宿主；沿用 Studio 状态目录，不调用 CLI、Provider 或控制器。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package desktop
 
 import (

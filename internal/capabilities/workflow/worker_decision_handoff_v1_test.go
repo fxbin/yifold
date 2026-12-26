@@ -1,7 +1,6 @@
 // [INPUT]: 无实际 Run 的固定合成来源声明及规范事实。
 // [OUTPUT]: 有界链验证、原 D1 保存及错误 epoch/来源/摘要拒绝。
 // [POS]: 纯领域声明测试，不证明实际运行、消费或批准。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package workflow
 

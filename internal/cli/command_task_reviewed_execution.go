@@ -1,10 +1,8 @@
 // [INPUT]: 用户提供的任务修订、定义修订、审阅摘要和经核对的配置。
 // [OUTPUT]: 只读准入结果、已持久准备的绑定或显式推进结果；只回显原审阅上限。
 // [POS]: 保存或预检不会启动执行；只有明确 run 命令才推进。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 已审阅任务的显式执行入口。
-// Author: fxbin
 package cli
 
 import (

@@ -3,7 +3,6 @@
 // seatbelt_workspace_boundary_test.go 锁定 host 后端的写范围：可写集合只能是
 // 临时目录根与工作区本身，工作区之外默认不可写；同时任何拒绝规则都不得覆盖
 // 临时写范围——那会连带拒绝编译器缓存与验证子进程的临时写。
-// Author: fxbin
 package tools
 
 import (

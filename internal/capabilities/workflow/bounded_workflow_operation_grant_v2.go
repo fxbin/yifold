@@ -1,9 +1,6 @@
 // [INPUT]: 专属 schema7 准备身份、同一进程的准确用户审阅同意声明和实际 Ask。
 // [OUTPUT]: 新独立有界同意事实、两槽一次消费及撤销；历史事实本身不是执行许可。
 // [POS]: 纯合同不认证操作者，App/Core 必须同源核验实际实时授权；旧 V1/schema6 未改变。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
-//
-// Author: fxbin
 package workflow
 
 import (

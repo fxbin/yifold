@@ -1,9 +1,7 @@
 // [INPUT]: Studio 当前工作区和用户显式选择的有界目标交接正文。
 // [OUTPUT]: 同一次顺序核验产生的任务进度、阻塞和目标标准覆盖；原生可另行核对后续计划锚点。
 // [POS]: 路径不来自交接文件；不保存输入或启动工作流。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package desktop
 
 import (

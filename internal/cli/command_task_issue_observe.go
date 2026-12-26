@@ -1,10 +1,8 @@
 // [INPUT]: 通过 App 审阅用例核对。操作者显式指定的正十进制 Issue 编号，可选 JSON 输出。
 // [OUTPUT]: 本地未绑定提示或固定仓库的 Issue 身份、时间、状态和元数据摘要。
 // [POS]: 仅调用应用层匿名观察，不装配工作区、不建任务、不授予权限。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件提供 YiFold 公开 Issue 元数据查询入口。
-// Author: fxbin
 package cli
 
 import (

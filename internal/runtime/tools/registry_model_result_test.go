@@ -1,7 +1,6 @@
 // [INPUT]: 普通静态工具与通用模型视图。
 // [OUTPUT]: 验证投影认领和原始证据保留。
 // [POS]: 基础注册表回归，不装配高级目录。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package tools
 

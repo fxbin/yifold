@@ -1,7 +1,5 @@
 // sensitive_key.go 把凭据名称词干判定收敛到合同层：配置装载、制品脱敏、
 // 工具参数与决策账本共用同一份词表，避免各自维护导致漏判或误伤。
-//
-// Author: fxbin
 package contract
 
 import "strings"

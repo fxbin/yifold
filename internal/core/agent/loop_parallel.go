@@ -1,12 +1,10 @@
 // [INPUT]: 只读分组、授权绑定与显式资源占用。
 // [OUTPUT]: 按固定顺序记录并行结果并原样传递绑定。
 // [POS]: 资源需释放时退回串行路径，审批前先清理。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // loop_parallel.go 实现只读工具组的分阶段并行：授权事件仍按单写入者顺序
 // 落盘，只读操作可并发 started（domain 已允许），仅执行段交给有界并发；
 // 副作用工具与需要审批的调用保持完整串行合同。结果按调用下标顺序回传。
-// Author: fxbin
 package agent
 
 import (

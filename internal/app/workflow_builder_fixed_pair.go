@@ -1,9 +1,7 @@
 // [INPUT]: 明确选择的冻结草案、唯一启动标识、本机固定响应和精确确认摘要。
 // [OUTPUT]: 单次前台双根排练；冷读可区分整波结果和此前逐根落盘的产出摘要。
 // [POS]: 不使用真实 Provider、不启动工作流实例、不过闸、不自动重试。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

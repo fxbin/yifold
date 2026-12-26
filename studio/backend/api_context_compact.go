@@ -1,10 +1,8 @@
 // [INPUT]: 用户选择的主 Run、压缩范围与可复核的精确关闭锚点。
 // [OUTPUT]: 只读预览或排队事件标识；不报告未发生的压缩。
 // [POS]: 单独的预览与提交入口，权限与并发校验仍由 App 执行。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // Studio 历史压缩的窄桥。
-// Author: fxbin
 package desktop
 
 import (

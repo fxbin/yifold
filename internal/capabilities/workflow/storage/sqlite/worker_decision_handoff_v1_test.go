@@ -3,7 +3,6 @@
 // [INPUT]: 独立私有临时 SQLite 和仅用于持久化合同的合成来源声明。
 // [OUTPUT]: 真实追加/冷读、精确 CAS、坏库及提交 ACK 丢失拒绝回归。
 // [POS]: 无实际 Run、Provider、消费、派发或任务完成。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package sqlite
 

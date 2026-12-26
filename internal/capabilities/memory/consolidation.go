@@ -1,10 +1,8 @@
 // [INPUT]: 依赖规范摘要与候选不可变事实。
 // [OUTPUT]: 提供确定性巩固计划与派生事实。
 // [POS]: 纯归纳不执行存储；SQLite叶子在事务内重算。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // Package memory 承载受控记忆能力。
-// Author: fxbin
 package memory
 
 import (

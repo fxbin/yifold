@@ -1,6 +1,5 @@
 // workspace_trust.go 实现工作区信任标记：不信任目录禁止写配置/敏感文件，
 // 与 Gemini CLI「untrusted folder」语义一致。标记存于工作区隐藏文件。
-// Author: fxbin
 package tools
 
 import (

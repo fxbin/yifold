@@ -1,14 +1,11 @@
 // [INPUT]: 依赖 App、键盘消息及运行事件通道。
 // [OUTPUT]: 提供主控制台状态与运行消息分派。
 // [POS]: 主任务和旁路各有输入及取消域。业务事实来自 App。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // run.go 实现单任务运行闭环的终端主界面：任务输入、已持久化事件的实时滚
 // 动摘要、在线审批（等待审批错误 → 用户决定 → 恢复）、取消与终态展示。
 // 本文件只做展示与输入编排——运行、审批、取消与恢复全部复用 app.Service
 // 的既有合同，事件摘要只消费已持久化事实，界面退出不改变任何事件日志。
-//
-// Author: fxbin
 package tui
 
 import (

@@ -1,8 +1,6 @@
 // queue.go 定义 workspace 级持久后续队列的独立投影：三态
 // pending → linked{target_run_id} | cancelled{reason}。队列事实源仍是
 // Event Journal 的 queue 命名空间事件；本文件只做只读投影，不写日志。
-//
-// Author: fxbin
 package domain
 
 import (

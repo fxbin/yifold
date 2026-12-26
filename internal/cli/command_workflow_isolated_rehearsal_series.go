@@ -1,7 +1,6 @@
 // [INPUT]: 用户选择有限前台合成时隙，并分别输入每次确认的摘要。
 // [OUTPUT]: 每个时隙的确认清单和结果为 NDJSON；提示写 stderr。
 // [POS]: 只接离线合成周期，不接用户仓库或外部模型。
-// Author: fxbin
 package cli
 
 import (

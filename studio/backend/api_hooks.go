@@ -1,5 +1,4 @@
 // Hook、工作流、记忆、Provider 扩展接口。
-// Author: fxbin
 package desktop
 
 import (

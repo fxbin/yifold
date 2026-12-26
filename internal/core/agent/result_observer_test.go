@@ -1,7 +1,6 @@
 // [INPUT]: 显式验证视图、通用状态工具、Journal 和观察器探针。
 // [OUTPUT]: 验证唯一所有者与未知成功失败关闭。
 // [POS]: Core 能力投影的安全合同回归。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package agent
 

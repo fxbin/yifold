@@ -5,9 +5,6 @@
 // [INPUT]: 配置开关 context.task_handoff，以及任务的只读上下文投影（Service.TaskContext）。
 // [OUTPUT]: 交给模型的交接文本，或表示“不注入”的空串；上下文含 blocked 字段时返回错误。
 // [POS]: 应用层的只读装配。不改变任务状态、授权与运行终态；是否启动运行仍由调用方决定。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
-//
-// Author: fxbin
 package app
 
 import (

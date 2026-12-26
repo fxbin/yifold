@@ -3,7 +3,6 @@
  * 点击任意可读源码直接在右侧全高阅读器中展示带行号正文与复制能力；
  * 外部编辑器动作收敛为右上角紧凑下拉菜单，显式刷新时重新核验所选文件，敏感与受保护路径就地说明。
  *
- * Author: fxbin
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { desktop } from "../desktop/client";

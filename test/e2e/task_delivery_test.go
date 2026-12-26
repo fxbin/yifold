@@ -3,10 +3,8 @@
 // [INPUT]: 依赖独立 CLI、本地固定响应和一次性 Git 仓库。
 // [OUTPUT]: 验证本地候选必须与已审工作区、索引和精确 HEAD 一致。
 // [POS]: 复用原有跨进程任务夹具，不联外、不代替人工验收。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件验证候选核对而非 Git 写入能力；提交仅由测试夹具创建。
-// Author: fxbin
 package e2e_test
 
 import (

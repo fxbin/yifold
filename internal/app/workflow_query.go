@@ -2,11 +2,9 @@
  * [INPUT]: 依赖workflow 历史投影与本模块只读存储入口。
  * [OUTPUT]: 提供工作流状态及可选的原创建来源，不推断执行事实。
  * [POS]: 只读应用用例；不启动步骤或调度器。
- * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 // 工作流只读查询用例：从工作区专属 workflow 事件链重放唯一权威投影。
 // 执行、恢复与审批由 workflow_exec.go 提供。
-// Author: fxbin
 package app
 
 import (

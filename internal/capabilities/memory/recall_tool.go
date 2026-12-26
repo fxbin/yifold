@@ -1,10 +1,8 @@
 // [INPUT]: 依赖实例召回回调与固定参数词表。
 // [OUTPUT]: 提供MemoryRecall工具规格、校验和只读执行。
 // [POS]: 工具只返回证据账本，工作区由应用绑定。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // Package memory 承载受控记忆能力。
-// Author: fxbin
 package memory
 
 import (

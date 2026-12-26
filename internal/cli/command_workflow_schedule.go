@@ -1,10 +1,8 @@
 // [INPUT]: CLI 的显式时间、时长及模拟条件。
 // [OUTPUT]: 文本或单行 NDJSON 调度预览。
 // [POS]: App 调度模拟的 CLI 入口，不读取配置、不启动工作流。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 命令只演练调度规则，不验证真实运行的状态或权限。
-// Author: fxbin
 package cli
 
 import (

@@ -4,9 +4,6 @@
 // [INPUT]: 容器 PID 上限、规范工作区和写入档位。
 // [OUTPUT]: 固定 Docker 安全参数。只读诊断使用递归只读挂载。
 // [POS]: 运行工具与评测共用容器基线。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
-//
-// Author: fxbin
 package tools
 
 import "strconv"

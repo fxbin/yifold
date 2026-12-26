@@ -1,9 +1,7 @@
 // [INPUT]: 已落盘工作流库、工作区和定义 ID。
 // [OUTPUT]: 当前最新定义制品索引；不允许热日志或读取期间的变化。
 // [POS]: 仅供只读观察，不用于运行准入、写入或通用快照。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package sqlite
 
 import (

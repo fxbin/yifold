@@ -1,9 +1,7 @@
 // [INPUT]: Workflow 冻结数据、工作流版本与凭据引用规则。
 // [OUTPUT]: 桌面构建、审批和验收共用的只读数据与校验。
 // [POS]: App 保留原始类型身份和摘要。此入口不装载凭据，也不授予权限。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

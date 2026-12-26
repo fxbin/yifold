@@ -1,9 +1,7 @@
 // [INPUT]: 精确目标交接、准备绑定、工作区和状态目录。
 // [OUTPUT]: 本机单任务宿主选择，以及既有目标首启的任务结果。
 // [POS]: 显式手动首启，沿用原控制、准入和审批；拒绝已有挂接，不接管或自动续跑。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package cli
 
 import (

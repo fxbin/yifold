@@ -1,7 +1,6 @@
 // [INPUT]: 单一专属当前 Run 原 Ask 的实际坐标。
 // [OUTPUT]: 受信 App 同步短门内的唯一开始回调；没有普通 Approval 或通用授权。
 // [POS]: Core 不认证用户、不持有宿主/预授权私库。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 package ports
 
 import (

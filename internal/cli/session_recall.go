@@ -1,10 +1,8 @@
 // [INPUT]: 显式 Run ID、查询、可选任务/答复来源和有界分页参数。
 // [OUTPUT]: 绑定来源、注明已记录轮次的可见历史片段，不动模型上下文。
 // [POS]: 命令行仅映射 App 的只读检索。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 当前会话 Run 历史召回命令。
-// Author: fxbin
 package cli
 
 import (

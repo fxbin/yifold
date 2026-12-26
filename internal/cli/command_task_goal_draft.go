@@ -1,9 +1,7 @@
 // [INPUT]: 用户选择的本地交接、显式工作区与状态目录、新草案预算和上限。
 // [OUTPUT]: 只读续批简报；列出未配置的检查，不生成执行或批准命令。
 // [POS]: 只读数据模板，不调用模型或保存任务。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package cli
 
 import (

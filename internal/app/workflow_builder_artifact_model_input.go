@@ -1,9 +1,7 @@
 // [INPUT]: 有来源的同工作区制品、冻结图和独立启用的命名模型。
 // [OUTPUT]: 绑定精确来源及出站内容的审阅，或一次人工确认的同步结果。
 // [POS]: 默认本地路径不能调用此模式；无工具、自动重试、排期或持久正文。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

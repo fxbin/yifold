@@ -6,8 +6,6 @@
 # [INPUT]: 从 CI 或本机容器读取当前检出目录及可用的 bwrap。
 # [OUTPUT]: 执行沙箱与信号用例，检查真实通过的记录。
 # [POS]: CI 的 bwrap 作业入口。Git 信任只作用于此脚本及其子进程。
-# [PROTOCOL]: Update this header on change, then check AGENTS.md
-# Author: fxbin
 set -euo pipefail
 
 # 容器以 root 运行。只信任当前挂载的检出目录，让构建可以读取 VCS 信息。

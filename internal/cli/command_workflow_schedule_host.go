@@ -1,9 +1,7 @@
 // [INPUT]: 操作者提供的有限 JSON 清单和审阅摘要。
 // [OUTPUT]: 只读批次范围，或一次显式前台执行的实际进度。
 // [POS]: 不安装服务；只引用每条登记已存在的双确认。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package cli
 
 import (

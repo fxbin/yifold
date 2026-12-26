@@ -1,5 +1,4 @@
 // Provider 预设、准入与评审批注接口。
-// Author: fxbin
 package desktop
 
 import (

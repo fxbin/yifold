@@ -1,7 +1,6 @@
 // [INPUT]: 三代保留前缀和最小制品集合。
 // [OUTPUT]: 约束版本选择、缺失、混用及损坏后缀的失败类别。
 // [POS]: 仅覆盖分派，不将制品存在当作完整性通过。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package parallelcompat
 

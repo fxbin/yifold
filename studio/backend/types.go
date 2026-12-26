@@ -1,7 +1,6 @@
 // [INPUT]: 依赖 App 只读视图与 Journal 事件合同。
 // [OUTPUT]: 提供稳定桌面请求、回执和订阅事件。
 // [POS]: 桥接层把工作流状态和 Run 事件投送到同一通道。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package desktop
 

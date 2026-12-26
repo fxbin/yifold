@@ -3,9 +3,7 @@
 // [INPUT]: 双程用量、原 Worker 运行事实、固定 MiniMax 配置、确切宿主首启及一次性传输。
 // [OUTPUT]: 独占发送意图、物理收口与语义结果；未确认结果绝不重发。
 // [POS]: 专属合成试点的单次 Provider 包装；不改变普通 Provider。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

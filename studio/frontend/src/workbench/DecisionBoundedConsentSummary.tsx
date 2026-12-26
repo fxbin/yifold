@@ -1,8 +1,6 @@
 // [INPUT]: 来自可信原生 App 的独立预授权审阅与状态投影；不接收认证证明。
 // [OUTPUT]: 两项确切操作、范围、期限及未执行/签发状态的纯展示。
 // [POS]: 纯展示不连接桥接、授权、模型、执行或 Task 完成。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
-// Author: fxbin
 
 import type { BoundedConsentSlotView, BoundedConsentView } from "../desktop/types";
 

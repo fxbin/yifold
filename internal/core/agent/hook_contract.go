@@ -1,11 +1,9 @@
 // [INPUT]: 依赖标准路径匹配与受限动作词表。
 // [OUTPUT]: 提供Core观察点消费的HookRule与动作投影。
 // [POS]: 内核只消费规则数据；可选能力校验与宿主授权保持外部。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // hook_contract.go 定义 Agent Loop 消费的最小钩子数据合同。
 // 钩子只在观察点产生受限动作；可选能力生成收紧候选，基础 Policy 校验效果；本合同不授予权限。
-// Author: fxbin
 package agent
 
 import (

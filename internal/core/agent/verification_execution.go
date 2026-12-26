@@ -1,9 +1,7 @@
 // [INPUT]: 审批决定、已授权命令和环境检查端口。
 // [OUTPUT]: 审批事件草稿与一次命令执行回执。
 // [POS]: 同一执行路径复核边界与命令后的观察。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package agent
 
 import (

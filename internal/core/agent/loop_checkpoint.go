@@ -1,13 +1,10 @@
 // [INPUT]: 宿主检查点规则和已持久化提议与回执。
 // [OUTPUT]: 提供软决策检查点及预算轮次统计。
 // [POS]: Core 解释提示，不授予写入权限。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // loop_checkpoint.go 实现软决策检查点：在满足宿主的证据条件时，
 // 向模型插入一次说明性反馈（事件可回放），内容由宿主明确指定。
 // 它绝不强制写入，也绝不携带私有 verifier 或参考解。
-//
-// Author: fxbin
 package agent
 
 import (

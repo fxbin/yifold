@@ -1,7 +1,6 @@
 // [INPUT]: 隔离的用户主目录。
 // [OUTPUT]: 核对 YiFold 的本地根与受限资源名。
 // [POS]: 确保仅解析路径时无写入。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package userdir
 

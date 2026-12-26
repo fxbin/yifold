@@ -1,10 +1,8 @@
 // [INPUT]: 依赖 Verifier 产出的待核验 Finding 与证据合同。
 // [OUTPUT]: 经程序核验与保守规则推进的 Finding，确认的阻塞项驱动返工。
 // [POS]: 复核依据可追溯；验证失败/超时不得解释为没有问题或静默删除。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件实现结构化 Finding 的程序核验与状态推进。
-// Author: fxbin
 package app
 
 import (

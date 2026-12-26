@@ -1,9 +1,7 @@
 // [INPUT]: 有界规划文本和外部选定的计划修订。
 // [OUTPUT]: 审阅锚点、严格候选解码与文本限制。
 // [POS]: 不访问工作区，不创建任务或下发执行。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package taskplan
 
 import (

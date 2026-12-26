@@ -1,9 +1,7 @@
 // [INPUT]: 冻结验收标准及已核对的目标进度。
 // [OUTPUT]: 逐标准计数与必需标准缺口。
 // [POS]: 不将清单覆盖等同于目标验收。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package goal
 
 import (

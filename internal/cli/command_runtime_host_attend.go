@@ -1,10 +1,8 @@
 // [INPUT]: 本机终端、固定工作区和状态目录、逐次输入的现时提示码与已准备任务身份。
 // [OUTPUT]: 每次首启的既有结果，或停止并交回原有人工审批和对账入口。
 // [POS]: 同一进程同步执行，一次一个任务；无后台启动、远程入口、排队、重试或接管。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件提供终端值守的本机宿主。
-// Author: fxbin
 package cli
 
 import (

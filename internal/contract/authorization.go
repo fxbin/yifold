@@ -1,11 +1,9 @@
 // [INPUT]: 纯授权判定与结构化失败数据。
 // [OUTPUT]: 提供不透明执行绑定及原诊断 JSON 字段。
 // [POS]: 共享授权数据，不执行策略或外部动作。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // authorization.go 定义 Core 与 Runtime 共用的纯授权数据合同。
 // 本合同不执行策略、不访问工作区，也不授予权限。
-// Author: fxbin
 package contract
 
 import "encoding/json"

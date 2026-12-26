@@ -1,9 +1,7 @@
 // [INPUT]: 经 App 读取工作流合同。用户在已观察计划旁提交的有限候选与原基线摘要。
 // [OUTPUT]: 同任务同模板基线的只读比较，不修改草案或工作流。
 // [POS]: 不调用 Provider、不执行；对比前重新检查持久基线。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package desktop
 
 import (

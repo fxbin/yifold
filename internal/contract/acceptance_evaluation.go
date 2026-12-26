@@ -1,8 +1,6 @@
 // acceptance_evaluation.go 定义多级验收结论：Passed/Failed/Unknown/NotApplicable/
 // Waived。它消费冻结合同、覆盖清单、证据与已复核 Finding，不自行授予权限或
 // 决定 Task 终态；Unknown 不得自动转 Passed，Waived 不等于 Passed。
-//
-// Author: fxbin
 package contract
 
 import (

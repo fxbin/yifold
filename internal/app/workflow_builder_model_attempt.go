@@ -1,9 +1,7 @@
 // [INPUT]: 独立确认的模型范围、操作者明确提供的尝试 ID。
 // [OUTPUT]: 只保存请求前记号与实际结果的摘要，冷读未确认或有结果。
 // [POS]: 不写入原文、不补发、不恢复、不把出站尝试当成功。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

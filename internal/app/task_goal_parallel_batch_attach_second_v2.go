@@ -1,7 +1,6 @@
 // [INPUT]: 原第二项准备、原双配置、已保存来源、实际新模式 Host gate 与真实 schema4 Created 回执。
 // [OUTPUT]: 原工作区锁内只核真实 Created 并通过唯一专属 Task 挂接 CAS。
 // [POS]: 不领取、执行、恢复或验收；未知创建/挂接停止，不改变第一项历史。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package app
 

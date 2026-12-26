@@ -1,5 +1,4 @@
 // 诊断、技能与文件接口。
-// Author: fxbin
 package desktop
 
 import (

@@ -1,10 +1,8 @@
 // [INPUT]: 共享验证开始记录。冻结工作流定义、Worker 与 Program Journal、独立审查输出。
 // [OUTPUT]: 组装固定程序验证和隔离审查，复用独立审查证据核对，持久化逐标准验收报告并校验状态目录边界。
 // [POS]: 复用步骤尝试与 Run 锁。应用门面只接受可追溯的证据，并保留请求耗尽原因。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件连接程序验证和独立审查节点。
-// Author: fxbin
 package app
 
 import (

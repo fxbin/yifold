@@ -1,7 +1,6 @@
 // [INPUT]: 宿主角色、模型端口、冻结消息与工具规格。
 // [OUTPUT]: 收集响应并校验协议、用量、调用结构以及空截断终态。
 // [POS]: Loop 模型边界。请求前冻结授权作用域，受限工作流不发布委派工具。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package agent
 
@@ -213,8 +212,11 @@ func (loop *Loop) prompt() string {
 	if strings.TrimSpace(prompt) == "" {
 		prompt = "You are YiFold, a general-purpose assistant. Follow the user’s task within the granted permissions. Use only the available tools, distinguish observations from assumptions, and report unverified outcomes clearly."
 	}
-	if len(loop.projectInstructions.Documents) != 0 {
+	if len(loop.projectInstructions.Documents) != 0 || loop.hasScopedInstructions {
 		prompt += "\n" + projectInstructionsPolicy
+		if loop.hasScopedInstructions {
+			prompt += "\nBefore changing a directory, inspect it with list_files or read_file in a separate turn. The next request includes frozen guidance for the most recently visited directories."
+		}
 	}
 	return prompt
 }

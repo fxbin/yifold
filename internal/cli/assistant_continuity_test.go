@@ -1,7 +1,6 @@
 // [INPUT]: 公开 CLI 命令、隔离资料和无模型环境。
 // [OUTPUT]: 验证缺口报告、限定范围、修订拒绝和撤销后的零检查。
 // [POS]: 只通过根命令核对 NDJSON 与公开退出码。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package cli
 

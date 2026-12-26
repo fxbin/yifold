@@ -1,7 +1,6 @@
 // [INPUT]: 用户明确选择的资料和隔离的持久任务。
 // [OUTPUT]: 通过真实文件锁、任务库和可注入时钟回归委托控制与接续。
 // [POS]: 无模型。跨实例复用同一状态目录。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package app
 

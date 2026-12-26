@@ -1,10 +1,8 @@
 // [INPUT]: 显式 Run ID、工作区和用户文字或撤销 ID。
 // [OUTPUT]: 可审计的固定回执及不含正文的活动 Pin 清单。
 // [POS]: 命令行映射 App 的用户级 Pin 操作。列出和撤销默认不加载当前配置。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 用户的运行级上下文固定入口。
-// Author: fxbin
 package cli
 
 import (

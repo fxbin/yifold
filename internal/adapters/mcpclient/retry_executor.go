@@ -1,6 +1,5 @@
 // retry_executor.go 把 RetryJitter 接进 MCP 工具重试路径：仅幂等工具
 // 自动重试，指数退避 + 抖动，上限次数内成功即返回。
-// Author: fxbin
 package mcpclient
 
 import (

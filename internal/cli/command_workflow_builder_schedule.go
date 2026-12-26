@@ -1,9 +1,7 @@
 // [INPUT]: 操作员指定的精确草案版本、真实规则或模拟时刻。
 // [OUTPUT]: 有界时隙预览或模拟观察，不注册任何运行条件。
 // [POS]: 只读命令，不使用候选建议自动调度。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package cli
 
 import (

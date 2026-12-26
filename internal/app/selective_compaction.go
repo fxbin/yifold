@@ -1,10 +1,8 @@
 // [INPUT]: 主 Run 的已校验事件、现有压缩边界及用户选择。
 // [OUTPUT]: 已关闭轮次的候选前缀，保留未选择的原文后缀。
 // [POS]: 只读选择器；不把预览等同于触发或写入检查点。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 选择性前缀压缩的只读安全边界。
-// Author: fxbin
 package app
 
 import (

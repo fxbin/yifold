@@ -1,10 +1,8 @@
 // [INPUT]: 依赖任务版本和冻结定义的制品引用。
 // [OUTPUT]: 持久绑定工作流实例、可选总请求限额、有限周期定位；V2 单独固定已准备的目标清单摘要；新批各项另固定版本化审阅制品及专属挂接与验收迁移。
 // [POS]: 任务先固定实例身份。应用层核验工作流创建事实后完成绑定。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件保存自主任务的工作流归属。
-// Author: fxbin
 package task
 
 import (

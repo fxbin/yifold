@@ -3,9 +3,7 @@
 // [INPUT]: 由调用方独立冻结并在材料化时绑定的单个可见文件身份。
 // [OUTPUT]: 一次只读尝试的字节数及 SHA-256，无路径、正文或授权。
 // [POS]: 内部原语；不操作控制工作区，不启动工作流、进程或模型。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package tools
 
 import (

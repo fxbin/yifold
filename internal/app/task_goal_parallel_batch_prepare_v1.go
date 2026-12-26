@@ -1,7 +1,6 @@
 // [INPUT]: 新批明确第一项的审阅选择及原私有固定工作区。
 // [OUTPUT]: 一次真实 Task 准备 CAS 与专属只读冷定位；不创建工作流、Host 或 Run。
 // [POS]: 固定不可变批计划制品、唯一模式身份和原子准备，禁止第二项、旧入口或隐式启动。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package app
 

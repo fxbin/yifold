@@ -1,7 +1,6 @@
 // [INPUT]: 依赖domain已持久化事件与标准库同步及摘要。
 // [OUTPUT]: 提供受限维度、聚合快照与稳定关联跨度。
 // [POS]: 能力内纯投影，不决定运行终态或权限。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // Package telemetry 把已成功持久化的领域事件投影为可选的语义观测信号。
 //
@@ -12,8 +11,6 @@
 //
 // 隐私边界：观测只输出受限枚举、计数与派生标识，绝不携带任务正文、Prompt、
 // 模型回复、工具结果、验证证据、工作区绝对路径或任何密钥。
-//
-// Author: fxbin
 package telemetry
 
 import (

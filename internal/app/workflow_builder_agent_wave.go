@@ -1,9 +1,7 @@
 // [INPUT]: 本地 Builder Agent 启动身份，冻结定义与同一事件链版本的 Worker 证据。
 // [OUTPUT]: 当前依赖就绪节点及已核前序阻塞，或禁止展示候选的实例状态。
 // [POS]: 状态读取旁路，不读取 Provider 配置、不执行节点或批准人工门。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

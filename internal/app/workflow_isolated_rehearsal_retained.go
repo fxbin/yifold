@@ -1,7 +1,6 @@
 // [INPUT]: 仅接受内部生成的排练标识与冻结合成审批。
 // [OUTPUT]: 私有留存、只读状态和显式人审或终态。
 // [POS]: 合成排练 App 入口；只恢复末尾记录，不重跑步骤、模型或命令。
-// Author: fxbin
 package app
 
 import (

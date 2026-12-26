@@ -2,10 +2,8 @@
  * [INPUT]: 已冻结 Task V2 定义原字节、Goal/Host/Task 归属声明及逐次 Run 锚点。
  * [OUTPUT]: 严格六类事件、原始哈希链和逐节点领取/绑定/收束投影。
  * [POS]: 纯领域合同，只验证声明；actual Task/Host、Journal、Artifact 和派发由 App 核验。
- * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 // 本文件定义真实 Task 并行执行实例的独立事件世代，不替换旧线性链。
-// Author: fxbin
 package workflow
 
 import (

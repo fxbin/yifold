@@ -1,9 +1,7 @@
 // [INPUT]: 当前工作区与已确认或撤销的有限周期 ID。
 // [OUTPUT]: 按时隙顺序给出冷读结果及已核验的单槽验收事实，不暴露内部领取键和确认摘要。
 // [POS]: 复用持久证据，不执行、补跑或推断进程存活。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

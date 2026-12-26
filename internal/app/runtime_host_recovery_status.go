@@ -1,7 +1,6 @@
 // [INPUT]: 显式本机工作区、状态目录及原 Run/命令启动锚点。
 // [OUTPUT]: 同一只读 Journal 中的原操作结算事件、已存围栏代次、原待决操作的瞬时观测。
 // [POS]: 不装配配置、权限或工具；不创建围栏，不接管或重派。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 package app
 
 import (

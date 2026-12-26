@@ -1,7 +1,6 @@
 // [INPUT]: 工具提议、策略判定与不透明执行绑定。
 // [OUTPUT]: 按审批和 started 顺序执行。授权命令携带观测锚点。
 // [POS]: 模型不能调用内部释放工具，必要审批前先释放。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package agent
 

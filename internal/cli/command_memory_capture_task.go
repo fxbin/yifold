@@ -1,9 +1,7 @@
 // [INPUT]: 显式任务、修订、标准与可选的精确捕获确认。
 // [OUTPUT]: 只读审阅、按任务查询候选与复核一条历史标准，或显式捕获来源回执。
 // [POS]: 不保存标准正文；捕获不等于晋升或注入。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package cli
 
 import (

@@ -1,7 +1,6 @@
 // delegate_task.go 实现模型侧委派工具的声明与失败关闭执行：工具层只暴露
 // 封闭参数与副作用分类，实际委派由应用层回调经 Agent Loop 注入父运行身份
 // 后受控执行；不接触 Journal，不虚构子代理。
-// Author: fxbin
 package tools
 
 import (

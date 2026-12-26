@@ -2,8 +2,6 @@
  * [INPUT]: 已固定 Agent 草案、手填未来窗口和独立周期授权。
  * [OUTPUT]: 同进程等待与取消状态、前台观察失败提示及已核验的每槽 Workflow/Run。
  * [POS]: 不注册后台调度、不补发、不把等待状态当成持久回执。
- * [PROTOCOL]: Update this header on change, then check AGENTS.md
- * Author: fxbin
  */
 import { useEffect, useRef, useState } from "react";
 import { desktop } from "../desktop/client";

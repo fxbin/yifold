@@ -1,9 +1,6 @@
 // [INPUT]: 受信规划层冻结的隔离声明、当前声明及显式单条或双条固定验证命令。
 // [OUTPUT]: 拒绝配置或命令漂移。旧单条声明相符仍返回不支持；双条声明亦不产生执行许可。
 // [POS]: 投影程序验证的纯数据边界。无工具注册、进程、环境或文件访问。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
-//
-// Author: fxbin
 package tools
 
 import (

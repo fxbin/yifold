@@ -2,8 +2,6 @@
 
 // queue_lock_windows.go 在 Windows 平台用 LockFileEx 实现队列文件的跨进程
 // 非阻塞排他锁，语义与 Unix flock 一致：冲突立即失败，不无限等待。
-//
-// Author: fxbin
 package app
 
 import (

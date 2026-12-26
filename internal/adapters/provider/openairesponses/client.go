@@ -1,15 +1,12 @@
 // [INPUT]: 模型消息及本次尝试的剩余输出额度。
 // [OUTPUT]: openairesponses 协议流，按应用层策略限制发送次数。
 // [POS]: 只转换协议，不创建运行或分配新的预算。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // Package openairesponses 将 OpenAI Responses API（官方文档 2026-10-18 冻结）
 // 的 SSE 流适配为 ports.Provider。与 Chat Completions 结构独立：请求使用
 // input items（message / function_call / function_call_output），响应使用
 // response.* 事件与 item/call 标识。首版覆盖文本流、工具参数增量、工具回执、
 // 多轮连续性、usage 与终态。
-//
-// Author: fxbin
 package openairesponses
 
 import (

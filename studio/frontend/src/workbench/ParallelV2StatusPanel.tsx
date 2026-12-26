@@ -2,8 +2,6 @@
  * [INPUT]: App 的 V2 typed 状态、原准备绑定、当前 Task 状态及显式只读 Run 跳转。
  * [OUTPUT]: 并列根和后续依赖的已观察事实、链头及人工门；不推断进程存活。
  * [POS]: 只读显示，不从线性恢复下标、未领取身份或旧快照导出操作许可。
- * [PROTOCOL]: Update this header on change, then check AGENTS.md
- * Author: fxbin
  */
 import type { TaskDetail, TaskParallelNodeStatusV2, TaskParallelStatusV2, WorkflowInstanceView } from "../desktop/types";
 import { WorkflowVerificationSummary } from "./WorkflowVerificationSummary";

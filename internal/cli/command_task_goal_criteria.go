@@ -1,9 +1,7 @@
 // [INPUT]: 明确的目标身份、修订及本地清单；共享文本渲染也供交接入口使用。
 // [OUTPUT]: 按目标原顺序展示标准覆盖和子任务验收事实，以及必需和可选的未覆盖标准；可显式要求全部必需项已列入。
 // [POS]: 使用既有只读进度投影，不批准或调度任务。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package cli
 
 import (

@@ -1,7 +1,6 @@
 // [INPUT]: 冻结预算与成功持久化事件。
 // [OUTPUT]: 重建模型准入次数、用量和业务工具计数。
 // [POS]: 资源释放依显式分类排除，不占用业务预算。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package agent
 

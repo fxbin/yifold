@@ -3,7 +3,6 @@
 // [INPUT]: 原显式 V2 交接、成功只读源、稳定待 Writer、精确有界提案审阅。
 // [OUTPUT]: 独立持久问题/D1/D2、冷查与确切未知提交事实。
 // [POS]: 不改变 V2 执行协议；不接模型、不消费、不启动、不推进 Task/Goal 或人门。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package app
 

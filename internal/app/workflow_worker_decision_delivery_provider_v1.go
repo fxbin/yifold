@@ -1,7 +1,6 @@
 // [INPUT]: 已审原 MiniMax 合成路由、专属领取角色及原实际唯一模型请求。
 // [OUTPUT]: 真实逻辑请求/实际传输的 Anthropic HTTP body 摘要、一次传输及经过严格核对的语义结果；拒绝只存闭合无重试分类及标准非角色停止原因。
 // [POS]: 仅 decision-delivery 新模式私有桥；无普通 Provider 改动、不执行工具、不重试。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package app
 

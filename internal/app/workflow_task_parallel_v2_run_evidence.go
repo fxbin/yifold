@@ -1,7 +1,6 @@
 // [INPUT]: 已重放的 Task V2 领取、实际 Run Journal 及冻结制品。
 // [OUTPUT]: 核对 Run 与原任务、工作流、宿主、领取及配置的精确双向归属；Program 另冻结独立脚本。
 // [POS]: 只读核验证据；创建锚点存在不表示已派发，不恢复或产生运行权限。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package app
 

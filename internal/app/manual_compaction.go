@@ -1,10 +1,8 @@
 // [INPUT]: 已选择主 Run、工作区归属与用户的手动压缩意图。
 // [OUTPUT]: 反映既有待办约束的只读前缀预览或已排队的安全点请求回执。
 // [POS]: App 以目标 Journal CAS 排队，不在当前轮次直接改写上下文。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 手动压缩命令及其只读预览。
-// Author: fxbin
 package app
 
 import (

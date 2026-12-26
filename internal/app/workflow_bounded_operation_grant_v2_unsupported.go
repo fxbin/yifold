@@ -3,9 +3,6 @@
 // [INPUT]: 非原生 Darwin 的显式有界同意请求。
 // [OUTPUT]: 稳定不可用错误；不读状态、不创建控制、不恢复许可。
 // [POS]: 没有 Windows/Linux/server 退回普通审批或执行。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
-//
-// Author: fxbin
 package app
 
 import (

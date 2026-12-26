@@ -1,8 +1,6 @@
 //go:build darwin || linux
 
 // dsn_unix.go 在 Unix 平台构造只读记忆库的 SQLite DSN。
-//
-// Author: fxbin
 package sqlite
 
 import "net/url"

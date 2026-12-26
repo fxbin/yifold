@@ -1,5 +1,4 @@
 // Package app 在新运行创建前冻结用户与工作区 AGENTS.md；恢复只消费创建事件中的制品引用。
-// Author: fxbin
 package app
 
 import (

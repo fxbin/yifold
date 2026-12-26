@@ -1,6 +1,4 @@
 // verification_scope_test.go 回归验证范围的冻结、摘要与必需性推导。
-//
-// Author: fxbin
 package contract
 
 import "testing"

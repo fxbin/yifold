@@ -3,9 +3,7 @@
 // [INPUT]: 调用方独占的控制工作区和临时父目录，以及固定合成输入的完整冻结 Git 基线。
 // [OUTPUT]: 清理临时副本之后返回合成前后摘要；错误不回显路径、正文或内容。
 // [POS]: 仅验证固定文件操作，不启动 Worker 进程、Workflow、Provider 或外部命令。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package tools
 
 import (

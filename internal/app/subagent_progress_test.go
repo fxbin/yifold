@@ -1,6 +1,4 @@
 // subagent_progress_test 锁定 AGT-03 子进度投影：真实状态、消息身份与工具计数。
-//
-// Author: fxbin
 package app
 
 import (

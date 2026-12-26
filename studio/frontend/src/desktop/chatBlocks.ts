@@ -1,7 +1,6 @@
 /**
  * 消息流视图模型：由 Journal 事件与流通知投影为对话时间线。
  * 参照 Codex/MiMo Desktop：用户气泡 + Agent 正文 + 工具卡片 + 知情审批卡片 + 实时生命体征。
- * Author: fxbin
  */
 import type { DomainEvent, StreamEvent } from "../desktop/types";
 

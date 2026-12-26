@@ -1,10 +1,8 @@
 // [INPUT]: 主界面已持久化事件、旁路应用门面、控制台根取消域。
 // [OUTPUT]: 旁路讨论、摘录合并控制分派及独立答复和回执视图。
 // [POS]: 旁路结果走专用界面消息，主运行和事件查看器只读自身事件。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 控制台旁路命令可以在主任务运行时独立执行。
-// Author: fxbin
 package tui
 
 import (

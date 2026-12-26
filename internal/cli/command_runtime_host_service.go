@@ -1,10 +1,8 @@
 // [INPUT]: 一次已准备任务或其目标交接的首启锚点；独立停止命令仅接受同工作区、状态根与宿主标识。
 // [OUTPUT]: 单任务原选择、显式选择的创建摘要、取消请求或原任务结果；缺少自身关闭回执不伪装成宿主成功退出。
 // [POS]: 只作为操作者手动启动的进程运行，不安装、自启动、杀 PID、派发队列或接管。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件为独立手动进程提供窄取消通道，不改变工作流授权。
-// Author: fxbin
 package cli
 
 import (

@@ -1,10 +1,8 @@
 // [INPUT]: 旁路会话应用门面与会话命令作用域。
 // [OUTPUT]: 提供旁路讨论与历史查询，以及会话内摘录审阅、提交及回执。
 // [POS]: 持久化创建事件出现后立即输出身份，供跨进程恢复。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 旁路会话命令保持普通会话入口的输出合同。
-// Author: fxbin
 package cli
 
 import (

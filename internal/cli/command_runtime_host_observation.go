@@ -1,10 +1,8 @@
 // [INPUT]: inspect 的显式只读观察模式；可选同一待结算操作的两个锚点。
 // [OUTPUT]: 紧凑诊断或单行 JSON，不输出运行正文与凭据。
 // [POS]: CLI 仅适配 App 只读观察，不启动 Host。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件格式化本机运行观察。
-// Author: fxbin
 package cli
 
 import (

@@ -1,7 +1,6 @@
 // [INPUT]: 私有前台合成周期标识。
 // [OUTPUT]: 有真实回执的跳过或排练结果；证据不全保留未知。
 // [POS]: 只读投影，不启动、不恢复、不授予权限。
-// Author: fxbin
 package app
 
 import (

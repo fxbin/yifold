@@ -1,10 +1,8 @@
 // [INPUT]: 依赖封闭召回请求与JSON回执。
 // [OUTPUT]: 提供MemoryExplainFunc实例回调合同。
 // [POS]: 能力由Boot显式接线，不保存进程级默认回调。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // Package memory 承载受控记忆能力。
-// Author: fxbin
 package memory
 
 import (

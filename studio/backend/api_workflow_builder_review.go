@@ -1,9 +1,7 @@
 // [INPUT]: 经 App 读取工作流合同。当前工作区、明确草案修订及用户单独输入的时间规则。
 // [OUTPUT]: 已冻结流程结构和只读时隙。不输出内部领取键。
 // [POS]: Studio 门面复用 App 冷读和纯预览，不保存、不启动。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package desktop
 
 import (

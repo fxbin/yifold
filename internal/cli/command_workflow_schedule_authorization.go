@@ -1,10 +1,8 @@
 // [INPUT]: 显式给出的调度登记 ID 与截止时刻。
 // [OUTPUT]: 一次性调度授权预览、确认、查询或撤销。
 // [POS]: CLI 呈现审阅合同并承接用户显式确认。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件没有启用调度或触发执行的入口。
-// Author: fxbin
 package cli
 
 import (

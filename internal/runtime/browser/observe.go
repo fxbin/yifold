@@ -1,6 +1,5 @@
 // observe.go 实现 BRW-03 页面观察与元素选择：观察结果绑定时间与目标；
 // 截图不是实时真相，过期目标必须重观察后才能操作。
-// Author: fxbin
 package browser
 
 import (

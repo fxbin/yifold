@@ -1,10 +1,8 @@
 // [INPUT]: 依赖父能力评测身份与SQLite事务。
 // [OUTPUT]: 提供唯一评测启动、结论提交与读回。
 // [POS]: 评测终态不可重跑或改写。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // Package sqlite 提供能力内的SQLite持久化叶子。
-// Author: fxbin
 package sqlite
 
 import (

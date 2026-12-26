@@ -1,7 +1,6 @@
 // [INPUT]: 原新批第一项实际 schema3 挂接、独立报告、显式人门及真实终态。
 // [OUTPUT]: 专属只读人门核对、独立 Task 完成 CAS 和首项已验收前缀事实。
 // [POS]: 不批准人门、不创建或调度 Run、不准备第二项或捕获记忆；历史完成不等于目标达成。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package app
 

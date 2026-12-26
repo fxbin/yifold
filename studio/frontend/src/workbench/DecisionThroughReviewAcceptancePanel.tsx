@@ -2,8 +2,6 @@
  * [INPUT]: 仅原生用户明确提供的冻结非密钥验收包、当次专属只读核验及明确人工决定。
  * [OUTPUT]: 真实逐标准报告、Run 锚点与当前任务独立完成回执，核验不足无操作。
  * [POS]: 不扫描工作区，不读取凭据，不使用普通工作流控制、模型、Goal 或 Memory。
- * [PROTOCOL]: Update this header on change, then check AGENTS.md
- * Author: fxbin
  */
 import { useEffect, useRef, useState } from "react";
 import { desktop } from "../desktop/client";

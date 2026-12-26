@@ -1,9 +1,7 @@
 // [INPUT]: 经 App 读取工作流合同。显式选中的已保存配方、可选冻结草案、周期规则和精确独立确认。
 // [OUTPUT]: 按原配方查看、准备确认或撤销有限周期，不启动运行。
 // [POS]: 桌面桥复用 App 审阅和持久授权；不拥有独立运行时。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package desktop
 
 import (

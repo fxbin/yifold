@@ -1,9 +1,7 @@
 // [INPUT]: 明确给定的 batch-v1 第一或第二项固定内联 JSON 原字节。
 // [OUTPUT]: 该项自身规范固定配置；不加载默认、凭据或外部路径。
 // [POS]: B 仍仅用于冻结计划身份核验；本解析器不授权运行、也不改写原 B 配置。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package config
 
 // LoadRuntimeHostParallelBatchFixtureJSONV1 仅接闭合的两种固定验收命令。

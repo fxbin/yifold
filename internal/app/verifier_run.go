@@ -1,10 +1,8 @@
 // [INPUT]: 依赖父运行 Journal、只读 Verifier 配置与子 Run 执行入口。
 // [OUTPUT]: 启动独立只读 Verifier 子运行并返回待核验 Finding。
 // [POS]: 复用既有委派与子运行语义，不实现第二套 Agent Loop。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件把独立 Verifier 接入既有子运行编排。
-// Author: fxbin
 package app
 
 import (

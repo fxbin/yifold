@@ -1,9 +1,7 @@
 // [INPUT]: 独立确认的冻结双根与逐根显式输入、固定响应。
 // [OUTPUT]: 可复现的本机双 Worker 观察；没有外部模型、工作区文件或工具面。
 // [POS]: 同步前台排练；等待双根入场的本机屏障没有授权或调度作用。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

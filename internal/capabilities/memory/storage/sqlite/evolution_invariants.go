@@ -1,10 +1,8 @@
 // [INPUT]: 依赖库内候选、来源与审计事实。
 // [OUTPUT]: 提供演化状态、时间线和冷却一致性校验。
 // [POS]: 只读完整性检查不把终态作为损坏豁免。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // Package sqlite 提供能力内的SQLite持久化叶子。
-// Author: fxbin
 package sqlite
 
 import (

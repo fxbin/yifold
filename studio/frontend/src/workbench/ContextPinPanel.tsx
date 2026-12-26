@@ -2,8 +2,6 @@
  * [INPUT]: 当前选择的主 Run 和用户明确提交的 Pin 文字或撤销标识。
  * [OUTPUT]: 当前活动条目的来源、大小与实际操作反馈。
  * [POS]: 不进入会话输入框、不要求模型响应，App 仍校验在途状态。
- * [PROTOCOL]: Update this header on change, then check AGENTS.md
- * Author: fxbin
  */
 import { useEffect, useRef, useState } from "react";
 import { desktop } from "../desktop/client";

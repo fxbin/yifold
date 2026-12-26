@@ -1,7 +1,6 @@
 // [INPUT]: 运行投影与冻结配置。
 // [OUTPUT]: 输出运行清单、摘要、预设和可选的助手定义摘要。
 // [POS]: Inspect 与验收结果使用同一冻结身份。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package contract
 

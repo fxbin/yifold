@@ -1,9 +1,7 @@
 // [INPUT]: 经 App 读取工作流合同。宿主单独注入的模型、目的地及用户显式填写的目标。
 // [OUTPUT]: 无副作用的发送范围预览，确认后返回只读候选。
 // [POS]: 默认宿主不注入候选源；此处不构建连接、不启动或保存。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package desktop
 
 import (

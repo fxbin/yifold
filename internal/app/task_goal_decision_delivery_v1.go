@@ -1,9 +1,6 @@
 // [INPUT]: 显式独立合成任务/目标、原已审计划与单项交接、确切 Provider 审阅及新 Host。
 // [OUTPUT]: 新世代独立准备及真实 Created 后的唯一 Task 挂接；只读冻结坐标。
 // [POS]: 禁止通用旧执行路由，禁止模型、派发、尾部、审批和验收。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
-//
-// Author: fxbin
 package app
 
 import (

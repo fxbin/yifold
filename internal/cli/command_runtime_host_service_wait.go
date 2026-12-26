@@ -1,9 +1,7 @@
 // [INPUT]: 本机工作区、状态目录、原宿主控制标识及显式等待时限。
 // [OUTPUT]: 人读或单行 JSON 等待结果，仅在同一私有目录观察到关闭回执时成功；不推断原进程、任务或工作流结果。
 // [POS]: 独立前台观察，不打开配置、不等待或启动 Worker、不请求停止。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package cli
 
 import (

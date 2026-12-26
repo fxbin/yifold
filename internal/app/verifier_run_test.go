@@ -1,6 +1,4 @@
 // verifier_run_test.go 端到端回归独立只读 Verifier 子运行与结构化输出。
-//
-// Author: fxbin
 package app
 
 import (

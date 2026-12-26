@@ -1,9 +1,7 @@
 // [INPUT]: 显式冻结计划及摘要与两份本地臂声明或一张完整回填表；拒绝显式空来源，声明旗标与直接比较入口共用。
 // [OUTPUT]: stdout 为比较器观测文件，stderr 为 stdout 原字节摘要；不是运行证据。
 // [POS]: benchmark 的离线装配入口，不读取工作区状态、不执行任务、不启用记忆。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package cli
 
 import (

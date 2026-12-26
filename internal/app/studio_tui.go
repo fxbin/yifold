@@ -1,6 +1,5 @@
 // studio_tui.go 为 TUI 提供转向桥、UI 阶段追踪与凭据写入的 Application
 // 门面；Studio 层不得直接依赖 internal/core/agent 与 internal/credential。
-// Author: fxbin
 package app
 
 import (

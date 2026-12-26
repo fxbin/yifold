@@ -1,8 +1,6 @@
 // display_guard_test 锁定"一次定义、桥接下发"：CLI、TUI 与桌面桥接必须调用
 // 同一个 contract 词表函数，任何界面层包都不得自行复制展示词常量。该守卫
 // 读取源码而不是运行时状态，因此能在有人重新引入本地映射时立刻失败。
-//
-// Author: fxbin
 package contract
 
 import (

@@ -1,9 +1,7 @@
 // [INPUT]: 已解析的助手角色、用户操作及受限本地状态根。
 // [OUTPUT]: 按角色定义和资料类别隔离的有界读写，包含完整性校验。
 // [POS]: 复用私有原子文件。独立于编码记忆与运行日志。模型端口不能取得写入函数。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

@@ -1,17 +1,11 @@
 // [INPUT]: 依赖canonicaljson与标准库的摘要和时间能力。
 // [OUTPUT]: 提供受限决策记录、指纹、保留期与状态迁移合同。
 // [POS]: 类型与快照复制共用纯合同，不授予权限或决定运行。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // Package decision 定义项目级决策账本的合同与状态机：一条决策记录必须能
 // 追溯到既有事实源中的证据，可以被撤销或替代，保留期耗尽后不再冒充现行事实。
 //
-// 当前状态：合同脚手架，尚无运行时消费方（Agent Loop、CLI 与 Journal 均未
-// 接线）。决策账本不是运行事实源，不授予权限，不决定运行终态；注入上下文的
-// 项目知识位于 Policy 之下，不能覆盖上层授权。生产接入前需先打通授权链并
-// 补齐模型级评测。
-//
-// Author: fxbin
+// 宿主可向任务规划显式提供账本和身份。账本不授予权限，也不决定运行终态。
 package decision
 
 import (

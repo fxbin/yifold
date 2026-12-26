@@ -1,9 +1,7 @@
 // [INPUT]: 经 App 读取工作流合同。冻结 Agent 图、独立原生命名预设、有限周期和确切审阅摘要。
 // [OUTPUT]: 脱敏的周期预览与同进程控制状态；只返回 App 已核验的每槽结果。
 // [POS]: 绑定桌面进程生命周期，不启用后台常驻、自动重试或扩大工具权限。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package desktop
 
 import (

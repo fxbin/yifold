@@ -1,9 +1,7 @@
 // [INPUT]: 经 App 读取工作流合同。操作者再次确认启动，提交已观察任务版本、准备绑定与计划修订。
 // [OUTPUT]: 复用现有桌面运行事件与 Task 回执，首次启动不等同于重试。
 // [POS]: Desktop 桥只转发明确的人为启动；App 校验、审批与人工验收仍权威。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package desktop
 
 import (

@@ -1,6 +1,4 @@
 // verifier_test.go 回归只读 Verifier 配置派生与结构化 Finding 解析。
-//
-// Author: fxbin
 package app
 
 import (

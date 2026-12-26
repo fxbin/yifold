@@ -1,6 +1,4 @@
 // 本文件定义冻结评测集合同。
-//
-// Author: fxbin
 package sandboxeval
 
 import (

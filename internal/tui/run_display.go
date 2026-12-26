@@ -1,10 +1,8 @@
 // [INPUT]: 依赖运行事件、旁路命令框、合同词表与显示主题。
 // [OUTPUT]: 提供事件摘要、命令清单与帮助视图。
 // [POS]: 控制台呈现层。命令表同时服务补全和帮助。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 事件摘要、状态文案与 View 渲染。
-// Author: fxbin
 package tui
 
 import (

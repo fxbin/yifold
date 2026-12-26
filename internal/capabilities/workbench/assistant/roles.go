@@ -1,9 +1,7 @@
 // [INPUT]: 版本化角色和能力词表。
 // [OUTPUT]: 内置角色和各自的记忆选择顺序。
 // [POS]: 角色只声明范围。记忆优先级保留反例，不授予权限。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package assistant
 
 import "github.com/fxbin/yifold/internal/contract"

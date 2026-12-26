@@ -1,7 +1,6 @@
 // [INPUT]: 隔离状态根、只读工具调用和模拟模型。
 // [OUTPUT]: 验证独立授权、预算、上下文选择、撤回与损坏拒绝。
 // [POS]: 经过实际 Boot、Journal 和持久存储。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package app
 

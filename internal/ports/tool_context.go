@@ -1,9 +1,6 @@
 // [INPUT]: Core 的固定验证命令派发与调用生命周期上下文。
 // [OUTPUT]: 固定验证标记与按 Journal 启动锚点绑定的进程观测。
 // [POS]: 标记只作用于本次调用。它不携带授权，不进入运行事件。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
-//
-// Author: fxbin
 package ports
 
 import (

@@ -1,10 +1,8 @@
 // [INPUT]: 前台进程、唯一已确认登记摘要及可重载的工作区配置。
 // [OUTPUT]: 到授权时隙尝试一次专用派发，取消、撤销或过期时停止。
 // [POS]: App 只在显式命令生命周期等待；有限周期按墙钟确认时刻，不注册宿主服务。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 前台等待本身不写入领取、授权或 Run。
-// Author: fxbin
 package app
 
 import (

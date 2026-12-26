@@ -1,9 +1,6 @@
 // [INPUT]: 已核验周期、原冻结窗口、读取到的领取状态和前序 Task 验收锚点。
 // [OUTPUT]: 可去重的只读审阅唤醒；缺少已验收前序或未来窗口时不生成。
 // [POS]: 纯计算。不是事件源、启动凭证或对工作流状态的原子保证。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
-//
-// Author: fxbin
 package app
 
 import (

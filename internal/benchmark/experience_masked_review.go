@@ -1,9 +1,7 @@
 // [INPUT]: 已冻结计划、显式保存在复核者之外的分配表，以及人工填写的匿名条目。
 // [OUTPUT]: 只有随机编号的复核表，或供操作者使用的已还原双臂表。均不证明执行。
 // [POS]: 带外隐藏分组和参考答案；复用冻结映射进行本地材料投影，不验证外部材料去标识化，不调用模型或写任务状态。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package benchmark
 
 import (

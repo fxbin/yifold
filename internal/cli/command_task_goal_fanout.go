@@ -1,9 +1,7 @@
 // [INPUT]: 明确列出的本地工作区、状态目录、配置和已经准备的目标交接。
 // [OUTPUT]: 逐路读取绑定、准入和已冻结预算，输出仅供审阅的指纹。
 // [POS]: CLI 只读桥；没有运行、调度、批准或写入入口。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package cli
 
 import (

@@ -1,9 +1,7 @@
 // [INPUT]: 经 App 读取工作流合同。Studio 当前工作区与用户已选中的持久 Run 标识。
 // [OUTPUT]: App 的窄观察结果，区分持久运行证据和同进程操作观察。
 // [POS]: 不接收状态目录、命令或 PID，不派发或接管。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package desktop
 
 import (

@@ -1,5 +1,4 @@
 // 取消请求对账与终态收尾。
-// Author: fxbin
 package agent
 
 import (

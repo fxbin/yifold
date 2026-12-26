@@ -1,10 +1,8 @@
 // [INPUT]: 普通工作区、主 Run 和用户明确固定的文本或撤销标识。
 // [OUTPUT]: 已持久化的上下文 Pin 元数据；正文经有界制品存储。
 // [POS]: App 绑定归属并以 Journal CAS 写入，不在请求中执行用户文字。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 上下文固定的 App 提交与撤销。
-// Author: fxbin
 package app
 
 import (

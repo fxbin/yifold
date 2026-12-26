@@ -1,10 +1,8 @@
 // [INPUT]: 显式上下文指令和界面当前主 Run。
 // [OUTPUT]: Pin 的写入、只读查询和撤销回执，不回显正文。
 // [POS]: 独立命令与界面消息，不替换主任务、旁路或审批状态。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 终端的运行级文字固定。
-// Author: fxbin
 package tui
 
 import (

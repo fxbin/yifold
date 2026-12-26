@@ -1,7 +1,6 @@
 // [INPUT]: 依赖应用入口、遥测能力与本地接收器。
 // [OUTPUT]: 回归Journal后导出、关闭隔离与Doctor口径。
 // [POS]: 应用集成回归，保留原默认关闭和隐私断言。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package app
 

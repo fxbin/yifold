@@ -1,5 +1,4 @@
 // Package skills 从已持久化的相关成功事实恢复技能历史，不读取或执行技能源。
-// Author: fxbin
 package skills
 
 import (

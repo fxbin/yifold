@@ -1,10 +1,8 @@
 // [INPUT]: 版本化定义引用、工作流事件与 Run 标识。
 // [OUTPUT]: 从版本化事件链投影尝试、人工决定、步骤依赖及独立审查顺序。
 // [POS]: 工作流能力的版本化重放规则。应用层核验 Run Journal 和制品。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件定义版本化实例的有序步骤和尝试合同。
-// Author: fxbin
 package workflow
 
 import (

@@ -1,9 +1,7 @@
 // [INPUT]: 已审阅的精确流程时段及明确标记的模拟节点结果。
 // [OUTPUT]: 虚拟时段内的只读依赖传播，不启动或批准任何环节。
 // [POS]: 复用已保存版本与时隙投影，不接运行时、日志或工具。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

@@ -2,7 +2,6 @@
  * [INPUT]: YiFold 演示桥和可选服务模式。
  * [OUTPUT]: 本机浏览器测试与 DevProof 证据。
  * [POS]: 原始产物留在私有目录。
- * [PROTOCOL]: Update this header on change, then check AGENTS.md
  *
  * Playwright 关键流程用例配置。
  *

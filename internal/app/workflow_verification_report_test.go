@@ -1,7 +1,6 @@
 // [INPUT]: 程序检查结果、制品引用与已复核发现夹具。
 // [OUTPUT]: 验证工作流报告的覆盖、结论与证据绑定。
 // [POS]: 覆盖报告纯投影，不构造运行环境或访问存储。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package app
 

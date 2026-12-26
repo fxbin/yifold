@@ -2,8 +2,6 @@
  * [INPUT]: 当前工作区及用户主动选取的目标交接文件。
  * [OUTPUT]: 宿主核验的任务进度、待对账运行定位、标准覆盖、原生只读续批草案和后续计划锚点核对及其等待、完成提示，不从文件直接渲染进度。
  * [POS]: 只读任务中心面板，核验反馈不移动键盘焦点，无自动读取、轮询、保存或执行。
- * [PROTOCOL]: Update this header on change, then check AGENTS.md
- * Author: fxbin
  */
 import { useEffect, useRef, useState } from "react";
 import { desktop } from "../desktop/client";

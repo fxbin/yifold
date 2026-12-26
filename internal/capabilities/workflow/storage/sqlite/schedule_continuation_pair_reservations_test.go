@@ -1,7 +1,6 @@
 // [INPUT]: 独立临时 SQLite 专属回执库的合成记录。
 // [OUTPUT]: 全历史容量、撤销、非规范行及异常 schema 的失败关闭回归。
 // [POS]: 不读取实际项目、执行程序或修改原数据库。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package sqlite
 

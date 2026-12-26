@@ -1,5 +1,4 @@
 // Package agent 定义可选上下文投影的消费方边界。
-// Author: fxbin
 package agent
 
 import (

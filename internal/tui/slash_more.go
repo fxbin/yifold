@@ -1,6 +1,5 @@
 // slash_more.go 实现 TUI 通用命令 /plan /review /diff /approvals /mention。
 // 均为只读投影：不写 Journal、不改工作区、不授予执行权限。
-// Author: fxbin
 package tui
 
 import (

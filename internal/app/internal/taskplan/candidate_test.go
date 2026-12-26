@@ -1,7 +1,6 @@
 // [INPUT]: 操作者提供的离线规划 JSON。
 // [OUTPUT]: 核对字段闭合、顺序、重复建议与输入上限。
 // [POS]: 仅解码，不访问外部服务。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package taskplan
 

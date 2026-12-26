@@ -3,9 +3,7 @@
 // [INPUT]: 两腿物理探测及其既有唯一持久保留，固定无副作用的 contract_probe 消息。
 // [OUTPUT]: 逐请求独占发送意图和含输出用量的严格探测证据；不匹配立即停，旧通用完成不能借作入场。
 // [POS]: Darwin Resident MiniMax 试点的私有 probe wrapper；普通 Provider probe 合同不变。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

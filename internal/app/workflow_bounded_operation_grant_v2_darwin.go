@@ -3,9 +3,6 @@
 // [INPUT]: 同进程可信原生认证、实际新准备、原专属 Host gate 和精确待批操作。
 // [OUTPUT]: 原生同意一次签发及强绑定消费/撤销，实际 Core 提交仅同步回调内完成。
 // [POS]: 无旧 schema6 回退、外部同意信封注入、网络、工具执行或恢复。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
-//
-// Author: fxbin
 package app
 
 import (

@@ -1,9 +1,7 @@
 // [INPUT]: 显式前台生命周期、精确周期确认、已审阅的独立时隙或仅首槽的收窄请求。
 // [OUTPUT]: 各时隙独立任务、可选独立请求上限与耗尽原因；完成时保留人工门。
 // [POS]: 不安装、不补跑、不接手已有领取；每次尝试绑定都在原锁内重核，并检查显式顺序约定。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

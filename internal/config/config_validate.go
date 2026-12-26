@@ -1,10 +1,8 @@
 // [INPUT]: 已解析配置、预设与权限字段。
 // [OUTPUT]: 核对预算、权限、工作区工具、角色绑定和独立助手授权。
 // [POS]: 应用层和冻结配置校验复用规则。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 配置严格校验。
-// Author: fxbin
 package config
 
 import (

@@ -3,7 +3,6 @@
 // [INPUT]: 独立合成声明与不可执行的内存制品读取器。
 // [OUTPUT]: 冷读检查结果、错误身份/摘要/缺失/超限和未知结果失败关闭回归。
 // [POS]: 仅纯合同测试，不创建真实领取、Task、运行、容器或权限。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package app
 

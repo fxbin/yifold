@@ -1,10 +1,8 @@
 // [INPUT]: 依赖 App 运行入口、Bubble Tea 消息与操作上下文。
 // [OUTPUT]: 提供运行命令、异步查询及前台操作取消域。
 // [POS]: App 结果按事件顺序回到主控制台。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 运行控制面 tea.Cmd 构造。
-// Author: fxbin
 package tui
 
 import (

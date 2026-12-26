@@ -1,9 +1,7 @@
 // [INPUT]: 用户指定的完整 Git 基线、已绑定来源的任务及当前有效配置。
 // [OUTPUT]: 可预览、可冻结但不可执行的投影任务计划，不返回排除路径或内容。
 // [POS]: 不启动执行，不指示真实远端身份、历史测试、独立审查或人工验收。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

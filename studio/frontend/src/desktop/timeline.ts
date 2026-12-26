@@ -2,7 +2,6 @@
  * [INPUT]: Journal 完整事件或流式精简事件。
  * [OUTPUT]: 运行事件词表、时间线以及子运行的只读投影。
  * [POS]: 运行和任务时间线复用事件词表。
- * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 /** 投影输入最小事件形状：完整 DomainEvent 与流式轻量事件均可传入。 */
 export interface ProjectionEvent {

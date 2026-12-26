@@ -1,9 +1,7 @@
 // [INPUT]: 显式登记 ID、首启前的续跑截止时间和需确认的精确摘要。
 // [OUTPUT]: 只显示或管理独立前置授权回执。
 // [POS]: 调用 App 审阅和回执接口，不启动等待器、运行或任务。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package cli
 
 import (

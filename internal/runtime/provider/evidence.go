@@ -2,8 +2,6 @@
 // 词表、工具回路六态词表、记录指纹与原子写。存储位于
 // <stateDir>/workspaces/<workspaceHash>/provider/evidence/，只增不改，目录
 // 0700、文件 0600；文件名即记录指纹，读回时校验内容指纹与文件名一致。
-//
-// Author: fxbin
 package provider
 
 import (

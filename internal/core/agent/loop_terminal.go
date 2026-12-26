@@ -1,7 +1,6 @@
 // [INPUT]: 运行投影、资源释放提议与提交窗口。
 // [OUTPUT]: 记录取消、失败和预算终态。
 // [POS]: 释放未确认时保留待对账，不先写运行终态。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package agent
 

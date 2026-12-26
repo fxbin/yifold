@@ -1,7 +1,6 @@
 // [INPUT]: 原规则合同、可变来源切片与空能力实例。
 // [OUTPUT]: 验证规则校验、冻结来源、关闭缺失与空配置行为。
 // [POS]: Hooks授权适配器回归；不创建工具或网络连接。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package hooks
 

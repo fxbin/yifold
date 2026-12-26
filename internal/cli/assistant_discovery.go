@@ -1,9 +1,7 @@
 // [INPUT]: 公开取材、导出流、探索授权、材料摘要、报告摘要和实验选择。
 // [OUTPUT]: 缺口、双角色报告与持久实验任务的离线计划。
 // [POS]: 只有 run 加载模型配置。adopt 只创建任务，不派发工作。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package cli
 
 import (

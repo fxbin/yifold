@@ -1,10 +1,8 @@
 // [INPUT]: 模型、Journal、执行环境和预算。
 // [OUTPUT]: 串行运行、恢复入口所需的公共类型和回合推进。
 // [POS]: 唯一循环写入者，输入排队由 steering 提供。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // Package agent 提供单写入者的通用 Agent 执行引擎。
-// Author: fxbin
 package agent
 
 import (
@@ -23,11 +21,12 @@ type Loop struct {
 	// ObserveProcessStart 由应用注入，仅在运行器建立进程句柄后登记观测。
 	ObserveProcessStart func(ports.OperationStart) func()
 	// ProcessOwner 由 App 注入，绑定负责记录宿主命令结果的当前执行主体。
-	ProcessOwner        domain.OperationProcessOwner
-	projectInstructions contract.ProjectInstructions
-	Journal             ports.Journal
-	Provider            ports.Provider
-	Tools               ToolRegistry
+	ProcessOwner          domain.OperationProcessOwner
+	projectInstructions   contract.ProjectInstructions
+	hasScopedInstructions bool
+	Journal               ports.Journal
+	Provider              ports.Provider
+	Tools                 ToolRegistry
 	// Gate 是宿主注入的授权端口；Core 不持有 Policy 的具体类型与内部结构。
 	Gate  Authorizer
 	Model string
@@ -257,7 +256,7 @@ func (loop *Loop) run(ctx context.Context, input RunInput) (Result, error) {
 	}
 	loop.steeringConsumed = steeringConsumedFromEvents(events)
 	loop.requeueUnconsumedSteering(events)
-	messages, err = loop.compactContextIfNeeded(ctx, &projection, input, messages)
+	messages, err = loop.compactForNextRequest(ctx, &projection, input, messages)
 	if err != nil {
 		return Result{}, err
 	}
@@ -586,7 +585,7 @@ func (loop *Loop) closeTurnAndCompact(ctx context.Context, projection *domain.Ru
 	if err != nil {
 		return nil, err
 	}
-	if changed || len(loop.contextBlocks) != 0 {
+	if changed || len(loop.contextBlocks) != 0 || loop.hasScopedInstructions {
 		events, loadErr := loop.Journal.Load(context.WithoutCancel(ctx), input.RunID)
 		if loadErr != nil {
 			return nil, loadErr
@@ -597,7 +596,7 @@ func (loop *Loop) closeTurnAndCompact(ctx context.Context, projection *domain.Ru
 		}
 		messages = rebuilt
 	}
-	messages, err = loop.compactContextIfNeeded(ctx, projection, input, messages)
+	messages, err = loop.compactForNextRequest(ctx, projection, input, messages)
 	if err != nil {
 		return nil, err
 	}

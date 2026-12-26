@@ -1,6 +1,4 @@
 // retry_executor_test 锁定幂等工具重试与非幂等失败关闭。
-//
-// Author: fxbin
 package mcpclient
 
 import (

@@ -1,8 +1,6 @@
 //go:build darwin || linux
 
 // workspace_dir_unix.go 在 Unix 平台保持工作区哈希目录名原样。
-//
-// Author: fxbin
 package provider
 
 // safeWorkspaceDir 返回可安全用作目录名的工作区哈希；Unix 无需转义。

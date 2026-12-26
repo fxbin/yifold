@@ -1,12 +1,10 @@
 // [INPUT]: 宿主工具判定、专属验证授权和补丁规划能力。
 // [OUTPUT]: 独立的最小授权合同与缺少专用能力时的拒绝路径。
 // [POS]: 所有授权通过同一策略实例。命令验证不能回退到模型调用。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // authorization.go 定义 Agent Loop 消费的最小授权合同。
 // 合同只承载判定结果、改写计划与工作区观察值，不暴露 Policy 的内部结构；
 // Deny 优先、不可放宽与 Ask 收紧的语义仍由宿主注入的授权实现持有。
-// Author: fxbin
 package agent
 
 import (

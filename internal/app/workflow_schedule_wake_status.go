@@ -1,9 +1,7 @@
 // [INPUT]: 指定工作区、单条调度登记及本次观察时刻。
 // [OUTPUT]: 只读区分等待、时隙可评估、已关闭与已领取待对账。
 // [POS]: App 复用一次性授权和领取事实；不计时、派发或授予执行资格。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

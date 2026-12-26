@@ -1,9 +1,7 @@
 // [INPUT]: 原实际唯一领取、模型请求 ordinal 与已审 MiniMax 直连配置；第二请求必须来自同一真实 Run。
 // [OUTPUT]: 专属已审生成额度、物理请求及响应、同一字节摘要与严格角色语义；高生成不扩大可见内容或操作权限。
 // [POS]: schema6 新模式私有桥；不授予工具权限、不重试、不持久化未接受模型响应。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

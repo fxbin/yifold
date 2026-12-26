@@ -1,13 +1,10 @@
 // [INPUT]: 依赖应用层会话读取与运行入口。
 // [OUTPUT]: 提供会话查询、前情预览、快照、分叉和续链命令；前情预览默认不加载当前模型配置。
 // [POS]: CLI 只解析参数和展示应用层返回的锚点。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // session.go 提供会话树与分支的窄命令行入口：list/show/tree/context 为只读投影，
 // fork 以首次新任务创建跨会话分支，continue 从明确选定的唯一链尾续链。
 // 选择与预览不留下无任务的幽灵运行；JSON 模式只向 stdout 输出 NDJSON。
-//
-// Author: fxbin
 package cli
 
 import (

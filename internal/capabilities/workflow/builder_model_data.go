@@ -1,9 +1,7 @@
 // [INPUT]: 明确模型模式、一个获准汇总节点及已成功的依赖输出。
 // [OUTPUT]: 有界文本产出，沿原 DAG 流向下游；失败仅阻断依赖。
 // [POS]: 无 Provider 身份、文件、工具、重试或持久授权；具体调用由 App 接入。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package workflow
 
 import (

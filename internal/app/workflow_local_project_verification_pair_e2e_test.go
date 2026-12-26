@@ -3,7 +3,6 @@
 // [INPUT]: 与既有真实 E2E 相同的显式本机 Docker 身份，独立普通任务和合成 Git 仓库。
 // [OUTPUT]: 局部项目模式的真实双检查、冷读复核及已知运行边界错误在领取前失败关闭。
 // [POS]: 只在测试私有状态和工作区运行，无 Issue、Provider、远端、任务完成或隐式重试。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 package app
 
 import (

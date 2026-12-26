@@ -1,6 +1,4 @@
 // 本文件定义可信评测子进程环境合同。
-//
-// Author: fxbin
 package sandboxeval
 
 import (

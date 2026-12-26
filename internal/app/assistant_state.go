@@ -1,9 +1,7 @@
 // [INPUT]: 助手专用状态根、受限文件名和类型化数据。
 // [OUTPUT]: 有界私有文件、原子替换、独占锁与带摘要的版本化检查点。
 // [POS]: 资料、委托及探索共用存储边界。模型执行事实仍由 Journal 核验。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

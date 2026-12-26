@@ -1,9 +1,6 @@
 // [INPUT]: 原批第二项实际准备/挂接 Task、原定义/批计划/来源/材料四制品、本批历史 A 证据及专属实际 Host 门。
 // [OUTPUT]: 第二项原始 Created CAS、真实挂接首头及以后逐 Run 冷证据。
 // [POS]: 不领取、不派发、不启动 Run、不批准或恢复；后续任何节点历史必须另行核验真实 Journal，不能借旧模式投影。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
-//
-// Author: fxbin
 package app
 
 import (

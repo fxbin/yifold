@@ -1,6 +1,5 @@
 // Package app 的父子运行委派：在同一 Journal 内创建带 parent_run_id 的子 run
 // 并发射 subagent_delegated/completed 事实；不引入 Team/daemon/RPC。
-// Author: fxbin
 package app
 
 import (

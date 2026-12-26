@@ -1,10 +1,8 @@
 // [INPUT]: 工作区、主 Run、旁路链尾和用户选中的原文片段。
 // [OUTPUT]: Wails 旁路历史、独立运行控制和合并回执。
 // [POS]: 持久事实经 App 读取。取消句柄只活在桌面进程中。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 旁路讨论的桌面桥接和进程内取消句柄。
-// Author: fxbin
 package desktop
 
 import (

@@ -1,6 +1,5 @@
 // studio_provider.go 为 CLI/TUI 提供模型目录与 Provider 准入的 Application
 // 门面；Studio 层不得直接依赖 internal/modelcatalog 与 internal/provider。
-// Author: fxbin
 package app
 
 import (

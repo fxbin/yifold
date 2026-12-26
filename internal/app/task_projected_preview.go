@@ -3,9 +3,7 @@
 // [INPUT]: 已审阅的冻结投影计划、独立代次及调用方独占的空临时目录。
 // [OUTPUT]: 清理视图后仅返回绑定摘要，失败不传出路径或正文。
 // [POS]: 只检查本地初始视图；不启动工作流、不证明执行或授权。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

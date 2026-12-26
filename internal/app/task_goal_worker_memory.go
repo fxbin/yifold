@@ -1,9 +1,7 @@
 // [INPUT]: 明确的已准备目标、完整上一批或只重排末项前的交接、选定标准、独立历史参考摘要和原首启确认。
 // [OUTPUT]: 非授权参考审阅摘要；一项实际首启 Worker 的内容寻址历史参考。
 // [POS]: 旧准备及首启均保留原门，绑定前与 Run 创建时重验；不新增记忆、审批、执行权限或自动续用。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

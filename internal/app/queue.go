@@ -1,8 +1,6 @@
 // queue.go 实现持久后续队列的应用层用例：提交、确认关联新 run、取消。
 // 写入者是 App 层（跨 run 生命周期），事实源是 Journal 的 queue 命名空间；
 // 队列索引仅作投影，不另建表或文件。首版确认后才创建新 run，不自动串行。
-//
-// Author: fxbin
 package app
 
 import (

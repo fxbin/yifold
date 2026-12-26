@@ -1,6 +1,5 @@
 // journal_open_dsn_test.go 锁定可写 Journal 的 DSN 构造行为：路径含空格等
 // 非 URL 安全字符时必须逐字节保留（不得经 URI 转义），追加与回读闭环可用。
-// Author: fxbin
 package sqlite
 
 import (

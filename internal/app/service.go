@@ -1,7 +1,6 @@
 // [INPUT]: 模型发送记录、隔离会话准入根与可选的只读资料快照。
 // [OUTPUT]: 提供新运行、前情与Journal驱动结果。
 // [POS]: 普通运行与脚本步骤共用创建锁。在创建事件绑定分配、验收制品和可选工作流请求上限。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // Package app 装配面向 CLI 的 YiFold 运行、恢复与诊断用例。
 package app

@@ -1,7 +1,6 @@
 // [INPUT]: 新 schema5 实际已领取角色、冻结定义/原 Host、完整实际 Journal。
 // [OUTPUT]: 专属 RunLink、真实全波绑定、发送前唯一 Dispatch、独立传输及原 Ask/根终态证据。
 // [POS]: 复用原真实 Core/Boot；不投影为旧 V2，不批准工具、不执行尾链、不恢复。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package app
 

@@ -4,7 +4,6 @@
 // Journal，本 Loop 仅在安全点经 resync 吸收并按 steering 事件合同持久化
 // 一次性交付标记。停靠期间不追加自身事件，外部事实只经 resyncProjection
 // 进入投影，保持串行单写入者合同。
-// Author: fxbin
 package agent
 
 import (

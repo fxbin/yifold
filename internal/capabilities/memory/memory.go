@@ -1,10 +1,8 @@
 // [INPUT]: 依赖UTC时间与固定结构化词表。
 // [OUTPUT]: 提供候选、证据定位、状态和有界保留合同。
 // [POS]: 能力基础合同，不保存正文、路径或运行终态。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // Package memory 承载受控记忆能力。
-// Author: fxbin
 package memory
 
 import (

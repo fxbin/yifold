@@ -1,10 +1,8 @@
 // [INPUT]: 旁路冻结快照、完成事件和目标主 Run Journal。
 // [OUTPUT]: 预览可选原文、提交精确合并及查询持久回执。
 // [POS]: 应用门面校验来源及目标。Core 独占上下文消费。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 用户显式选择旁路结论后，经目标 Journal 交给 Core。
-// Author: fxbin
 package app
 
 import (

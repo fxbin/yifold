@@ -1,9 +1,7 @@
 // [INPUT]: 内置工作台角色与用户原生目录中的定义。
 // [OUTPUT]: 只读角色目录及按名称选择的有效定义。
 // [POS]: 只在发现或命名选择时查找角色。默认入口保持原有定义。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

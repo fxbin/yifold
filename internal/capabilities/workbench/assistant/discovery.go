@@ -1,9 +1,7 @@
 // [INPUT]: 用户确认的意愿、约束、案例、信号和反例，以及两个独立模型回执。
 // [OUTPUT]: 可复核的两项机会假设、证据引用和逐项反驳。
 // [POS]: 只校验结构和来源归属。商业价值与事实真伪仍须用户核实。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package assistant
 
 import (

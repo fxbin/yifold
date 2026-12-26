@@ -5,9 +5,6 @@
 // [INPUT]: 固定临时根、当前进程的临时目录环境（临时目录、主目录、规范路径解析）、工作区根与写入档位。
 // [OUTPUT]: 可写临时根清单，或带稳定原因码的失败关闭错误（错误文本不变）。
 // [POS]: 只做路径与字符串判断，不执行进程、不写文件；读取环境与文件系统的动作由 sandboxTempInput 注入。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
-//
-// Author: fxbin
 package tools
 
 import (

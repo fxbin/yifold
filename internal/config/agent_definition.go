@@ -1,9 +1,7 @@
 // [INPUT]: 用户角色目录、单份 YAML 定义和封闭能力范围。
 // [OUTPUT]: 有界解码角色和能力。拒绝未知字段和多份文档。
 // [POS]: 与模型连接配置分开解析。定义不改变凭据或权限。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package config
 
 import (

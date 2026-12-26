@@ -1,9 +1,7 @@
 // [INPUT]: 显式要求保留的串行或有界并行本地文本 DAG 执行，或工作区内的回执摘要。
 // [OUTPUT]: 可冷读并按阻塞链及其影响范围定位的有界节点证据；不存输入、输出正文或草案目标。
 // [POS]: 独立的内容寻址数据，不是 Agent Run、人工验收或调度许可。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

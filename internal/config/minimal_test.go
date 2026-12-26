@@ -1,7 +1,6 @@
 // [INPUT]: YiFold 默认配置与预设开关。
 // [OUTPUT]: 最小权限检查与六组固定指纹。
 // [POS]: 锁定配置变更对运行身份的影响。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package config
 

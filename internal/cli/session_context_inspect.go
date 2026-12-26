@@ -1,10 +1,8 @@
 // [INPUT]: 主 Run 标识、工作区和输出格式。
 // [OUTPUT]: 带事件来源的用量观察、检查点覆盖、Pin 数量和手动压缩回执。
 // [POS]: 只读入口，不装配模型或输出历史正文。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 上下文检查命令。
-// Author: fxbin
 package cli
 
 import (

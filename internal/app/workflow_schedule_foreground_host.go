@@ -1,9 +1,7 @@
 // [INPUT]: 当前工作区内各自具备双确认的一次性调度清单。
 // [OUTPUT]: 可审阅的有限批次及显式运行结果，每条仍停在人工验收。
 // [POS]: 仅前台进程串行等待；不写新授权、不循环、不补跑、不安装服务。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

@@ -2,10 +2,8 @@
  * [INPUT]: 现有 workflow.db、第一项原批计划及定义制品、专属规范事件和精确链头。
  * [OUTPUT]: 同表世代隔离的 CAS、完整候选重放、原身份冷读和唯一领取归属。
  * [POS]: 不迁移数据库，不创建真实 Run、Host 或用户许可。
- * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 // 持久化独立批次第一项的领域声明，普通 Store 仍不接执行。
-// Author: fxbin
 package sqlite
 
 import (

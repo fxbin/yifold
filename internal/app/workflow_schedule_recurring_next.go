@@ -1,9 +1,7 @@
 // [INPUT]: 显式工作区和状态目录内已经确认的有限周期，以及持久时隙结果。
 // [OUTPUT]: 冷读核验的历史验收前缀、首个可审阅未验收位置与只读唤醒键，不回显确认摘要。
 // [POS]: 只投影确认和领取证据，不发放启动权，不接管、续跑或判断进程存活。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

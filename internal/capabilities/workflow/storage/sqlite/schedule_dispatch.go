@@ -1,10 +1,8 @@
 // [INPUT]: 冻结登记、已复验的确认与确切时隙。
 // [OUTPUT]: 一次性持久领取及可供冷启动核验的记录。
 // [POS]: 调度库内原子去重，不创建工作流实例或 Run。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 领取记录不是运行结果，也没有自动重试入口。
-// Author: fxbin
 package sqlite
 
 import (

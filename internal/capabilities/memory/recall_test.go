@@ -1,7 +1,6 @@
 // [INPUT]: 依赖能力的纯值合同与冻结输入。
 // [OUTPUT]: 提供精确范围、精度、冲突与证据缺口回归。
 // [POS]: 能力合同测试，不装配存储或外部执行。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package memory
 

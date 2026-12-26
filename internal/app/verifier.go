@@ -1,10 +1,8 @@
 // [INPUT]: 依赖父运行配置、委派合同与已持久化的子运行 Journal 事件。
 // [OUTPUT]: 提供只读 Verifier 配置、证据语义说明与待核验 Finding 解析。
 // [POS]: Verifier 是独立只读子运行；结构化输出是待核验发现，不等于确认缺陷。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件连接独立 Verifier 子运行与结构化 Finding 输出。
-// Author: fxbin
 package app
 
 import (

@@ -1,10 +1,8 @@
 // [INPUT]: 共享合同、显式授权来源与原审批回归。
 // [OUTPUT]: 提供 MCP 授权约束或其最小合同回归。
 // [POS]: 能力层保留协议身份，Core 只传递不透明绑定。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件将 MCP 本地授权投影转换为既有审批判定，不执行工具或发起网络请求。
-// Author: fxbin
 package mcp
 
 import (

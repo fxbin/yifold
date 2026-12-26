@@ -1,6 +1,4 @@
 // verifier_findings_test.go 回归真实制品引用不足以证明独立审查提出的缺陷。
-//
-// Author: fxbin
 package app
 
 import (

@@ -1,11 +1,9 @@
 // [INPUT]: 明确工作区和独立用户根。
 // [OUTPUT]: 按边界发现并脱敏规约。
 // [POS]: YiFold 用户目录和 DevProof 材料不作为项目规约来源。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // Package tools 从用户配置目录与显式工作区内有界发现 AGENTS.md；快照的数据
 // 合同、校验与回放归合同层，本文件只负责文件系统读取与脱敏。
-// Author: fxbin
 package tools
 
 import (
@@ -56,8 +54,8 @@ func LoadProjectInstructionsWithUser(workspace Workspace, userDirectory string) 
 	// AGENTS.md 是别的项目（或别的任务）的规约，注入进来既污染上下文，也会
 	// 把无关规约的正文计入本次运行的指令预算。
 	localMaterial := projectInstructionsLocalMaterialDirs(workspace)
-	var visit func(string) error
-	visit = func(relative string) error {
+	var visit func(string, int) error
+	visit = func(relative string, inherited int) error {
 		_, resolved, resolveErr := workspace.Resolve(relative)
 		if resolveErr != nil || projectInstructionsIgnored(workspace, resolved) {
 			return errors.New("project instructions directory is unavailable")
@@ -75,6 +73,13 @@ func LoadProjectInstructionsWithUser(workspace Workspace, userDirectory string) 
 		if entries > contract.ProjectInstructionsMaxEntries {
 			return fmt.Errorf("project instructions discovery exceeds %d entries", contract.ProjectInstructionsMaxEntries)
 		}
+		// 枚举顺序由文件系统决定。先处理本目录规约，避免后代绕过祖先的原始字节预算。
+		for n, child := range children {
+			if child.Name() == contract.ProjectInstructionsFilename {
+				children[0], children[n] = children[n], children[0]
+				break
+			}
+		}
 		for _, child := range children {
 			candidate := path.Join(relative, child.Name())
 			if projectInstructionsIgnored(workspace, candidate) {
@@ -84,11 +89,12 @@ func LoadProjectInstructionsWithUser(workspace Workspace, userDirectory string) 
 				continue
 			}
 			if child.Name() == contract.ProjectInstructionsFilename {
-				document, readBytes, loadErr := readProjectInstruction(root, workspace, candidate, contract.ProjectInstructionsMaxBytes-sourceBytes)
+				document, readBytes, loadErr := readProjectInstruction(root, workspace, candidate, min(contract.ProjectInstructionsMaxBytes-inherited, contract.ProjectInstructionsMaxSourceBytes-sourceBytes))
 				if loadErr != nil {
 					return fmt.Errorf("load project instructions %q: %w", string(contract.Redact([]byte(candidate))), loadErr)
 				}
 				sourceBytes += readBytes
+				inherited += readBytes
 				if document.Content == "" {
 					continue
 				}
@@ -97,14 +103,14 @@ func LoadProjectInstructionsWithUser(workspace Workspace, userDirectory string) 
 					return fmt.Errorf("project instructions exceed %d documents", contract.ProjectInstructionsMaxDocuments)
 				}
 			} else if child.IsDir() {
-				if visitErr := visit(candidate); visitErr != nil {
+				if visitErr := visit(candidate, inherited); visitErr != nil {
 					return visitErr
 				}
 			}
 		}
 		return nil
 	}
-	if err := visit("."); err != nil {
+	if err := visit(".", sourceBytes); err != nil {
 		return contract.ProjectInstructions{}, err
 	}
 	sort.Slice(snapshot.Documents, func(left, right int) bool {

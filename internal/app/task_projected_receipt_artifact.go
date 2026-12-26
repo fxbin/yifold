@@ -1,9 +1,7 @@
 // [INPUT]: 已独立核对的冻结范围、门状态、三次成功尝试及六个日志制品引用。
 // [OUTPUT]: 有界、规范制品组成的离线一致性摘要，不证明观测来源或授予权限。
 // [POS]: App 私有读口；不采集、不写入、不接入运行或恢复。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

@@ -1,9 +1,7 @@
 // [INPUT]: 宿主控制用例提供本机身份核验。专用 batch-v1 第一项的真实审核选择和私有原 Host 控制根。
 // [OUTPUT]: 仅与原停止请求互斥的 schema3 领取 CAS 门；不签发执行或恢复权限。
 // [POS]: 独立于旧 V2 的模式和选择；不读取或使用正常关闭证据。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

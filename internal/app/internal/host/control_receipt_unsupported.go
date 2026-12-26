@@ -3,9 +3,7 @@
 // [INPUT]: 不支持宿主控制的本机平台。
 // [OUTPUT]: 明确拒绝，不降级读取文件。
 // [POS]: 不接任何执行链。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package host
 
 import (

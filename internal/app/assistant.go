@@ -1,9 +1,7 @@
 // [INPUT]: 独立配置、会话选择、本次只读授权和用户消息。
 // [OUTPUT]: 个人助手的准入、单轮问答和中断收尾。
 // [POS]: 只绑定私有状态根。与其他宿主共用 Boot、准入和事件写入。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

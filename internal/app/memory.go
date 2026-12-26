@@ -1,11 +1,8 @@
 // [INPUT]: 依赖Memory能力、Journal与制品证据。
 // [OUTPUT]: 提供结构化候选的只读构造、锁内捕获、召回和跨库来源校验。
 // [POS]: 应用仅连接事实源，不以记忆代替运行事实。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件实现可信记忆应用用例。
-//
-// Author: fxbin
 package app
 
 import (

@@ -1,9 +1,7 @@
 // [INPUT]: 本地查询和操作者逐个选择的已验收来源，显式工作区与状态目录。
 // [OUTPUT]: 已复核的匹配来源；默认不打印标准原文。
 // [POS]: 经验召回的人机命令边界，不构造模型提示或执行建议。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package cli
 
 import (

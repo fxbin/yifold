@@ -1,9 +1,7 @@
 // [INPUT]: 已受证的固定 V2 本机夹具 JSON 原字节。
 // [OUTPUT]: 由原安全默认值构造的严格、无环境覆盖的有限配置，不读取任何其它文件。
 // [POS]: 仅供显式隔离 Host V2；普通 Config.Load 保持原解析、默认路径与环境语义。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package config
 
 import (

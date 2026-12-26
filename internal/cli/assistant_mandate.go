@@ -1,9 +1,7 @@
 // [INPUT]: 命令行指定的只读来源、任务、委托期限和检查限额。
 // [OUTPUT]: 带来源的简报、委托控制与前台变化流和独立宿主回执。
 // [POS]: 不读取模型配置。工作区只用于定位明确选择的持久任务。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package cli
 
 import (

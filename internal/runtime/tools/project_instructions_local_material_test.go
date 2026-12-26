@@ -1,7 +1,6 @@
 // [INPUT]: 隔离工作区和本地规约。
 // [OUTPUT]: 规约来源与排除断言。
 // [POS]: 阻止本地证据成为项目指令。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package tools
 

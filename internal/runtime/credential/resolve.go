@@ -1,6 +1,4 @@
 // 本文件提供不修改进程环境的本机凭据解析，供长驻桌面进程隔离不同工作区。
-//
-// Author: fxbin
 package credential
 
 import (

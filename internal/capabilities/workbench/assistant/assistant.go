@@ -1,10 +1,8 @@
 // [INPUT]: 已解析的助手定义、核验过的会话和宿主时钟。
 // [OUTPUT]: 默认个人助手角色以及供本轮使用的时间和对话背景。
 // [POS]: 工作台只做纯投影。App 持有模型、状态目录和授权。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // Package assistant 定义个人助手的非编码工作台。
-// Author: fxbin
 package assistant
 
 import (

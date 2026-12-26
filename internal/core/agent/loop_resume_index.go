@@ -1,5 +1,4 @@
 // 恢复用事件索引与工具结果配对。
-// Author: fxbin
 package agent
 
 import (

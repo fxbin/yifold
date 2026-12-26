@@ -1,10 +1,8 @@
 // [INPUT]: 用户的检查命令、当前主 Run 与已装配工作区。
 // [OUTPUT]: 有来源的用量和覆盖摘要，未记录值保持未知。
 // [POS]: 屏幕输出不发给模型，不进入输入队列或审批。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 终端中的只读上下文检查。
-// Author: fxbin
 package tui
 
 import (

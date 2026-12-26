@@ -1,10 +1,8 @@
 // [INPUT]: 共享验证开始记录。依赖终态 Run Journal、冻结验收合同与工作区制品。
 // [OUTPUT]: 提供只读验证的目标版本、标准正文与有界制品引用。
 // [POS]: 由应用层从宿主事实构造上下文，不读 Worker 会话正文。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件构造独立验证器的目标上下文。
-// Author: fxbin
 package app
 
 import (

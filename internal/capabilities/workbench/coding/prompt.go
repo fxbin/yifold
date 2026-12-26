@@ -1,9 +1,7 @@
 // [INPUT]: 组合根已解析的系统提示。
 // [OUTPUT]: 保留显式角色，空白时使用原编码任务指引。
 // [POS]: Coding 工作台拥有仓库工具约定，Core 无需选择业务角色。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package coding
 
 import "strings"

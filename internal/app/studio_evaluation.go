@@ -1,6 +1,5 @@
 // studio_evaluation.go 为 CLI 提供正式评测装载与结论判定的 Application
 // 门面；Studio 层不得直接依赖 internal/sandboxeval。
-// Author: fxbin
 package app
 
 import "github.com/fxbin/yifold/internal/runtime/sandboxeval"

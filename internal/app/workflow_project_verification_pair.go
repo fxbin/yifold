@@ -3,9 +3,7 @@
 // [INPUT]: 显式任务计划锚、原有效配置、独立 Docker 程序身份和双检查审阅选择。
 // [OUTPUT]: 本地双验证命令的一次性领取、两个独立终态证据及只读可核回执。
 // [POS]: 不装配 Agent、Provider 或任务验收，不回退通用执行；未知领取不得重派。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

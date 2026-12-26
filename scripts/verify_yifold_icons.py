@@ -2,7 +2,6 @@
 # [INPUT]: YiFold 母图、尺寸清单和各平台图标。
 # [OUTPUT]: 校验源摘要、文件尺寸、像素和打包格式。
 # [POS]: 只读检查浏览器与桌面图标，不改写素材。
-# [PROTOCOL]: Update this header on change, then check AGENTS.md
 """核对 YiFold 图标清单与各平台使用的尺寸。"""
 import hashlib
 import json

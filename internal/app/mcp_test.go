@@ -1,7 +1,6 @@
 // [INPUT]: Boot、MCP 配置与本地 HTTP 请求计数器。
 // [OUTPUT]: 验证惰性构造、请求作用域与缺失来源拒绝。
 // [POS]: 应用层外部能力装配回归。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package app
 

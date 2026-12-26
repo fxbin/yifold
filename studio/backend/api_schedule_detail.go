@@ -1,9 +1,7 @@
 // [INPUT]: 经 App 读取工作流合同。Studio 当前工作区与明确选择的调度登记 ID。
 // [OUTPUT]: 仅返回经过 App 读取的确认、领取和对账事实。
 // [POS]: 不调用执行控制器，也不暴露确认摘要。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package desktop
 
 import (

@@ -1,9 +1,7 @@
 // [INPUT]: 明确 B 首次入场的声明锚点、两份固定配置及原定义/批/来源/材料原字节。
 // [OUTPUT]: 仅纯声明一致性审阅；不证明真实准备、历史接受或执行权限。
 // [POS]: 旧 A/V2 路径不变；未来锁内须核真实 B binding、原来源及专属 identity。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

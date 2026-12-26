@@ -3,11 +3,9 @@
 // ossandbox_linux.go 将 host 收紧映射为 bubblewrap：宿主根按只读视图整体
 // 映射，写权限只放开工作区与临时目录根，与 macOS seatbelt 的
 // 「默认拒绝写、读不收紧」保持同一合同。
-// Author: fxbin
 // [INPUT]: 规范工作区、临时目录范围与命令约束。
 // [OUTPUT]: 平台沙箱规则只允许对应档位的文件访问。
 // [POS]: 受控命令与只读诊断复用的原生沙箱。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 package tools
 
 import (

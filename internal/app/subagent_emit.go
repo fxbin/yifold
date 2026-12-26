@@ -1,6 +1,5 @@
 // Package app 的父子委派事件草稿：把已校验载荷组装为可追加的 Journal 事件
 // 草稿；不在此层做 I/O，调用方持有 Loop/Journal 写入权。
-// Author: fxbin
 package app
 
 import (

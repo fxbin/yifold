@@ -1,7 +1,6 @@
 // [INPUT]: 显式离线排练请求，全部输入由宿主在合成工作区内冻结。
 // [OUTPUT]: 等待人工门的独立核验结果，显式保留时先冻结独立合成候选及其核验锚点。
 // [POS]: 复用普通 Workflow / Run；不改变只读 Builder，不连接实际 Provider。
-// Author: fxbin
 package app
 
 import (

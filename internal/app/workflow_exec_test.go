@@ -2,7 +2,6 @@
  * [INPUT]: 依赖Service、临时工作区与脚本化 Provider。
  * [OUTPUT]: 提供执行、验证、人工门、取消和恢复拒绝回归。
  * [POS]: 应用工作流测试；不确定结果与绑定 Run 唯一性断言保持。
- * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 // 工作流执行链的应用层合同测试：创建前置失败关闭、顺序推进、
 // 人工审批门、恢复唯一性、验证证据边界与配置漂移拒绝。

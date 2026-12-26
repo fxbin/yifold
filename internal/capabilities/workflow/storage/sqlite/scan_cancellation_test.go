@@ -1,7 +1,6 @@
 // [INPUT]: 真实SQLite行、观察取消替身与损坏负例。
 // [OUTPUT]: 验证扫描取消保留错误身份，损坏内容仍失败关闭。
 // [POS]: 工作流存储的读取取消与完整性边界回归。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package sqlite
 

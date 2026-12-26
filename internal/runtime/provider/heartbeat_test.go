@@ -1,6 +1,4 @@
 // heartbeat_test 锁定心跳探测与重试记录的可见状态。
-//
-// Author: fxbin
 package provider
 
 import (

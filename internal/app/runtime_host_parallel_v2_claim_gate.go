@@ -1,9 +1,7 @@
 // [INPUT]: 宿主控制用例提供本机身份核验。原单任务宿主控制根、精确 V2 计划模式与选择坐标，以及已授权的有界领取消费方。
 // [OUTPUT]: 与原停止请求互斥的领取提交机会及创建来源摘要，不签发任务、Run 或 Provider 权限。
 // [POS]: 无通用执行路由；调用方必须另行验证真实 Task、Goal、冻结定义和唯一持久领取。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

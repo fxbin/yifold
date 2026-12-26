@@ -1,9 +1,6 @@
 // [INPUT]: 经 App 读取工作流合同。原生 App 已冻结的准确本机同意范围及显示坐标。
 // [OUTPUT]: 仅格式化完整原生人读清单及摘要；不认证或签发。
 // [POS]: 不接受 WebView 的审批值、创建 Host、签发 Grant 或调用模型。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
-//
-// Author: fxbin
 package main
 
 import (

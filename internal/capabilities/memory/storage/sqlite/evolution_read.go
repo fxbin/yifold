@@ -1,10 +1,8 @@
 // [INPUT]: 依赖本包查询端口与复合来源键。
 // [OUTPUT]: 提供演化来源、候选、冷却和精确读回。
 // [POS]: 来源始终限定同一工作区和版本。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // Package sqlite 提供能力内的SQLite持久化叶子。
-// Author: fxbin
 package sqlite
 
 import (

@@ -1,11 +1,9 @@
 // [INPUT]: 确定性补丁参数与共享改写计划。
 // [OUTPUT]: 提供基础策略的只读 PatchPlanner。
 // [POS]: 共享规划端口不承载能力专用来源。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // authorization_ports.go 定义基础策略消费的只读补丁规划端口。
 // 组合根注入实际规划器；本合同不携带工具执行或协议目录能力。
-// Author: fxbin
 package contract
 
 import "encoding/json"

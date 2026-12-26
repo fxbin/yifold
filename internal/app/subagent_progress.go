@@ -1,6 +1,5 @@
 // subagent_progress.go 实现 AGT-03 子任务进度与消息投影：从父/子 Journal
 // 只读汇总真实子运行状态、消息身份与工具次数；外部输入不扩大授权。
-// Author: fxbin
 package app
 
 import (

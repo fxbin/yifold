@@ -1,6 +1,5 @@
 // batch_plan.go 为模型返回的工具调用批次生成并行计划；
 // 仅作诊断投影，执行仍走串行 Journal 合同（单写入者）。
-// Author: fxbin
 package agent
 
 import (

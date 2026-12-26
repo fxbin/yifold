@@ -1,7 +1,6 @@
 // [INPUT]: Coding 产品的空白角色。
 // [OUTPUT]: 约束确定性补丁、读取偏移与验证指引。
 // [POS]: 保留原执行内核的编码默认提示断言。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package coding
 

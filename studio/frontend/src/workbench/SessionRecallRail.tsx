@@ -3,7 +3,6 @@
  * OUTPUT: 左侧“对话召回刻度尺”停靠站索引纯函数与鱼眼刻度尺 + 悬浮召回卡片组件。
  * POS: studio/frontend/src/workbench 长会话回溯定位器，只读投影对话流中的回合与关键节点。
  *
- * Author: fxbin
  */
 import { toString } from "mdast-util-to-string";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";

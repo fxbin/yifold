@@ -2,15 +2,12 @@
  * [INPUT]: 依赖标准时间与字符串校验。
  * [OUTPUT]: 提供步骤状态、Plan 与恢复位置。
  * [POS]: 能力的纯步骤合同；不执行 Run 或创建存储。
- * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 // Package workflow 定义工作流步骤进度、失败与恢复合同：每步输入输出可引用，
 // 取消/恢复位置明确；不确定副作用必须对账，禁止整流程重跑掩盖。
 //
 // 当前状态：事件链与显式执行/恢复/审批入口已由应用层接入；
 // 定时触发层（schedule）仍为合同脚手架，不得宣称已可调度或已可自动执行。
-//
-// Author: fxbin
 package workflow
 
 import (

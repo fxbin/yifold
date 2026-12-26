@@ -3,9 +3,7 @@
 // [INPUT]: 独立 Git-free 视图、冻结命令与 Docker 身份。
 // [OUTPUT]: 源文件核对和单次程序运行的有界观察。
 // [POS]: 不认证任务验收，拒绝隔离降级。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package tools
 
 import (

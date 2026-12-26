@@ -1,10 +1,8 @@
 // [INPUT]: 固定仓库身份、两次只读任务核对、操作者预先冻结的目标，以及仅含元数据的离线快照。
 // [OUTPUT]: 仅当所有身份、版本、门禁一致时，返回未认证的人工复核提示。
 // [POS]: 独立候选规范；不是远端事实源，不签发合并或发布权限。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件核对不可信的离线 PR 快照，不签发验收或授权。
-// Author: fxbin
 package review
 
 import (

@@ -1,7 +1,5 @@
 // slash_help_test 锁定 TUI 只读命令面的三件事：/help 的命令清单与登记表不漂移、
 // 候选提示按前缀过滤、/subagents 的只读投影如实展示子运行与预算汇总。
-//
-// Author: fxbin
 package tui
 
 import (

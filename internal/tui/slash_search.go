@@ -1,6 +1,5 @@
 // slash_search.go 实现 TUI 命令 /search：在当前 transcript 与会话链中
 // 检索关键字；只读投影，不触盘、不改状态。
-// Author: fxbin
 package tui
 
 import (

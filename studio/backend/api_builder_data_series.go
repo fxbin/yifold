@@ -1,9 +1,7 @@
 // [INPUT]: 经 App 读取工作流合同。当前显式工作区和用户给出的数据周期 ID。
 // [OUTPUT]: 已核验的时隙与证据摘要，不返回领取键、配置或数据。
 // [POS]: Studio 的只读入口，不启动、不改变核验、无隐藏工作区检索。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package desktop
 
 import (

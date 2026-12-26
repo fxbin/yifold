@@ -1,6 +1,4 @@
 // web_search_test 锁定查询校验、端点白名单与副作用分类。
-//
-// Author: fxbin
 package tools
 
 import (

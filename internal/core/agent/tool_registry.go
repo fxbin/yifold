@@ -1,5 +1,4 @@
 // tool_registry.go 定义单 Agent Loop 的最小工具端口，具体工具由外部实现。
-// Author: fxbin
 package agent
 
 import (

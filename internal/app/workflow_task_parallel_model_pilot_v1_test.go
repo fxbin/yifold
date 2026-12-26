@@ -1,9 +1,7 @@
 // [INPUT]: DevProof 本地证据目录。合成请求与试点专用传输观测。
 // [OUTPUT]: 验证路由、重复发送、物理预算和延迟回调。
 // [POS]: 不访问真实网络。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 // 合成无网络测试：只核显式路由审阅、拒绝旧入口、物理传输门与预算。
 package app
 

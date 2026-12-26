@@ -1,5 +1,4 @@
 // Package mcpclient 为受审计操作提供 SDK 会话、分段预算与可确认的关闭边界。
-// Author: fxbin
 package mcpclient
 
 import (

@@ -1,5 +1,4 @@
 // 记忆捕获、检索与派生检查。
-// Author: fxbin
 package cli
 
 import (

@@ -1,6 +1,4 @@
 // task_test.go 回归任务冻结结构化验收合同与旧任务兼容。
-//
-// Author: fxbin
 package task
 
 import (

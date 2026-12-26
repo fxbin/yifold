@@ -1,6 +1,4 @@
 // subagent_cancel_test 锁定子运行取消传播：仅未终态子 run 收到取消请求。
-//
-// Author: fxbin
 package app
 
 import (

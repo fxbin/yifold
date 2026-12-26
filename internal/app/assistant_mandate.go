@@ -1,9 +1,7 @@
 // [INPUT]: 只读委托、有限检查窗口、明确来源和工作区身份。
 // [OUTPUT]: 可冷读的委托修订、限额、逐次摘要与仅在变化时发出的简报。
 // [POS]: 前后台共用锁内检查及授权代次。无模型、系统定时任务或外部通知。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

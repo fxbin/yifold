@@ -1,9 +1,7 @@
 // [INPUT]: 宿主控制用例提供本机身份核验。明确第二项声明、原始冻结制品与本次独立私有 Host 控制根。
 // [OUTPUT]: 专属 B 选择回执及与停止互斥的短领取 CAS 门，不签发执行或恢复权限。
 // [POS]: 仅未来显式 B 入口借用；不复用 A/V2/正常关闭证据，真实 Task/Goal/原来源和租约另在调用方锁内核验。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

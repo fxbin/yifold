@@ -1,6 +1,5 @@
 // subagent_budget.go 实现父子预算余量与扣减：子预算不得超出委派额度，
 // 扣减失败关闭，不静默扩大预算。
-// Author: fxbin
 package app
 
 import (

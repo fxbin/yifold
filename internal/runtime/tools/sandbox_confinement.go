@@ -5,9 +5,6 @@
 // [INPUT]: 规则推导各处产生的错误。
 // [OUTPUT]: 稳定原因码与对应的处置提示；可被 errors.As 识别的错误类型。
 // [POS]: 纯类型与归类函数，不执行进程、不写文件。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
-//
-// Author: fxbin
 package tools
 
 import (

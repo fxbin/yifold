@@ -1,5 +1,4 @@
 // 本文件为既有 Boot 提供最小内核工具面，不建立第二条装配路径。
-// Author: fxbin
 package app
 
 import (

@@ -1,6 +1,5 @@
 // worker_pool.go 实现有界并行 worker 池：只读工具组并行执行，超出上限排队
 // 而非失败；与合同层的并行规划配合使用。
-// Author: fxbin
 package tools
 
 import (

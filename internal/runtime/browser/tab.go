@@ -1,6 +1,5 @@
 // Package browser 定义受控浏览器连接的标签、导航、观察与操作合同；
 // 不开放无认证控制端口，不授予桌面特权。
-// Author: fxbin
 package browser
 
 import (

@@ -1,8 +1,6 @@
 // coding.go 定义 Coding 工作台的装配合同：稳定身份、版本与标准检查目录。
 // 工作台不是执行引擎——这里只提供不透明检查身份的命名约定，命令仍由通用
 // 验证引擎经 Policy、审批与沙箱执行。Git、Diff 与语言语义只留在本包。
-//
-// Author: fxbin
 package coding
 
 const (

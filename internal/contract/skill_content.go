@@ -1,7 +1,6 @@
 // skill_content.go 定义技能加载成功后可写入 Journal 的版本化内容合同；
 // 字段顺序与 JSON 名称绑定历史回执，迁移前后序列化字节必须逐位一致。
 // 内容不包含宿主机目录，也不能授予权限。
-// Author: fxbin
 package contract
 
 // SkillContentVersion 是技能内容快照的当前合同版本。

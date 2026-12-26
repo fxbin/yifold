@@ -1,9 +1,7 @@
 // [INPUT]: 原 v3 批交接、已实际验收的第一项及仍未准备的第二项原冻结身份。
 // [OUTPUT]: 专属真实前序审阅的规范摘要，以及明确重核后仅有限结构化材料。
 // [POS]: 只读取实际 Task/Workflow/Run 和标记；不保存材料、授权、准备、派发或复用审批。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

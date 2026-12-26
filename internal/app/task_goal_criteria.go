@@ -1,9 +1,7 @@
 // [INPUT]: 显式本地目标修订及有序计划清单，或同作用域的目标交接文件。
 // [OUTPUT]: 同一次核验的子任务清单、阻塞点和逐标准覆盖，区分未列入的必需标准与可选标准。
 // [POS]: 复用只读顺序核验；绑定由操作者声明，不能验收目标或启动任务。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

@@ -1,9 +1,7 @@
 // [INPUT]: 唯一工作区、既有状态目录、精确草案三元组和一个双角色槽。
 // [OUTPUT]: 已核草案的职责与依赖，以及受限 Agent 文件面的静态上限。
 // [POS]: 不能证明来源、运行权限或预算，不装配模型、不打开执行状态或写入。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

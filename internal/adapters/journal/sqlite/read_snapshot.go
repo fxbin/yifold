@@ -1,9 +1,7 @@
 // [INPUT]: 已打开的 SQLite 日志与受调用方上下文约束的只读回调。
 // [OUTPUT]: 同一事务视图中的运行标识和事件。
 // [POS]: 不提供事务写入或状态迁移；快照仅在回调期间可用。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package sqlite
 
 import (

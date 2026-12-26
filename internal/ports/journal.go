@@ -1,7 +1,6 @@
 // [INPUT]: 领域运行标识、事件及上下文取消。
 // [OUTPUT]: 定义 Journal 追加、读取和合并事件查询端口。
 // [POS]: Core 查询持久化消息，具体索引由适配器实现。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package ports
 

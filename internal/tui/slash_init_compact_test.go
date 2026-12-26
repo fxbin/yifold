@@ -1,6 +1,4 @@
 // slash_init_compact_test 锁定 /init 写文件与 /compact 只读投影行为。
-//
-// Author: fxbin
 package tui
 
 import (

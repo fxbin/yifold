@@ -1,6 +1,5 @@
 // heartbeat.go 提供 Provider 心跳探测与可见重试状态的内存实现；
 // 不持久化、不跨进程共享，仅供诊断投影与测试。
-// Author: fxbin
 package provider
 
 import (

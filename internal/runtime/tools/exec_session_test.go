@@ -1,6 +1,4 @@
 // exec_session_test 锁定 EXE-04 受控会话的校验、敏感判定与生命周期。
-//
-// Author: fxbin
 package tools
 
 import (

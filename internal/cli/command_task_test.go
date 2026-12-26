@@ -1,6 +1,4 @@
 // command_task_test.go 回归结构化验收参数的并列配对。
-//
-// Author: fxbin
 package cli
 
 import "testing"

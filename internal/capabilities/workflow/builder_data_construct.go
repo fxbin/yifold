@@ -1,9 +1,7 @@
 // [INPUT]: 冻结草案与调用方显式提供的每个根节点的有界文本。
 // [OUTPUT]: 既有本地固定文本运算的绑定 JSON，不含审阅摘要或执行凭据。
 // [POS]: 仅构造和编译检查，不运行节点，也不读写任何状态或制品。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package workflow
 
 import (

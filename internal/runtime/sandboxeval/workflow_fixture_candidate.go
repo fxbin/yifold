@@ -1,7 +1,6 @@
 // [INPUT]: 私有排练根、首轮冻结的候选标识和独立推导的验收绑定。
 // [OUTPUT]: 仅在原候选对象和实际文件仍一致时返回物化视图路径。
 // [POS]: 只认识内建单文件排练的松散对象；不调用 Git，不加载配置或外部对象。
-// Author: fxbin
 package sandboxeval
 
 import (

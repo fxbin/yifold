@@ -1,9 +1,7 @@
 // [INPUT]: 已核对冻结依赖且按拓扑顺序排列的本地数据运算回执。
 // [OUTPUT]: 唯一人工门的实际失败、直接前序阻塞和去重后的传递归因。
 // [POS]: 只读历史投影；不推断后续可运行性、不重跑或验收。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import "slices"

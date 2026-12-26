@@ -1,6 +1,4 @@
 // steering_test 覆盖安全点 steering：幂等消费、正文入制品、冷恢复不重复注入。
-//
-// Author: fxbin
 package agent
 
 import (

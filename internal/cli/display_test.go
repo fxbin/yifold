@@ -1,7 +1,5 @@
 // display_test 锁定 CLI 的人类视图复用统一展示词表：状态行、完成证据等级与
 // 对账指引都取自 contract 词表；--json 的 NDJSON 契约不受影响。
-//
-// Author: fxbin
 package cli
 
 import (

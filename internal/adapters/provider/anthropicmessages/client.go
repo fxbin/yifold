@@ -1,7 +1,6 @@
 // [INPUT]: 模型消息及本次尝试的剩余输出额度。
 // [OUTPUT]: anthropicmessages 协议流，按应用层策略限制发送次数。
 // [POS]: 只转换协议，不创建运行或分配新的预算。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // Package anthropicmessages 将 Anthropic Messages API（anthropic-version
 // 2023-06-01，官方文档 2026-10-18 冻结）的 SSE 流适配为 ports.Provider。
@@ -9,8 +8,6 @@
 // 超时与错误分类。扩展思考（thinking/redacted_thinking）签名连续性尚未
 // 启用：本适配器不请求 thinking，若服务端仍返回该类块则失败关闭，不静默
 // 丢弃后宣称原生支持。
-//
-// Author: fxbin
 package anthropicmessages
 
 import (

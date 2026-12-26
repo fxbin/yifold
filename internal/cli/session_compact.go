@@ -1,10 +1,8 @@
 // [INPUT]: 主 Run ID、工作区和是否只读预览。
 // [OUTPUT]: 下一安全点的排队回执或当前安全点预览。
 // [POS]: CLI 不自行写检查点，不提前宣称压缩成功。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 手动上下文压缩的命令行入口。
-// Author: fxbin
 package cli
 
 import (

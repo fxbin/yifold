@@ -1,5 +1,4 @@
 // subagent_view.go 定义 TUI 子运行展示模型；由事件投影填充。
-// Author: fxbin
 package tui
 
 import (

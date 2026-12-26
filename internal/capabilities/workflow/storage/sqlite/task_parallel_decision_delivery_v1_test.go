@@ -1,7 +1,6 @@
 // [INPUT]: 新的隔离临时 workflow.db 与确定性的 schema5 声明夹具。
 // [OUTPUT]: 真实 SQL CAS、跨保留世代冲突、冷进程 ACK 未确认与坏行拒绝回归。
 // [POS]: 只测试持久声明，无实际 Run、网络、模型、工具或批准执行。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package sqlite
 

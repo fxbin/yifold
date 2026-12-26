@@ -1,7 +1,6 @@
 /**
  * 外部编辑器与系统定位入口图标组件。
  *
- * Author: fxbin
  */
 import { useId } from "react";
 

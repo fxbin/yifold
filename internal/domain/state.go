@@ -1,9 +1,7 @@
 // [INPUT]: 已校验的事件链与运行草稿。
 // [OUTPUT]: 运行投影、草稿检查、重放和生命周期判断。
 // [POS]: 单一事件转换入口，不访问宿主资源。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package domain
 
 import (

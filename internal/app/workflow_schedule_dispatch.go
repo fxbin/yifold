@@ -1,10 +1,8 @@
 // [INPUT]: 工作区、调度登记 ID 与触发事件提供的确切时隙。
 // [OUTPUT]: 持久且不可重领的事实，查询时保守地保留待对账状态。
 // [POS]: App 在工作区锁内复验任务、配置和确认，不连接执行器。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 调度领取与实际运行分离；本文件不启动模型。
-// Author: fxbin
 package app
 
 import (

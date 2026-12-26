@@ -2,8 +2,6 @@
  * [INPUT]: Wails 生成方法与显式演示桥。
  * [OUTPUT]: 原生个人清单、宿主服务绑定和传输选择，目标交接检查只提供查询，持久任务创建沿用显式服务方法。
  * [POS]: 原生与 HTTP 通过同一服务接口。
- * [PROTOCOL]: Update this header on change, then check AGENTS.md
- * Author: fxbin
  */
 // @ts-ignore 生成的 JS bindings 无独立声明文件
 import * as RawAPI from "../../bindings/github.com/fxbin/yifold/studio/backend/service.js";

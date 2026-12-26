@@ -2,8 +2,6 @@
  * [INPUT]: 原生 Studio 当前工作区和已有任务目录；操作者固定选择并排列已保存的子计划。
  * [OUTPUT]: App 生成的内存交接及用户另行请求的只读核验；成功后可显式查看未重新编码的原文。
  * [POS]: 不修改任务、计划或文件，不批准、绑定或启动。切换工作区或编辑选择使旧响应失效。
- * [PROTOCOL]: Update this header on change, then check AGENTS.md
- * Author: fxbin
  */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { desktop } from "../desktop/client";

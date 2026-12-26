@@ -1,10 +1,8 @@
 // [INPUT]: 当前运行投影与 steering Journal 事件。
 // [OUTPUT]: 验证上下文合并的身份、来源及唯一消费。
 // [POS]: 合并只改变待消费上下文，审批状态由原事件决定。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 上下文合并沿用 steering 事件信封。
-// Author: fxbin
 package domain
 
 import (

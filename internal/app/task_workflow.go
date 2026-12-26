@@ -1,10 +1,8 @@
 // [INPUT]: 依赖任务版本存储、冻结验收和版本化工作流。
 // [OUTPUT]: 提供自主任务启动、冷恢复、验收与绑定工作流历史。
 // [POS]: 限额或绑定 Issue 的单次计划核对已审摘要，限额周期核对原领取。目标首派发可绑定精确工作流链头；手动目标宿主只接受未挂接实例；创建时可附前台来源；工作流和 Run Journal 分别保存推进与运行事实。新批第一项专属冷投影独立 schema3 原链，不使用旧线性或单任务 V2。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件连接持久任务与自主验证工作流。
-// Author: fxbin
 package app
 
 import (

@@ -2,8 +2,6 @@
 // 运行闭环。本包只做展示与输入——配置生成、能力预填、实测探测与原子落盘
 // 全部复用 internal/app 的 SetupService；密钥永不显示，UI 退出或中断不改变
 // 任何既有事实，向导失败不会留下半配置。
-//
-// Author: fxbin
 package tui
 
 import (

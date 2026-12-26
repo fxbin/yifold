@@ -2,8 +2,6 @@
  * [INPUT]: 当前任务的冻结绑定身份和用户明确发起的核对。
  * [OUTPUT]: 显示该绑定原审阅与当前修订、实例观察与配置变化；当前任务刷新后旧核验失效。
  * [POS]: 不给出启动命令，不提交批准或改变运行状态。
- * [PROTOCOL]: Update this header on change, then check AGENTS.md
- * Author: fxbin
  */
 import { useLayoutEffect, useRef, useState } from "react";
 import { desktop } from "../desktop/client";

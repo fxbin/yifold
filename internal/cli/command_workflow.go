@@ -1,10 +1,8 @@
 // [INPUT]: 依赖 App 工作流历史及显式执行入口。
 // [OUTPUT]: 分派工作流命令（含只读冻结角色），状态文本标出已核验的当前 Run。
 // [POS]: CLI 展示 App 投影。JSON 标准输出为 NDJSON。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件连接工作流命令分派、旧计划和实例结果。
-// Author: fxbin
 package cli
 
 import (

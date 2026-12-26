@@ -1,10 +1,8 @@
 // [INPUT]: 独立固定的 PR 锚点、公开 CI 作业与检查关联、同次 v2 检出制品。
 // [OUTPUT]: 仅返回未认证的离线关联一致性；不认证检出、工作流内容或合并资格。
 // [POS]: 纯内存证据比对，不查询 GitHub、不持久化、不改变验收门禁。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件核对公开检查记录与离线制品对应同一作业及尝试。
-// Author: fxbin
 package review
 
 import (

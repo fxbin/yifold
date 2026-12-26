@@ -1,9 +1,7 @@
 // [INPUT]: 经 App 读取工作流合同。已核验制品、冻结根输入和原生宿主明确选择的模型预设。
 // [OUTPUT]: 独立发送审阅，或用户明确确认后的一次实际运算。
 // [POS]: 本地制品模式不调用此入口，不暴露工具、任务、排期或重送。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package desktop
 
 import (

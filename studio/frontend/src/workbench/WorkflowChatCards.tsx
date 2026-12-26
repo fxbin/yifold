@@ -3,8 +3,6 @@
  * [OUTPUT]: 对话内“工作流草案确认卡”（WorkflowBlueprintCard）与“多阶段实时流水线卡”（WorkflowExecutionCard）。
  * [POS]: studio/frontend/src/workbench 对话式工作流的核心内联视图组件，只读反映草案与真实 Run 状态。
  *
- * [PROTOCOL]: Update this header on change, then check AGENTS.md
- * Author: fxbin
  */
 import { useState } from "react";
 import { workflowPhaseLabel, workflowStepLabel } from "./workflowConversation";

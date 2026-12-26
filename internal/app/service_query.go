@@ -1,10 +1,8 @@
 // [INPUT]: 已校验的 Run Journal、制品与可选命令存活观测。
 // [OUTPUT]: Run 详情、历史和验证证据。
 // [POS]: 只读查询。命令观测仅进入历史展示。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 查询用例：Inspect / ListRuns / Evidence。
-// Author: fxbin
 package app
 
 import (

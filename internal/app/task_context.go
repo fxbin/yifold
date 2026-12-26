@@ -6,9 +6,6 @@
 // [OUTPUT]: 返回 TaskContextV1。时间线复用任务与分配的只读快照。
 // [POS]: 应用层只读读取器。不取工作区锁或实例锁，不写任何文件，不改任何运行事实；验证报告
 // 只取输出制品里的报告项，模型的最终回复不进入投影。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
-//
-// Author: fxbin
 package app
 
 import (

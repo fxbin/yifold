@@ -1,9 +1,7 @@
 // [INPUT]: 经 App 读取工作流合同。明确自然语言、普通候选或单事项双角色素材，以及原保存所需摘要。
 // [OUTPUT]: 只读候选或草案库中的新版本，不引入执行权限。
 // [POS]: 桌面桥复用 App 的校验与比较写入，不接模型或调度。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package desktop
 
 import (

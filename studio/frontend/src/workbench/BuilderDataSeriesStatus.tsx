@@ -2,8 +2,6 @@
  * [INPUT]: 当前工作区与用户明确填写的文本 DAG 周期 ID。
  * [OUTPUT]: 冷读已核验的槽位事实和回执摘要；失去前台控制证据时不保留过时取消入口。
  * [POS]: 只读已执行事实，可明确取消同进程系列；不恢复、补跑或批准。
- * [PROTOCOL]: Update this header on change, then check AGENTS.md
- * Author: fxbin
  */
 import { useRef, useState } from "react";
 import { desktop } from "../desktop/client";

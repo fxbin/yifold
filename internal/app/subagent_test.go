@@ -1,7 +1,5 @@
 // subagent_test 锁定父子委派载荷的校验与可回放编码：空标识、自派发、
 // 空任务拒绝；摘要稳定；完成载荷拒绝空 outcome。
-//
-// Author: fxbin
 package app
 
 import (

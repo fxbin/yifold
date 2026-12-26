@@ -2,8 +2,6 @@
  * [INPUT]: 当前工作区内明确选择的已领取登记。
  * [OUTPUT]: 独立续跑授权及另行显式续跑。
  * [POS]: 确认授权不启动任务，另行续跑按钮才启动。
- * [PROTOCOL]: Update this header on change, then check AGENTS.md
- * Author: fxbin
  */
 import { useRef, useState } from "react";
 import { desktop } from "../desktop/client";

@@ -1,9 +1,7 @@
 // [INPUT]: 已确认的一次性首启、当前审阅锚点、独立续跑截止时间和精确摘要。
 // [OUTPUT]: 首启前预览、确认、冷读或撤销独立续跑回执，不触发运行。
 // [POS]: 同工作区锁下重验登记与原确认。与首启、首步后回执和执行器隔离。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

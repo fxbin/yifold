@@ -1,7 +1,6 @@
 // [INPUT]: 专属 schema7 当前真实 pending Run 与受信 App 注入的短宿主门。
 // [OUTPUT]: 一次真实来源授权、原策略及 started 事实，确认后只执行原固定操作。
 // [POS]: 不恢复旧 Host，不修复/重放未知提交，不接受普通 Approval 或模型声明。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 package agent
 
 import (

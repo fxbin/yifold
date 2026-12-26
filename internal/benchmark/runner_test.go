@@ -1,7 +1,6 @@
 // [INPUT]: 临时 Git 源码库、任务克隆和隔离执行器。
 // [OUTPUT]: 评测准备、失败分类与结果断言。
 // [POS]: 源码版本独立于工作区 HEAD。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package benchmark
 

@@ -1,9 +1,7 @@
 // [INPUT]: 仅有两个根 Worker 的冻结图、明确提供的文本及独立注入的窄模型端口。
 // [OUTPUT]: 固定拓扑顺序的本轮文本或未产出原因，单根文本可立即交还调用方保留证据。
 // [POS]: 供本机固定响应前台排练；不构造 Provider、读工作区、授权、登记尝试或继续下游。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

@@ -3,7 +3,6 @@
  * OUTPUT: 全局 ⌘K / Ctrl+K 命令面板，以稳定标识保存已显示选择，聚合快捷动作、会话、模型预设与文件搜索。
  * POS: studio/frontend/src/workbench 全局键盘神经中枢，只读消费桥接数据并分发既有安全动作。
  *
- * Author: fxbin
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { desktop } from "../desktop/client";

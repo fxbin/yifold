@@ -1,10 +1,8 @@
 // [INPUT]: 依赖 flag、作用域配置与 CLI 参数顺序规范化。
 // [OUTPUT]: 为持久任务和工作流解析统一的工作区、状态根与输出旗标。
 // [POS]: CLI 参数适配。配置由既有解析入口读取。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件集中跨会话命令的作用域参数。
-// Author: fxbin
 package cli
 
 import (

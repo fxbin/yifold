@@ -1,6 +1,4 @@
 // queue_test 覆盖持久后续队列：三态投影、幂等确认、取消与非法顺序失败关闭。
-//
-// Author: fxbin
 package app
 
 import (

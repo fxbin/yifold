@@ -106,7 +106,7 @@ func (tool ListFiles) Execute(ctx context.Context, raw json.RawMessage) contract
 	}
 	files := make([]string, 0, arguments.MaxResults)
 	truncated := false
-	err := tool.Workspace.walk(arguments.Path, func(_ string, entry os.DirEntry, relative string) error {
+	resolved, err := tool.Workspace.walk(arguments.Path, func(_ string, entry os.DirEntry, relative string) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
@@ -124,8 +124,9 @@ func (tool ListFiles) Execute(ctx context.Context, raw json.RawMessage) contract
 		return contract.ToolFailure("io", err.Error())
 	}
 	return contract.ToolSuccess(struct {
+		Path  string   `json:"path,omitempty"`
 		Files []string `json:"files"`
-	}{Files: files}, fmt.Sprintf("%d file(s)", len(files)), int64(len(files)), "", truncated)
+	}{Path: resolved, Files: files}, fmt.Sprintf("%d file(s)", len(files)), int64(len(files)), "", truncated)
 }
 
 // Execute 在读取大小和 UTF-8 限制内返回文件片段及其完整内容摘要。
@@ -281,7 +282,7 @@ func (tool SearchText) Execute(ctx context.Context, raw json.RawMessage) contrac
 	var scannedBytes int64
 	var scannedFiles int
 	truncated := false
-	err := tool.Workspace.walk(arguments.Path, func(filePath string, entry os.DirEntry, relative string) error {
+	resolved, err := tool.Workspace.walk(arguments.Path, func(filePath string, entry os.DirEntry, relative string) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
@@ -328,11 +329,12 @@ func (tool SearchText) Execute(ctx context.Context, raw json.RawMessage) contrac
 		return contract.ToolFailure("io", err.Error())
 	}
 	return contract.ToolSuccess(struct {
+		Path         string  `json:"path,omitempty"`
 		Matches      []match `json:"matches"`
 		ScannedFiles int     `json:"scanned_files"`
 		ScannedBytes int64   `json:"scanned_bytes"`
 		Regex        bool    `json:"regex"`
-	}{Matches: matches, ScannedFiles: scannedFiles, ScannedBytes: scannedBytes, Regex: arguments.Regex}, fmt.Sprintf("%d match(es) (regex=%t)", len(matches), arguments.Regex), scannedBytes, "", truncated)
+	}{Path: resolved, Matches: matches, ScannedFiles: scannedFiles, ScannedBytes: scannedBytes, Regex: arguments.Regex}, fmt.Sprintf("%d match(es) (regex=%t)", len(matches), arguments.Regex), scannedBytes, "", truncated)
 }
 
 // decodeArguments 严格解码单个 JSON 参数对象并拒绝未知字段；实现归位合同层。

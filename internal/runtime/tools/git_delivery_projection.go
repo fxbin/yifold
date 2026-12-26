@@ -1,10 +1,8 @@
 // [INPUT]: 本地 Git 树、可选的候选与父提交，以及未物化受保护路径的工作区。
 // [OUTPUT]: 为基线和交付核对共用投影文件、索引与对象校验。
 // [POS]: Local read-only evidence; does not authorize delivery or read excluded blobs.
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件以 Git 元数据核对未物化的受保护内容。
-// Author: fxbin
 
 package tools
 

@@ -1,10 +1,8 @@
 // [INPUT]: 经应用层核对的只读计划锚点和版本化 SQLite 文件。
 // [OUTPUT]: 新建或幂等读取调度登记；冲突、错误版本和损坏时拒绝。
 // [POS]: 与常规工作流库隔离，不存 Run、启用状态或执行授权。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件保存不可覆盖的调度草案。
-// Author: fxbin
 package sqlite
 
 import (

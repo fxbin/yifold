@@ -1,10 +1,8 @@
 // [INPUT]: 操作者显式提供的工作区、状态目录和私有宿主标识。
 // [OUTPUT]: 固定控制根、相同目录身份及窄控制标记；不授予或接管任务。
 // [POS]: 读写双方共用本机路径、权限和文件类型边界。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件检查本机手动宿主控制文件的位置与形状。
-// Author: fxbin
 package host
 
 import (

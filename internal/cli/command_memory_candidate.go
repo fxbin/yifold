@@ -1,5 +1,4 @@
 // memory candidate 生命周期子命令。
-// Author: fxbin
 package cli
 
 import (

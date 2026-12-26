@@ -3,7 +3,6 @@
  * OUTPUT: 侧栏会话树节点、可读的选中及运行状态，以及打开会话的激活来源与输入法安全重命名。
  * POS: studio/frontend/src/workbench 左侧项目与会话树叶子行组件。
  *
- * Author: fxbin
  */
 import { useEffect, useId, useRef, useState } from "react";
 import type { RunHistoryView } from "../desktop/types";

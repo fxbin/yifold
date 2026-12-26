@@ -1,9 +1,6 @@
 // [INPUT]: 原第二项已核验的实际报告、原人门审阅选择与明确人工决定。
 // [OUTPUT]: 专属 schema4 Gate 和 Finish 两次独立、精确且可冷核的追加。
 // [POS]: 不启动、恢复或完成 Task，不终结父 Goal；不确定回执即停，不补领或重试。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
-//
-// Author: fxbin
 package app
 
 import (

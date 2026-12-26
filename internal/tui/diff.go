@@ -2,8 +2,6 @@
 // 审批时的差异由 ApplyPatch.Plan 零写入现算（快照发生在批准之后）；回看已
 // 执行补丁时 before 来自 planned_before_ref 制品、after 由参数确定性重建。
 // 两条路共用同一渲染器；before 不可用时如实降级，不猜测文件内容。
-//
-// Author: fxbin
 package tui
 
 import (

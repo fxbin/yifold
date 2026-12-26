@@ -1,6 +1,4 @@
 // safety_event_test 锁定安全事件记录、边界与统计。
-//
-// Author: fxbin
 package policy
 
 import (

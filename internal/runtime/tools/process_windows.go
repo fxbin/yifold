@@ -4,8 +4,6 @@
 // Windows 没有 Unix 进程组信号；这里用 Job Object（KILL_ON_JOB_CLOSE）持有
 // 整个进程树，取消时对 Job 整体终止。Windows 无优雅信号，TERM 与 KILL 都走
 // 强制终止，绝不伪造"已优雅退出"；是否真正终止仍由调用方有界 Wait 确认。
-//
-// Author: fxbin
 package tools
 
 import (

@@ -1,6 +1,4 @@
 // 本文件提供桌面交互式 Provider 准入，复用原生证据、决定存储与运行准入门。
-//
-// Author: fxbin
 package app
 
 import (

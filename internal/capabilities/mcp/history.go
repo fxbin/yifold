@@ -1,5 +1,4 @@
 // Package mcp 从成功且相互匹配的 Journal 回执恢复 MCP 目录投影，不执行外部调用。
-// Author: fxbin
 package mcp
 
 import (

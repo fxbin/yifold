@@ -1,9 +1,7 @@
 // [INPUT]: 已冻结的 Builder Agent 定义与同一实例逐节点的已核状态。
 // [OUTPUT]: 当前依赖均成功的 Worker、待人工决定的门及阻塞各步的已持久化前序状态。
 // [POS]: 只读的有界图投影；波次不授权派发，也不改动线性执行顺序。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package workflow
 
 import "fmt"

@@ -1,9 +1,7 @@
 // [INPUT]: 用户显式命令、角色与带时区的日程时间。
 // [OUTPUT]: 离线角色目录、记忆维护、日程维护和今日清单。
 // [POS]: 写入仅由用户明确发起。此路径不解析模型配置、读取凭据或联网。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package cli
 
 import (

@@ -1,9 +1,6 @@
 // [INPUT]: 原批计划/第二项定义/B1 来源和材料原字节、独立 schema4 事件声明。
 // [OUTPUT]: 第二项专用域摘要、严格原哈希链及逐波领取/绑定/结算/人工门投影。
 // [POS]: 纯领域，不读取任何真实 Task、Run、文件、Host 或授权；不提供派发。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
-//
-// Author: fxbin
 package workflow
 
 import (

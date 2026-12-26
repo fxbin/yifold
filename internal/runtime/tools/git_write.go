@@ -1,6 +1,5 @@
 // git_write.go 提供 git_commit 受控提交工具：只暂存并提交指定的字面路径，
 // 不纳入已有的无关暂存；策略层按工作区写处理。
-// Author: fxbin
 package tools
 
 import (

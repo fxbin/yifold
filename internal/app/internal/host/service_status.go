@@ -1,9 +1,7 @@
 // [INPUT]: 精确选择的本机控制身份、工作区和状态目录。
 // [OUTPUT]: 已记录的原单任务选择、停止、关闭和范围内监督槽回执；未绑定回执拒绝观察。
 // [POS]: 仅只读核对私有文件，不检查存活、不授予执行权限。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package host
 
 import (

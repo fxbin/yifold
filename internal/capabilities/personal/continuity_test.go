@@ -1,7 +1,6 @@
 // [INPUT]: 跨午夜的固定时钟、明确来源与七天委托。
 // [OUTPUT]: 验证冲突、覆盖缺口、逾期、去重、时钟回退与限额。
 // [POS]: 仅使用领域数据，不读写用户资料。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package personal
 

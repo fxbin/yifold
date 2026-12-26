@@ -1,6 +1,4 @@
 // workspace_trust_test 锁定工作区信任标记与写保护。
-//
-// Author: fxbin
 package tools
 
 import (

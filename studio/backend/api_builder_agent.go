@@ -1,9 +1,7 @@
 // [INPUT]: 经 App 读取工作流合同。桌面明确启用的 Agent 预设、冻结草案和单次确认。
 // [OUTPUT]: 审阅固定发送范围，返回已有 Workflow 与节点 Run 回执。
 // [POS]: 默认关闭，不放宽 Worker 权限，不注册排期、不自动重试。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package desktop
 
 import (

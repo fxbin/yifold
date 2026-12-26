@@ -1,9 +1,7 @@
 // [INPUT]: 从核对材料之外固定的 PR 锚点及工作流摘要、独立来源对象及同次 CI 观察及可选目录。
 // [OUTPUT]: 离线证据一致性和提交、运行身份，不表示 GitHub 认证或合并许可。
 // [POS]: 只组合既有的纯内存核对器，不发起观察、写入或执行。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package review
 
 import "errors"

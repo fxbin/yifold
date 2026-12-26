@@ -1,7 +1,5 @@
 // artifact_ref_test.go 锁定制品引用迁移到合同层后的序列化金标准：字段顺序、
 // JSON 名称与往返结果必须与迁移前逐字节一致。
-//
-// Author: fxbin
 package contract_test
 
 import (

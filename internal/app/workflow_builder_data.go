@@ -1,9 +1,7 @@
 // [INPUT]: 明确冻结草案和操作员提供的确定性数据绑定。
 // [OUTPUT]: 仅构造的绑定、精确审阅凭据或运算结果，不改变持久工作流状态。
 // [POS]: 只处理显式数据、不外发、不创建 Agent Run 或调度。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

@@ -1,9 +1,7 @@
 // [INPUT]: 经 App 读取工作流合同。明确工作区、唯一尝试 ID、固定图与独立模型发送确认。
 // [OUTPUT]: 选择保存的最小模型证据，不暴露请求或结果原文。
 // [POS]: 冷读不依赖启用模型，不恢复或重新发送请求。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package desktop
 
 import (

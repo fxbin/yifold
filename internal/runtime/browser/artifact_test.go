@@ -1,6 +1,4 @@
 // artifact_test 锁定 BRW-06 工件保留与回放模式约束。
-//
-// Author: fxbin
 package browser
 
 import (

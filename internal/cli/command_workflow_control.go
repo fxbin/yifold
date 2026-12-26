@@ -1,10 +1,8 @@
 // [INPUT]: 依赖工作流控制门面和客户端已显示的链头。
 // [OUTPUT]: 暴露暂停、继续、取消、决策、返工和对账子命令。
 // [POS]: CLI 绑定显式的步骤、序号与审批身份。应用层核验并写入。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件适配工作流的显式控制决定。
-// Author: fxbin
 package cli
 
 import (

@@ -2,8 +2,6 @@
  * [INPUT]: 当前工作区的冻结版本及原生宿主返回的审阅。
  * [OUTPUT]: 保留最近一次确认请求的启动标识；持久 Workflow 和 Run 事实独立展示。
  * [POS]: 不自动发送、重试、排期或跳过人工门。
- * [PROTOCOL]: Update this header on change, then check AGENTS.md
- * Author: fxbin
  */
 import { useRef, useState } from "react";
 import { desktop } from "../desktop/client";

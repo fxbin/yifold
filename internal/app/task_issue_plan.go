@@ -1,9 +1,7 @@
 // [INPUT]: 通过 App 审阅用例核对。独立选定的公开 Issue 五字段、任务和已保存计划审阅锚点。
 // [OUTPUT]: 仅说明本次元数据匹配、已过期或无法核实。
 // [POS]: 不认证正文或历史，不存储、不执行，不授予审批或合并权限。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

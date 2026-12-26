@@ -2,10 +2,8 @@
  * [INPUT]: 依赖父能力事件、定义迁移和 SQLite 驱动。
  * [OUTPUT]: 提供连接、只读打开、CAS 追加与完整性检查。
  * [POS]: 能力存储叶子；已观察取消先于解码，损坏仍拒绝。
- * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 // Package sqlite 持久化 YiFold 工作流执行链的追加式事件存储。
-// Author: fxbin
 package sqlite
 
 import (

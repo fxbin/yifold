@@ -1,10 +1,8 @@
 // [INPUT]: 已闭合轮次事件、已有检查点和用户选定的首末事件序号。
 // [OUTPUT]: 可复核的两端锚点、轮次数与既有待办约束。
 // [POS]: 仅只读范围预览，不写检查点或发送模型请求。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 任意连续中段压缩的只读选择边界。
-// Author: fxbin
 package app
 
 import (

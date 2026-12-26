@@ -1,10 +1,8 @@
 // [INPUT]: 共享验证开始记录。依赖冻结验收计划、Program Journal 与命令结果制品。
 // [OUTPUT]: 仅为已核验的必需检查失败生成确认 Finding。
 // [POS]: 为报告和返工提供证据。读取历史，不授权执行。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件核验程序检查失败的来源及终态。
-// Author: fxbin
 package app
 
 import (

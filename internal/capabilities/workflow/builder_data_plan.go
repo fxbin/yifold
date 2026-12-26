@@ -1,9 +1,7 @@
 // [INPUT]: 已冻结的草案形状和操作者逐节点指定的严格、有界文本绑定。
 // [OUTPUT]: 可审阅的确定性执行计划、依赖波次及实际数据和人工门状态。
 // [POS]: 内置仅处理文本；模型须显式注入窄端口且保持串行，不读项目或调用工具。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package workflow
 
 import (

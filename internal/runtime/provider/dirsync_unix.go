@@ -1,8 +1,6 @@
 //go:build darwin || linux
 
 // dirsync_unix.go 在 Unix 平台同步目录元数据，保证内容寻址发布的持久化顺序。
-//
-// Author: fxbin
 package provider
 
 import (

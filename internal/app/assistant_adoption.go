@@ -1,9 +1,7 @@
 // [INPUT]: 原探索运行的日志、当前有效资料、用户选项与显式目标工作区。
 // [OUTPUT]: 可离线复查的报告，或一项持久实验任务与未执行的工作流预览。
 // [POS]: 一次性人审门。先记录创建意图，未确认时不重试。不会启动工作流。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

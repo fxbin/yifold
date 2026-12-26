@@ -2,8 +2,6 @@
 // 规范 ProtocolID 的闭合映射（D1），以及 ProviderSelection 的派生解析。本包
 // 不发起网络请求、不持有凭据、不做目录扫描或动态发现；身份事实全部由调用
 // 方显式传入，未知成员或非法形态一律失败关闭。
-//
-// Author: fxbin
 package provider
 
 import (

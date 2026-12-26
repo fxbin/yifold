@@ -1,9 +1,7 @@
 // [INPUT]: 编码工具身份与原始中文提示。
 // [OUTPUT]: 编码决策检查点和历史摘要前缀。
 // [POS]: 组合根显式注入，工作台不读取 Journal。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package coding
 
 import "github.com/fxbin/yifold/internal/contract"

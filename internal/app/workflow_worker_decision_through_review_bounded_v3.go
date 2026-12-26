@@ -1,9 +1,7 @@
 // [INPUT]: 已准备的 schema7 隔离任务、冻结真实准入和原唯一 Host 选择，以及两个独立明确审批回调。
 // [OUTPUT]: 双独立研究、唯一明确写入、原程序和独立审查；运行停在人审，独立完成读者复用原不可变证据。
 // [POS]: 仅显式原生隔离入口；无默认运行、恢复/重派、人工验收、TaskComplete、Goal 推进或 Memory。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

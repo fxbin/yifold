@@ -1,6 +1,5 @@
 // message_inbox.go 收集 send_message 投递的消息，并在下一轮模型请求前
 // 注入对端上下文；消息经 Journal 事实投影，不扩大授权。
-// Author: fxbin
 package agent
 
 import (

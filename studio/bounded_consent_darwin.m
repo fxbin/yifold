@@ -3,9 +3,7 @@
 // [INPUT]: 原生窗口、App 派生的精确清单和一次进程内交互编号。
 // [OUTPUT]: 通过 Cocoa 原生 sheet 明确选择，再取得真实系统本机认证结果。
 // [POS]: 不接 WebView 指令、不读取凭据、不构造或持久化任何业务授权。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 //
-// Author: fxbin
 #import <Cocoa/Cocoa.h>
 #import <LocalAuthentication/LocalAuthentication.h>
 #import <SystemConfiguration/SystemConfiguration.h>

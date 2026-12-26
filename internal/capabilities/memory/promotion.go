@@ -1,10 +1,8 @@
 // [INPUT]: 依赖规范摘要与冻结的评测结论。
 // [OUTPUT]: 提供人工晋升决定、版本与显式激活合同。
 // [POS]: 批准、持久版本和沙箱指针互相隔离。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // Package memory 承载受控记忆能力。
-// Author: fxbin
 package memory
 
 import (

@@ -1,10 +1,8 @@
 // [INPUT]: 用户明确选择的主 Run、Pin 文本或撤销标识。
 // [OUTPUT]: 经过脱敏和作用域验证的活动 Pin 元数据及动作回执。
 // [POS]: 查看与撤销按冻结运行配置核验，新增仍加载当前配置；委托 App 校验在途运行和 CAS，不创建 Run 或授予新权限。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // Studio 的 Pin 动作窄桥。
-// Author: fxbin
 package desktop
 
 import (

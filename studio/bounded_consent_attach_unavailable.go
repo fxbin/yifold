@@ -3,9 +3,6 @@
 // [INPUT]: 非受支持原生平台或服务构建。
 // [OUTPUT]: 不安装可信本机同意控制器。
 // [POS]: 不提供无头模拟、HTTP 或系统认证回退。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
-//
-// Author: fxbin
 package main
 
 import (

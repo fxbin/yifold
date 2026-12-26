@@ -1,9 +1,7 @@
 // [INPUT]: 用户指定的公开地址或带来源的导出流、材料类别和定位词。
 // [OUTPUT]: 有界摘录及确认摘要。再次取材一致后才保存到探索角色。
-// [POS]: 资料不发给模型。复用个人记录的期限、撤回和独占锁。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
+// [POS]: 摘录步骤不调用模型。后续探索须再次授权。复用个人记录的期限、撤回和独占锁。
 
-// Author: fxbin
 package app
 
 import (

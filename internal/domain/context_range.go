@@ -1,10 +1,8 @@
 // [INPUT]: 已校验的 Run 日志与用户确认的首末关闭锚点。
 // [OUTPUT]: 可替代的完整轮次边界；不修改日志。
 // [POS]: 执行和恢复共用的来源校验，不给未获准的事件扩大作用范围。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 区间压缩的双锚点和连续轮次边界。
-// Author: fxbin
 package domain
 
 import (

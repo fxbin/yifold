@@ -1,9 +1,6 @@
 // [INPUT]: 经 App 读取工作流合同。仅原生明确选择的非密钥冻结验收包与当前工作区、原审阅和人工选择。
 // [OUTPUT]: 专属实际冷核报告与 Task 完成回执，不提供普通运行或其他 Task 的控制。
 // [POS]: 不查默认配置、不扫描状态、不解析凭据、不启动 Host/模型；HTTP 在解析前拒绝。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
-//
-// Author: fxbin
 package desktop
 
 import (

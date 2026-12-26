@@ -1,9 +1,7 @@
 // [INPUT]: Studio 当前绝对工作区与冻结任务绑定身份。
 // [OUTPUT]: 既有 App 只读核对，不返回启动凭证。
 // [POS]: 不接受状态根、文件路径、命令或启动参数。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package desktop
 
 import (

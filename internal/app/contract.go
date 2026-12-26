@@ -1,7 +1,6 @@
 // [INPUT]: 已校验的执行配置与 Journal。
 // [OUTPUT]: 冻结投影和运行结果。
 // [POS]: 助手只冻结角色身份摘要，不保存角色正文。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package app
 

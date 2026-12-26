@@ -1,7 +1,6 @@
 # [INPUT]: 检出版本、事件类型和构建环境。
 # [OUTPUT]: 公开内容、核心、前端、桌面和隔离环境的检查结果。
 # [POS]: 常规检查在 PR 和主线运行，扩展检查按计划或手工触发。
-# [PROTOCOL]: Update this header on change, then check AGENTS.md
 #
 # 边界约定：
 # - gate 在 push/PR 上运行 AGENTS.md 验证矩阵的可自动化子集，只跑默认标签测试。

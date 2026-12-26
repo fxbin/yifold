@@ -1,9 +1,7 @@
 // [INPUT]: 调用者已核对的冻结身份、步骤锚与六份独立观测。
 // [OUTPUT]: 仅为离线自洽的投影证据链生成版本化摘要。
 // [POS]: 不读取引用、不验证签名或来源、不执行、不恢复、不授予审批。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

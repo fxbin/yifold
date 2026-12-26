@@ -1,6 +1,5 @@
 // slash_export.go 实现 TUI 命令 /export：把当前会话已展示事件摘要导出为
 // 工作区内 Markdown 文件。只读内存 transcript，不触碰 Journal，不扩大权限。
-// Author: fxbin
 package tui
 
 import (

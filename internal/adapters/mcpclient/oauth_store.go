@@ -1,5 +1,4 @@
 // Package mcpclient 保存绑定服务器身份的本机 OAuth 凭据并串行刷新。
-// Author: fxbin
 package mcpclient
 
 import (

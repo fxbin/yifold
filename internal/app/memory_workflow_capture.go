@@ -1,9 +1,7 @@
 // [INPUT]: 已结束且通过人工门的受限 Agent 工作流、明确节点和保留时长。
 // [OUTPUT]: 可审核的来源锚点及现有 run_outcome 记忆候选。
 // [POS]: 只捕获单个已核验 Run，绝不自动注入、晋升、保存正文或调用模型。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

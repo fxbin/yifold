@@ -1,7 +1,6 @@
 // [INPUT]: 通用约束替身与真实Gate候选判定。
 // [OUTPUT]: 验证只收紧、错误关闭、顺序及审批身份不变。
 // [POS]: Policy扩展边界回归；不依赖具体能力实现。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package policy
 

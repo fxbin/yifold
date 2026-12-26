@@ -1,6 +1,4 @@
 // session_identity_test 锁定会话身份头映射与空值省略。
-//
-// Author: fxbin
 package ports
 
 import "testing"

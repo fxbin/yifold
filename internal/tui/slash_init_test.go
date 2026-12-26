@@ -1,6 +1,4 @@
 // slash_init_test 锁定 /init：新建骨架、已存在不覆盖、路径解析失败关闭。
-//
-// Author: fxbin
 package tui
 
 import (

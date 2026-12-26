@@ -1,9 +1,7 @@
 // [INPUT]: 用户选择的委托编号、原工作区和所见修订。
 // [OUTPUT]: 单次独占值守、可冷读的启动与停止回执及瞬时锁观察。
 // [POS]: 进程只推进已有只读检查。中断后须显式重启，不补派历史工作。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

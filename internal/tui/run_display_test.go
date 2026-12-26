@@ -1,7 +1,5 @@
 // run_display_test 锁定 TUI 复用统一展示词表：终态判定行给出阶段词与完成
 // 证据可信等级，等待对账时给出与 CLI 一致的显式动作指引。
-//
-// Author: fxbin
 package tui
 
 import (

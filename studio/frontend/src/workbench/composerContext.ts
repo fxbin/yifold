@@ -3,7 +3,6 @@
  * OUTPUT: @文件引用探测/补全/受控展开、/快捷指令目录与用户消息引用胶囊解析纯函数集。
  * POS: studio/frontend/src/workbench 指令舱上下文与命令解析辅助模块，只读复用工作区预览边界。
  *
- * Author: fxbin
  */
 import type { FileNode, FilePreview } from "../desktop/types";
 

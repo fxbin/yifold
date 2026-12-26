@@ -1,9 +1,6 @@
 // [INPUT]: 原生交互等待的同进程序号与专属系统回调。
 // [OUTPUT]: 只接收当前一次终态，取消或迟回不得泄漏到后续请求。
 // [POS]: 私有进程内运输，不证明授权、不创建持久凭据。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
-//
-// Author: fxbin
 package main
 
 import "sync"

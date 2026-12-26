@@ -1,6 +1,4 @@
 // tab_test 锁定 BRW-02 标签登记、导航绑定与所有权边界。
-//
-// Author: fxbin
 package browser
 
 import "testing"

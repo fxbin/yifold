@@ -1,9 +1,7 @@
 // [INPUT]: 探索角色的五类明确资料、用户确认的摘要与配置预算。
 // [OUTPUT]: 隔离的提案和审查运行、待人工选择的报告及可冷读的运行锚点。
 // [POS]: 工作流依赖决定下一步。每个角色只调用一次，失败或中断不自动重派。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

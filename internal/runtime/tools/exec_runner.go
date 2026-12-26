@@ -4,9 +4,6 @@
 // [INPUT]: 已解析 argv、工作区、白名单、HOME 与诊断运行要求。
 // [OUTPUT]: 受控启动和回收。可按工具合同投影已结束的进程输出。
 // [POS]: 普通命令、测试与语言诊断共享进程边界。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
-//
-// Author: fxbin
 package tools
 
 import (

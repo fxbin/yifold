@@ -1,8 +1,6 @@
 // 本文件实现薄 TUI 的 CLI 入口：解析旗标、拦截非 TTY 环境并启动模型配置
 // 向导。向导的全部业务语义（目录预填、实测探测、原子落盘）复用应用层
 // SetupService；本入口不重复任何校验。
-//
-// Author: fxbin
 package cli
 
 import (

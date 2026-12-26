@@ -1,7 +1,6 @@
 // [INPUT]: 临时个人资料、模拟审查和独占宿主回执。
 // [OUTPUT]: 检查值守正常停止、授权收回、材料变化、只读清单与不重复导入。
 // [POS]: 不联网，不调用真实模型。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package app
 

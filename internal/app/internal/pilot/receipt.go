@@ -1,9 +1,7 @@
 // [INPUT]: 专属试点私有状态目录与规范申请字节。
 // [OUTPUT]: 唯一探测领取、结算和冷读。
 // [POS]: 只访问试点回执，调用方先复核策略与路由。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package pilot
 
 import (

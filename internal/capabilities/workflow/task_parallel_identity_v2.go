@@ -1,7 +1,6 @@
 // [INPUT]: 独立 V2 已审计划摘要、冻结定义制品、有效配置指纹和总请求上限。
 // [OUTPUT]: 仅适用于 V2 的确定实例身份；不生成领取、派发或审批凭证。
 // [POS]: 任务准备、版本化事件与 Host 应共同复核此身份，不借用 V1 限额实例。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package workflow
 

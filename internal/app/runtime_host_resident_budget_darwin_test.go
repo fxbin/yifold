@@ -3,7 +3,6 @@
 // [INPUT]: 本地模拟请求及私有临时目录。
 // [OUTPUT]: 冻结上限、发送前持久化、断线拒绝重派和冷读篡改检查。
 // [POS]: 驻留宿主离线回归，不读取凭据。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package app
 

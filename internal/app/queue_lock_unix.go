@@ -1,8 +1,6 @@
 //go:build darwin || linux
 
 // queue_lock_unix.go 在 Unix 平台用 flock 实现队列文件的跨进程非阻塞排他锁。
-//
-// Author: fxbin
 package app
 
 import (

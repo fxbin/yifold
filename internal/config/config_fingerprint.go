@@ -1,10 +1,8 @@
 // [INPUT]: 有效配置、助手定义和本次只读授权。
 // [OUTPUT]: 运行身份摘要。
 // [POS]: 使用 YiFold 配置域。缺省的助手字段不参与编码。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // v4 冻结配置指纹。
-// Author: fxbin
 package config
 
 import (

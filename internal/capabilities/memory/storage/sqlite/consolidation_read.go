@@ -1,10 +1,8 @@
 // [INPUT]: 依赖本包查询端口与派生版本键。
 // [OUTPUT]: 提供派生读取、资格、历史解释与读回。
 // [POS]: 读回校验不创造新的来源事实。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // Package sqlite 提供能力内的SQLite持久化叶子。
-// Author: fxbin
 package sqlite
 
 import (

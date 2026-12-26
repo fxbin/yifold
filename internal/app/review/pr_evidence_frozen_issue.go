@@ -1,9 +1,7 @@
 // [INPUT]: 任务创建时冻结的 Issue 来源、独立确认的 Issue 身份和修订、本地交付前后样本及离线 PR/CI 快照。
 // [OUTPUT]: 仅在 Issue 语义和原有严格交付条件都一致时返回待人工复核提示。
 // [POS]: 显式选择的纯比较入口，不读取来源、不认证快照、不授予执行或合并权限。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package review
 
 import (

@@ -1,9 +1,7 @@
 // [INPUT]: 用户明确选择的模型节点产出和已完成的本地尝试。
 // [OUTPUT]: 含来源锚点的独立本地制品，以及冷读的完整证据。
 // [POS]: 仅显式保存有界产出，不保存输入，不请求或恢复模型。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

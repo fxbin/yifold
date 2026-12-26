@@ -1,8 +1,6 @@
 //go:build darwin || linux
 
 // process_unix.go 在 Unix 平台以进程组管理受控子进程，保证子进程树一并回收。
-//
-// Author: fxbin
 package interop
 
 import (

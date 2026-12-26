@@ -1,9 +1,7 @@
 // [INPUT]: 两份明确固定配置、原批审阅交接、仅第一项已准备 Task 和真实新 Host 控制。
 // [OUTPUT]: 仅 A 的 schema3 首次真实挂接和独立审查；不继续 B、不恢复、不替代人工门。
 // [POS]: 专属 batch-v1 App 入口，与旧单任务 V2 和正常关闭观察隔离。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

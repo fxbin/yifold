@@ -1,7 +1,6 @@
 // [INPUT]: 基础工具提议、补丁规划与显式能力规则。
 // [OUTPUT]: 提供统一策略求值及独立验证审批。
 // [POS]: Runtime 基础门禁不持有可选规则实现，通用约束始终最后收紧。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // Package policy 决定提议的副作用是允许、拒绝还是需要一次人工审批。
 package policy

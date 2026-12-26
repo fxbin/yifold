@@ -3,9 +3,7 @@
 // [INPUT]: 固定本机 Docker 端点、二进制与镜像标识。
 // [OUTPUT]: 私有配置目录、守护进程和镜像核对。
 // [POS]: 只允许原本机运行时，不获取镜像。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package tools
 
 import (

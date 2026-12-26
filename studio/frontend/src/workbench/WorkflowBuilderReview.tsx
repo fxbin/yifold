@@ -2,8 +2,6 @@
  * [INPUT]: 当前工作区、显式目标与候选、手动带入的分工草案、草案修订及手填时间。
  * [OUTPUT]: 候选依赖、确认后冻结的版本和只读时间窗口。
  * [POS]: 预览本身不执行；Agent 启动必须经单独审阅。
- * [PROTOCOL]: Update this header on change, then check AGENTS.md
- * Author: fxbin
  */
 import { useRef, useState } from "react";
 import { desktop } from "../desktop/client";

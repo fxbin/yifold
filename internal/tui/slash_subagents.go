@@ -1,6 +1,5 @@
 // slash_subagents.go 实现 TUI 命令 /subagents：投影当前会话的父子运行
 // 状态、消息与预算摘要；只读展示，不启动子代理。
-// Author: fxbin
 package tui
 
 import (

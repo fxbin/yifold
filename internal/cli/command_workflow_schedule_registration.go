@@ -1,10 +1,8 @@
 // [INPUT]: 显式调度登记参数或待查询的登记 ID。
 // [OUTPUT]: 停用的冻结调度草案；没有执行或启用入口。
 // [POS]: App 调度登记的 CLI 表面。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 调度登记命令不会启动工作流。
-// Author: fxbin
 package cli
 
 import (

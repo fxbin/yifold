@@ -1,6 +1,5 @@
 // parallel_plan.go 定义只读工具并行分组的纯规划合同：识别同一批次中副作用
 // 为 none 的调用允许并行，副作用调用保持串行。只产出计划，不执行工具。
-// Author: fxbin
 package contract
 
 import "sort"

@@ -1,6 +1,4 @@
 // subagent_emit_test 锁定委派事件草稿的类型、归属与载荷可解析性。
-//
-// Author: fxbin
 package app
 
 import (

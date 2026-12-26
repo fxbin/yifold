@@ -1,9 +1,7 @@
 // [INPUT]: 用户选择的任务、仓库投影视图、两个明确验证命令、文件证据和本机隔离声明。
 // [OUTPUT]: 严格规范化的单次并行离线验证计划及审阅摘要。
 // [POS]: 纯领域合同，只冻结声明；不读仓库、不启动命令、不产生授权或验收。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package workflow
 
 import (

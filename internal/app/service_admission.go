@@ -1,5 +1,4 @@
 // 准入门禁检查与摘要。
-// Author: fxbin
 package app
 
 import (

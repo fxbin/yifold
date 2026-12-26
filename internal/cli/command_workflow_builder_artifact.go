@@ -1,9 +1,7 @@
 // [INPUT]: 显式指定的本地模型产出，或已保存制品、冻结数据草案及明确目标。
 // [OUTPUT]: 只读来源审阅、确定性本地结果，或用户明确保存的制品引用。
 // [POS]: 复用 App 校验与审阅；不派发模型、Agent、命令或周期任务。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package cli
 
 import (

@@ -1,7 +1,6 @@
 //go:build darwin
 
 // ossandbox_darwin.go 将 host 收紧映射为 Seatbelt。
-// Author: fxbin
 package tools
 
 import (

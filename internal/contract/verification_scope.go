@@ -1,7 +1,5 @@
 // verification_scope.go 定义领域无关的验证范围：冻结对象身份、内容摘要、
 // 所属验收标准与适用规则。范围在验证开始前冻结，执行方不得在运行中自行缩小。
-//
-// Author: fxbin
 package contract
 
 import (

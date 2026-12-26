@@ -1,7 +1,6 @@
 // [INPUT]: 通用能力规则替身与真实 hooks 求值。
 // [OUTPUT]: 验证固定工具优先、统一收紧与错误阻断。
 // [POS]: Policy 规则槽合同回归，不依赖能力名称。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package policy
 

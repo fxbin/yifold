@@ -1,9 +1,7 @@
 // [INPUT]: 受限状态目录、协议和 Core 已持久化的模型尝试。
 // [OUTPUT]: 单次发送的独占意图、HTTP 响应头状态或未确认结果。
 // [POS]: 普通模型传输的本机观测。Run 终态与用量仍由 Journal 给出。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

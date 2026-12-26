@@ -1,10 +1,8 @@
 // [INPUT]: 固定释放提议、Journal、授权与工具端口。
 // [OUTPUT]: 提供安全点释放、历史分类和不完整接线拒绝。
 // [POS]: Core 保留通用审计链，释放名称由能力显式声明。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // Package agent 在安全点按显式提议受审计地释放本次运行资源。
-// Author: fxbin
 package agent
 
 import (

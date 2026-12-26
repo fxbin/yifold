@@ -3,9 +3,7 @@
 // [INPUT]: 已冻结的投影基线，以及调用方专用、与控制工作区不相交的临时父目录。
 // [OUTPUT]: 全新、独立、无 Git 元数据的已验可见文件视图。
 // [POS]: 仅物化本地内容与可选的内部只读文件身份，不构成进程隔离、执行准入或历史证据。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package tools
 
 import (

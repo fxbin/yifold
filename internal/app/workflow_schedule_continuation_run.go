@@ -1,9 +1,7 @@
 // [INPUT]: 已持久确认的独立摘要，及其同一调度实例的未尝试后续节点。
 // [OUTPUT]: 只尝试程序检查及独立复核，遇到阻塞或人工门就停止。
 // [POS]: 显式前台续跑及固定两步共享内核，不提供自动复跑。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

@@ -3,9 +3,7 @@
 // [INPUT]: 原宿主的私有控制目录与当前调用上下文。
 // [OUTPUT]: 协调原有停止请求与监督器下一项入场；旧单任务进程无新门。
 // [POS]: 只复用本机私有文件锁；不提供执行权限。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package host
 
 import (

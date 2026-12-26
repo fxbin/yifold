@@ -2,8 +2,6 @@
 // 准入决定记录，构成"探测 → 准入 → run 过门"的完整闭环入口。全部命令
 // 遵循仓库输出合同：--json 时 stdout 只输出 NDJSON，敏感值（密钥、端点
 // 明文）不进入任何输出。
-//
-// Author: fxbin
 package cli
 
 import (

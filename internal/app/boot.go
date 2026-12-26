@@ -1,7 +1,6 @@
 // [INPUT]: 已核验的角色定义、宿主环境和已授权的个人快照。
 // [OUTPUT]: 按状态目录绑定普通模型发送回执，提供统一 Boot 和同实例的授权、历史及资源所有权。
 // [POS]: 唯一组合根；钩子校验先于运行资源创建。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // Package app 装配面向 CLI 的 YiFold 运行、恢复与诊断用例。
 package app

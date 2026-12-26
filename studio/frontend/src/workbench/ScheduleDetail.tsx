@@ -2,8 +2,6 @@
  * [INPUT]: 工作区与用户选择的登记。
  * [OUTPUT]: 分别展示一次性确认、领取和对账事实，提供已核验 Run 的只读入口。
  * [POS]: 只读明细，不提供启用、重试或授权动作。
- * [PROTOCOL]: Update this header on change, then check AGENTS.md
- * Author: fxbin
  */
 import { useEffect, useState } from "react";
 import { desktop } from "../desktop/client";

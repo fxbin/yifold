@@ -1,9 +1,7 @@
 // [INPUT]: 原批交接、两个原配置、实际第一项验收与真实第二项 Task/工作流来源。
 // [OUTPUT]: 混合原批只读已验收前缀及第二项阻塞原因。
 // [POS]: 不改变 A-only scanner，不从 B 声明推断验收或终结父 Goal。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

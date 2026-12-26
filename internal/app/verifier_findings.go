@@ -1,10 +1,8 @@
 // [INPUT]: 依赖 Verifier 输出与宿主校验的目标 Run。
 // [OUTPUT]: 返回去重后的未定论 Finding 清单。
 // [POS]: 模型提交的制品引用只供调查，确定性核验负责确认。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件组合独立验证与 Finding 核验。
-// Author: fxbin
 package app
 
 import (

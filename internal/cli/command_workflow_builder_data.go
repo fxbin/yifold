@@ -1,9 +1,7 @@
 // [INPUT]: 指定冻结草案、显式绑定文本文件和运行所需的同一审阅摘要。
 // [OUTPUT]: 仅构造的绑定，或有限计划、节点结果、回执及人审阻塞归因；人审就绪不表示通过。
 // [POS]: 串行及有界并行均仅在明确要求时保存工作区内的最小回执，不接工具、模型或周期。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package cli
 
 import (

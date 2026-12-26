@@ -1,10 +1,8 @@
 // [INPUT]: 依赖 Run Journal 验证事件、冻结验收合同与内容寻址制品存储。
 // [OUTPUT]: 从运行证据制品投影可校验证据，供任务完成与只读视图共用。
 // [POS]: 证据引用归 Journal；本文件只校验，不改变运行事实或授予权限。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件连接标准级证据制品与任务验收判定。
-// Author: fxbin
 package app
 
 import (

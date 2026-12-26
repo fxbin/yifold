@@ -1,9 +1,7 @@
 // [INPUT]: 已提交的 Run、模型尝试编号和剩余输出额度。
 // [OUTPUT]: 本次 HTTP 传输的关联信息及协议输出上限。
 // [POS]: Core 到适配器的进程内合同。它不携带权限或模型正文。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package ports
 
 import (

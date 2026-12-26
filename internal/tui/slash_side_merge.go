@@ -1,10 +1,8 @@
 // [INPUT]: 旁路历史、当前主 Run 及 App 的摘录合并门面。
 // [OUTPUT]: 历史选择、来源预览、显式合并和回执查询。
 // [POS]: 独立于主运行的输入和事件。待审批时使用单独命令框。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件连接终端旁路摘录审阅与合并回执。
-// Author: fxbin
 package tui
 
 import (

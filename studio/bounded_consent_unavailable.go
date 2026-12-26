@@ -3,9 +3,6 @@
 // [INPUT]: 非受支持原生平台或服务构建。
 // [OUTPUT]: 明确拒绝本机身份认证，不存在模拟或无头回退。
 // [POS]: 不访问路径、窗口、密钥或任何实际授权。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
-//
-// Author: fxbin
 package main
 
 import (

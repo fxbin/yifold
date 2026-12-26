@@ -2,8 +2,6 @@
  * [INPUT]: App 的批次保留身份及已返回 Task/Workflow 元数据。
  * [OUTPUT]: 当前产品未接通可独立核验的批次状态；仅用于禁止旧线性操作。
  * [POS]: 不使用私有合成约束、材料正文或固定额度，不发送请求、不导航 Run。
- * [PROTOCOL]: Update this header on change, then check AGENTS.md
- * Author: fxbin
  */
 import type { TaskDetail, WorkflowInstanceView } from "../desktop/types";
 

@@ -1,6 +1,4 @@
 // 本文件实现候选沙箱评测比较器。
-//
-// Author: fxbin
 package sandboxeval
 
 import (

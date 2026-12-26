@@ -1,9 +1,7 @@
 // [INPUT]: 经 App 读取工作流合同。Studio 当前工作区和用户观察到的任务 ID / 修订与可选精确预算选择。
 // [OUTPUT]: App 确定性预览、精确十进制预算回执及显式保存后的草案修订。
 // [POS]: 不经过 Run 控制器。只有显式保存入口写草案，不启动执行。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package desktop
 
 import (

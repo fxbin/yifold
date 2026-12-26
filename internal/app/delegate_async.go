@@ -2,7 +2,6 @@
 // 信号登记表由父 Loop 与委派 goroutine 共享，goroutine 生命周期由本运行时
 // 跟踪并在父 Run 返回前统一回收；恢复入口对非终态子失败关闭并引导显式
 // 恢复，不自动续跑子运行。
-// Author: fxbin
 package app
 
 import (

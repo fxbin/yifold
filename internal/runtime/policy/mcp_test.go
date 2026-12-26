@@ -1,7 +1,6 @@
 // [INPUT]: 真实 Gate、共享提议合同与原审批夹具。
 // [OUTPUT]: 验证宿主执行限制及身份漂移仍使审批失效。
 // [POS]: Policy 与 MCP 的接线回归，不弱化原安全断言。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package policy
 

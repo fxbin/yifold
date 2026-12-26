@@ -1,6 +1,4 @@
 // rework_test.go 回归自动返工资格检查的强制停止条件。
-//
-// Author: fxbin
 package app
 
 import (

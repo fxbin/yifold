@@ -1,9 +1,7 @@
 // [INPUT]: 操作者给出的目标交接文件、当前任务、工作流身份与准备修订。
 // [OUTPUT]: 首次启动的单项工作流视图，含既有执行退出语义。
 // [POS]: 仅通过 App 的目标约束入口，不能回退到通用首次启动。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package cli
 
 import (

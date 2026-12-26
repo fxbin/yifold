@@ -1,9 +1,6 @@
 // [INPUT]: 经 App 读取工作流合同。原限定 schema7 冻结包、宿主标识与当前实际专属人工审阅摘要。
 // [OUTPUT]: 冷核逐标准报告与独立 Task4 接受回执；保留 Goal 和 Workflow 未推进。
 // [POS]: 只接专属 App CAS，不接通用验收、运行或 Memory；未知提交不重发。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
-//
-// Author: fxbin
 package desktop
 
 import (

@@ -1,5 +1,4 @@
 // Package cli 提供声明式内容包管理命令；安装不执行脚本、不授予权限。
-// Author: fxbin
 package cli
 
 import (

@@ -1,7 +1,6 @@
 // [INPUT]: 模型消息及本次尝试的剩余输出额度。
 // [OUTPUT]: geminigen 协议流，按应用层策略限制发送次数。
 // [POS]: 只转换协议，不创建运行或分配新的预算。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // Package geminigen 将 Google Gemini GenerateContent API（官方文档
 // ai.google.dev/api/generate-content，2026-10-18 冻结）的流式响应适配为
@@ -9,8 +8,6 @@
 // 与 Chat Completions、Messages、Responses 结构均不相同。首版覆盖文本流、
 // 工具调用标识与参数、工具结果、多轮连续性、usage 与错误分类。无真实凭据
 // 时仅离线验证，不虚报真实兼容。
-//
-// Author: fxbin
 package geminigen
 
 import (

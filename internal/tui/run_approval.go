@@ -1,5 +1,4 @@
 // 审批详情与 Diff 预览。
-// Author: fxbin
 package tui
 
 import (

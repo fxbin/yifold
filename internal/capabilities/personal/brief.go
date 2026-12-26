@@ -1,9 +1,7 @@
 // [INPUT]: 已核验的本地记录、资料来源检查状态、目标观察和本地时钟。
 // [OUTPUT]: 今日承诺、优先处理建议、日历冲突和稳定的变化摘要。
 // [POS]: 只读投影。缺少来源与已核对为空是不同结论。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package personal
 
 import (

@@ -1,5 +1,4 @@
 // CLI 输出渲染与退出码映射。
-// Author: fxbin
 package cli
 
 import (

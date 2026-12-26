@@ -3,9 +3,7 @@
 // [INPUT]: 明确的居留宿主调用。
 // [OUTPUT]: 非 Darwin 平台明确拒绝；不回退或启动后台执行。
 // [POS]: 仅保持 CLI 平台入口完整。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package cli
 
 import (

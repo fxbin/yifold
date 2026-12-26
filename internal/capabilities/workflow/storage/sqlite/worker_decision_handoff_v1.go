@@ -3,9 +3,7 @@
 // [INPUT]: 已核验来源坐标、精确链头及执行权之外的版本化决策交接事实。
 // [OUTPUT]: 独立私库完整冷读、不可覆盖追加及冷确认回执；未知提交禁止重放。
 // [POS]: 与原工作流、调度、Run 库隔离；不授予消费、执行、审批或任务完成权。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package sqlite
 
 import (

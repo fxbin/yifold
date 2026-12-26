@@ -1,10 +1,8 @@
 // [INPUT]: 依赖共享结果合同与封闭召回条件。
 // [OUTPUT]: 提供有界计划和临时证据账本。
 // [POS]: 只读投影不猜测范围，不扩展权限。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // Package memory 承载受控记忆能力。
-// Author: fxbin
 package memory
 
 import (

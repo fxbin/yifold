@@ -1,9 +1,7 @@
 // [INPUT]: 本次授权、已验证角色、个人资料与本轮时间。
 // [OUTPUT]: 可冻结的记忆背景和固定的只读工具快照。
 // [POS]: 在 App 选择个人资料，交给 Core 的工具没有存储端口。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

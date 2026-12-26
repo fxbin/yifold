@@ -1,6 +1,5 @@
 // terminal_capability.go 定义终端能力覆盖：允许显式声明超链接/真彩/图像
 // 支持，覆盖自动探测结果；供 exec_session 与 TUI 渲染选择。
-// Author: fxbin
 package tools
 
 // TerminalCapabilities 是终端能力覆盖声明。

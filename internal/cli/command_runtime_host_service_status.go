@@ -1,9 +1,7 @@
 // [INPUT]: 精确宿主标识、显式工作区、状态目录及可选的预期监督槽。
 // [OUTPUT]: 单行 JSON、原单任务选择、本地控制回执或历史槽复查参数，不替代进程与 Journal 的状态。
 // [POS]: CLI 只解析参数和展示，不读配置、模型或任务。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package cli
 
 import (

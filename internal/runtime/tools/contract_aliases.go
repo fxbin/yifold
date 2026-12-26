@@ -1,11 +1,9 @@
 // [INPUT]: 共享参数、补丁与会话合同。
 // [OUTPUT]: 保留基础工具既有合同符号。
 // [POS]: 工具参数兼容入口，只承载基础工具数据。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // contract_aliases.go 保留工具层既有符号名：纯数据合同已归位 internal/contract，
 // 这里以类型别名和函数转发维持 tools 包的对外表面，避免扩大无关改动面。
-// Author: fxbin
 package tools
 
 import (

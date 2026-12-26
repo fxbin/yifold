@@ -1,9 +1,7 @@
 // [INPUT]: 同工作区的已核验制品、明确目标根节点和补写前已严格校验的数据绑定。
 // [OUTPUT]: 精确来源审阅，确认后仅执行本地文本运算。
 // [POS]: 不接模型、调度、外部工具或隐式文件读取，不写入新状态。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

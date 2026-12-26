@@ -1,9 +1,7 @@
 // [INPUT]: 已确认系列的精确摘要、所属任务和当前工作区配置。
 // [OUTPUT]: 首启前只读核验、顺序与限额约定及两段模型的数据范围，不返回领取键。
 // [POS]: 按预览时同一规则排除绑定 Issue 的配方。不启动 Provider、Task、Run，不授予权限。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

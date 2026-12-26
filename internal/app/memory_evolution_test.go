@@ -1,7 +1,6 @@
 // [INPUT]: 依赖真实评测与候选存储夹具。
 // [OUTPUT]: 提供演化入口和冻结来源边界回归。
 // [POS]: 应用流程测试，原拒绝与不变性断言保持。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package app
 

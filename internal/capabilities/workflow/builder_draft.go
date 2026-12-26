@@ -1,9 +1,7 @@
 // [INPUT]: 显式自然语言需求及成员名精确、无重复的有界新流程建议。
 // [OUTPUT]: 可复核的标准依赖图与建议周期，不是可执行定义。
 // [POS]: 不接受脚本、命令、权限或触发设置，不写状态。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package workflow
 
 import (

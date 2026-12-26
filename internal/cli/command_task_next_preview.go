@@ -1,9 +1,7 @@
 // [INPUT]: 显式工作区与状态目录、目标任务修订和操作者给定顺序的本地清单与可选上一次预览。
 // [OUTPUT]: 待人工复核的下一任务、阻塞位置，或清单验收状态。
 // [POS]: 仅读取清单和应用层投影，不执行计划。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package cli
 
 import (

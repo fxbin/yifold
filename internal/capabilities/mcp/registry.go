@@ -1,10 +1,8 @@
 // [INPUT]: 显式静态工具端口和同一 MCP 目录实例。
 // [OUTPUT]: 提供组合规格、授权执行、历史投影与生命周期元数据。
 // [POS]: MCP 能力包装基础工具，不反向依赖 Runtime 或 Core。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // Package mcp 组合固定工具和受审计的 MCP 目录，不隐式发现客户端。
-// Author: fxbin
 package mcp
 
 import (

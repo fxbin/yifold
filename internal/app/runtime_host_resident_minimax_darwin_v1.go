@@ -3,9 +3,7 @@
 // [INPUT]: 宿主控制用例提供本机身份核验。私有空白合成工作区、已持久双程准入及累计输出、严格准备 Task 与选定凭据文件。
 // [OUTPUT]: 单次居留首步审阅和保留、独立 Worker 结果；不推进 Program、Review 或验收。
 // [POS]: Darwin 专属一次性模型试点；以原 Host 租约、Task/Run 及物理传输事实实现失败关闭。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

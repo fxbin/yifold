@@ -2,10 +2,8 @@
  * [INPUT]: 依赖 Core 脚本化执行、固定命令合同与内容寻址制品。
  * [OUTPUT]: 提供冻结脚本与验证 Run 的启动、识别和续跑。
  * [POS]: 识别工作流脚本制品或 Agent 请求限额。手工任务验收制品由普通 Run 恢复用例读取。
- * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 // Package app 连接工作流能力与既有运行入口。
-// Author: fxbin
 package app
 
 import (

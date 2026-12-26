@@ -2,8 +2,6 @@
  * [INPUT]: 工作区、Task ID 和同一 App 的只读任务上下文。
  * [OUTPUT]: 显式展开时读取同一任务摘要，并将已核验 Run 链接到原会话。
  * [POS]: 工作流任务卡或 Task Center 的复用面板。
- * [PROTOCOL]: Update this header on change, then check AGENTS.md
- * Author: fxbin
  */
 import { useEffect, useRef, useState } from "react";
 import { desktop } from "../desktop/client";

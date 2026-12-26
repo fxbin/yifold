@@ -2,10 +2,8 @@
  * [INPUT]: 依赖工作流步骤种类、验收合同与制品引用。
  * [OUTPUT]: 提供定义草案、不可变修订、节点、任务来源摘要和制品锚点；独立 V2 并行任务计划必须显式构造。
  * [POS]: 能力层冻结线性 V1 或独立 V2 结构与验收、请求上限。应用层核对各自执行权限。
- * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 // 本文件定义可经宿主保存的工作流模板。
-// Author: fxbin
 package workflow
 
 import (

@@ -1,10 +1,8 @@
 // [INPUT]: 依赖同工作区任务、冻结定义、工作流尝试、原始检查证据、本地 Git 观察和可选的 Issue 锚点。
 // [OUTPUT]: 暴露人工门前的只读候选核对，绑定精确工作流序号、可选已审 Issue 来源摘要及提交。
 // [POS]: 不创建验收、授权或新制品，也不替调用者制作候选。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件将已审一次性任务的独立核验与本地交付材料对齐。
-// Author: fxbin
 package app
 
 import (

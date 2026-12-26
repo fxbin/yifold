@@ -1,6 +1,5 @@
 // subagent_cancel.go 实现父运行取消向子运行的合作式传播：从父投影收集
 // 未终态子身份，对每个子 run 追加 run_cancel_requested；不强杀、不重放工具。
-// Author: fxbin
 package app
 
 import (

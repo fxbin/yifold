@@ -1,7 +1,6 @@
 // [INPUT]: 解析计划和 YiFold 构建身份。
 // [OUTPUT]: 计划敏感性和构建指纹断言。
 // [POS]: 约束冻结器与运行事件的身份一致性。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package benchmark
 

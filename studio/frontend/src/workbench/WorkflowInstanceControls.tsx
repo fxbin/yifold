@@ -2,8 +2,6 @@
  * [INPUT]: App 实例、审批提交状态、对账与返工投影。
  * [OUTPUT]: 从显式用户输入提交实例控制请求。
  * [POS]: 工作流目录使用同一请求和权威状态，界面不执行步骤。
- * [PROTOCOL]: Update this header on change, then check AGENTS.md
- * Author: fxbin
  */
 import { useState } from "react";
 import type { WorkflowAction, WorkflowControlRequest, WorkflowInstanceView } from "../desktop/types";

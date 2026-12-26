@@ -1,10 +1,8 @@
 // [INPUT]: 已登记草案、当前审阅锚点及用户指定的 UTC 截止时刻。
 // [OUTPUT]: 一次性调度授权的审阅内容与稳定摘要，不发放授权。
 // [POS]: App 只读预览，不连接调度器、工具执行或模型。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 预览只说明本次待确认内容，不能用于执行。
-// Author: fxbin
 package app
 
 import (

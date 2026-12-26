@@ -1,7 +1,6 @@
 // [INPUT]: 依赖真实SQLite与父能力结构化合同。
 // [OUTPUT]: 提供评测迁移和注册表闭合形状回归。
 // [POS]: 能力存储回归，保留原全部安全与恢复断言。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package sqlite
 

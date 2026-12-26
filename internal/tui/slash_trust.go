@@ -1,5 +1,4 @@
 // slash_trust.go 实现 TUI 命令 /trust：管理工作区信任标记与显式拒绝标记。
-// Author: fxbin
 package tui
 
 import (

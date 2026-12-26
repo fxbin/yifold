@@ -1,10 +1,8 @@
 // [INPUT]: 依赖库内记忆表与有界召回计数。
 // [OUTPUT]: 提供记忆侧聚合采集与只读快照。
 // [POS]: 只记录计数，不保存正文或改变Run事实。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // Package sqlite 提供能力内的SQLite持久化叶子。
-// Author: fxbin
 package sqlite
 
 import (

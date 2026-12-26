@@ -1,6 +1,4 @@
 // verification_id_test.go 回归验证命令检查身份的指纹与合法性边界。
-//
-// Author: fxbin
 package config
 
 import (

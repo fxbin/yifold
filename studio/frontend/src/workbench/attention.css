@@ -1,7 +1,6 @@
 /* [INPUT]: Studio 双主题色板与关注清单。
  * [OUTPUT]: 原生关注首页的双栏、窄屏单栏及键盘焦点。
  * [POS]: 限定在 ah-page 内，首页不改动会话主题。
- * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 .ah-page { container-type: inline-size; }
 .ah-page .ah-wrap { max-width: 1080px; margin: auto; color: var(--wb-ink); }

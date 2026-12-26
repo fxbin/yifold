@@ -1,9 +1,7 @@
 // [INPUT]: 显式目标/子任务修订、顺序、标准映射或精确合同匹配及本地作用域。
 // [OUTPUT]: stdout 单个可传给 next-preview 的 JSON 清单，或带有重核检查点的交接封套；失败无部分输出。
 // [POS]: 只读 CLI 适配，不写文件、不绑定或运行计划。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package cli
 
 import (

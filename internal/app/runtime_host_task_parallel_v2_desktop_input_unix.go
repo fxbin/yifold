@@ -3,9 +3,7 @@
 // [INPUT]: 已核验的私有目录、普通证据文件元数据。
 // [OUTPUT]: 本机所有者、权限和单链接核对。
 // [POS]: 仅专用 detached V2 读取，不授权执行或跨目录访问。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

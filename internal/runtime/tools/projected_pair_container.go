@@ -3,9 +3,7 @@
 // [INPUT]: 容器检查回执、冻结挂载和命令参数。
 // [OUTPUT]: 创建参数、隔离边界与可回收对象身份核验。
 // [POS]: 仅移除归属已确认的容器。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package tools
 
 import (

@@ -1,10 +1,8 @@
 // [INPUT]: 依赖会话、队列、回退和控制台斜杠入口。
 // [OUTPUT]: 提供斜杠命令分派与会话查询。
 // [POS]: 输入态将具名操作交给各 App 适配入口。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 队列、Steering 与会话树展示。
-// Author: fxbin
 package tui
 
 import (

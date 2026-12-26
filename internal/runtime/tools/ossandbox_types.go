@@ -1,7 +1,6 @@
 // [INPUT]: 工作区与调用方选择的隔离档位。
 // [OUTPUT]: 原生沙箱共享的进程约束。
 // [POS]: Seatbelt 与 bubblewrap 将这些约束映射到平台规则。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 package tools
 
 // SeatbeltWriteMode 决定文件写入是否放开到工作区（OS 约束共用语义）。

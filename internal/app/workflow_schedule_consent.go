@@ -1,10 +1,8 @@
 // [INPUT]: 用户显式确认 schedule 预览摘要，或查询 / 撤销已有记录。
 // [OUTPUT]: 一次性确认状态与固定执行范围，不启动或派发任务。
 // [POS]: App 通过同工作区排他锁复验当前计划并保存确认事实。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件与调度器、模型和执行器无运行连接。
-// Author: fxbin
 package app
 
 import (

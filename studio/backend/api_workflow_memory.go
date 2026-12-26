@@ -1,10 +1,8 @@
 // [INPUT]: 依赖 App 项目规约和记忆门面。
 // [OUTPUT]: 提供桌面规约发现、记忆列表及撤销。
 // [POS]: 只通过 App 读取规约和变更记忆。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 项目规约与记忆扩展接口。
-// Author: fxbin
 package desktop
 
 import (

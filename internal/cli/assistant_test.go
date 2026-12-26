@@ -1,7 +1,6 @@
 // [INPUT]: CLI 分发、隔离用户配置和模拟模型。
 // [OUTPUT]: 验证脚本输出、交互续聊、只读历史和定义拒绝路径。
 // [POS]: 不访问真实凭据，不调用外部服务。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package cli
 

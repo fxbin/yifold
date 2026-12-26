@@ -1,7 +1,6 @@
 // [INPUT]: 依赖本能力账本、既有冻结提案与内存快照。
 // [OUTPUT]: 回归所有账本出口及纯投影的可变引用隔离。
 // [POS]: 锁定只读历史合同，不新增状态或运行时消费方。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package decision
 

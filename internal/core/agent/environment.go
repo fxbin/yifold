@@ -1,9 +1,7 @@
 // [INPUT]: Journal、模型、工具授权以及宿主提供的独立观察端口。
 // [OUTPUT]: Environment、TextEnvironment 和统一循环构造入口 NewLoop。
 // [POS]: 不解析文件路径或装配具体客户端。无工具环境拒绝一切提议。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package agent
 
 import (

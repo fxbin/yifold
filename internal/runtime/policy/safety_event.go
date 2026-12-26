@@ -1,6 +1,5 @@
 // safety_event.go 记录工具被策略/审批/沙箱阻止或要求确认的可观测安全事件；
 // 只做事实投影，不改变授权决策。
-// Author: fxbin
 package policy
 
 import (

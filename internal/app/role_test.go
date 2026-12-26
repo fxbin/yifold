@@ -1,7 +1,6 @@
 // [INPUT]: 生产装配函数、编码工作台默认角色和显式角色。
 // [OUTPUT]: 校验 Run 和 Resume 共用的角色、旁路能力及资源隔离。
 // [POS]: App 维护历史产品行为，不给 Core 增加业务依赖。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package app
 

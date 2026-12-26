@@ -1,9 +1,7 @@
 // [INPUT]: 原工作区、当前交接以及操作者显式选择的上一批交接。
 // [OUTPUT]: 已重验完整前缀关系和实际验收尾锚，仅用于本次只读记忆指导。
 // [POS]: 不写入交接、记忆或授权，不接准备、模型输入及派发。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

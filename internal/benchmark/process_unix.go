@@ -1,8 +1,6 @@
 //go:build darwin || linux
 
 // process_unix.go 在 Unix 平台用进程组管理评测子进程树。
-//
-// Author: fxbin
 package benchmark
 
 import (

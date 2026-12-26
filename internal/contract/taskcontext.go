@@ -6,9 +6,6 @@
 // [INPUT]: 应用层以只读方式加载并各自完成完整性检查的事实（TaskContextInput），每个来源以稳定原因码报告失败。
 // [OUTPUT]: TaskContextV1 及其规范化摘要；交接摘要文本。
 // [POS]: 合同层纯数据与纯函数；不依赖存储、应用层或文件系统。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
-//
-// Author: fxbin
 package contract
 
 import (

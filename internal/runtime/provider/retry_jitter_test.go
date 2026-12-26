@@ -1,6 +1,4 @@
 // retry_jitter_test 锁定指数退避、上限与抖动范围。
-//
-// Author: fxbin
 package provider
 
 import (

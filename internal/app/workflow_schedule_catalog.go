@@ -1,9 +1,7 @@
 // [INPUT]: 当前工作区和有界调度目录分页请求。
 // [OUTPUT]: 只读登记摘要，不提供权限、凭证或运行就绪判断。
 // [POS]: App 解析作用域与归属，供 Studio 自动化中心读取。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

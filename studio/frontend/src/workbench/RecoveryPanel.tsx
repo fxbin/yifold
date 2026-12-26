@@ -1,7 +1,6 @@
 /**
  * YiFold 副作用对账与运行安全收尾面板：只接受用户明确填写的运行、操作、判定与证据。
  * 绝不将未知副作用作为可自动重试的运行。
- * Author: fxbin
  */
 import { useMemo, useState } from "react";
 import { desktop } from "../desktop/client";

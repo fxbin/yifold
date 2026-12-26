@@ -2,7 +2,6 @@
 
 // seatbelt_other.go 在非 macOS 平台提供空实现：host 后端暂不套 OS 沙箱，
 // Linux 的 bubblewrap 对接留待后续；调用方应通过 build tag 选择真实现。
-// Author: fxbin
 package tools
 
 // SeatbeltAvailable 非 macOS 恒为 false。

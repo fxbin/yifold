@@ -1,6 +1,5 @@
 // exec_session.go 实现 EXE-04 受控 tmux 会话工具：open/write/read/close
 // 四步生命周期；默认禁用；不绕过 Policy/审批，不记录按键原文。
-// Author: fxbin
 package tools
 
 import (

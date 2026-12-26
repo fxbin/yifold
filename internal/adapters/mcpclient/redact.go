@@ -1,5 +1,4 @@
 // Package mcpclient 在外部结果落盘前精确移除本次会话实际使用的凭据。
-// Author: fxbin
 package mcpclient
 
 import (

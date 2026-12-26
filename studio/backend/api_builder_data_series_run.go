@@ -1,9 +1,7 @@
 // [INPUT]: 经 App 读取工作流合同。显式绑定的文本运算、独立周期范围和确切审阅摘要。
 // [OUTPUT]: 脱敏的周期预览与同进程控制状态；每槽证据另行冷读。
 // [POS]: 绑定桌面进程生命周期，不启用后台常驻、自动重试或 Agent。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package desktop
 
 import (

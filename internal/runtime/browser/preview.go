@@ -1,6 +1,5 @@
 // Package browser 的本地应用预览：绑定开发服务地址与反馈通道；
 // 不可信网页不得访问桌面特权 bindings。
-// Author: fxbin
 package browser
 
 import (

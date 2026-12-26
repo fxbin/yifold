@@ -1,10 +1,8 @@
 // [INPUT]: 宿主定义、个人只读快照、工作区工具视图与能力实例。
 // [OUTPUT]: 装配禁止重发未知模型尝试的执行循环、历史投影、释放参与者和 Core 端口。
 // [POS]: 运行与恢复共用的 Loop 接线，缺失能力源失败关闭。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 装配 helper：工作区、执行工具、Journal、制品库与 Loop。
-// Author: fxbin
 package app
 
 import (

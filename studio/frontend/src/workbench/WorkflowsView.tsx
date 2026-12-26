@@ -3,8 +3,6 @@
  * [OUTPUT]: 区分加载、读取失败与空目录；定义可手动重读，指定定义缺失时不替选，运行历史标注来源。创建与编辑从对话入口确认。
  * [POS]: studio/frontend/src/workbench 工作流导航页视图，不越权绕过对话审查与后端执行边界。
  *
- * [PROTOCOL]: Update this header on change, then check AGENTS.md
- * Author: fxbin
  */
 import { useEffect, useMemo, useState } from "react";
 import { desktop } from "../desktop/client";

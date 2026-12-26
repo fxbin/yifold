@@ -2,8 +2,6 @@
  * [INPUT]: 当前工作区和操作者明确填写的尝试 ID。
  * [OUTPUT]: 冷读核验后的请求状态、节点摘要与失败/依赖原因；仅成功模型产出提供制品读取。
  * [POS]: 不调用模型，不恢复或重发。
- * [PROTOCOL]: Update this header on change, then check AGENTS.md
- * Author: fxbin
  */
 import { useRef, useState } from "react";
 import { desktop } from "../desktop/client";

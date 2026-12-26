@@ -1,9 +1,7 @@
 // [INPUT]: 固定摘要的计划、操作者映射，以及操作者声明已去标识的虚构双臂纯文本。
 // [OUTPUT]: 按随机票号索引的本地审阅文本，不含计划、参考答案或分组字段。
 // [POS]: 不取外部文件或 URL，不自动脱敏、分发、归因或执行。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package benchmark
 
 import (

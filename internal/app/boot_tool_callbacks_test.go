@@ -1,7 +1,6 @@
 // [INPUT]: 依赖真实工具注册、实例回调与隔离运行。
 // [OUTPUT]: 提供跨实例隔离、范围强制与恢复回调回归。
 // [POS]: 应用接线测试，原审批与历史安全断言保持。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package app
 

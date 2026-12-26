@@ -1,6 +1,4 @@
 // send_message_test 锁定消息校验、未装配失败关闭与成功投递。
-//
-// Author: fxbin
 package tools
 
 import (

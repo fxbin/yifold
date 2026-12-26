@@ -1,7 +1,6 @@
 // [INPUT]: 宿主控制用例提供本机身份核验。schema7 exact selected private Host for one new bounded mode.
 // [OUTPUT]: existing short-dispatch gate with independent exact WID check; never grants.
 // [POS]: only explicit new mode, no generic route.
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 package app
 
 import (

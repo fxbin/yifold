@@ -1,10 +1,8 @@
 // [INPUT]: Run ID、工作区、有界分页参数及可选显式配置。
 // [OUTPUT]: 已关闭模型轮次的元数据和分页上界。
 // [POS]: CLI 不读模型正文或写 pin，复用 App 只读目录。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 会话轮次目录的命令行入口。
-// Author: fxbin
 package cli
 
 import (

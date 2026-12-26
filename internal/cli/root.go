@@ -1,10 +1,8 @@
 // [INPUT]: 依赖应用门面、命令参数与标准流。
 // [OUTPUT]: 根命令分发、独立个人助手和统一退出码。帮助正文见 usage.go。
 // [POS]: 装配命令边界，拦截输出失败。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // CLI 入口、分发与核心子命令。
-// Author: fxbin
 package cli
 
 import (

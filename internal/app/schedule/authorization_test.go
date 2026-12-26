@@ -1,7 +1,6 @@
 // [INPUT]: 固定时区、首个时隙及一次性授权窗口。
 // [OUTPUT]: 约束过期边界、重算一致性与预览权限。
 // [POS]: 不依赖真实时间和数据库。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package schedule
 

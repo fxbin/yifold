@@ -1,7 +1,6 @@
 // [INPUT]: 编码工作台检查点与原始回执。
 // [OUTPUT]: 回归触发条件、证据和预算范围。
 // [POS]: 只验证显式注入的编码策略。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package agent
 

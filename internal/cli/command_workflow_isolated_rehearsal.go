@@ -1,7 +1,6 @@
 // [INPUT]: 用户显式调用离线合成排练，不接受真实工作区或配置。
 // [OUTPUT]: 排练及候选冷核验的人读摘要或 NDJSON。
 // [POS]: App 隔离排练的 CLI 入口。
-// Author: fxbin
 package cli
 
 import (

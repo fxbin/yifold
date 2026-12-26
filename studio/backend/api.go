@@ -1,7 +1,6 @@
 // [INPUT]: App 服务、桌面偏好与同进程观测入口。
 // [OUTPUT]: Wails 用户动作、会话历史与控制状态。
 // [POS]: 桌面门面与运行控制器共享 App 观测。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package desktop
 

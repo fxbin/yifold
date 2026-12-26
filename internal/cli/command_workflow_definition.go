@@ -1,10 +1,8 @@
 // [INPUT]: 依赖定义草案、不可变修订与 CLI 作用域参数。
 // [OUTPUT]: 暴露定义列表、显式保存、按修订启动与历史读取。
 // [POS]: 客户端校验 JSON 边界。定义验证和启动由应用层执行。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件提供版本化工作流定义及启动入口。
-// Author: fxbin
 package cli
 
 import (

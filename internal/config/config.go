@@ -1,7 +1,6 @@
 // [INPUT]: 工作区配置字段与YiFold 目录的安全默认值。
 // [OUTPUT]: Provider、Policy、隔离预设、运行时定义及显式只读授权。
 // [POS]: App 使用同一配置合同冻结各类运行。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // Package config 读取 YiFold 小型、不可包含密钥的仓库配置。
 package config

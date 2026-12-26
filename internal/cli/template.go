@@ -1,5 +1,4 @@
 // Package cli 提供提示模板命令；模板是用户级文本资产，渲染不执行脚本、不读秘密。
-// Author: fxbin
 package cli
 
 import (

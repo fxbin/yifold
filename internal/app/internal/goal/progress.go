@@ -1,9 +1,7 @@
 // [INPUT]: 操作者明确排序的目标清单、审阅锚点与已核进度。
 // [OUTPUT]: 严格清单解码、旧检查点核对及逐项只读状态。
 // [POS]: 不查库，不认可调用者自行声明的验收。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package goal
 
 import (

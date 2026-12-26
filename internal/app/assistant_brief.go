@@ -1,9 +1,7 @@
 // [INPUT]: 已选择的本地资料类别、可选的工作区任务与观察时间。
 // [OUTPUT]: 工作接续简报、待审批状态、宿主启动摘要与来源核对状态。
 // [POS]: 只读任务和已授权的助手记录。不读取项目配置或装配模型。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

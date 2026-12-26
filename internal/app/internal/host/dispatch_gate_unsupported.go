@@ -3,9 +3,7 @@
 // [INPUT]: 未支持平台上的宿主控制请求。
 // [OUTPUT]: 明确拒绝而非退化为无锁运行。
 // [POS]: 不接本地工作流或侧效应。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package host
 
 import (

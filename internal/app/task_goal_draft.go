@@ -1,9 +1,7 @@
 // [INPUT]: 已全部验收的本地目标交接、候选项上限及每项新的建议预算。
 // [OUTPUT]: 绑定已核验交接及验收证据的子任务简报，不是可执行计划。
 // [POS]: 只读本地事实，无 Provider、创建任务、批准或启动动作。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

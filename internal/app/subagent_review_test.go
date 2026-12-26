@@ -1,6 +1,4 @@
 // subagent_review_test 锁定 AGT-04 Worker/Verifier 分离与集成门禁。
-//
-// Author: fxbin
 package app
 
 import (

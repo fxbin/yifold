@@ -1,5 +1,4 @@
 // Package cli 提供本地技能管理命令，JSON 模式每条记录独占一行。
-// Author: fxbin
 package cli
 
 import (

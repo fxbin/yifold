@@ -1,10 +1,8 @@
 // [INPUT]: 固定 CI 身份、同一操作冻结的非占位摘要与目标、前后任务采样、独立 Run 与 PR/CI 观察。
 // [OUTPUT]: 显示状态；无重试、审批、任务完成或合并能力。
 // [POS]: App 只读状态投影，不持久化，不认证证据来源，不连接控制器。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件仅解释当前一批只读证据，不执行后续操作。
-// Author: fxbin
 package review
 
 import (

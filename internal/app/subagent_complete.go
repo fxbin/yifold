@@ -1,6 +1,5 @@
 // Package app 的子运行终态回写只依据已持久化的子运行状态追加父运行事实。
 // 审批、对账暂停和创建失败都不是完成；回写失败必须由调用方显式上报。
-// Author: fxbin
 package app
 
 import (

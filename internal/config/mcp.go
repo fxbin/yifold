@@ -1,10 +1,8 @@
 // [INPUT]: 显式服务器、传输与凭据引用。
 // [OUTPUT]: 校验执行边界并计算 YiFold 服务器指纹。
 // [POS]: 只解析配置，不连接服务器。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // Package config 定义显式 MCP 客户端的配置、默认值与执行身份。
-// Author: fxbin
 package config
 
 import (

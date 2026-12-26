@@ -1,5 +1,4 @@
 // resume / run 子命令与参数规范化。
-// Author: fxbin
 package cli
 
 import (

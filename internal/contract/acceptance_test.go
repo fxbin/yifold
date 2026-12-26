@@ -1,6 +1,4 @@
 // acceptance_test.go 回归验收合同与证据的校验、摘要和结论公式。
-//
-// Author: fxbin
 package contract
 
 import (

@@ -1,5 +1,4 @@
 // Package tools 统一提供文本内容的稳定摘要。
-// Author: fxbin
 package tools
 
 import (

@@ -1,7 +1,5 @@
 // session_test 覆盖会话 CLI 入口的用法校验与只读投影：list/show/tree 不写
 // 工作区，fork/continue 缺 --from 时失败关闭。
-//
-// Author: fxbin
 package cli
 
 import (

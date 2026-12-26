@@ -1,9 +1,7 @@
 // [INPUT]: 显式 V2 目标交接、精确准备坐标、冻结计划、原私有 Host 控制根。
 // [OUTPUT]: 首个研究波次或显式选择的同宿主后续审查；不代替人工验收或接管。
 // [POS]: 仅固定本机隔离 V2 专用入口，复用真实准备/挂接、原准入和领取门；旧线性路径不变。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

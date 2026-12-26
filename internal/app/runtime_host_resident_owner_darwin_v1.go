@@ -3,9 +3,6 @@
 // [INPUT]: 宿主控制用例提供本机身份核验。原控制范围、实体 Mac 进程、单次宿主选择及已冻结的启动摘要。
 // [OUTPUT]: 稳定私有文件租约、不可变所有者记录及仅观察的新恢复租约。
 // [POS]: 所有者身份和锁是独立观测；不加载 Provider，不启动或重派任务。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
-//
-// Author: fxbin
 package app
 
 import (

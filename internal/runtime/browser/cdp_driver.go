@@ -1,7 +1,6 @@
 // cdp_driver.go 实现 Chrome DevTools Protocol 的最小只读驱动：
 // 连接已有调试端口或拉起 headless Chrome，执行导航、求值与截图。
 // 失败关闭，不开放任意 CDP 方法给模型。
-// Author: fxbin
 package browser
 
 import (

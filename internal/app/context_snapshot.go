@@ -1,10 +1,8 @@
 // [INPUT]: 依赖只读 Run Journal、事件回放和脱敏合同。
 // [OUTPUT]: 提供绑定安全点的活动会话快照预览。
 // [POS]: 从同一提交前缀生成来源锚点和有界上下文。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 活动会话快照服务于用户发起的隔离讨论。
-// Author: fxbin
 package app
 
 import (

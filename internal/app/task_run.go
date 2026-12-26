@@ -3,10 +3,8 @@
 // [POS]: 在 Run 的排他锁内先提交任务绑定，再允许写 Run 创建事实。
 // 冷恢复优先读取 Run 创建事件绑定的合同，旧 Run 使用已核验分配。
 // 已核对绑定的 Run 证据投影由任务详情与 Task Context 共用；新批已完成证据独立冷核，未结算节点阻止普通变更。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件连接任务分配与既有 Run 生命周期。
-// Author: fxbin
 package app
 
 import (

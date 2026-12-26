@@ -1,10 +1,8 @@
 // [INPUT]: 依赖 App 持久任务门面与桌面运行事件通道。
 // [OUTPUT]: 提供任务创建、查询、历史分页、显式变更和执行分配。
 // [POS]: 任务版本与运行证据由 App 校验。桌面只映射请求。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件连接持久任务和桌面控件。
-// Author: fxbin
 package desktop
 
 import (

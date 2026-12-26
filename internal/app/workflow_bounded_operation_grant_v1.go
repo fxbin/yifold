@@ -3,9 +3,6 @@
 // [INPUT]: 未来显式认证的操作者清单 pin、同一原 Host、实际 pending Ask 与独立预授私库。
 // [OUTPUT]: 仅确认或拒绝一次消费/撤销声明；不输出 ports.Approval，不调用 Core、Provider 或工具。
 // [POS]: 当前 schema6 实时审批生产路径不接本适配器；未来需独立版本化实际授权来源及审阅入口。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
-//
-// Author: fxbin
 package app
 
 import (

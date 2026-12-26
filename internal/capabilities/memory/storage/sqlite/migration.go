@@ -1,10 +1,8 @@
 // [INPUT]: 依赖原schema声明与本包查询端口。
 // [OUTPUT]: 提供耐久性配置、迁移及不可变校验和。
 // [POS]: 保持原数据库版本链与拒绝边界。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // Package sqlite 提供能力内的SQLite持久化叶子。
-// Author: fxbin
 package sqlite
 
 import (

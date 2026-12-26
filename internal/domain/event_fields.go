@@ -1,9 +1,7 @@
 // [INPUT]: 事件原始载荷、字段表和版本。
 // [OUTPUT]: JSON 归一化、字段形状及复用校验。
 // [POS]: 不改变哈希编码或解释运行状态。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package domain
 
 import (

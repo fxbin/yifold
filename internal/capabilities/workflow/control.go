@@ -1,10 +1,8 @@
 // [INPUT]: 依赖版本化步骤、在链尝试预算、请求耗尽分类与冻结返工范围。
 // [OUTPUT]: 校验和重放暂停、恢复与返工授权。
 // [POS]: 工作流实例的控制事实；既有运行授权仍由应用层装配。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件定义工作流的有界控制规则。
-// Author: fxbin
 package workflow
 
 import (

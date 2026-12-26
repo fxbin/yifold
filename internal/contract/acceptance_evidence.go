@@ -1,8 +1,6 @@
 // acceptance_evidence.go 定义通用验收证据：主体、生产者、来源与逐标准结论。
 // 证据只保存状态与身份，不携带命令输出、凭据或路径；它引用 Journal 事件，
 // 不替代 Journal 成为运行事实源。
-//
-// Author: fxbin
 package contract
 
 import (

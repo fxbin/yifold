@@ -1,9 +1,7 @@
 // [INPUT]: 已解析工作区、调度登记库与独占分页边界。
 // [OUTPUT]: 在同一读取快照中返回经过解码验证的有界登记页。
 // [POS]: 只读调度目录，不创建数据库、不保存授权、不写入领取。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package sqlite
 
 import (

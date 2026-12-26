@@ -1,9 +1,7 @@
 // [INPUT]: 原生任务中心当前工作区、显式目标及有序子计划的冻结修订。
 // [OUTPUT]: 仅在内存返回由 App 复核的标准交接 JSON，不授予执行、审批或验收。
 // [POS]: 原生专属；无状态根覆盖，不新增业务记录或导出文件；复用 App 的 SQLite 只读查询。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package desktop
 
 import (

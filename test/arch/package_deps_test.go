@@ -1,7 +1,6 @@
 // [INPUT]: go list 生产依赖、Studio 全平台源码导入与精确层级登记。
 // [OUTPUT]: 提供生产依赖与能力单元守卫。
 // [POS]: 编码、个人助手工作台与个人资料能力独立。存储叶子仅依赖本能力。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // Package arch_test 提供 YiFold 的包依赖守卫：按生产 import 边检查，
 // 阻止 Core、合同层、Runtime、配置层与 Studio 之间新增越层引用。
@@ -21,7 +20,6 @@
 // 新增越层边、未登记分层的新包、以及例外消失后未同步删除，都会让本测试失败。
 //
 // 本文件只做静态依赖检查，不修改生产代码，也不进入任何构建产物。
-// Author: fxbin
 package arch_test
 
 import (

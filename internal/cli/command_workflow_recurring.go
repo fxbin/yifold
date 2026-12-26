@@ -1,9 +1,7 @@
 // [INPUT]: 操作者选择的周期 ID、精确配方、有限时窗、可选每时隙上限与显式顺序约束。
 // [OUTPUT]: 单独的周期提议及可撤销确认，或全部时隙的冷读结果。
 // [POS]: 复用 App 审阅与持久状态，不运行或安装调度宿主。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package cli
 
 import (

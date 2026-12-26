@@ -1,9 +1,7 @@
 // [INPUT]: 独立会话的 SQLite 只读快照和冻结制品。
 // [OUTPUT]: 按前驱关系排列的问答与会话目录。
 // [POS]: 不加载当前配置和凭据。损坏、分叉或混入其他宿主时拒绝投影。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

@@ -3,7 +3,6 @@
 // [INPUT]: 显式本地提交、独立私有状态、普通任务和原审阅锚。
 // [OUTPUT]: 只读本地双检查准入及明确的普通任务创建/计划保存。
 // [POS]: 本地基线只进入双检查合同，不写入通用计划，不授予执行或验收权限。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 package app
 
 import (

@@ -1,6 +1,5 @@
 // open_location.go 实现「打开位置」多目标探测与启动：Finder/终端/IDE/终端模拟器。
 // 路径解析与 OpenInEditor 同边界；目标缺失则列表不含该项，不伪造。
-// Author: fxbin
 package desktop
 
 import (

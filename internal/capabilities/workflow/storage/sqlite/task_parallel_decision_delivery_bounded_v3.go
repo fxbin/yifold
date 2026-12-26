@@ -1,9 +1,6 @@
 // [INPUT]: 同一 workflow.db、冻结定义原始字节、独立 schema7 决策交付事件及精确链头。
 // [OUTPUT]: 原子领取/派发事实 CAS、全工作区跨世代排重与独立冷读归属；不证明实际 HTTP 或 Run。
 // [POS]: 不启动、不授权、不恢复、不迁移旧库；未知提交保留原尝试，绝不重放。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
-//
-// Author: fxbin
 package sqlite
 
 import (

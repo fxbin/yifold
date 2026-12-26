@@ -1,8 +1,6 @@
 // [INPUT]: 用户明确选择的 schema7 非密钥冻结启动包与可信原生 App 桥。
 // [OUTPUT]: 独立审阅、实际原生同意请求、取消、撤销及显式回执查询。
 // [POS]: 同意清单不启动；专属运行与验收由独立面板显式处理，不接普通控制、不提交认证布尔值。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
-// Author: fxbin
 import {useEffect,useRef,useState} from "react";
 import {desktop} from "../desktop/client";
 import type {BoundedConsentView,NativeBoundedConsentChoiceRequest} from "../desktop/types";

@@ -2,8 +2,6 @@
  * [INPUT]: 已展示的时隙、固定草案和显式模拟结果。
  * [OUTPUT]: 依赖阻断或待人工的虚拟结果，不记录任何实际执行。
  * [POS]: 不提供人工结果选项，不启动任务。
- * [PROTOCOL]: Update this header on change, then check AGENTS.md
- * Author: fxbin
  */
 import { useState } from "react";
 import { desktop } from "../desktop/client";

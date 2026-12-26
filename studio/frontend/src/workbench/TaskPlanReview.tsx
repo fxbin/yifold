@@ -2,8 +2,6 @@
  * [INPUT]: 任务中心已确认的工作区、Task ID 和修订。
  * [OUTPUT]: 展示确定性计划、验收项和冻结限额；预算变更需重新核验，保存只记录已审草案，并保留在途保存与准备身份。
  * [POS]: 保存仅写草案，不调用 Provider、不启动运行。
- * [PROTOCOL]: Update this header on change, then check AGENTS.md
- * Author: fxbin
  */
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import PlannerCandidateReview from "./PlannerCandidateReview";

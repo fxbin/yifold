@@ -1,6 +1,4 @@
 // message_inbox_test 锁定消息投递、Drain 与上下文格式化。
-//
-// Author: fxbin
 package agent
 
 import "testing"

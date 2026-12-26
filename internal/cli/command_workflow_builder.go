@@ -1,9 +1,7 @@
 // [INPUT]: 操作者明确给出的精确需求和本地候选。
 // [OUTPUT]: 只读流程图提示或经确认冻结的草案版本，周期建议不代表授权。
 // [POS]: 只读审阅或保存草案版本，不调用模型、不保存可执行定义或运行。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package cli
 
 import (

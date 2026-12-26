@@ -1,9 +1,7 @@
 // [INPUT]: 经 App 读取工作流合同。操作者另行点击续跑，提交所选登记与已确认的独立摘要。
 // [OUTPUT]: 既有桌面运行事件和工作流事实，不代替人工验收。
 // [POS]: 复用桌面控制器，实际执行仅调用 App 的有界续跑，不连接等待器。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package desktop
 
 import (

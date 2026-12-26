@@ -1,9 +1,6 @@
 // [INPUT]: Linux 内核发布的系统启动 ID 与当前 PID 命名空间。
 // [OUTPUT]: 提供当前系统启动和命名空间的组合材料。
 // [POS]: 获取失败时保留未知，不读取工作区或用户配置。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
-//
-// Author: fxbin
 package processowner
 
 import (

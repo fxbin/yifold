@@ -1,6 +1,5 @@
 // subagent_resume.go 实现 AGT-05 取消恢复与预算汇总：重开从事件重建子状态
 // 且不重复派发；共享预算按子身份去重计费；保留资源清理证据。
-// Author: fxbin
 package app
 
 import (

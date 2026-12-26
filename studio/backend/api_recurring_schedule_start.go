@@ -1,9 +1,7 @@
 // [INPUT]: 经 App 读取工作流合同。当前工作区、已确认周期、源任务与单独的精确首启审阅。
 // [OUTPUT]: 同进程前台控制回执，不替代时隙或 Run Journal 事实。
 // [POS]: 复用桌面生命周期与运行事件，不安装后台服务或补跑。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package desktop
 
 import (

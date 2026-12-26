@@ -1,6 +1,4 @@
 // task_evidence_test.go 回归任务证据投影：零变更验收字段被接受，绑定漂移被拒绝。
-//
-// Author: fxbin
 package app
 
 import (

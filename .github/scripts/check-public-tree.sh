@@ -2,7 +2,6 @@
 # [INPUT]: 完整索引、DevProof 决策文件规则与个人路径模式。
 # [OUTPUT]: 本地材料、私有配置、日志或个人桌面路径入库时返回失败。
 # [POS]: 提交前和 CI 共用。仅报告类别，不打印路径或正文。
-# [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"

@@ -1,6 +1,4 @@
 // dangerous_command_test 锁定危险命令识别与 bypass 拒绝。
-//
-// Author: fxbin
 package policy
 
 import "testing"

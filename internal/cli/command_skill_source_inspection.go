@@ -1,9 +1,7 @@
 // [INPUT]: 单个显式技能源目录，可选内容包覆盖对照、观察覆盖门或有界文本资源合同。
 // [OUTPUT]: 源包声明与规模，或覆盖和文本核验聚合；不返回文件名称、路径或正文。
 // [POS]: 离线作者预检，不授予安装或激活权限，不接收审计或配置参数。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package cli
 
 import (

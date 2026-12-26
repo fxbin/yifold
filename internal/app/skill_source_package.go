@@ -1,9 +1,7 @@
 // [INPUT]: 同一显式目录里的原生技能与声明式内容包；两种读取视图分别重新打开规范源路径。
 // [OUTPUT]: 精确路径、资源摘要和包名的覆盖观察，只含计数和标记，不披露内容或路径。
 // [POS]: 独立非原子观察的本地作者对照，不持有共同固定句柄或互认安装、运行权限。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

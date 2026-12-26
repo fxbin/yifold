@@ -1,7 +1,6 @@
 // [INPUT]: 固定日期和多轮已核验回复。
 // [OUTPUT]: 校验能力开关、截断边界和会话顺序。
 // [POS]: 只验证纯函数，不访问环境。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package assistant
 

@@ -3,7 +3,6 @@
 // [INPUT]: 既有私有证据锁及回执文件身份。
 // [OUTPUT]: 仅复用本机严格已存在锁，拒绝非私有/硬链接证据句柄。
 // [POS]: 独立 V2 关闭证据；不创建锁、不授权执行。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 package app
 
 import (

@@ -1,9 +1,7 @@
 // [INPUT]: 有限时窗、明确的已冻结草案/绑定和独立周期摘要。
 // [OUTPUT]: 未来时隙或实际每槽的最小回执。
 // [POS]: 仅运行调用方持有的前台进程，不安装自动化、不启动 Agent。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package cli
 
 import (

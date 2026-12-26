@@ -1,9 +1,7 @@
 // [INPUT]: 一份显式冻结的本地对照计划及其原始文件摘要。
 // [OUTPUT]: 案例摘要索引与两臂空白表，一份可独立填写的臂声明，或普通整表或指定单臂仍待人工填写的位置。
 // [POS]: 带外离线制表，不读取案例、评估器、经验正文或任务状态。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package benchmark
 
 import (

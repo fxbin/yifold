@@ -1,7 +1,6 @@
 /**
  * 用量与成本观测面板：从当前项目返回的未归档 Run 目录按批读取证据，汇总已记录 Token 用量，未知与确实为空分开。
  * 严格遵守无可靠渠道报价不伪造账单的契约，费用缺失时诚实显示为未知。
- * Author: fxbin
  */
 import { useEffect, useState } from "react";
 import { desktop } from "../desktop/client";

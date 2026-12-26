@@ -1,10 +1,8 @@
 // [INPUT]: 依赖跨会话任务合同、SQLite 存储与工作区排他锁。
 // [OUTPUT]: 提供可选显式 Issue 来源的任务创建、查询、进度、暂停、恢复、取消与显式验收。
 // [POS]: 应用门面核验关联运行或工作流报告。最小配置不打开任务库。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件装配持久任务生命周期。
-// Author: fxbin
 package app
 
 import (

@@ -2,12 +2,10 @@
  * [INPUT]: 依赖标准时间与显式运行能力标记。
  * [OUTPUT]: 提供 Scheduler、触发配置、只读判断与内存记录。
  * [POS]: 能力的未接线调度合同；不启动 Run 或宿主 cron。
- * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 // schedule.go 实现 WFL-06 定时触发与错过执行管理：明确唤醒/休眠/错过/并发/
 // 权限/预算/取消合同；可配置、暂停、查看下次触发与真实记录；不借用未授权
 // 宿主 cron；无运行支持时显式阻塞。
-// Author: fxbin
 package workflow
 
 import (

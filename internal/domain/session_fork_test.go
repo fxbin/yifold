@@ -1,7 +1,5 @@
 // session_fork_test 覆盖跨会话分支锚点的事件契约与回放投影：fork_source 与
 // prev_run_id 互斥、锚点字段完整、Replay 如实投影来源。
-//
-// Author: fxbin
 package domain
 
 import (

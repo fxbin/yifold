@@ -1,9 +1,7 @@
 // [INPUT]: 已预约的前台双根排练和其中一根实际结束的本机文本结果。
 // [OUTPUT]: 绑定原预约的逐根摘要回执，不持久化正文、不证明整波完成。
 // [POS]: 与既有双根预约共用私有账本；仅作观察，不参与派发及人审。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

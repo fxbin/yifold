@@ -1,10 +1,8 @@
 // [INPUT]: 明确选择的工作区、状态根、任务准备绑定及可选目标交接。
 // [OUTPUT]: 原任务运行结果或只读预检的请求限额；显式记录时只传入启动摘要，不签发宿主执行令牌。
 // [POS]: 单次同步调用，沿用原工作区、工作流与 Run 锁、请求配额、审批和人工验收。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件收窄独立手动宿主可接受的首启范围。
-// Author: fxbin
 package app
 
 import (

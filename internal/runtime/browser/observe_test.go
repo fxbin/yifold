@@ -1,6 +1,4 @@
 // observe_test 锁定 BRW-03 观察时效与元素绑定。
-//
-// Author: fxbin
 package browser
 
 import (

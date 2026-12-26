@@ -1,10 +1,8 @@
 // [INPUT]: 共享授权收紧候选与已求出的基础决定。
 // [OUTPUT]: 提供ToolConstraint端口和强制只收紧的求值。
 // [POS]: 基础门禁的扩展边界；不识别具体能力规则。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // Package policy 实现副作用授权与不可放宽的约束。
-// Author: fxbin
 package policy
 
 import (

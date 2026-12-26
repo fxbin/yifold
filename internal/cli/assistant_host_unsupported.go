@@ -3,9 +3,7 @@
 // [INPUT]: 不支持独立会话的平台。
 // [OUTPUT]: 后台启动拒绝。
 // [POS]: 前台 watch 仍可显式使用。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package cli
 
 import (

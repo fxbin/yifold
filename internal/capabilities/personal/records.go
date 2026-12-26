@@ -1,10 +1,8 @@
 // [INPUT]: 用户录入的意愿、案例、信号、反例和日程。
 // [OUTPUT]: 可撤回的个人记忆以及本地日历、待办和提醒视图。
 // [POS]: 纯数据规则。持久化与授权由宿主负责。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // Package personal 提供个人资料与只读日程能力。
-// Author: fxbin
 package personal
 
 import (

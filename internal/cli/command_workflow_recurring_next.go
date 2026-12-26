@@ -1,9 +1,7 @@
 // [INPUT]: 操作者明确选择的现有周期 ID、工作区与状态目录。
 // [OUTPUT]: 首个未验收时隙和同作用域的只读检查建议，或整段已验收事实。
 // [POS]: 只读状态展示，不打印确认摘要，不派发任务或推断运行许可。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package cli
 
 import (

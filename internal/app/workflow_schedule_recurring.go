@@ -1,9 +1,7 @@
 // [INPUT]: 同工作区已审阅且未启动的任务配方、有限 UTC 周期、可选顺序策略、独立时隙限额及明确确认。
 // [OUTPUT]: 可审阅、可撤销的周期约定，不创建 Task、领取或 Run。
 // [POS]: 与一次性回执分离；不接受绑定 Issue 的计划。同工作区锁内检查锚点后记录。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

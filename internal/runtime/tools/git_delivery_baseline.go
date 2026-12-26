@@ -1,10 +1,8 @@
 // [INPUT]: 由调用方独立确认的完整基线提交地址和未物化受保护路径的本地副本。
 // [OUTPUT]: 有界可见观察及排除清单摘要，不输出被排除的路径或正文。
 // [POS]: 只核对本次基线，不证明历史运行、远端身份或授权。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件在运行前独立核对基线，不接受从候选反推的父提交。
-// Author: fxbin
 package tools
 
 import (

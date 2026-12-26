@@ -1,10 +1,8 @@
 // [INPUT]: 依赖持久任务应用门面、运行身份及任务与周期共用的请求上限解析。
 // [OUTPUT]: 暴露任务定义、会话分配、自主推进、可选请求上限、验收报告、显式 Issue 来源、公开 Issue 观察与计划来源核对、离线检出观测和只读候选核对，及按显式清单预览、准备、续跑或验收确切的当前项，并只读复核下一项及本地多路首启准入。
 // [POS]: CLI 仅提交显式修订和身份。状态与证据来自应用层。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件提供持久任务入口。
-// Author: fxbin
 package cli
 
 import (

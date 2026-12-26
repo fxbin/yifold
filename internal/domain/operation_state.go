@@ -1,9 +1,7 @@
 // [INPUT]: 运行投影中的操作记录、审批与执行身份。
 // [OUTPUT]: 待决操作状态与已启动操作查询。
 // [POS]: 不将进程标识视为活性证据。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package domain
 
 import (

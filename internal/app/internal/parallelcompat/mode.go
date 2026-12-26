@@ -1,10 +1,8 @@
 // [INPUT]: 工作流保留前缀、各代原始制品及第二项的创建事实。
 // [OUTPUT]: 选择已有的回放协议，或拒绝损坏及混合的输入。
 // [POS]: 仅选择读取路径。完整性复核与写入仍由工作流存储负责。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // Package parallelcompat 隔离普通双根、批次第一项和第二项的回放边界。
-// Author: fxbin
 package parallelcompat
 
 import (

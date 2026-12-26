@@ -1,9 +1,6 @@
 // [INPUT]: 原 schema6 已挂接 Task、原 schema7 证据及明确独立人工接受。
 // [OUTPUT]: 专属 schema7 Task4 和原 Task3 语义复核，拒绝通用完成。
 // [POS]: App 验证真实证据，SQLite 单次 CAS；不授予执行权限。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
-//
-// Author: fxbin
 package task
 
 import (

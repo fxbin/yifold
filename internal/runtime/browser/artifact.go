@@ -1,6 +1,5 @@
 // Package browser 的截图工件与交互回放：工件与 run/操作关联、脱敏有界；
 // 回放默认只读，重执行需新的授权与当前状态检查。
-// Author: fxbin
 package browser
 
 import (

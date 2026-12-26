@@ -1,10 +1,8 @@
 // [INPUT]: 当前工作区、已审阅计划版本、配置指纹与明确的定时规则。
 // [OUTPUT]: 新建或查询停用的调度登记，不产生执行绑定。
 // [POS]: App 核验同一工作区的审阅锚点并连接独立登记库。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件不调用工作流调度器或模型。
-// Author: fxbin
 package app
 
 import (

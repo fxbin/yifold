@@ -1,9 +1,7 @@
 // [INPUT]: 已验收任务的显式版本及标准或完整来源文件、案例清单、三个类型的本地输入文件。
 // [OUTPUT]: 可原样交给比较器的冻结计划字节和精确摘要，不复制输入内容。
 // [POS]: 带外只读准备；不执行两臂，不写入任务状态或记忆。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package benchmark
 
 import (

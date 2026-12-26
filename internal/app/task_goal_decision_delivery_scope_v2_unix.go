@@ -3,9 +3,6 @@
 // [INPUT]: 原明确合成任务、冻结直连 Provider 及本阶段私有工作区状态。
 // [OUTPUT]: 完整原私有路径、所有者/inode、空目录或唯一准确标记核验。
 // [POS]: 不读取密钥，不执行，不授予权限；只 Darwin 原 Seatbelt 路径。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
-//
-// Author: fxbin
 package app
 
 import (

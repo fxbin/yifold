@@ -1,9 +1,7 @@
 // [INPUT]: 明确选择的已验收任务、修订、通过标准及本地候选保留期。
 // [OUTPUT]: 通过标准的共享来源锚与精确审阅凭据；显式确认后仅保存审查 Run 的结构化结果。
 // [POS]: 复用旧模式记忆候选与撤销机制；并行 V2 与专属 Batch 来源不进入旧资格，不驱动模型或晋升。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

@@ -1,10 +1,8 @@
 // [INPUT]: 本地 Git 候选、持久任务的冻结来源及运行标识。
 // [OUTPUT]: 交付样本和稳定的来源摘要。
 // [POS]: 计划与 PR 审阅共用同一字段顺序。此包不读取工作区和网络。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // Package delivery 提供只读交付合同。
-// Author: fxbin
 package delivery
 
 import (

@@ -1,9 +1,7 @@
 // [INPUT]: 运行预设、内置工作台角色或用户显式选择的助手定义。
 // [OUTPUT]: 引擎角色、助手显式授权及受配置约束的只读工具预算。
 // [POS]: App 选择可用端口。配置正文不决定权限和凭据来源。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

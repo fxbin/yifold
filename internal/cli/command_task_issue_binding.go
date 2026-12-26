@@ -1,10 +1,8 @@
 // [INPUT]: 单独提供的 Issue 身份、修订、任务修订、计划摘要和既有候选摘要；可显式加入两个数据库 ID。
 // [OUTPUT]: 离线绑定候选或交付期公开元数据复核结果，不改变原回执。
 // [POS]: 默认离线；仅同时给出两个数据库 ID 和既有候选摘要才请求固定公开仓库。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件提供交付核对的可选 Issue 元数据参数。
-// Author: fxbin
 package cli
 
 import (

@@ -1,7 +1,6 @@
 // [INPUT]: 历史 Journal、授权端口与工具执行绑定。
 // [OUTPUT]: 恢复已知状态，真实模型未确认的尝试不重发。
 // [POS]: Core 恢复入口，不解释传输身份。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package agent
 

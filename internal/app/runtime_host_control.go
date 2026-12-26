@@ -1,9 +1,7 @@
 // [INPUT]: 私有宿主控制目录与已选任务。
 // [OUTPUT]: 保留宿主控制的应用入口及原回执类型。
 // [POS]: 本门面仅转发。目录身份、停止互斥与双读都由 host 核验。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

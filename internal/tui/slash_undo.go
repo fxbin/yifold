@@ -1,6 +1,5 @@
 // slash_undo.go 实现 TUI 命令 /undo：撤销当前草稿输入或最近一次排队项；
 // 不回退事件日志、不改工作区文件。
-// Author: fxbin
 package tui
 
 import "strings"

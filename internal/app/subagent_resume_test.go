@@ -1,6 +1,4 @@
 // subagent_resume_test 锁定 AGT-05 重开不重复派发与预算去重汇总。
-//
-// Author: fxbin
 package app
 
 import (

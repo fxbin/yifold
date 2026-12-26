@@ -1,11 +1,8 @@
 // [INPUT]: Wails 窗口、桌面门面与嵌入的前端资源。
 // [OUTPUT]: YiFold 窗口、原生就绪通知、事件和桌面服务绑定。
 // [POS]: 就绪通知仅决定界面入口。后端独立核对原生构建。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // Package main 提供 YiFold 桌面壳和服务模式。
-//
-// Author: fxbin
 package main
 
 import (

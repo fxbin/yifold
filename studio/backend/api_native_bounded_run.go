@@ -1,9 +1,6 @@
 // [INPUT]: 经 App 读取工作流合同。精确冻结包、当前本机签发和明确启动/停止选择。
 // [OUTPUT]: 同进程单次启动尝试与原宿主冷核回执；不把授权消费等同于实际效果。
 // [POS]: 仅原生受信控制器的原句柄；不恢复授权、不自动重试、不转普通运行。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
-//
-// Author: fxbin
 package desktop
 
 import (

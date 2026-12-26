@@ -1,7 +1,6 @@
 // slash_context_doctor.go 实现 TUI 通用命令 /clear /context /doctor。
 // /clear 仅清屏保留会话链与统计；/context 投影上下文预算配置；/doctor
 // 调用 app.Doctor 只读诊断并展示非敏感摘要。三者不写 Journal、不授予权限。
-// Author: fxbin
 package tui
 
 import (

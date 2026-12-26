@@ -1,9 +1,6 @@
 // [INPUT]: 独立明确合成 Goal/Task、原已审定义及新世代有界模式。
 // [OUTPUT]: 专属准备和真实 Created 后唯一 Task 挂接；无模型、工具或接受授权。
 // [POS]: 仅独立 schema7 与 Task schema6；原 schema1–5 和工作流1–6 保持不变。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
-//
-// Author: fxbin
 package app
 
 import (

@@ -1,8 +1,6 @@
 //go:build darwin || linux
 
 // sync_unix.go 在 Unix 平台同步目录元数据，使原子重命名后的制品可靠落盘。
-//
-// Author: fxbin
 package artifact
 
 import (

@@ -1,5 +1,4 @@
 // subagent_journal_test 使用真实 Journal 锁定序号、可回放性与失败关闭。
-// Author: fxbin
 package app
 
 import (

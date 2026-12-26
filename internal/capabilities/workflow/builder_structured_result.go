@@ -1,9 +1,7 @@
 // [INPUT]: 双方约定的合成摘要 JSON，不接收动作、命令或动态 schema。
 // [OUTPUT]: 有界规范报告，仅作为下游数据，拒绝多义或无效响应。
 // [POS]: 单纯验证，不发请求、不接受工具、不把字段内容解释为指令。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package workflow
 
 import (

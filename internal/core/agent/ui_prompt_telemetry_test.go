@@ -1,6 +1,4 @@
 // ui_prompt_telemetry_test 锁定活跃/等待阶段记录与时长统计。
-//
-// Author: fxbin
 package agent
 
 import (

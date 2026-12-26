@@ -1,9 +1,7 @@
 // [INPUT]: 当前有效的独立周期确认、显式槽位与仍未运行的原配方。
 // [OUTPUT]: 唯一持久领取、不继承 Issue 来源的独立 Task 和计划；限额任务首写即绑定，不暴露未授权中间态。
 // [POS]: 同工作区锁内复核顺序策略并先领取，再写 Task；中断后仅冷读，不重领，冷读与顺序门共用单槽验收依据。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

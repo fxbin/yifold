@@ -1,7 +1,6 @@
 // [INPUT]: 本地 HTTP 服务、能力组合与真实 Journal。
 // [OUTPUT]: 验证协议、声明漂移及冷恢复安全合同。
 // [POS]: MCP 适配器端到端回归，保留原安全断言。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package mcpclient
 

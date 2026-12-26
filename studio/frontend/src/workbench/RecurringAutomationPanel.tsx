@@ -2,8 +2,6 @@
  * [INPUT]: 当前已审阅配方、可选冻结草案与用户填写的有限周期。
  * [OUTPUT]: 手动查询的等待提示、已核验时隙和精确的确认、撤销状态。
  * [POS]: 独立确认实际前台启动，不启后台服务，不替代运行事实。
- * [PROTOCOL]: Update this header on change, then check AGENTS.md
- * Author: fxbin
  */
 import { useEffect, useRef, useState } from "react";
 import { desktop } from "../desktop/client";

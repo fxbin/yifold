@@ -2,8 +2,6 @@
  * [INPUT]: 当前主 Run、用户选择的已关闭范围及明确确认。
  * [OUTPUT]: 只读边界和排队回执，不承诺已执行或节省量。
  * [POS]: 不改历史，不绕过 App 的安全点与精确锚点校验。
- * [PROTOCOL]: Update this header on change, then check AGENTS.md
- * Author: fxbin
  */
 import { useEffect, useRef, useState } from "react";
 import { desktop } from "../desktop/client";

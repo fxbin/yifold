@@ -1,6 +1,4 @@
 // finding_validation_test.go 回归 Finding 程序核验的保守规则与去重。
-//
-// Author: fxbin
 package app
 
 import (

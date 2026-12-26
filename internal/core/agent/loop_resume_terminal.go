@@ -1,8 +1,6 @@
 // [INPUT]: 已持久化的模型响应、轮次与副作用事件。
 // [OUTPUT]: 按同轮次证据补齐缺失终态，保留空截断失败原因。
 // [POS]: 冷恢复失败关闭，不重写已有终态。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
-// Author: fxbin
 package agent
 
 import (

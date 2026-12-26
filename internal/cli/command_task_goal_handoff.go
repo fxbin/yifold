@@ -1,9 +1,7 @@
 // [INPUT]: 显式本地作用域、目标清单或上次导出的交接文件。
 // [OUTPUT]: 可重定向到新文件的初始或刷新交接 JSON，或当前已重核的只读续查结果、逐项进度、单项只读准入及按需前驱记忆对照、单项差异、经摘要重核的复验清单及显式完整旧前缀来源核验、可显式设门的标准覆盖、绑定位置、显式首启参数清单或后续计划锚点观察。
 // [POS]: 不写文件、不创建绑定或运行，拒绝缺少显式作用域或空记忆选择、空重核锚点的调用。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package cli
 
 import (

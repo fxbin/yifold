@@ -1,9 +1,7 @@
 // [INPUT]: 专属试点物理请求的 HTTP 回调与上下文。
 // [OUTPUT]: 不含正文和地址的连接阶段、超时和关闭证据。
 // [POS]: 不持有发送端口，不能发起模型调用或更改结算。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package pilot
 
 import (

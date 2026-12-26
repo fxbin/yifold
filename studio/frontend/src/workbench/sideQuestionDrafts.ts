@@ -2,8 +2,6 @@
  * [INPUT]: 窗口内按上下文选择的旁路问题文本，以及现有宿主动作回执。
  * [OUTPUT]: 有界的本窗口未发送草稿，完成时仅清同一未变快照。
  * [POS]: 不写存储、不启动任务；关窗口后丢弃。
- * [PROTOCOL]: Update this header on change, then check AGENTS.md
- * Author: fxbin
  */
 import type { RunHistoryView, SideDiscussionJob } from "../desktop/types";
 

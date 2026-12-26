@@ -1,7 +1,6 @@
 // [INPUT]: 依赖Boot实际装配与生产导入库存。
 // [OUTPUT]: 提供资源释放和组合根依赖回归。
 // [POS]: 应用装配测试，旧Memory适配器归属已删除。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package app
 

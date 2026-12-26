@@ -1,9 +1,6 @@
 // [INPUT]: App 限定配置校验。明确选中的新 schema7 原已审交接、准入配置与 Task1 定位。
 // [OUTPUT]: 只读准备审阅、唯一 Task2 CAS、原冻结启动包及冷核回执。
 // [POS]: 原生专属；不请求模型、凭据、Host 或认证，不恢复历史授权。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
-//
-// Author: fxbin
 package desktop
 
 import (

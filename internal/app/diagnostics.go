@@ -1,7 +1,6 @@
 // [INPUT]: 依赖配置、记忆及遥测能力与只读环境探测。
 // [OUTPUT]: 提供 Doctor 报告和预设工具组合。测试与语言诊断共用已装配的执行配置。
 // [POS]: 应用装配门面，保持工具规格顺序、隔离宿主禁用工作区工具和只读诊断。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // Package app 装配面向 CLI 的 YiFold 运行、恢复与诊断用例。
 package app

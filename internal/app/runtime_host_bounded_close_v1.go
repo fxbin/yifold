@@ -1,9 +1,6 @@
 // [INPUT]: 已核对的原生限定工作流私有 Host 与新鲜有界关闭上下文。
 // [OUTPUT]: 在原 dispatch gate 内独占关闭回执，和同一把锁的停止请求互斥。
 // [POS]: 不创建或替换锁；失败不能确认关闭，不写 Task/Workflow 或授权。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
-//
-// Author: fxbin
 package app
 
 import (

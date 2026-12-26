@@ -1,7 +1,6 @@
 // [INPUT]: 原 V2 成功研究来源、确切待交接 Writer 及明确非授权提案。
 // [OUTPUT]: 有界规范问题、提案与追加替代事件及独立纯重放。
 // [POS]: 不改变 V2/schema3/schema4；形状不证明 Journal，不消费、派发、验收或授权。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package workflow
 

@@ -1,6 +1,5 @@
 // archive_preview.go 提供 ZIP 归档只读条目预览：列举文件名、大小与压缩比，
 // 不解压内容、不跟随符号链接；用于对话中引用归档结构。
-// Author: fxbin
 package tools
 
 import (

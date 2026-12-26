@@ -1,10 +1,8 @@
 // [INPUT]: 依赖来源资格、候选合同与当前事务。
 // [OUTPUT]: 提供显式创建、拒绝、作废和到期。
 // [POS]: 候选、冷却与审计作为一份写集提交。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // Package sqlite 提供能力内的SQLite持久化叶子。
-// Author: fxbin
 package sqlite
 
 import (

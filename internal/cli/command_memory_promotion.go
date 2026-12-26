@@ -1,5 +1,4 @@
 // 晋升、沙箱激活与遥测。
-// Author: fxbin
 package cli
 
 import (

@@ -1,5 +1,4 @@
 // session_title.go 生成会话标题时选择最低档模型变体，降低命名成本。
-// Author: fxbin
 package app
 
 import "strings"

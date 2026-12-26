@@ -1,9 +1,6 @@
 // [INPUT]: 已解析的工作区目标、语言诊断器和装配的执行边界。
 // [OUTPUT]: 返回可定位的诊断项。诊断器未运行或异常时返回失败。
 // [POS]: 复用 ExecRunner 的 HOME、只读挂载和终止处理。诊断器禁止联网安装。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
-//
-// Author: fxbin
 package tools
 
 import (

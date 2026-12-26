@@ -2,8 +2,6 @@
  * [INPUT]: 用户明确提供的任务目标、自由文本或已配置检查 ID。
  * [OUTPUT]: 单次创建回执；仅在当前目录回读确认身份后提供定位。
  * [POS]: 不创建运行、不保存计划、不执行验证或重新提交未知结果。
- * [PROTOCOL]: Update this header on change, then check AGENTS.md
- * Author: fxbin
  */
 import { useEffect, useRef, useState } from "react";
 import { desktop } from "../desktop/client";

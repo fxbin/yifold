@@ -3,7 +3,6 @@
 // [INPUT]: 无远端的合成 Git 与独立临时 Task 状态。
 // [OUTPUT]: 本地源绑定、原普通计划保存、拒绝跨模式/漂移及只读预览的回归。
 // [POS]: 不运行双检查、容器、模型或真实项目，不宣称验收。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 package app
 
 import (

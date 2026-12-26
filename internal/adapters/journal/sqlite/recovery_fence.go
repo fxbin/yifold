@@ -1,7 +1,6 @@
 // [INPUT]: 同一 Run Journal 的确切进程操作、链头及原人工对账事件。
 // [OUTPUT]: 隔离评审的操作代次；不是启动、重派、对账或接管授权。
 // [POS]: 使用原 runs.db 的独立表和现有写事务，不接入普通事件追加和运行入口。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 package sqlite
 
 import (

@@ -1,7 +1,6 @@
 // [INPUT]: 模型消息及本次尝试的剩余输出额度。
 // [OUTPUT]: openaicompat 协议流，按应用层策略限制发送次数。
 // [POS]: 只转换协议，不创建运行或分配新的预算。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package openaicompat
 

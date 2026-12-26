@@ -1,10 +1,8 @@
 // [INPUT]: 依赖运行标识、固定 GitHub 仓库身份与共享脱敏合同。
 // [OUTPUT]: 提供任务生命周期、独立版本的可选 Issue 创建来源、分配、工作流绑定与完成证据锚点。
 // [POS]: 定义任务事实；新批准备、挂接与验收形态冷读严格校验，不改变旧 Task schema。应用层交叉核验 Run Journal 与工作流证据。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // Package task 定义持久任务生命周期。
-// Author: fxbin
 package task
 
 import (

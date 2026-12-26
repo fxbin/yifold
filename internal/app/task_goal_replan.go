@@ -1,9 +1,7 @@
 // [INPUT]: 旧目标交接和操作者明确选择的替换后缀或下一批缺项计划、固定修订的候选子任务合同。
 // [OUTPUT]: 保留已核验前缀的冻结清单，待推批次最多 8 项，累计不超过目标合同上限；普通重排保持范围，整批验收后可显式补入未覆盖标准。
 // [POS]: 只读规划，不写任务和工作流，不变更审批，不绕开待对账工作。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

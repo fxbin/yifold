@@ -1,6 +1,5 @@
 // catalog_sync.go 实现 MCP 目录同步与失效处理：周期刷新目录快照，
 // 检测漂移并标记失效工具；不自动重放工具调用。
-// Author: fxbin
 package mcpclient
 
 import (

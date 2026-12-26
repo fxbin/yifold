@@ -1,5 +1,4 @@
 // benchmark、评测集冻结与只读经验对照（支持观测或直接回填，汇总、可选双向错误统计及逐案查看）。
-// Author: fxbin
 package cli
 
 import (

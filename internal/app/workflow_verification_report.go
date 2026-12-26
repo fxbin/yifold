@@ -1,10 +1,8 @@
 // [INPUT]: 冻结验收合同、已绑定的程序与独立验证事实。
 // [OUTPUT]: 可持久化的验证范围、覆盖清单、发现与验收结论；V2 可另绑定真实双根来源。
 // [POS]: 从已核验的 Run 证据纯投影报告，不写 Journal 或授予权限。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件组合工作流的验收报告。
-// Author: fxbin
 package app
 
 import (

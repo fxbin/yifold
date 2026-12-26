@@ -1,9 +1,6 @@
 // [INPUT]: 冻结的独立任务计划、显式隔离执行绑定、原始 schema7 事件与定义制品。
 // [OUTPUT]: 决策来源、唯一领取/派发、实际 Run 声明的严格无副作用投影。
 // [POS]: 仅领域；不读取真实 Journal/HTTP/Task，不创建 Run 或确认批准；仅到独立审查，人工门永不自动推进。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
-//
-// Author: fxbin
 package workflow
 
 import (

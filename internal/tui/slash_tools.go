@@ -1,5 +1,4 @@
 // slash_tools.go 实现 TUI 命令 /tools：只读展示内置工具面与副作用分类。
-// Author: fxbin
 package tui
 
 import "fmt"

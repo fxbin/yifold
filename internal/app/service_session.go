@@ -1,10 +1,8 @@
 // [INPUT]: Journal 回放、会话锚点与可选命令存活观测。
 // [OUTPUT]: 分隔助手、旁路和普通会话，校验会话链和分支锚点，提供历史视图及分支前情。
 // [POS]: 会话归属只由持久化事件决定。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 会话链校验与树投影。
-// Author: fxbin
 package app
 
 import (

@@ -1,7 +1,6 @@
 // [INPUT]: 真实固定注册表与只记录本地动作的目录替身。
 // [OUTPUT]: 验证模型投影优先级、名称边界和同源目录状态。
 // [POS]: MCP 提供器组合回归，基础 Runtime 不持有协议夹具。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package mcp_test
 

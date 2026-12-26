@@ -1,9 +1,7 @@
 // [INPUT]: 宿主控制用例提供本机身份核验。原普通 Goal 已验收交接、独立冻结 B 子任务与新限额、显式审阅选择。
 // [OUTPUT]: 一次严格限定的准备及首启尝试、不可覆盖领取回执和原任务冷读。
 // [POS]: 不移交原审批或记忆，不自动审批、恢复、重试、验收或派发其它任务。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

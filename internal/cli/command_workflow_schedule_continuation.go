@@ -1,9 +1,7 @@
 // [INPUT]: 调度登记、用户指定截止时刻及显式审阅摘要。
 // [OUTPUT]: 续推审阅、确认、撤销及分开的显式续推入口。
 // [POS]: CLI 与首步授权入口分开。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package cli
 
 import (

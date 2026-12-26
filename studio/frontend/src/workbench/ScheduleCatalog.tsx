@@ -2,8 +2,6 @@
  * [INPUT]: 当前工作区与显式打开或翻页操作。
  * [OUTPUT]: 展示冻结调度登记，区分加载、无登记和读取失败。
  * [POS]: 工作流页只读入口，不提交确认或运行操作。
- * [PROTOCOL]: Update this header on change, then check AGENTS.md
- * Author: fxbin
  */
 import { useEffect, useState } from "react";
 import ScheduleDetail from "./ScheduleDetail";

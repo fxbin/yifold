@@ -1,14 +1,11 @@
 // [INPUT]: 用户选择、目录与显式凭据。
 // [OUTPUT]: 首跑配置和单次发送的探测结果。
 // [POS]: 向导只保存凭据引用，探测发送意图独立持久化。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件实现首跑配置的应用层服务：把模型配置语义（目录预填、零期望实测
 // 探测、能力硬性校验、最小 YAML 生成与回读自证）从 CLI 向导提取为纯应用
 // 层，供 CLI、TUI 与未来 GUI 复用。密钥永不落盘——服务只生成引用环境变
 // 量名的配置；目录与探测依赖可注入，交互问答与文案呈现仍属调用方。
-//
-// Author: fxbin
 package app
 
 import (

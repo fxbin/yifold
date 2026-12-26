@@ -1,10 +1,8 @@
 // [INPUT]: 已校验的同工作区 Run Journal，以及可选分页上界。
 // [OUTPUT]: 已关闭模型轮次的元数据和精确事件锚点，正文不出现在目录中。
 // [POS]: App 只读投影，为选择性上下文提供可复核的来源。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 会话轮次目录不发送模型请求或修改运行事件。
-// Author: fxbin
 package app
 
 import (

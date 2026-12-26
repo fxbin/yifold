@@ -2,8 +2,6 @@
 // 可选观测工具链身份。默认值描述 plain 构建；otelc flavor 由构建脚本经
 // -ldflags 在同一源码上注入。遥测端点与认证永远只从环境读取，本包不得承载
 // 任何端点、密钥或路径值。
-//
-// Author: fxbin
 package buildinfo
 
 import (

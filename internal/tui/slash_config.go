@@ -1,6 +1,5 @@
 // slash_config.go 实现 TUI 命令 /config：只读展示当前生效配置摘要
 // （模型、协议、预算、上下文、只读模式）；不写配置文件。
-// Author: fxbin
 package tui
 
 import (

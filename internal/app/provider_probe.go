@@ -1,12 +1,9 @@
 // [INPUT]: 有效配置与显式状态目录。
 // [OUTPUT]: 共享两程输出上限、带独立发送回执的模型准入证据。
 // [POS]: 普通探测不复用专属试点的准入或权限。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // provider_probe.go 把 Provider 合同探测的适配器装配与证据落盘收口到应用层，
 // CLI/TUI 只消费非敏感结论，不再直接构造协议客户端。
-//
-// Author: fxbin
 package app
 
 import (

@@ -1,9 +1,7 @@
 // [INPUT]: 模型发送回执目录、精确草案修订、命名 Provider、独立确认和启动标识。
 // [OUTPUT]: 受限 Worker 的版本化工作流以及可冷读的人审门。
 // [POS]: 复用现有 Workflow 与 Run；不注册为通用定义或周期任务。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

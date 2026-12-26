@@ -1,6 +1,4 @@
 // acceptance_evaluation_test.go 回归多级验收结论的保守判定。
-//
-// Author: fxbin
 package contract
 
 import "testing"

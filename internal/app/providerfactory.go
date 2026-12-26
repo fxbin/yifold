@@ -1,10 +1,8 @@
 // [INPUT]: 已核验的配置、宿主限定的凭据来源及模型发送目录。
 // [OUTPUT]: 内置四协议客户端，禁止自动重试和重定向。
 // [POS]: 普通发送经独占意图，专属试点仍由专用传输核验。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // Provider 构造工厂：按协议装配适配器与能力卡；新通过审阅高输出由独立显式工厂校验。
-// Author: fxbin
 package app
 
 import (

@@ -1,7 +1,6 @@
 // project_instructions.go 定义项目规约快照的纯数据合同：类型、容量、顺序、
 // 脱敏与摘要校验，以及从内容寻址制品只读回放的入口；文件系统发现留在 Runtime。
 // 本合同不访问当前工作区，也不解释正文命令。
-// Author: fxbin
 package contract
 
 import (
@@ -19,7 +18,9 @@ import (
 
 // 项目指令在新运行中完整冻结；容量不足时拒绝启动，禁止截断规范正文。
 const (
-	ProjectInstructionsVersion          = 2
+	ProjectInstructionsVersion          = 3
+	ProjectInstructionsEagerVersion     = 2
+	ProjectInstructionsMaxSourceBytes   = 512 * 1024
 	projectInstructionsLegacyVersion    = 1
 	ProjectInstructionsMaxBytes         = 32 * 1024
 	ProjectInstructionsMaxDocuments     = 128
@@ -52,12 +53,13 @@ type ProjectInstructions struct {
 
 // Validate 校验历史快照的版本、来源作用域、完整正文、容量和确定性顺序，不访问当前工作区。
 func (snapshot ProjectInstructions) Validate() error {
-	if snapshot.Version != ProjectInstructionsVersion && snapshot.Version != projectInstructionsLegacyVersion || len(snapshot.Documents) > ProjectInstructionsMaxDocuments {
+	if snapshot.Version < projectInstructionsLegacyVersion || snapshot.Version > ProjectInstructionsVersion || len(snapshot.Documents) > ProjectInstructionsMaxDocuments {
 		return errors.New("invalid project instructions snapshot version or document count")
 	}
 	contentBytes := 0
+	scopeBytes := make(map[string]int)
 	for index, document := range snapshot.Documents {
-		if document.Source != "" && (snapshot.Version != ProjectInstructionsVersion || document.Source != ProjectInstructionUser || document.Path != ProjectInstructionsFilename) {
+		if document.Source != "" && (snapshot.Version < ProjectInstructionsEagerVersion || document.Source != ProjectInstructionUser || document.Path != ProjectInstructionsFilename) {
 			return errors.New("invalid project instructions snapshot source")
 		}
 		if !ValidProjectInstructionPath(document.Path) || document.Scope != path.Dir(document.Path) {
@@ -73,7 +75,20 @@ func (snapshot ProjectInstructions) Validate() error {
 			return errors.New("project instructions snapshot digest mismatch")
 		}
 		contentBytes += len(document.Content)
-		if contentBytes > ProjectInstructionsMaxBytes {
+		if snapshot.Version == ProjectInstructionsVersion {
+			// 同一目录链上的所有约束必须能一起注入。兄弟目录只共用冻结容量。
+			scopeBytes[document.Scope] += len(document.Content)
+			size := 0
+			for dir := document.Scope; ; dir = path.Dir(dir) {
+				size += scopeBytes[dir]
+				if dir == "." {
+					break
+				}
+			}
+			if size > ProjectInstructionsMaxBytes || contentBytes > ProjectInstructionsMaxSourceBytes {
+				return errors.New("project instructions exceed scope or snapshot budget")
+			}
+		} else if contentBytes > ProjectInstructionsMaxBytes {
 			return errors.New("project instructions snapshot exceeds combined byte limit")
 		}
 	}

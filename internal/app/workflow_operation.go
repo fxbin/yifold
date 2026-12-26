@@ -1,10 +1,8 @@
 // [INPUT]: 依赖当前工作流尝试、Run 审批及副作用控制。
 // [OUTPUT]: 将精确审批和对账委托给绑定 Run。审批过期时返回稳定错误。
 // [POS]: 工作流只校验关联与操作身份，不解释工具授权。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件连接工作流节点与 Run 的人工决定。
-// Author: fxbin
 package app
 
 import (

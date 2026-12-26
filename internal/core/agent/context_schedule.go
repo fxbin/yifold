@@ -1,10 +1,8 @@
 // [INPUT]: 当前 Run 的已提交压缩意图、配置和安全点的输入估算。
 // [OUTPUT]: 单一确定性选择；计算本身不加载制品、不写日志或调用模型。
 // [POS]: 保持手动范围优先，自动计划不越过已保护的中段。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 安全点的确定性上下文调度决策。
-// Author: fxbin
 package agent
 
 import (

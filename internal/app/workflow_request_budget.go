@@ -1,10 +1,8 @@
 // [INPUT]: 依赖任务授权、可选周期绑定、冻结定义、工作流重放与各尝试的 Run Journal。
 // [OUTPUT]: 在工作区排他锁内为前台 Worker 和独立审查装配统一请求准入限制。
 // [POS]: App 核验跨 Run 历史，Core 在每次新请求前核验本 Run 已准入次数。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件限制逻辑模型请求，不推算费用、Token 或底层 HTTP 重试。
-// Author: fxbin
 package app
 
 import (

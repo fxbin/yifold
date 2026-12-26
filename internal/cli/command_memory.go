@@ -1,5 +1,4 @@
 // memory 系列子命令，包含已验收任务的显式证据捕获。
-// Author: fxbin
 package cli
 
 import (

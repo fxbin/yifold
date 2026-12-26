@@ -1,9 +1,7 @@
 // [INPUT]: 真实独立批次第一项投影、原冻结制品及 Run Journal。
 // [OUTPUT]: 只读精确反向归属、冻结目标及类型分离的私有 ledger 桥；旧世代保留原编码。
 // [POS]: 不创建运行、审批或授权；实际请求必须由专属协调器及原租约约束。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

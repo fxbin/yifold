@@ -1,10 +1,8 @@
 // [INPUT]: 显式工作区和 Run ID；可选原操作 ID、启动事件哈希和期望 Run 链头。
 // [OUTPUT]: 分开显示 Run 持久阶段、工作流归属、操作活性及只读恢复证据。
 // [POS]: 复用只读 Journal 和工作流归属核对，不运行或改变状态。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件仅包装现有的运行观察，不启用独立宿主。
-// Author: fxbin
 package app
 
 import (

@@ -1,10 +1,8 @@
 // [INPUT]: 已持久化合并事件、制品库与当前安全点。
 // [OUTPUT]: 唯一消费选定资料，并把同一正文纳入模型上下文。
 // [POS]: Core 消费入口。活动运行与冷恢复使用同一消息前缀。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 用户选择的旁路资料在轮次之间领取。
-// Author: fxbin
 package agent
 
 import (

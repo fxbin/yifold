@@ -2,8 +2,6 @@
  * [INPUT]: 生成绑定与传输 DTO。
  * [OUTPUT]: 仅在原生端读取个人清单。统一调用工作台宿主方法，包括显式目标交接查询与持久任务创建。
  * [POS]: 组件通过此处连接 App 和事件出口。
- * [PROTOCOL]: Update this header on change, then check AGENTS.md
- * Author: fxbin
  */
 import { Bindings as DesktopAPI, bridgeMode } from "./wails-api";
 import type {

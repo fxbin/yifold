@@ -1,9 +1,7 @@
 // [INPUT]: 工作区、状态目录及一次已明确启动的有限 Agent 周期 ID。
 // [OUTPUT]: 按持久化确认、退出、领取和 Workflow/Run 核对的时隙状态；领取标识不代表已启动。
 // [POS]: 只读冷查，不读 Provider 配置、不派发、不推测前台进程或验收结果。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

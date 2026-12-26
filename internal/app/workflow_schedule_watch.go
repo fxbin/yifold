@@ -1,9 +1,7 @@
 // [INPUT]: 显式工作区、状态根、一个调度登记和有界观察时长。
 // [OUTPUT]: 第一个不再等待的只读观察，或正常取消、超时与读取错误。
 // [POS]: 与前台派发分离，不接执行器，不保存定时器或启动宿主服务。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

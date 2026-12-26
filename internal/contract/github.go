@@ -1,9 +1,7 @@
 // [INPUT]: 发布者独立核对的公开仓库全名、仓库编号和 CI 工作流编号。
 // [OUTPUT]: 提供 Issue 来源与 PR 复核共享的固定身份。
 // [POS]: 零值表示尚未绑定。禁止从待核验材料或运行环境推断身份。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package contract
 
 const (

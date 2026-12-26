@@ -1,7 +1,5 @@
 // client_test 覆盖 Anthropic Messages 合同：文本流、工具参数增量拼接、工具
 // 结果往返、usage、停止原因、错误分类与思考块失败关闭。
-//
-// Author: fxbin
 package anthropicmessages
 
 import (

@@ -3,7 +3,6 @@
 // [INPUT]: DevProof 本地证据目录。全新私有 V2 夹具、进程内确定性测试 Provider、显式审阅选择。
 // [OUTPUT]: 实际成功双根 Journal 上的 Q/D1/D2 持久链、冷进程复查及失败关闭。
 // [POS]: 不接网络/真实模型，不创建真实用户批准或消费、派发、Task 完成。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package app
 

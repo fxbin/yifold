@@ -1,9 +1,7 @@
 // [INPUT]: 交接文件与操作者明确确认的清单摘要、子任务、计划摘要、配置指纹及可选前驱记忆审阅摘要。
 // [OUTPUT]: 当前下一项的单任务绑定，或重新打开原交接后可供显式首启的参数；不创建 Run 或工作流实例。
 // [POS]: 未挂接判定与目标进度共用；在既有工作区写锁中重验有序前缀后走已有单任务准备路径，不移动或自动运行下一项。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

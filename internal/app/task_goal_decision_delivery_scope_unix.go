@@ -3,9 +3,6 @@
 // [INPUT]: 原明确合成任务、直连 Provider 审阅及已存在私有状态目录。
 // [OUTPUT]: 保留原严格路径、所有者和 inode 身份核验。
 // [POS]: 专属平台边界；不读取密钥、不执行或授予权限。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
-//
-// Author: fxbin
 package app
 
 import (

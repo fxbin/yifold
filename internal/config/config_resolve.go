@@ -1,10 +1,8 @@
 // [INPUT]: 安全默认值、配置文件与显式覆盖。
 // [OUTPUT]: 按优先级解析配置及其来源。
 // [POS]: 解析入口区分用户可选预设和应用专用预设。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 配置解析：Provider/预算覆盖、Profile 与环境/CLI 合成。
-// Author: fxbin
 package config
 
 import (

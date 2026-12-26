@@ -3,9 +3,7 @@
 // [INPUT]: 精确本机原工作区、状态目录、显式配置、领取标识及其计划摘要。
 // [OUTPUT]: 有界双读的原领取与历史两检查结算状态，不返回参数或输出正文。
 // [POS]: 只读观察；不装配模型、不查询 Docker、不判断活性、不授权验收或恢复。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

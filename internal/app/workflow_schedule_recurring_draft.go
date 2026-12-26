@@ -1,9 +1,7 @@
 // [INPUT]: 同工作区冻结草案锚点和已有独立审阅的周期配方。
 // [OUTPUT]: 固定线性阶段的兼容检查，不解释或执行草案文字。
 // [POS]: 周期范围预览、确认、领取与启动前共用；没有独立授权或执行入口。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

@@ -1,10 +1,8 @@
 // [INPUT]: 宿主检查点提示。已校验日志、前缀检查点和已持久化的区间回执。
 // [OUTPUT]: 可重复验证的消息范围覆盖规则。
 // [POS]: 不修改事件；保留区间内的用户指令、验证、Pin 和其它控制事实。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 区间压缩的模型消息回放。
-// Author: fxbin
 package agent
 
 import (
@@ -142,6 +140,8 @@ func (loop *Loop) compactSelectedRange(ctx context.Context, projection *domain.R
 		if err != nil {
 			return nil, err
 		}
+		// 后续投影会切换目录规约，必须先记录被选区间自己的历史起点。
+		historyStart := len(loop.contextMessages(input.Task, loop.PriorContext, ""))
 		placeholder, err := loop.rebuildMessagesWithRange(events, input.Task, false, checkpoint, through, overlay)
 		if err != nil {
 			return nil, err
@@ -151,8 +151,7 @@ func (loop *Loop) compactSelectedRange(ctx context.Context, projection *domain.R
 		if loop.ContextMaxSummaryBytes > 0 {
 			budget = min(budget, loop.ContextMaxSummaryBytes)
 		}
-		overlay.summary = loop.summarizeHistory(selected, budget, loop.contextInventoryBudgetPercent(),
-			len(loop.contextMessages(input.Task, loop.PriorContext, "")))
+		overlay.summary = loop.summarizeHistory(selected, budget, loop.contextInventoryBudgetPercent(), historyStart)
 		if overlay.summary == "" {
 			return current, loop.skipManualCompaction(ctx, projection, input, request)
 		}

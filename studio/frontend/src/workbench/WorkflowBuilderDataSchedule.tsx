@@ -2,8 +2,6 @@
  * [INPUT]: 精确草案与用户同意提供的文本、周期 ID 和有限时窗。
  * [OUTPUT]: 总时窗预检、独立周期预览与前台启动请求，不把请求当作执行成功。
  * [POS]: 只在 Studio 进程存活时等待，不安装、不补跑。
- * [PROTOCOL]: Update this header on change, then check AGENTS.md
- * Author: fxbin
  */
 import { useRef, useState } from "react";
 import { desktop } from "../desktop/client";

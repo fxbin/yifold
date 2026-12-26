@@ -1,6 +1,5 @@
 // session_identity.go 定义模型请求附带的会话/父会话身份，供适配层作为
 // 请求元数据或头部发送；不含密钥，仅作追踪与父子关联。
-// Author: fxbin
 package ports
 
 // SessionIdentity 是模型请求的会话追踪标识。

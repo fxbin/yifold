@@ -1,10 +1,8 @@
 // [INPUT]: 依赖 App 实例门面和运行事件。旧模板由定义适配器导入。
 // [OUTPUT]: 提供实例启动、控制回执与统一桌面事件。
 // [POS]: 控制器拥有桌面任务寿命。实例步骤和授权状态由 App 推进。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件将统一工作流门面接入桌面事件通道。
-// Author: fxbin
 package desktop
 
 import (

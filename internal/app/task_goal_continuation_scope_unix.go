@@ -3,9 +3,7 @@
 // [INPUT]: 宿主控制用例提供本机身份核验。当前原物理控制目录。
 // [OUTPUT]: 不透明的目录实体摘要。
 // [POS]: 仅审阅本机身份，不授予权限。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

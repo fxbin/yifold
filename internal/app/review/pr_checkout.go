@@ -1,10 +1,8 @@
 // [INPUT]: 外部冻结的 PR 检出锚点和同次尝试的四份 GitHub 制品；共享两版的锚点、声明和归档检查。
 // [OUTPUT]: 仅返回未认证的检出元数据一致性观测或稳定错误码。
 // [POS]: 纯内存比对，不联网、不落地、不认证来源、不授予验收或合并权限。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件核对四个作业声明的检出身份，不推断实际执行情况。
-// Author: fxbin
 package review
 
 import (

@@ -1,9 +1,6 @@
 // [INPUT]: 原普通本地任务、确切显式独立 schema5 执行绑定与下一修订。
 // [OUTPUT]: 仅一次准备 schema1→3 与一次原创建后的专属挂接，不允许普通迁移。
 // [POS]: 纯 Task 领域；调用方在原锁内核验真实计划、Host 和实例。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
-//
-// Author: fxbin
 package task
 
 import (

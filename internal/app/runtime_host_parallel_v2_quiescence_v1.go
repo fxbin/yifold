@@ -1,9 +1,7 @@
 // [INPUT]: 宿主控制用例提供本机身份核验。新明确 roots-only V2 隔离首启的原真实 Task/Goal/Run 和私有控制根。
 // [OUTPUT]: 成功研究波次静止与正常回调关闭的两份只读证据；不签发下一波权限。
 // [POS]: 不改变 V2 账本或预算，不恢复、不派发后续节点；证据绝非 Host generation 权限。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

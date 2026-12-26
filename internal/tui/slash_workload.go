@@ -1,10 +1,8 @@
 // [INPUT]: 依赖 App 的持久任务、工作流和已提交 Run 事件。
 // [OUTPUT]: 展示跨会话状态。转交明确选择的定义修订与审批身份。
 // [POS]: 控制台薄入口。前台执行沿用运行取消与事件通道。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件接线跨会话工作负载命令。
-// Author: fxbin
 package tui
 
 import (

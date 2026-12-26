@@ -7,9 +7,6 @@
 // [INPUT]: 当前进程的临时目录、平台的固定临时根与沙箱自建根、工作区根。
 // [OUTPUT]: 受控 HOME 目录与环境条目，或失败关闭的错误。
 // [POS]: 只选择位置、创建和删除自己拥有的临时目录；不读取、不继承宿主 HOME。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
-//
-// Author: fxbin
 package tools
 
 import (

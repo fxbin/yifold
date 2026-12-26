@@ -1,7 +1,6 @@
 /**
  * Agent 能力治理面板：统一展示 Skills、MCP、记忆、Hooks、命令与项目规约。
  * 配置源与运行事实仍由 Go 端管理；原生作用域才提供技能管理，保留共享只读门禁。
- * Author: fxbin
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { desktop } from "../desktop/client";

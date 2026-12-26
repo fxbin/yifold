@@ -1,10 +1,8 @@
 // [INPUT]: 主 Run、同一工作区、查询、可选来源筛选及绑定 Run 的游标。
 // [OUTPUT]: 最近同一续链的可见历史短片段、来源及有记录的答复轮次。
 // [POS]: 只沿 PrevRunID，不跨 fork/旁路；不把搜索结果注入模型。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 当前会话有限前驱链的历史搜索。
-// Author: fxbin
 package app
 
 import (

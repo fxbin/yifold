@@ -2,7 +2,6 @@
 
 // exec_env_refs_test.go 锁定 env_refs 的解析合同：命令可以只带 env_refs 而不带 env，
 // 引用的取值进入命令环境；引用缺失、名称不合规或没有解析器时按参数错误拒绝。
-// Author: fxbin
 package tools
 
 import (

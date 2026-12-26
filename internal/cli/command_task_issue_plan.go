@@ -1,10 +1,8 @@
 // [INPUT]: 独立提供的任务与模板修订、审阅摘要、完整 Issue 来源和显式本地范围。
 // [OUTPUT]: 仅报告元数据与已保存计划一致、已过期或无法核对；不回显来源或路径。
 // [POS]: 只读复核，不改变 plan-ready、执行准入或人工验收。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件提供已保存计划的公开 Issue 来源复核入口。
-// Author: fxbin
 package cli
 
 import (

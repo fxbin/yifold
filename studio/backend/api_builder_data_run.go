@@ -1,9 +1,7 @@
 // [INPUT]: 经 App 读取工作流合同。显式工作区、冻结草案、文本绑定及独立运行确认。
 // [OUTPUT]: 实际文本运算结果，或用户明确选择的最小回执摘要。
 // [POS]: 不启动 Agent、工具或排期，不读取工作区文本。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package desktop
 
 import (

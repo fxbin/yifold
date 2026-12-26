@@ -1,7 +1,6 @@
 // [INPUT]: 用户隔离资料、结构化模型替身和真实任务存储。
 // [OUTPUT]: 验证证据边界、依赖顺序、重复派发保护和用户确认立项。
 // [POS]: 通过两次独立的 Service.Run 及 SQLite Journal 复核跨角色交接。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package app
 

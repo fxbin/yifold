@@ -1,9 +1,7 @@
 // [INPUT]: 单批最多 8 项；显式工作区、目标修订、有序子计划双修订及显式映射或精确合同匹配模式。
 // [OUTPUT]: 从本地已保存计划生成 next-preview 兼容清单，不承诺运行准入。
 // [POS]: 只读复用任务和定义制品，不写清单、创建绑定、分配运行或代替验收。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

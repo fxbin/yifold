@@ -1,10 +1,8 @@
 // [INPUT]: 桌面已选主 Run、明确查询、同会话范围选择及来源游标。
 // [OUTPUT]: 已脱敏的可见历史短片段，带精确来源。
 // [POS]: 仅桥接 App 的读侧；结果不作为 steering 或模型输入。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 桌面历史召回的只读桥接。
-// Author: fxbin
 package desktop
 
 import (

@@ -1,6 +1,4 @@
 // Package agent 的探索清单仅从配对成功回执生成，保留历史范围而不复制源码。
-//
-// Author: fxbin
 package agent
 
 import (

@@ -1,10 +1,8 @@
 // [INPUT]: 依赖快照、Run 服务、工作区身份和 Provider 准入。
 // [OUTPUT]: 旁路讨论生命周期和隔离宿主共用的预算及准入边界。
 // [POS]: 旁路使用独立状态根和锁。来源只在首次启动时读取。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 旁路讨论复用 Agent Loop，以无工具预设运行。
-// Author: fxbin
 package app
 
 import (

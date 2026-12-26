@@ -1,5 +1,4 @@
 // Package skills 将已成功激活的历史技能内容投影为只读上下文，不执行技能。
-// Author: fxbin
 package skills
 
 import (

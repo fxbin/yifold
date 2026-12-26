@@ -1,10 +1,8 @@
 // [INPUT]: 主 Run 的手动压缩请求和在安全点写入的结果。
 // [OUTPUT]: 关联且幂等的压缩状态；历史事件不删除。
 // [POS]: Journal 中的请求自身不是压缩成功证据。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 手动压缩的请求与回执合同。
-// Author: fxbin
 package domain
 
 import (

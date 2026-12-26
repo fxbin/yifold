@@ -1,5 +1,4 @@
 // Package tools 提供声明式提示模板：显式参数、锁定摘要、不执行 shell 插值。
-// Author: fxbin
 package tools
 
 import (

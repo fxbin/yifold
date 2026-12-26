@@ -1,9 +1,7 @@
 // [INPUT]: 单一前台调用、两个独立确认摘要及可重载的工作区。
 // [OUTPUT]: 唯一新领取的首步及限定两步续跑，最终保留人工门。
 // [POS]: 不注册服务、不恢复旧领取、不写事后授权，撤销在实际绑定前复核。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

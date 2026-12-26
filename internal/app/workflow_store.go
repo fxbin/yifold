@@ -2,10 +2,8 @@
  * [INPUT]: 依赖workflow SQLite 叶子、制品与状态根。
  * [OUTPUT]: 提供工作流存储打开、追加及事件链读取。
  * [POS]: 应用存储连接；不更改事件编码、迁移或链头 CAS。
- * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 // Package app 连接工作流能力与既有运行入口。
-// Author: fxbin
 package app
 
 import (

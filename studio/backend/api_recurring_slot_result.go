@@ -1,9 +1,7 @@
 // [INPUT]: 当前工作区、所选源任务、系列和时隙编号。
 // [OUTPUT]: 经核验的领取与工作流阶段，不呈现授权摘要或运行控制。
 // [POS]: 仅冷读 App 持久事实，未知不能被解释为成功或可补跑。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package desktop
 
 import (

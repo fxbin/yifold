@@ -1,7 +1,6 @@
 // 运行展示词表：把同一运行事实在 CLI、TUI 与桌面桥接上的说法收敛到一处。
 // 词表与事件 schema、payloadSchemas 和哈希链解耦：它只读取已回放出的阶段、
 // 可信判定与操作标识，不新增也不改写任何事件字段。
-// Author: fxbin
 package contract
 
 // RunPhase 是运行阶段的封闭枚举。取值与 domain 投影对外暴露的阶段词表一一

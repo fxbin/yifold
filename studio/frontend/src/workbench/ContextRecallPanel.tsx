@@ -2,8 +2,6 @@
  * [INPUT]: 用户选择的主 Run、明确关键词与查询范围。
  * [OUTPUT]: 脱敏历史片段、本页来源筛选和可展开的事件锚点；翻页失败保留当前已核验页，成功时接续仍在翻页按钮上的焦点。
  * [POS]: 证据面板中的显式搜索，不会将片段发送给模型。
- * [PROTOCOL]: Update this header on change, then check AGENTS.md
- * Author: fxbin
  */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { desktop } from "../desktop/client";

@@ -1,9 +1,7 @@
 // [INPUT]: 精确确认的只读工作流候选、显式草案 ID 和预期历史版本。
 // [OUTPUT]: 单独冻结的草案版本，只有人工审阅用途。
 // [POS]: 不保存为可运行 Definition，不派发，不读取需求原文历史。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

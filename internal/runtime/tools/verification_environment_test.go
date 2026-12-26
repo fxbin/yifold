@@ -3,7 +3,6 @@
 // verification_environment_test.go 锁定固定验证命令启动前的环境核对：验证命令拿不到
 // 可用的主目录时不启动并返回可诊断的错误；显式 HOME 与 Docker 后端照常放行，但显式
 // 设置成空值等于没有主目录；同一配置下普通命令的行为不变。
-// Author: fxbin
 package tools
 
 import (

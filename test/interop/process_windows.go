@@ -2,8 +2,6 @@
 
 // process_windows.go 在 Windows 平台以 Job Object 管理受控子进程。Windows 无
 // Unix 信号；任意中断阶段都对 Job 整体强制终止，不伪造优雅退出语义。
-//
-// Author: fxbin
 package interop
 
 import (

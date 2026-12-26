@@ -1,5 +1,4 @@
 // 中断操作/缺失终态的确定性修复。
-// Author: fxbin
 package agent
 
 import (

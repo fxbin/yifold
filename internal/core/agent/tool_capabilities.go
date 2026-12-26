@@ -1,10 +1,8 @@
 // [INPUT]: 可选授权执行端口与不透明执行绑定。
 // [OUTPUT]: 传递绑定并拒绝向普通执行降级。
 // [POS]: Core 不识别协议名称，缺必需端口时失败关闭。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // tool_capabilities.go 定义可选授权执行边界，不识别协议名称。
-// Author: fxbin
 package agent
 
 import (

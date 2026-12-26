@@ -1,6 +1,4 @@
 // 本文件在应用层解析 Provider 凭据来源，不把密钥写入配置或进程环境。
-//
-// Author: fxbin
 package app
 
 import (

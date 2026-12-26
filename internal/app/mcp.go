@@ -1,5 +1,4 @@
 // Package app 提供 MCP 配置与本机认证用例，业务工具调用仍由 Agent 执行。
-// Author: fxbin
 package app
 
 import (

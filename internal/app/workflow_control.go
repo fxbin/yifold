@@ -1,10 +1,8 @@
 // [INPUT]: 依赖实例链头、返工规则与 Run 控制用例。
 // [OUTPUT]: 提供持久暂停、继续、取消、返工及对账入口。
 // [POS]: 变更绑定实例链头。Run 对账、终止和批准沿用原应用入口。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件装配版本化工作流的控制用例。
-// Author: fxbin
 package app
 
 import (

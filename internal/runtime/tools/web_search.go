@@ -1,6 +1,5 @@
 // web_search.go 实受限网页搜索工具：仅 http/https 查询接口，限制结果数与
 // 超时；网络副作用归类为 Process，需经 Policy 与审批。
-// Author: fxbin
 package tools
 
 import (

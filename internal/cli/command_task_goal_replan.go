@@ -1,9 +1,7 @@
 // [INPUT]: 可重核的旧交接及明确给定的后缀项或按合同匹配的候选项、替换或验收后追加模式、作用域和精确修订。
 // [OUTPUT]: stdout 单个新的交接文件，不在任何状态库登记。
 // [POS]: 只读 CLI，留存文件由操作者选择，不更新原交接。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package cli
 
 import (

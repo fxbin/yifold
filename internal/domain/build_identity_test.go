@@ -1,7 +1,6 @@
 // [INPUT]: 普通和插桩构建的公开事实。
 // [OUTPUT]: 构建身份与固定指纹回归。
 // [POS]: 验证 YiFold 构建域及工具链约束。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package domain
 

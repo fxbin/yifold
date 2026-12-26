@@ -1,6 +1,4 @@
 // retry_state_test 锁定重试状态迁移与并发快照。
-//
-// Author: fxbin
 package provider
 
 import (

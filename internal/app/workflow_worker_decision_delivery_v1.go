@@ -1,7 +1,6 @@
 // [INPUT]: 宿主控制用例提供本机身份核验。专属新模式已审原合成 Task、独立 MiniMax 准入及同一显式 active Host。
 // [OUTPUT]: 两个真实研究 Run、原来源绑定 D1/D2、唯一实际 Writer 原 Ask、独立冷读证据。
 // [POS]: 显式合成试点入口；不授权或执行工具、恢复、尾链、Task/Goal 完成；旧路由不变。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package app
 

@@ -1,10 +1,8 @@
 // [INPUT]: 依赖工作流事实索引、实例重放、可选模型请求限额与当前工作区。
 // [OUTPUT]: 拒绝使用普通界面入口改变版本化工作流尝试。
 // [POS]: UI 通过工作流入口控制绑定 Run。CLI 原运行入口与旧工作流兼容。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件区分独立 Run 和已绑定工作流的尝试。
-// Author: fxbin
 package app
 
 import (

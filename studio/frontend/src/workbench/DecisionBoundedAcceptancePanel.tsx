@@ -1,8 +1,6 @@
 // [INPUT]: 明确原宿主定位和原冻结包。
 // [OUTPUT]: 专属人工报告与显式一次 Task 完成请求；未知回执只冷核。
 // [POS]: 无通用完成、目标推进、Memory 或真实运行入口。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
-// Author: fxbin
 import {useEffect,useRef,useState} from "react";
 import {desktop} from "../desktop/client";
 import type {NativeBoundedAcceptanceView} from "../desktop/types";

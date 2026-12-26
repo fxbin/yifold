@@ -1,9 +1,7 @@
 // [INPUT]: 明确准备后的当前目标交接、原上一批或重排前交接和一个历史标准；首启另要求原任务、实例、修订和精确参考摘要。
 // [OUTPUT]: 非授权参考审阅元数据，或原目标首启的执行视图和退出码。
 // [POS]: 与普通目标首启、准备及人工审批分开；不读取历史正文、不自动选择或启动。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package cli
 
 import (

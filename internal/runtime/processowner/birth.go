@@ -1,9 +1,6 @@
 // [INPUT]: 显式 PID 和同一系统启动范围内的内核进程出生时间。
 // [OUTPUT]: 有界出生身份摘要及保守的存在、缺席、不同主体或未知观察。
 // [POS]: 本机只读探测；进程存在不等同于持有执行租约。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
-//
-// Author: fxbin
 package processowner
 
 import (

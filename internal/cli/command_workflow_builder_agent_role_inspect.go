@@ -1,9 +1,7 @@
 // [INPUT]: 明示工作区、状态目录、冻结草案 ID/修订/摘要及一个角色槽。
 // [OUTPUT]: 单角色只读能力卡；不返回可确认摘要或运行时能力。
 // [POS]: 直接调用既有只读草案路径，不加载配置或模型。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package cli
 
 import (

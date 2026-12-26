@@ -1,9 +1,7 @@
 // [INPUT]: 独立 schema6 实际 Store、真实 Run Journal/制品及同一 Host 租约。
 // [OUTPUT]: 严格原子领取、派发、真实证据与待审查来源；按 Created 原审阅路由及生成上限校验，不放宽可见字节。
 // [POS]: 不借旧工作流身份或通用恢复，不授予审批；观察只使用真实原日志。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

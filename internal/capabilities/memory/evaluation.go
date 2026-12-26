@@ -1,10 +1,8 @@
 // [INPUT]: 依赖规范摘要与候选身份。
 // [OUTPUT]: 提供唯一评测绑定、状态和验证。
 // [POS]: 评测合同保持不可变身份，不启动评测进程。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // Package memory 承载受控记忆能力。
-// Author: fxbin
 package memory
 
 import (

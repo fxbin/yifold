@@ -1,9 +1,6 @@
 // [INPUT]: Darwin 内核提供的 boot session UUID。
 // [OUTPUT]: 提供当前系统启动实例的范围材料。
 // [POS]: macOS 在同一系统启动内使用统一 PID 范围。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
-//
-// Author: fxbin
 package processowner
 
 import (

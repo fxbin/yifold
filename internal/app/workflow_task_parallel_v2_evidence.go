@@ -1,7 +1,6 @@
 // [INPUT]: 实际 Task V2 Run Journal、冻结角色、前序输出与独立验证制品。
 // [OUTPUT]: 确定性的有界共享产物、唯一写入节点的实际输入来源与冷验收报告。
 // [POS]: 不装配模型或工具，不用独立演练作为任务来源，不签发任务权限。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package app
 

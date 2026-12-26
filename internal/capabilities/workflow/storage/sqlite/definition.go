@@ -2,10 +2,8 @@
  * [INPUT]: 依赖定义修订、制品锚点与 SQLite 单语句写入。
  * [OUTPUT]: 提供只追加修订索引、版本比较和旧库只读查询。
  * [POS]: 叶子只保存索引和摘要。应用层校验正文与归属。
- * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 // 本文件为工作流事件库增加独立的定义索引。
-// Author: fxbin
 package sqlite
 
 import (

@@ -1,7 +1,6 @@
 // [INPUT]: 原第二项实际 schema4 账本、冻结来源、独立报告与明确人门。
 // [OUTPUT]: 第二项专属只读人门/完成审阅和原修订唯一 Task 完成 CAS。
 // [POS]: 不批准人门、不启动或调度 Run、不重用第一项验收或终结父 Goal。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package app
 

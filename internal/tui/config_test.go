@@ -1,8 +1,6 @@
 // config_test 覆盖模型配置向导的纯函数与按键状态机：目录建议过滤、密钥环
 // 境变量存在性、确认摘要、建议光标移动、步骤进度与全流程推进。提交与网络
 // 探测属 SetupService 既有测试范围，此处不重复。
-//
-// Author: fxbin
 package tui
 
 import (

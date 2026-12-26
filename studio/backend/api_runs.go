@@ -1,5 +1,4 @@
 // 运行启停、对账与检查接口。
-// Author: fxbin
 package desktop
 
 import (

@@ -1,7 +1,6 @@
 // [INPUT]: 依赖真实候选存储、Journal与来源制品。
 // [OUTPUT]: 提供捕获、精确召回和损坏拒绝回归。
 // [POS]: 跨库来源测试，记忆不决定Run可信状态。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package app
 

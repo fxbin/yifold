@@ -1,9 +1,7 @@
 // [INPUT]: 已冻结的任务配方身份、工作区和有限时间窗口。
 // [OUTPUT]: 只读的精确时隙及独立领取键，不授予或启动执行。
 // [POS]: 不读取时钟或持久状态；由 App 提供已核验的观察时间。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package workflow
 
 import (

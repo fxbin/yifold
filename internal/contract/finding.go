@@ -1,7 +1,5 @@
 // finding.go 定义领域无关的结构化 Finding：验证器提出的待核验发现、复核记录
 // 与状态机。Finding 不是已确认缺陷；通用合同不强制代码路径，定位属领域扩展。
-//
-// Author: fxbin
 package contract
 
 import (

@@ -1,6 +1,5 @@
 // dangerous_command.go 识别危险命令并给出重写提示；在 bypass 权限模式下
 // 仍拒绝，保证无人值守会话不被破坏。只做判定，不执行。
-// Author: fxbin
 package policy
 
 import "strings"

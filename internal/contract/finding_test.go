@@ -1,6 +1,4 @@
 // finding_test.go 回归 Finding 的校验、复核保护与阻塞判定。
-//
-// Author: fxbin
 package contract
 
 import "testing"

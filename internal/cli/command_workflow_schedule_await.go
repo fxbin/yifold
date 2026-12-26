@@ -1,10 +1,8 @@
 // [INPUT]: 已确认登记 ID、确切摘要和显式工作区参数。
 // [OUTPUT]: 前台等待并尝试一次调度首步，JSON 只输出工作流结果。
 // [POS]: CLI 可取消的一次性入口；不安装守护进程。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 授权或查询不会启动此命令。
-// Author: fxbin
 package cli
 
 import (

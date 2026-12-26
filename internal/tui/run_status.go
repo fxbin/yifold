@@ -1,5 +1,4 @@
 // 状态栏、告警与摘要行。
-// Author: fxbin
 package tui
 
 import (

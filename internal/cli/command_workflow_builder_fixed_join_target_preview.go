@@ -1,9 +1,7 @@
 // [INPUT]: 精确本机启动与原固定响应文件、目标草案修订和声明为空的文本根绑定。
 // [OUTPUT]: 原汇合到指定根槽的只读出处核对；不回显文本、绑定或可执行摘要。
 // [POS]: 只能读既有状态及显式文件；不是导入或执行命令。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package cli
 
 import (

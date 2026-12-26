@@ -1,9 +1,7 @@
 // [INPUT]: 选定工作区及已明确启动的周期 ID。
 // [OUTPUT]: 冷读确认的时间范围、领取与真实回执，不推测缺失状态。
 // [POS]: 只读独立周期库，不领取、不恢复执行、不改变人工门。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

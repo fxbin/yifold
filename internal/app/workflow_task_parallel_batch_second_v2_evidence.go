@@ -1,9 +1,6 @@
 // [INPUT]: 兼容层的世代合同。原冻结第二项的四制品原字节、独立 schema4 完整事件声明、明确领取节点。
 // [OUTPUT]: 第二项专属预期 RunLink/Program 媒体、唯一 research-a 前序应用和确定任务字节。
 // [POS]: 纯证据合同；不访问物理状态、保存制品、创建 Run/Task、签发权限或派发。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
-//
-// Author: fxbin
 package app
 
 import (

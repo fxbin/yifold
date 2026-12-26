@@ -1,7 +1,5 @@
 // artifact_store.go 定义 Loop 使用的最小制品能力端口：Core 只依赖合同层的
 // 引用类型与这组方法，由应用层注入 Runtime 的制品存储实现。
-//
-// Author: fxbin
 package agent
 
 import "github.com/fxbin/yifold/internal/contract"

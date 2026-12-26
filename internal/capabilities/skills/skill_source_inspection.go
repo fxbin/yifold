@@ -1,9 +1,7 @@
 // [INPUT]: 操作者显式选择的本地技能源、受限文件视图与可选的精确文本资源键。
 // [OUTPUT]: 逐文件非原子观察的显式声明、兼容解析提示、规模或聚合文本核验，不返回正文、路径或资源内容。
 // [POS]: 独立校验未安装的作者输入，不读注册目录，不授权安装或激活。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package skills
 
 import (

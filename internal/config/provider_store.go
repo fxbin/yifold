@@ -1,5 +1,4 @@
 // Package config 提供命名连接预设的校验与原子管理，CLI 与桌面共用同一写入边界。
-// Author: fxbin
 package config
 
 import (

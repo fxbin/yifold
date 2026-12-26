@@ -1,9 +1,6 @@
 // [INPUT]: 同一次续链校验在工作区锁内读取的 Run Journal。
 // [OUTPUT]: 有界复用当前终态事件，调用方逐处继续核对事实。
 // [POS]: 只读，不影响写入、前情、授权或跨进程快照。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
-//
-// Author: fxbin
 package app
 
 import (

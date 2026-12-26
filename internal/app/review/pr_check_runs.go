@@ -1,10 +1,8 @@
 // [INPUT]: 固定的 YiFold PR、运行、尝试及 PR 两端的提交。
 // [OUTPUT]: 匿名 GitHub 元数据中的作业与检查关联；不认证检出提交、工作流内容或合并资格。
 // [POS]: 只读取固定公开仓库，不读凭据、日志或制品。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件以独立公开检查记录核对作业身份。
-// Author: fxbin
 package review
 
 import (

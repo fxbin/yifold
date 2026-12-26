@@ -1,7 +1,6 @@
 // [INPUT]: 固定工具与通用投影元数据端口。
 // [OUTPUT]: 提供静态规格、指纹和显式认领的模型视图。
 // [POS]: Runtime 基础注册表，不识别高级协议名称。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // Package tools 保存 YiFold 的固定工具与通用结果投影元数据。
 package tools

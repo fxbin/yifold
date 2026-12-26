@@ -1,6 +1,5 @@
 // subagent_review.go 实现 AGT-04 结果审查与集成：Worker 输出与 Verifier
 // 结论分开呈现；差异、证据与冲突可检查；集成动作仍走既有授权链。
-// Author: fxbin
 package app
 
 import (

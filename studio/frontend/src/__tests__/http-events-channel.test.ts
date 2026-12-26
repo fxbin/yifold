@@ -2,7 +2,6 @@
  * [INPUT]: Wails 真实事件模块和 jsdom 的窗口。
  * [OUTPUT]: HTTP 事件订阅与退订、错误负载和演示隔离断言。
  * [POS]: 仅接管本文件内的轮询时钟。保留真实事件派发。
- * [PROTOCOL]: Update this header on change, then check AGENTS.md
  *
  * 事实依据（wails v3.0.0-beta.34 源码核对）：server 构建在 run() 里创建
  * WebSocketBroadcaster 并注册为 wails 事件监听器；HTTP mux 挂 /wails/custom.js

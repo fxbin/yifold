@@ -1,7 +1,6 @@
 // [INPUT]: 合成的类型声明和已知错误的计划 JSON，不读取实际仓库或运行命令。
 // [OUTPUT]: YiFold 双模式规范编码、独立审阅摘要和拒绝回归。
 // [POS]: 纯领域测试；不证明实际沙箱、进程或授权。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package workflow
 

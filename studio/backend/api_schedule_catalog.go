@@ -1,9 +1,7 @@
 // [INPUT]: Studio 当前工作区与只读调度目录页参数。
 // [OUTPUT]: 显示冻结登记摘要，不返回确认摘要或启动能力。
 // [POS]: Studio 桥接复用 App 的作用域与持久状态验证。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package desktop
 
 import (

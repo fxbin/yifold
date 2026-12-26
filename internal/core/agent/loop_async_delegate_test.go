@@ -2,7 +2,6 @@
 // 单写入者门禁：park 等待子完成或 steering、无活跃信号失败关闭、子终态摘要
 // 一次性持久化交付（resume 回放不重复注入）、停靠期间父副作用工具拒绝且
 // 开关关闭时行为不变。
-// Author: fxbin
 package agent
 
 import (

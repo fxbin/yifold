@@ -1,9 +1,7 @@
 // [INPUT]: 验证、审批和操作事件。
 // [OUTPUT]: 完整与未闭合验证记录、操作索引和参数比对。
 // [POS]: 只读历史，不能重派命令。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package agent
 
 import (

@@ -1,9 +1,7 @@
 // [INPUT]: 经 App 读取工作流合同。冻结版本与显式绑定，以及原生宿主独立启用的命名预设。
 // [OUTPUT]: 确切的两条模型消息预览，或独立确认后的同步计算。
 // [POS]: server 与默认服务关闭，不发起任务、不登记调度、不保存原文。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package desktop
 
 import (

@@ -1,7 +1,6 @@
 // [INPUT]: 专属新模式原 Run 提议、已消费的预授事实及来源摘要。
 // [OUTPUT]: 独立审批事件与严格来源/原 Ask 形状校验；不认证用户，不授予执行。
 // [POS]: 新事件只允许专属 schema7 创建媒体，历史 approval_granted 不变。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 package domain
 
 import (

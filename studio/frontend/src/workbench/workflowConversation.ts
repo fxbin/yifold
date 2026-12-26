@@ -3,8 +3,6 @@
  * [OUTPUT]: 对话式工作流意图探测/协议展开、yifold-workflow 草案 JSON 解析与多节点草案校验与实例展示。
  * [POS]: studio/frontend/src/workbench 对话创建/调试/编辑工作流的核心协调模型，不改变后端授权与验证边界。
  *
- * [PROTOCOL]: Update this header on change, then check AGENTS.md
- * Author: fxbin
  */
 import type { WorkflowDefinitionItem, WorkflowInstanceView, WorkflowNodeKind, WorkflowStepSpec } from "../desktop/types";
 

@@ -2,7 +2,6 @@
  * Provider 连接配置、models.dev 级联目录选择、预设管理与三指纹绑定确认准入面板。
  * 采用顶部已保存预设管理表、物理弹簧折叠双栏级联选择器与三阶门禁配置卡片；
  * 具名供应商变更时隔离连接草稿与目录；连接生成、探测回执和准入授权保持三阶严格分离，绝不接受或保存明文密钥。
- * Author: fxbin
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { desktop } from "../desktop/client";

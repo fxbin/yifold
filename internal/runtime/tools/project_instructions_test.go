@@ -1,7 +1,6 @@
 // [INPUT]: 隔离工作区和本地规约。
 // [OUTPUT]: 规约来源与排除断言。
 // [POS]: 阻止本地证据成为项目指令。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package tools
 
@@ -342,5 +341,45 @@ func TestUserProjectInstructionsBoundaries(t *testing.T) {
 				t.Fatalf("optional or confined global source failed: %v", err)
 			}
 		})
+	}
+}
+
+func TestProjectInstructionsSiblingBudgets(t *testing.T) {
+	root := t.TempDir()
+	for _, d := range []string{"a", "b"} {
+		writeProjectInstructionTestFile(t, root, d+"/AGENTS.md", strings.Repeat(d, contract.ProjectInstructionsMaxBytes))
+	}
+	view := projectInstructionsTestWorkspace(t, root)
+	snap, err := LoadProjectInstructions(view)
+	if err != nil || len(snap.Documents) != 2 {
+		t.Fatal("independent scopes", err)
+	}
+	snap.Version = contract.ProjectInstructionsEagerVersion
+	if snap.Validate() == nil {
+		t.Fatal("legacy aggregate limit bypassed")
+	}
+	writeProjectInstructionTestFile(t, root, "a/child/AGENTS.md", "x")
+	if _, err = LoadProjectInstructions(view); err == nil {
+		t.Fatal("ancestor budget bypassed")
+	}
+}
+
+func TestProjectInstructionsAliasReceipts(t *testing.T) {
+	root := t.TempDir()
+	writeProjectInstructionTestFile(t, root, "real/AGENTS.md", "nested")
+	if err := os.Symlink("real", filepath.Join(root, "alias")); err != nil {
+		t.Fatal(err)
+	}
+	ws := projectInstructionsTestWorkspace(t, root)
+	for _, result := range []contract.ToolResult{
+		(ListFiles{Workspace: ws}).Execute(t.Context(), json.RawMessage(`{"path":"alias"}`)),
+		(SearchText{Workspace: ws}).Execute(t.Context(), json.RawMessage(`{"path":"alias","query":"nested"}`)),
+	} {
+		var data struct {
+			Path string `json:"path"`
+		}
+		if !result.OK || json.Unmarshal(result.Data, &data) != nil || data.Path != "real" {
+			t.Fatalf("missing canonical path: %s %s", result.Code, result.Data)
+		}
 	}
 }

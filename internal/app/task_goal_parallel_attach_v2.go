@@ -1,7 +1,6 @@
 // [INPUT]: 原实际 Host 控制身份、精确 V2 交接、已准备的 Task/定义/配置/预算及当前工作区。
 // [OUTPUT]: 确认专属 V2 创建事件后一次 Task 挂接 CAS；不领取、派发或恢复任何 Run。
 // [POS]: 在原工作区写锁内重验全部身份；创建与 Task 库间不宣称原子性，中断必须冷查且绝不补挂或重试。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package app
 

@@ -1,6 +1,4 @@
 // terminal_capability_test 锁定终端能力覆盖与探测优先级。
-//
-// Author: fxbin
 package tools
 
 import "testing"

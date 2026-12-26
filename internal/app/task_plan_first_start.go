@@ -1,9 +1,7 @@
 // [INPUT]: 用户明确发出的首次开始请求、当前任务修订和准备绑定身份；可显式限定目标交接。
 // [OUTPUT]: 目标首启可接回已挂接但未派发的原实例；只有创建记录时给出只读核对命令，不补跑。
 // [POS]: App 在原工作区锁内复核绑定及可选目标前缀；限额周期只认内部领取；独立手动 Host 只允许已准备的有限单任务首次派发。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

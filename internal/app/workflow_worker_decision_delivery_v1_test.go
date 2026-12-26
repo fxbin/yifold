@@ -1,7 +1,6 @@
 // [INPUT]: 纯合成角色、逻辑消息、真实 Anthropic 线协议形状及无网络 RoundTripper。
 // [OUTPUT]: 专属请求/实际正文与物理前置/语义与凭据回显/闭合无重试拒绝分类、标准停止原因/预算边界与零语义/冷派发来源/一次限制的正反例。
 // [POS]: 不运行真正 Provider、工具或任务，不依赖真实配置、密钥或项目。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package app
 

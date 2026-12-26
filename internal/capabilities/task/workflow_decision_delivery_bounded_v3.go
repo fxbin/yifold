@@ -1,9 +1,6 @@
 // [INPUT]: 原普通合成任务、独立有界授权计划和实际 Created 的唯一同意坐标。
 // [OUTPUT]: 专属 Task schema1→6 准备、一次精确挂接，不提供完成、恢复或审批权。
 // [POS]: 纯领域合同；App 认证同意，SQLite 核原 Task 和 Goal 比较。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
-//
-// Author: fxbin
 package task
 
 import (

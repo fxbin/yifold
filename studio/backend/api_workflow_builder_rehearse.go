@@ -1,9 +1,7 @@
 // [INPUT]: 经 App 读取工作流合同。精确排期预览、显式虚拟时间、逐非人工步骤假结果。
 // [OUTPUT]: 所选时间窗口内的模拟状态，不返回领取键。
 // [POS]: 只调用 App 演练，不调用工作流执行或审批。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package desktop
 
 import (

@@ -1,5 +1,4 @@
 // Package mcpclient 通过显式 CLI 登录完成 MCP OAuth 授权码与 PKCE 流程。
-// Author: fxbin
 package mcpclient
 
 import (

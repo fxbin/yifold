@@ -4,7 +4,6 @@
  * 块间未修改上下文按需展开，失败可重试且旧请求失效；词级差异高亮、语法着色及行级审查备注。
  * 所有操作均为只读视图与本地审查元数据，不直接修改工作区。
  *
- * Author: fxbin
  */
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { desktop } from "../desktop/client";

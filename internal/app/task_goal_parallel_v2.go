@@ -1,7 +1,6 @@
 // [INPUT]: 明确 V2 本地目标、全 V2 已保存子计划、顺序前缀和操作者确认的精确审阅锚点。
 // [OUTPUT]: 独立 V2 清单/交接/进度/准入、固定下一项准备绑定及冷定位；不创建实例或 Run。
 // [POS]: 复用原 Goal 顺序核验和 Task 工作区锁/CAS。V1 不接受 V2，V2 不迁移或借用旧计划。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package app
 

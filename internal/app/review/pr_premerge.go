@@ -1,10 +1,8 @@
 // [INPUT]: 共享仓库身份、显式固定的公开 PR、Actions 运行和尝试、两端提交。
 // [OUTPUT]: 仅在合并前的两次采样均匹配时返回原有四项检查关联。
 // [POS]: 匿名只读；不证明过去的检出、原子快照、可合并性或审批。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件核对公开主线、PR、运行及检查套件的同窗关联。
-// Author: fxbin
 package review
 
 import (

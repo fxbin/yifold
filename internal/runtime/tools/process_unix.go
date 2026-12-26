@@ -3,8 +3,6 @@
 // process_unix.go 提供 Unix 平台的进程组配置、整树信号与退出码解析。
 // 进程组取消必须确认整树回收；这些函数只做 OS 层投递，确认由调用方的
 // Wait 有界等待统一判定。
-//
-// Author: fxbin
 package tools
 
 import (

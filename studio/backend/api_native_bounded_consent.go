@@ -1,9 +1,6 @@
 // [INPUT]: 经 App 读取工作流合同。明确原生工作区及非密钥冻结启动包、进程内选定 Host 与独立挑战。
 // [OUTPUT]: 实际本机同意审阅、签发、只读状态和撤销；启动由独立专属入口负责。
 // [POS]: 只使用 App 受信原生控制器；HTTP/server/非 cgo 无入口，前端不提交认证真值。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
-//
-// Author: fxbin
 package desktop
 
 import (

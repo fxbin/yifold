@@ -4,7 +4,6 @@
  * [INPUT]: 依赖既有工作流夹具与实际消费端口。
  * [OUTPUT]: 提供原断言的存储、步骤或入口回归。
  * [POS]: 本模块测试；包归位保持权限、恢复与完整性断言。
- * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 
 // workflow_fault_test.go 锁定工作流执行链在故障窗口下的失败关闭语义：副作用已

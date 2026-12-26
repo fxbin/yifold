@@ -4,7 +4,6 @@
 // [INPUT]: 本机互操作实验与临时工作区。
 // [OUTPUT]: DevProof 私有实验材料。
 // [POS]: 只在显式启用互操作测试时写入。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package interop
 

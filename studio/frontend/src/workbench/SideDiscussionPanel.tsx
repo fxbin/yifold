@@ -2,8 +2,6 @@
  * [INPUT]: 当前工作区、主 Run 身份和桌面旁路门面。
  * [OUTPUT]: 旁路历史、独立运行操作、原文选段和合并回执。
  * [POS]: 伴随工作台的旁路标签。提交使用预览时冻结的身份。
- * [PROTOCOL]: Update this header on change, then check AGENTS.md
- * Author: fxbin
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { desktop } from "../desktop/client";

@@ -1,9 +1,7 @@
 // [INPUT]: 目标交接、已审阅的清单摘要和下一任务、计划、配置、可选的前驱记忆摘要及显式本地作用域。
 // [OUTPUT]: 单项已准备的绑定；不展示任务正文或工作区内容。
 // [POS]: 显式准备与执行分离；不接受自动选择或批量启动。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package cli
 
 import (

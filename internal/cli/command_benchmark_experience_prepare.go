@@ -1,9 +1,7 @@
 // [INPUT]: 显式工作区、状态目录、已验收任务版本及标准或导出的来源 JSON，以及本地对照输入路径。
 // [OUTPUT]: stdout 为冻结计划，stderr 为 stdout 原字节摘要；不给出对照结论。
 // [POS]: benchmark 的离线准备入口，不落盘状态、不执行任务或模型。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package cli
 
 import (

@@ -1,7 +1,6 @@
 // [INPUT]: 真实 Core、静态工具与显式 MCP 能力包装。
 // [OUTPUT]: 验证声明、审批和不确定结果的恢复边界。
 // [POS]: 高级能力组合回归，不向 Core 注入协议实现。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package agent
 

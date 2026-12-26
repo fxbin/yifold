@@ -3,7 +3,6 @@
 // [INPUT]: 本地合成 Git 基线、显式 opt-in 的已存在本机 Docker 镜像、二进制、socket 和 daemon 身份。
 // [OUTPUT]: 两个真实独立只读命令的 App 运行、持久收据与复核，以及失败关闭。
 // [POS]: 只在独立合成 Git/状态根执行；无 Provider、业务项目、远端或拉取镜像。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 package app
 
 import (

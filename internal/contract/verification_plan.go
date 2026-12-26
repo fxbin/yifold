@@ -1,6 +1,4 @@
 // verification_plan.go 统一冻结验证命令的规范化摘要与只读计划结构。
-//
-// Author: fxbin
 package contract
 
 import (

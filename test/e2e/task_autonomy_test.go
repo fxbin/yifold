@@ -3,7 +3,6 @@
 // [INPUT]: 真实 CLI、受控 SSE、Go 验证命令和隔离持久状态。
 // [OUTPUT]: 验证自主任务跨进程审批、返工、报告与显式验收。
 // [POS]: 按 e2e 标签运行。模型响应来自本地夹具。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件验证自主任务经过真实 CLI 进程、工具、程序检查和独立审查。
 package e2e_test

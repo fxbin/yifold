@@ -3,7 +3,6 @@
 // [INPUT]: 全新私有合成状态目录、规范规则及无真实执行的历史制品。
 // [OUTPUT]: 实际 SQLite/私有制品双读状态、不同完整性负例与可选真实 CLI 路由。
 // [POS]: 不启动 Docker 或模型，不伪造真实项目或实际执行证据。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package app
 

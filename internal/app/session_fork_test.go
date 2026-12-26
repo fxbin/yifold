@@ -1,8 +1,6 @@
 // session_fork_test 覆盖跨会话分支的会话树、来源校验与可持久恢复续链：A→B→C
 // 后从 B 建 D，原链不变；重启后能分别续 C、D；损坏/跨工作区/未终结/循环
 // 来源全部失败关闭。
-//
-// Author: fxbin
 package app
 
 import (

@@ -1,10 +1,8 @@
 // [INPUT]: 当前主 Run 和明确的 /compact 或 /compact --preview 意图。
 // [OUTPUT]: 只读预览或排队回执，不回显模型正文。
 // [POS]: 独立于主 Run 的输入及审批；由 Core 在安全点真正压缩。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 手动压缩的终端入口。
-// Author: fxbin
 package tui
 
 import (

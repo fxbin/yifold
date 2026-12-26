@@ -1,9 +1,7 @@
 // [INPUT]: 审阅过的草案图与成员唯一、明确给出的非人工节点模拟结果。
 // [OUTPUT]: 纯依赖传播及最后人工门观察；不会执行任何节点。
 // [POS]: 无时间、进程、持久库或外部提供方依赖。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package workflow
 
 import (

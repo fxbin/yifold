@@ -1,7 +1,5 @@
 // display_test 锁定桌面桥接下发的展示字段与统一词表一致：阶段、状态与完成
 // 证据可信等级都由 Go 侧词表产出，前端只渲染。
-//
-// Author: fxbin
 package desktop
 
 import (

@@ -1,7 +1,6 @@
 // [INPUT]: 明确的本地 Task、其修订、独立 V2 模板修订和四个模型节点请求上限。
 // [OUTPUT]: 只读确定性六阶段计划、经审阅摘要保存的精确定义及冷态匹配锚点。
 // [POS]: 使用原工作区锁和定义修订 CAS；不准备绑定、创建工作流或调用 Provider。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package app
 

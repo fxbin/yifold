@@ -1,10 +1,8 @@
 // [INPUT]: 当前行扫描端口、领域事件与已观察取消。
 // [OUTPUT]: 提供追加、读取、合并事件查询及完整性检查。
 // [POS]: 持久化适配器，已观察取消先于行解码。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // Package sqlite 用SQLite持久化YiFold追加式事件Journal。
-// Author: fxbin
 package sqlite
 
 import (

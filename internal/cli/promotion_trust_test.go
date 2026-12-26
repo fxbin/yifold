@@ -1,7 +1,6 @@
 // [INPUT]: 依赖Memory评测合同与冻结收益证据。
 // [OUTPUT]: 提供旧成功记录不得晋升的回归。
 // [POS]: CLI信任边界，原失败关闭断言不变。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package cli
 

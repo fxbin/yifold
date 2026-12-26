@@ -2,10 +2,8 @@
  * [INPUT]: 依赖定义合同、工作区身份、SQLite 索引与制品库。
  * [OUTPUT]: 提供工作流定义保存、列表、按修订查询和冻结锚点。
  * [POS]: 应用门面验证正文摘要与工作区归属。通用模板和已审计划共用存储，不触发执行。
- * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 // 本文件连接宿主提交的工作流定义与持久化修订。
-// Author: fxbin
 package app
 
 import (

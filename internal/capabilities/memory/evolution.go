@@ -1,10 +1,8 @@
 // [INPUT]: 依赖固定变体词表与规范摘要。
 // [OUTPUT]: 提供演化候选、来源资格与冷却合同。
 // [POS]: 候选不自动生成或成为生产配置。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // Package memory 承载受控记忆能力。
-// Author: fxbin
 package memory
 
 import (

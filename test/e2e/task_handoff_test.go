@@ -3,7 +3,6 @@
 // [INPUT]: 真实 CLI、记录型受控 SSE、Go 验证命令和显式开启任务交接的隔离配置。
 // [OUTPUT]: 验证返工 Worker 的模型请求带上任务交接摘要，且修复、审查与验收照常完成。
 // [POS]: 按 e2e 标签运行。模型响应来自本地夹具。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件验证任务交接摘要经真实 CLI 进程进入返工 Worker 的模型输入。
 package e2e_test

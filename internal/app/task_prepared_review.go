@@ -1,9 +1,7 @@
 // [INPUT]: 明确工作区、状态根与操作者看到的任务、工作流和定义修订。
 // [OUTPUT]: 只读核验冻结制品、原审阅锚点与实例观察；不返回执行令牌。
 // [POS]: 不读取当前模板代替已冻结定义，不创建实例、不接管或重新派发；新批准备使用专属冷定位。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

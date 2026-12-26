@@ -1,6 +1,5 @@
 // todo.go 提供长任务可见进度工具：增改查计划项，结果进 Journal 供 UI 投影。
 // 状态挂在 Run 装配的 TodoBoard 上，不授予任何权限。
-// Author: fxbin
 package tools
 
 import (

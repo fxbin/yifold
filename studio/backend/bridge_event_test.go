@@ -1,6 +1,5 @@
 // bridge_event_test.go 锁定 QA-01 事件订阅：Emitter 推送 StreamEvent
 // 字段稳定，且不 Mock 整个 desktop client。
-// Author: fxbin
 package desktop
 
 import (

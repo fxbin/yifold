@@ -1,6 +1,4 @@
 // 本文件实现持久化表面的凭据泄漏扫描。
-//
-// Author: fxbin
 package sandboxeval
 
 import (

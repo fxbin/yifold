@@ -3,9 +3,6 @@
 // [INPUT]: 实际原生 Studio API、当前原生窗口。
 // [OUTPUT]: 单次可信本机同意控制器；认证回调只在 App 已核验挑战后调用。
 // [POS]: 不绑定认证回调到 Wails，不注册浏览器或 server 路由，不执行任务。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
-//
-// Author: fxbin
 package main
 
 import (

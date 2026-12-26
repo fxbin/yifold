@@ -1,10 +1,8 @@
 // [INPUT]: 操作者显式指定的本仓 PR、成功运行第 1 次尝试及两端提交。
 // [OUTPUT]: 同一窗口内匹配的四项目录；仅按需包含 v2 作业步骤，不下载归档。
 // [POS]: 仅固定公开 GitHub 端点的匿名 GET，不用凭据、不落地、不授予权限。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 本文件把只读检查关联和制品目录诊断连接到同一读取窗口。
-// Author: fxbin
 package review
 
 import (

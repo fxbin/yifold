@@ -1,7 +1,6 @@
 // [INPUT]: 脚本模型、无工具及自定义工具环境、内存 Journal 与显式宿主角色。
 // [OUTPUT]: 验证无编码工具时的模型请求、运行终态和历史回放。
 // [POS]: 仅验证执行引擎的角色注入，模型输出为预设值。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package agent
 

@@ -1,7 +1,6 @@
 // [INPUT]: 依赖真实SQLite与父能力结构化合同。
 // [OUTPUT]: 提供合成 v2 拒绝、升级原子性与不变字节回归。
 // [POS]: 能力存储回归，保留原全部安全与恢复断言。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package sqlite
 

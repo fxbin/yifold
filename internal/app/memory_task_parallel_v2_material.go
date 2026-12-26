@@ -1,9 +1,7 @@
 // [INPUT]: 明确原 V2 Task 的交接、工作流、修订、期限与所选通过标准的审阅摘要。
 // [OUTPUT]: 有界只读来源目录；单条历史标准的材料摘要，明确复核后才显示结构化正文。
 // [POS]: 不读写记忆库、不授予选择以外的权限、不注入、不证明当前验收或真实收益。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

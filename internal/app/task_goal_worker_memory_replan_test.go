@@ -1,7 +1,6 @@
 // [INPUT]: 同一目标的两次扫描及原验收尾项。
 // [OUTPUT]: 重排末项不允许更换目标、已验收前缀或验收来源。
 // [POS]: 独立检查引用关系，不发起运行。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package app
 

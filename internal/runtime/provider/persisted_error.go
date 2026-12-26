@@ -1,7 +1,5 @@
 // 本文件定义 Provider 持久化记录的安全错误包装，保留程序化错误链但不把
 // 不可信磁盘内容、文件名或本机路径暴露给 CLI、TUI 与日志。
-//
-// Author: fxbin
 package provider
 
 // persistedRecordError 用固定消息描述持久化记录错误；cause 仅供 errors.Is/As

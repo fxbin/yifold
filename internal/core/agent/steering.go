@@ -1,9 +1,7 @@
 // [INPUT]: 宿主提交的输入与已持久化的消费事实。
 // [OUTPUT]: 转向桥、收件箱和恢复时的未消费输入。
 // [POS]: 在循环安全点按 ID 去重并消费。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package agent
 
 import (

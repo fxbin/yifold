@@ -2,8 +2,6 @@
  * [INPUT]: 已冻结版本、手工文本和单一汇总节点。
  * [OUTPUT]: 目的地、实际发出的两条消息及运算结果。
  * [POS]: 单独确认才发送，无工具、任务或排期；选择保存时仅记摘要。
- * [PROTOCOL]: Update this header on change, then check AGENTS.md
- * Author: fxbin
  */
 import { useRef, useState } from "react";
 import { desktop } from "../desktop/client";

@@ -1,10 +1,8 @@
 // [INPUT]: 明确审阅的 Task 修订、模板修订与计划摘要。
 // [OUTPUT]: 当前任务、保存模板、可选 Issue 来源摘要及一次性请求上限与审阅锚点一致的只读证据。
 // [POS]: 不绑定工作流、不启动模型或 Run，不宣称授权执行。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 显式审阅计划启动前的只读匹配检查。
-// Author: fxbin
 package app
 
 import (

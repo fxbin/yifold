@@ -1,7 +1,6 @@
 // [INPUT]: 显式 V2 草案、工作区、任务专属定义标识及四个模型节点请求上限。
 // [OUTPUT]: 独立 schema2 计划定义；严格固定双只读研究、唯一写入节点、程序验证、独立审查和人工门。
 // [POS]: 仅规范化并验证计划，不分配运行、执行并行节点、发放权限或复用 V1 执行入口。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package workflow
 

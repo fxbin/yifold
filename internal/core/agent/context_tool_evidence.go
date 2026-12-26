@@ -1,6 +1,4 @@
 // Package agent 的工具定位摘要从已脱敏回执提取有界证据，不复制原始数据体。
-//
-// Author: fxbin
 package agent
 
 import (

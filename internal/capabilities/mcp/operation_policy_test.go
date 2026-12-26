@@ -1,7 +1,6 @@
 // [INPUT]: 共享合同、显式授权来源与原审批回归。
 // [OUTPUT]: 提供 MCP 授权约束或其最小合同回归。
 // [POS]: 能力层保留协议身份，Core 只传递不透明绑定。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 package mcp
 

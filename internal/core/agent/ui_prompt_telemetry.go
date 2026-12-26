@@ -1,6 +1,5 @@
 // ui_prompt_telemetry.go 区分 Agent 活跃执行与等待用户输入的时间段；
 // 供遥测/扩展统计使用，不影响授权与执行语义。
-// Author: fxbin
 package agent
 
 import (

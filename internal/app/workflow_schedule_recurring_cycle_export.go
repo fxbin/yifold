@@ -1,9 +1,7 @@
 // [INPUT]: 同一显式本地作用域中的周期 ID、选中的时隙编号及可选旧导出摘要。
 // [OUTPUT]: 仅含已经核验的周期验收锚点，不出示批准材料或审查正文。
 // [POS]: 复用周期领取、任务验收和工作流终态的原始冷读路径；不创建、续跑或发布。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (

@@ -1,9 +1,7 @@
 // [INPUT]: 单条已领取登记、现有任务与工作流事实、用户指定的续推截止时间。
 // [OUTPUT]: 仅预览首个 Worker 之后程序检查与独立复核的冻结范围。
 // [POS]: App 共享原有对账校验，不确认授权、不写入、不启动或继续任务。
-// [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-// Author: fxbin
 package app
 
 import (
