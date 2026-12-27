@@ -19,9 +19,29 @@ import (
 
 // loadDiscovery 在任何读取操作前要求外部编号与存储身份、原输入摘要一致。
 func (service Service) loadDiscovery(ctx context.Context, root *os.Root, state, id string) (DiscoveryReport, error) {
-	r, err := loadCheckpoint[DiscoveryReceipt](root, id+".json")
+	return service.loadDiscoveryExact(ctx, root, state, id, nil)
+}
+
+// loadDiscoveryExact 共用原编号的规范回执校验。索引必须在读取原日志之前
+// 核对已选择的同一份回执；旧按编号查询保持相同路径。
+func (service Service) loadDiscoveryExact(ctx context.Context, root *os.Root, state, id string, expected *DiscoveryReceipt) (DiscoveryReport, error) {
+	var r DiscoveryReceipt
+	var err error
+	if expected == nil {
+		r, err = loadCheckpoint[DiscoveryReceipt](root, id+".json")
+	} else {
+		name := id + ".json"
+		info, e := root.Lstat(name)
+		if e != nil {
+			return DiscoveryReport{}, e
+		}
+		r, _, err = readAdoptedDiscoveryReceiptPinned(root, name, info)
+	}
 	if err != nil {
 		return DiscoveryReport{}, err
+	}
+	if expected != nil && !reflect.DeepEqual(r, *expected) {
+		return DiscoveryReport{}, ErrTaskConflict
 	}
 	if r.ID != id || r.InputDigest != "sha256:"+strings.TrimPrefix(id, "study_") {
 		return DiscoveryReport{}, ErrStateCorrupt

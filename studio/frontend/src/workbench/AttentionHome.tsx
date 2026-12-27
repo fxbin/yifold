@@ -17,6 +17,7 @@ import type { DiscoveryRunAnchor, DiscoveryStopState } from "./SelectedDiscovery
 import DiscoveryStopControl from "./DiscoveryStopControl";
 import DiscoveryNativeResources, {validDiscoveryNativeResources} from "./DiscoveryNativeResources";
 import DiscoveryReportPanel from "./DiscoveryReportPanel";
+import DiscoveryAdoptionHistoryPanel from "./DiscoveryAdoptionHistoryPanel";
 import "./attention.css";
 
 export type DiscoveryAttempt = {anchor:DiscoveryRunAnchor;owner:symbol;pending:boolean;state:DiscoveryNativeRunView["state"]|"in_flight";stopState?:DiscoveryStopState;stopToken?:symbol;resources?:DiscoveryNativeRunView["resources"]};
@@ -388,6 +389,8 @@ export default function AttentionHome(props: Props) {
               </div>)}
             </section>}
             {nativeDiscovery && <button className="ah-report-entry" type="button" onClick={() => openReport()} disabled={savingReview}>按编号查看历史报告</button>}
+            {nativeDiscovery && props.workspaceReady===true && desktop.nativeDiscoveryAdoptionHistoryAvailable?.()===true &&
+              <DiscoveryAdoptionHistoryPanel workspace={props.workspace} disabled={savingReview} onOpenReport={id=>openReport(id)}/>}
             {nativeDiscovery && reportEntry && <DiscoveryReportPanel key={`report-${reportEntry.serial}`} initialID={reportEntry.id}
               workspace={props.workspace} workspaceReady={props.workspaceReady === true}
               onClose={() => setReportEntry(undefined)} onSaving={value=>setPersonalSaving(reportOwner,value)} onChanged={report => {

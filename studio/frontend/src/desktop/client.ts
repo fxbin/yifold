@@ -48,6 +48,8 @@ import type {
   NativeDiscoveryAdoptionRequest,
   NativeDiscoveryAdoptionConfirmRequest,
   NativeDiscoveryAdoptionStatusRequest,
+  NativeDiscoveryAdoptionHistoryRequest,
+  DiscoveryAdoptionHistory,
   DiscoveryAdoptionPreview,
   DiscoveryAdoptionView,
   NativeDiscoveryOutcomeStatusRequest,
@@ -424,6 +426,12 @@ export const desktop = {
     nativeDiscoveryReviewCall(() => DesktopAPI.ConfirmDiscoveryAdoptionNative(request)),
   readDiscoveryAdoptionStatusNative: (request: NativeDiscoveryAdoptionStatusRequest): Promise<DiscoveryAdoptionView> =>
     nativeDiscoveryReviewCall(() => DesktopAPI.ReadDiscoveryAdoptionStatusNative(request)),
+  nativeDiscoveryAdoptionHistoryAvailable: () => nativeBindingsAvailable("NativeDiscoveryAdoptionHistoryAvailable", "ListDiscoveryAdoptionHistoryNative"),
+  discoveryAdoptionHistoryAvailable: (): Promise<boolean> =>
+    nativeBindingsAvailable("NativeDiscoveryAdoptionHistoryAvailable", "ListDiscoveryAdoptionHistoryNative")
+      ? call(() => DesktopAPI.NativeDiscoveryAdoptionHistoryAvailable()) : Promise.resolve(false),
+  listDiscoveryAdoptionHistoryNative: (...args: [NativeDiscoveryAdoptionHistoryRequest]): Promise<DiscoveryAdoptionHistory> =>
+    call(() => DesktopAPI.ListDiscoveryAdoptionHistoryNative(...args)),
   readDiscoveryOutcomeNative: (request: NativeDiscoveryOutcomeStatusRequest): Promise<ExperimentOutcomeNativeView> =>
     nativeDiscoveryReviewCall(() => DesktopAPI.ReadDiscoveryOutcomeNative(request)),
   previewDiscoveryOutcomeNative: (request: NativeDiscoveryOutcomeReviewRequest): Promise<ExperimentOutcomeReviewPreview> =>

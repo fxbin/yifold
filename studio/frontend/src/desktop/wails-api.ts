@@ -51,6 +51,10 @@ import type {
   NativeDiscoveryAdoptionRequest,
   NativeDiscoveryAdoptionConfirmRequest,
   NativeDiscoveryAdoptionStatusRequest,
+  NativeDiscoveryAdoptionHistoryRequest,
+  DiscoveryAdoptionHistory,
+  DiscoveryAdoptionHistoryEntry,
+  DiscoveryAdoptionHistoryGap,
   DiscoveryAdoptionPreview,
   DiscoveryAdoptionView,
   NativeDiscoveryOutcomeStatusRequest,
@@ -348,6 +352,8 @@ interface DesktopBindings {
   PreviewDiscoveryAdoptionNative(request: NativeDiscoveryAdoptionRequest): Promise<DiscoveryAdoptionPreview>;
   ConfirmDiscoveryAdoptionNative(request: NativeDiscoveryAdoptionConfirmRequest): Promise<DiscoveryAdoptionView>;
   ReadDiscoveryAdoptionStatusNative(request: NativeDiscoveryAdoptionStatusRequest): Promise<DiscoveryAdoptionView>;
+  NativeDiscoveryAdoptionHistoryAvailable(): Promise<boolean>;
+  ListDiscoveryAdoptionHistoryNative(request: NativeDiscoveryAdoptionHistoryRequest): Promise<DiscoveryAdoptionHistory>;
   ReadDiscoveryOutcomeNative(request: NativeDiscoveryOutcomeStatusRequest): Promise<ExperimentOutcomeNativeView>;
   PreviewDiscoveryOutcomeNative(request: NativeDiscoveryOutcomeReviewRequest): Promise<ExperimentOutcomeReviewPreview>;
   ConfirmDiscoveryOutcomeNative(request: NativeDiscoveryOutcomeConfirmRequest): Promise<ExperimentOutcomeNativeView>;
@@ -2295,8 +2301,85 @@ function nativeDeliveryManagedSkillsResult(value: unknown, request: NativeTaskDe
   return row as unknown as NativeTaskDeliveryManagedSkillsCheck;
 }
 
+const discoveryHistoryGaps = new Set<string>(["root_limit", "study_limit", "invalid_receipt", "root_changed", "root_unavailable",
+  "verification_failed", "results_limit"]);
+
+function nativeDiscoveryHistoryWorkspace(value: unknown): value is string {
+  if (!validNativeAdoptionWorkspace(value) || !validNativePersonalText(value, 4096)) return false;
+  // 只核绝对清洁的原串，不替调用方转换平台分隔符或别名。
+  if (value.startsWith("/")) return nativeDeliveryWorkspace(value);
+  return /^[A-Za-z]:\\/u.test(value) && !value.includes("/") && value.slice(3).split("\\").every(part => part !== "");
+}
+
+function nativeDiscoveryHistoryTitle(value: unknown): value is string {
+  if (!validNativePersonalText(value, 1024) || /\bbearer\s+[a-z0-9._~+/=-]{8,}/iu.test(value) || /\bsk-[a-zA-Z0-9_-]{12,}/u.test(value)) return false;
+  // App 负责原有凭据脱敏判定；桥也拒绝明显的凭据赋值，避免畸形宿主数据进入标题。
+  const sensitive = (name: string) => /token|secret|password|passwd|passphrase|api_key|apikey|credential|access_key|private_key|client_key|session_key|signing_key|license_key|_pat$/u
+    .test(name.toLowerCase().replace(/-/gu, "_"));
+  const assignments = value.matchAll(/\b([A-Za-z_][A-Za-z0-9_-]*)["']?\s*[:=]\s*(?:"[^"]{4,}"|'[^']{4,}'|"[^"]+$|'[^']+$|[A-Za-z0-9+/=_-]{16,})/gu);
+  for (const match of assignments) if (sensitive(match[1])) return false;
+  const env = /^([A-Za-z_][A-Za-z0-9_-]*)=([^\s"']+)/u.exec(value);
+  return !env || !sensitive(env[1]);
+}
+
+function nativeDiscoveryHistoryRequest(args: unknown[]): NativeDiscoveryAdoptionHistoryRequest | undefined {
+  if (args.length !== 1) return;
+  const row = exactNativeHistoryObject(args[0], ["workspace"]);
+  if (!row || !nativeDiscoveryHistoryWorkspace(row.workspace)) return;
+  return row as unknown as NativeDiscoveryAdoptionHistoryRequest;
+}
+
+function nativeDiscoveryHistoryResult(value: unknown, request: NativeDiscoveryAdoptionHistoryRequest): DiscoveryAdoptionHistory | undefined {
+  const row = exactNativeHistoryObject(value, ["workspace", "workspace_hash", "coverage", "entries", "gaps"]);
+  if (!row || row.workspace !== request.workspace || !nativeDeliveryDigest(row.workspace_hash)
+      || (row.coverage !== "complete" && row.coverage !== "partial" && row.coverage !== "unavailable")) return;
+  const entries = exactNativeHistoryArray(row.entries, 12);
+  const gaps = exactNativeHistoryArray(row.gaps, discoveryHistoryGaps.size);
+  if (!entries || !gaps || (row.coverage === "complete" ? gaps.length !== 0 : gaps.length === 0)
+      || (row.coverage === "unavailable" && entries.length !== 0)) return;
+  let priorGap = "";
+  for (const gap of gaps) {
+    if (typeof gap !== "string" || !discoveryHistoryGaps.has(gap) || gap <= priorGap) return;
+    priorGap = gap;
+  }
+  const result: DiscoveryAdoptionHistoryEntry[] = [];
+  let priorStudy = "";
+  for (const value of entries) {
+    const item = exactNativeHistoryObject(value, ["study_id", "task_id", "pick", "choice_revision", "report_digest", "title", "task_revision", "task_state"]);
+    if (!item || !matchesNativePattern(item.study_id, nativeStudyID) || item.study_id === "study_" + "0".repeat(64) || item.study_id <= priorStudy
+        || !matchesNativePattern(item.task_id, nativeTaskID) || (item.pick !== 1 && item.pick !== 2)
+        || !inNativeRange(item.choice_revision, 0, Number.MAX_SAFE_INTEGER) || (item.choice_revision as number) % 2 !== 0
+        || !nativeDeliveryDigest(item.report_digest) || !nativeDiscoveryHistoryTitle(item.title)
+        || !positiveNativeRevision(item.task_revision)
+        || (item.task_state !== "active" && item.task_state !== "paused" && item.task_state !== "cancelled" && item.task_state !== "completed")) return;
+    priorStudy = item.study_id;
+    result.push(item as unknown as DiscoveryAdoptionHistoryEntry);
+  }
+  return { ...row, entries: result, gaps: gaps as DiscoveryAdoptionHistoryGap[] } as unknown as DiscoveryAdoptionHistory;
+}
+
 const impl: DesktopBindings = new Proxy({} as DesktopBindings, {
   get(_target, prop: string) {
+    if (prop === "NativeDiscoveryAdoptionHistoryAvailable" || prop === "ListDiscoveryAdoptionHistoryNative") {
+      return async (...args: unknown[]) => {
+        const reject = (detail: string): never => { throw new BridgeUnavailableError(prop, detail); };
+        const available = () => nativeBindingsAvailable("NativeDiscoveryAdoptionHistoryAvailable", "ListDiscoveryAdoptionHistoryNative");
+        if (!available()) return reject("仅真实原生桌面可核对明确工作区的已采用实验历史");
+        const raw = RawAPI as unknown as DesktopBindings;
+        if (prop === "NativeDiscoveryAdoptionHistoryAvailable") {
+          if (args.length !== 0) return reject("可用性探测不接收参数");
+          const capability = await raw.NativeDiscoveryAdoptionHistoryAvailable();
+          if (!available() || typeof capability !== "boolean") return reject("原生已采用实验历史能力无法确认");
+          return capability;
+        }
+        const request = nativeDiscoveryHistoryRequest(args);
+        if (!request) return reject("原工作区不合法");
+        if (await raw.NativeDiscoveryAdoptionHistoryAvailable() !== true || !available()) return reject("当前宿主不支持已采用实验历史核对");
+        const result = nativeDiscoveryHistoryResult(await raw.ListDiscoveryAdoptionHistoryNative(request), request);
+        if (!available() || !result) return reject("原工作区已采用实验历史回执无法核对");
+        return result;
+      };
+    }
     if (prop === "NativeWorkspaceSkillCandidateDisableAvailable" || prop === "DisableWorkspaceSkillCandidateNative") {
       return async (...args: unknown[]) => {
         const reject = (detail: string): never => { throw new BridgeUnavailableError(prop, detail); };

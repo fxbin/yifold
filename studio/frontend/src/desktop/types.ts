@@ -241,6 +241,34 @@ export interface DiscoveryAdoptionView {
   plan_digest?: string;
 }
 
+/** 明确当前原工作区，只读查询已采用实验的有界历史。 */
+export interface NativeDiscoveryAdoptionHistoryRequest {
+  workspace: string;
+}
+
+export type DiscoveryAdoptionHistoryGap = "root_limit" | "study_limit" | "invalid_receipt" | "root_changed"
+  | "root_unavailable" | "verification_failed" | "results_limit";
+
+export interface DiscoveryAdoptionHistoryEntry {
+  study_id: string;
+  task_id: string;
+  pick: 1 | 2;
+  choice_revision: number;
+  report_digest: string;
+  title: string;
+  task_revision: number;
+  task_state: TaskState;
+}
+
+/** 仅已核采用来源与原任务当前状态；不代表实验成功、验收或后续执行许可。 */
+export interface DiscoveryAdoptionHistory {
+  workspace: string;
+  workspace_hash: string;
+  coverage: "complete" | "partial" | "unavailable";
+  entries: DiscoveryAdoptionHistoryEntry[];
+  gaps: DiscoveryAdoptionHistoryGap[];
+}
+
 export type ExperimentOutcomeDecision = "continue" | "hold" | "stop";
 
 export interface NativeDiscoveryOutcomeStatusRequest {

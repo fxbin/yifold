@@ -255,6 +255,26 @@ func (s Service) DiscoveryAdoptionStatus(ctx context.Context, state, workspace, 
 	if err != nil {
 		return DiscoveryAdoptionView{}, err
 	}
+	p, err := s.projectDiscoveryAdoptionStatus(ctx, g, r, true)
+	if err != nil {
+		return DiscoveryAdoptionView{}, err
+	}
+	if err = s.verifyDiscoveryReviewSnapshot(ctx, g.scope.StateDir, id, r); err != nil {
+		return DiscoveryAdoptionView{}, err
+	}
+	if err = g.verify(g.scope, g.hash); err != nil {
+		return DiscoveryAdoptionView{}, err
+	}
+	if err = ctx.Err(); err != nil {
+		return DiscoveryAdoptionView{}, err
+	}
+	return p, nil
+}
+
+// projectDiscoveryAdoptionStatus shares the original adopted-task identity
+// and frozen definition check with the read-only history index. The index
+// does not need a plan preview; the original by-ID reader still returns it.
+func (s Service) projectDiscoveryAdoptionStatus(ctx context.Context, g discoveryAdoptionScope, r DiscoveryReport, includePlan bool) (DiscoveryAdoptionView, error) {
 	if !contract.ValidEvidenceDigest(r.Digest) {
 		return DiscoveryAdoptionView{}, errors.New("报告尚未完整")
 	}
@@ -281,21 +301,14 @@ func (s Service) DiscoveryAdoptionStatus(ctx context.Context, state, workspace, 
 			break
 		}
 		p.State, p.TaskID, p.TaskRevision, p.TaskState = "created", view.ID, view.Revision, string(view.State)
-		plan, err := s.PreviewTaskPlan(ctx, g.scope, view.ID, 0)
-		if err == nil && plan.TaskID == view.ID && plan.TaskRevision == view.Revision && contract.ValidEvidenceDigest(plan.Digest) {
-			p.PlanDigest = plan.Digest
+		if includePlan {
+			plan, err := s.PreviewTaskPlan(ctx, g.scope, view.ID, 0)
+			if err == nil && plan.TaskID == view.ID && plan.TaskRevision == view.Revision && contract.ValidEvidenceDigest(plan.Digest) {
+				p.PlanDigest = plan.Digest
+			}
 		}
 	default:
 		return DiscoveryAdoptionView{}, errors.New("报告尚未完整")
-	}
-	if err = s.verifyDiscoveryReviewSnapshot(ctx, g.scope.StateDir, id, r); err != nil {
-		return DiscoveryAdoptionView{}, err
-	}
-	if err = g.verify(g.scope, g.hash); err != nil {
-		return DiscoveryAdoptionView{}, err
-	}
-	if err = ctx.Err(); err != nil {
-		return DiscoveryAdoptionView{}, err
 	}
 	return p, nil
 }
