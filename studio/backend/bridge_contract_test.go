@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -58,6 +59,37 @@ func TestBridgeMapErrorCodes(t *testing.T) {
 	}
 	if body := MapError(errors.New("boom")); body.Code != CodeInternal {
 		t.Fatalf("未知错误应为 internal，得到 %s", body.Code)
+	}
+}
+
+// TestBridgeLegacyVerificationRecoveryError 旧验证已经对账但未结算；没有可重复提交的待对账身份。
+func TestBridgeLegacyVerificationRecoveryError(t *testing.T) {
+	want := ErrorBody{Code: "legacy_verification_unfinished", Message: "旧版对账记录已存在，但原程序验证轮次未结算。为防重复执行，已停止恢复；请核对原运行证据，如需结束请明确取消工作流或中止原运行，不要重复对账或验收。"}
+	for _, err := range []error{app.ErrLegacyVerificationUnfinished, fmt.Errorf("fixture private detail: %w", app.ErrLegacyVerificationUnfinished)} {
+		body := MapError(err)
+		if body != want {
+			t.Fatalf("旧验证保护必须有独立错误码、固定提示和无待对账身份: %+v", body)
+		}
+		raw, jsonErr := json.Marshal(body)
+		if jsonErr != nil {
+			t.Fatal(jsonErr)
+		}
+		var fields map[string]string
+		if err := json.Unmarshal(raw, &fields); err != nil || len(fields) != 2 || fields["code"] != want.Code || fields["message"] != want.Message {
+			t.Fatalf("旧验证保护不得改变DTO或泄漏内部错误: %s (%v)", raw, err)
+		}
+	}
+	for _, item := range []struct {
+		err  error
+		code string
+	}{
+		{app.ErrWaitingReconcile, CodeWaitingReconcile},
+		{app.ErrStateCorrupt, CodeStateCorrupt},
+		{errors.New("fixture private detail"), CodeInternal},
+	} {
+		if body := MapError(item.err); body.Code != item.code {
+			t.Fatalf("旧错误边界不应改变: %+v", body)
+		}
 	}
 }
 

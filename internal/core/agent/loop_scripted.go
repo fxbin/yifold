@@ -60,6 +60,11 @@ func (loop *Loop) runScriptedToolPlan(ctx context.Context, input RunInput, appro
 		result, _, cancellationErr := loop.repairMissingCancellationTerminal(ctx, &projection, input, events)
 		return result, cancellationErr
 	}
+	if projection.State == domain.RunRunning {
+		if err := rejectLegacyClosedVerification(events); err != nil {
+			return Result{RunID: input.RunID}, err
+		}
+	}
 	operationRepaired, err := loop.repairUnstartedOperationTerminals(ctx, &projection, input, events)
 	if err != nil {
 		return Result{RunID: input.RunID}, err

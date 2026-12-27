@@ -41,10 +41,16 @@ const (
 	CodeWorkflowApprovalBusy  = "workflow_approval_busy"
 )
 
+// CodeLegacyVerificationUnfinished 区别旧验证已有人工对账但未结算与当前待对账状态。
+const CodeLegacyVerificationUnfinished = "legacy_verification_unfinished"
+
 // MapError 将任意错误转换为可序列化 ErrorBody；未知错误收敛为 internal。
 func MapError(err error) ErrorBody {
 	if err == nil {
 		return ErrorBody{}
+	}
+	if errors.Is(err, app.ErrLegacyVerificationUnfinished) {
+		return ErrorBody{Code: CodeLegacyVerificationUnfinished, Message: "旧版对账记录已存在，但原程序验证轮次未结算。为防重复执行，已停止恢复；请核对原运行证据，如需结束请明确取消工作流或中止原运行，不要重复对账或验收。"}
 	}
 	var waiting *ports.WaitingApprovalError
 	if errors.As(err, &waiting) {
