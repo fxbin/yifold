@@ -3163,6 +3163,22 @@ export interface WorkspaceSkillCandidateSourceReview extends WorkspaceSkillCandi
   review_read_event_hash: string;
 }
 
+/** 用户明确确认原已启用候选的精确身份，只停用原包、不终止或改写已有 Run。 */
+export interface NativeWorkspaceSkillCandidateDisableRequest extends NativeWorkspaceSkillCandidateInstallReadRequest {
+  package_files: number;
+  package_bytes: number;
+  allow_disable: true;
+}
+
+/** 停用未知保留原确认字段，只能手动冷读原目标，不代表 Run 已停止。 */
+export type NativeWorkspaceSkillCandidateDisableAck = WorkspaceSkillCandidateInstallIdentity & {
+  package_files: number;
+  package_bytes: number;
+} & (
+  { status: "disabled"; error_code?: never }
+  | { status: "unconfirmed"; error_code: "workspace_skill_candidate_disable_unconfirmed" }
+);
+
 export interface TaskTimelineRequest extends TaskContextReadRequest {
   cursor?: string;
 }
