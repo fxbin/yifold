@@ -121,6 +121,18 @@ func assistantStorage(root, id string) (string, string, error) {
 
 // AskAssistant 在请求前校验旧对话，随后由 Run 在锁内复核唯一链尾。
 func (service Service) AskAssistant(ctx context.Context, s AssistantScope, message AssistantMessage) (RunResult, error) {
+	return service.askAssistant(ctx, s, message, "", "")
+}
+
+// askAssistantFirst 独占已明确领取的首轮身份；不把预分配ID误作续聊，也不注入日期或资料。
+func (service Service) askAssistantFirst(ctx context.Context, s AssistantScope, question, id string, run domain.RunID) (RunResult, error) {
+	if service.nativePersonalChatWire == nil || service.nativePersonalChatGuard == nil || !assistantSessionID.MatchString(id) || !nativePersonalChatRunID.MatchString(string(run)) || len(s.Config.AssistantAccess) != 0 {
+		return RunResult{}, ErrSessionContinuation
+	}
+	return service.askAssistant(ctx, s, AssistantMessage{Text: question}, id, run)
+}
+
+func (service Service) askAssistant(ctx context.Context, s AssistantScope, message AssistantMessage, firstID string, firstRun domain.RunID) (RunResult, error) {
 	if err := ctx.Err(); err != nil {
 		return RunResult{}, err
 	}
@@ -132,7 +144,11 @@ func (service Service) AskAssistant(ctx context.Context, s AssistantScope, messa
 		if message.Previous != "" {
 			return RunResult{}, ErrSessionContinuation
 		}
-		id = domain.NewID("chat")
+		if firstID != "" {
+			id = firstID
+		} else {
+			id = domain.NewID("chat")
+		}
 	} else if !assistantSessionID.MatchString(id) {
 		return RunResult{}, ErrSessionContinuation
 	}
@@ -150,6 +166,19 @@ func (service Service) AskAssistant(ctx context.Context, s AssistantScope, messa
 	}
 	options := RunOptions{Task: message.Text, Config: cfg, Workspace: root, StateDir: dir, SessionID: id,
 		sideAdmissionStateDir: &root, DisableUserInstructions: true}
+	if firstID != "" {
+		if firstRun == "" || message.SessionID != "" || message.Previous != "" || service.nativePersonalChatGuard == nil {
+			return RunResult{}, ErrSessionContinuation
+		}
+		if _, e := os.Lstat(filepath.Join(dir, "workspaces")); !errors.Is(e, os.ErrNotExist) {
+			return RunResult{}, ErrSessionContinuation
+		}
+		if e := service.nativePersonalChatGuard(ctx); e != nil {
+			return RunResult{}, e
+		}
+		options.PreassignedRunID = firstRun
+		return service.run(ctx, options, func(*Boot, *domain.EventDraft) error { return service.nativePersonalChatGuard(ctx) })
+	}
 	var history []AssistantTurn
 	if message.SessionID != "" {
 		history, err = readAssistantHistory(ctx, dir, hash, id)

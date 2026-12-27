@@ -272,6 +272,11 @@ const sessionContextPrefix = "以下本会话前情供背景参考，由上一�
 // sessionContextBlock 把前情文本包装为标注来源的会话前情块；任务原文始
 // 终是独立的最新用户消息，前情只提供背景不改变任务语义。
 func sessionContextBlock(prior string) string {
+	return SessionContextBlock(prior)
+}
+
+// SessionContextBlock 返回原会话前情在模型请求中的精确文本，供原生明确发送审阅复用。
+func SessionContextBlock(prior string) string {
 	return sessionContextPrefix + prior
 }
 

@@ -58,6 +58,21 @@ func (service Service) providerWithSelectedReviewedRequestPolicyV1(configuration
 // A non-nil resolver is private to the strictly confirmed assistant probe.
 // Existing provider routes always use their original credential resolution.
 func (service Service) providerWithCredentialPolicy(configuration config.Config, workspacePath string, checkRedirect func(*http.Request, []*http.Request) error, singleAttempt, noCredential bool, pilot *TaskParallelModelPilotProviderReviewV1, transport http.RoundTripper, pilotSecret string, throughReview bool, resolveCredential func(string) (string, error)) (out ports.Provider, err error) {
+	if wire := service.nativePersonalChatWire; wire != nil {
+		if service.nativeDiscoveryWire != nil || service.selectedDiscoveryGuard != nil || !wire.valid(configuration) || service.nativePersonalChatGuard == nil || pilot != nil || singleAttempt || noCredential || throughReview || transport != nil || resolveCredential != nil {
+			return nil, ErrTaskConflict
+		}
+		defer func() {
+			if err == nil && out != nil {
+				out = nativePersonalChatStrictProvider{next: out, wire: wire, guard: service.nativePersonalChatGuard, inputRate: configuration.Pricing.InputTokenUSD, outputRate: configuration.Pricing.OutputTokenUSD}
+			}
+		}()
+		if service.NewProvider == nil {
+			transport = modelSendTransport{stateDir: service.modelStateDir, protocol: wire.claim.Protocol, guard: service.nativePersonalChatGuard, next: wire}
+			resolveCredential = assistantProbeCredential
+			checkRedirect = refuseBuilderRedirect
+		}
+	}
 	if wire := service.nativeDiscoveryWire; wire != nil {
 		if !wire.valid(configuration) || service.selectedDiscoveryGuard == nil || pilot != nil || singleAttempt || noCredential || throughReview || transport != nil || resolveCredential != nil {
 			return nil, ErrTaskConflict
