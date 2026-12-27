@@ -101,10 +101,9 @@ func (service Service) Attention(ctx context.Context, state string) (AttentionVi
 	if err != nil {
 		return v, err
 	}
-	// Original native reminder checkpoints have a separate namespace from
-	// CLI mandates. Report only verified pending checkpoints; a wait grant
-	// alone does not prove interruption or a live process. Never schedule or
-	// try to settle an ambiguous result from today's read-only view.
+	// 原生提醒授权独立于 CLI 委托。保留原 pending 异常；已到核对时间
+	// 的原授权只提供定位，不推断等待/现场运行、创建提醒或结算未知结果。
+	reminderRootInfo, _ := os.Lstat(dir)
 	reminders, coverage, _, err := listNativeTodoReminderHistory(ctx, state)
 	if err != nil {
 		return v, err
@@ -126,6 +125,9 @@ func (service Service) Attention(ctx context.Context, state string) (AttentionVi
 				Status: "check_host",
 			})
 		}
+	}
+	if err = attentionNativeTodoReminders(ctx, state, dir, reminderRootInfo, b.At, reminders, &v); err != nil {
+		return v, err
 	}
 	var studies, followups []os.DirEntry
 	for _, e := range entries {

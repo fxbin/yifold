@@ -1,8 +1,8 @@
-import {useEffect,useRef,useState} from "react";
+import {useEffect,useLayoutEffect,useRef,useState} from "react";
 import {desktop} from "../desktop/client";
 import type {NativeTodoList,NativeTodoItem,NativeTodoAddRequest,NativeTodoAddPreview,NativeTodoCompleteRequest,NativeTodoCompletePreview,NativeTodoChangeReceipt,NativeTodoStatusView} from "../desktop/types";
 import {digest,itemID,line,usePanelOperation} from "./nativeCaptureFields";
-import NativeTodoReminderPanel from "./NativeTodoReminderPanel";
+import NativeTodoReminderPanel,{type TodoReminderLocator} from "./NativeTodoReminderPanel";
 import {projectTodoReceipt} from "./nativeReceiptProjection";
 
 const at=(v:unknown)=>typeof v==="string"?Date.parse(v):NaN;
@@ -76,13 +76,29 @@ function TodoRecord({v}:{v:NativeTodoItem}){
     {v.state==="open"&&v.due_at&&at(v.due_at)<Date.now()&&<><dt>截止状态</dt><dd>已过截止时间（尚未完成）</dd></>}
   </dl>;
 }
-export default function NativeTodoPanel({onTodoReminderWaitActiveChange,ackAttempts,todoAttempts,onApplied}:{onTodoReminderWaitActiveChange?:(active:boolean)=>void;ackAttempts?:Map<string,"pending"|"closed">;todoAttempts?:Map<string,NativeTodoAttempt>;onApplied?:(source?:"wait")=>void}={}){
+export default function NativeTodoPanel({onTodoReminderWaitActiveChange,ackAttempts,todoAttempts,onApplied,reminderLocator,onReminderLocatorConsumed,onReminderLocatorBusyChange}:{onTodoReminderWaitActiveChange?:(active:boolean)=>void;ackAttempts?:Map<string,"pending"|"closed">;todoAttempts?:Map<string,NativeTodoAttempt>;onApplied?:(source?:"wait")=>void;reminderLocator?:TodoReminderLocator;onReminderLocatorConsumed?:(serial:number)=>void;onReminderLocatorBusyChange?:(busy:boolean)=>void}={}){
   const op=usePanelOperation(),ownAttempts=useRef<Map<string,NativeTodoAttempt>>(new Map()),attempts=todoAttempts??ownAttempts.current;
   const [reminderRow,setReminderRow]=useState<string>(),[reminderBusy,setReminderBusy]=useState(false);
-  const reminderBusyRef=useRef(false);
-  function onReminderBusyChange(busy:boolean){reminderBusyRef.current=busy;setReminderBusy(busy);}
+  const reminderBusyRef=useRef(false),ownBusyRef=useRef(false),locatorHistoryBusyRef=useRef(false);
   const waitActiveRef=useRef(false),[waitActive,setWaitActive]=useState(false);
-  function onWaitActiveChange(active:boolean){waitActiveRef.current=active;setWaitActive(active);onTodoReminderWaitActiveChange?.(active);}
+  const locatorBusy=()=>ownBusyRef.current||reminderBusyRef.current||waitActiveRef.current||locatorHistoryBusyRef.current;
+  function publishLocatorBusy(){onReminderLocatorBusyChange?.(locatorBusy());}
+  function onReminderBusyChange(busy:boolean){reminderBusyRef.current=busy;setReminderBusy(busy);publishLocatorBusy();}
+  function onWaitActiveChange(active:boolean){waitActiveRef.current=active;setWaitActive(active);onTodoReminderWaitActiveChange?.(active);publishLocatorBusy();}
+  function locatorHistoryBusy(busy:boolean){locatorHistoryBusyRef.current=busy;publishLocatorBusy();}
+  function start(){const t=op.start();if(t!==undefined){ownBusyRef.current=true;publishLocatorBusy();}return t;}
+  function finish(t:number){if(op.current(t)){ownBusyRef.current=false;op.finish(t);publishLocatorBusy();}}
+  const consumedLocator=useRef<number>();
+  const [forwardedLocator,setForwardedLocator]=useState<TodoReminderLocator>();
+  useLayoutEffect(()=>{
+    if(!reminderLocator){setForwardedLocator(undefined);return;}
+    if(consumedLocator.current===reminderLocator.serial)return;
+    consumedLocator.current=reminderLocator.serial;
+    if(locatorBusy()||desktop.nativePersonalTodoReminderAvailable?.()!==true){onReminderLocatorConsumed?.(reminderLocator.serial);return;}
+    // Drop the previous registration selection without remounting the original owner or its ledgers.
+    setReminderRow(undefined);setForwardedLocator(reminderLocator);
+  },[reminderLocator]);
+  function completeLocator(serial:number){setForwardedLocator(v=>v?.serial===serial?undefined:v);onReminderLocatorConsumed?.(serial);}
   const reminderAvailable=desktop.nativePersonalTodoReminderAvailable?.()===true;
   const blocked=op.busy||reminderBusy||waitActive;
   const [list,setList]=useState<NativeTodoList>(),[listProjected,setListProjected]=useState(false),[text,setText]=useState(""),[due,setDue]=useState(""),[review,setReview]=useState<Review>(),[existing,setExisting]=useState<NativeTodoItem>(),
@@ -91,12 +107,12 @@ export default function NativeTodoPanel({onTodoReminderWaitActiveChange,ackAttem
   useEffect(()=>{if(deadline>Date.now()){const timer=setTimeout(()=>setClock(c=>c+1),Math.min(2147483647,Math.max(1,deadline-Date.now()+1)));return()=>clearTimeout(timer);}},[deadline,clock]);
   function reset(){setReminderRow(undefined);setReview(undefined);setExisting(undefined);setReceipt(undefined);setError("");}
   async function read(){
-    if(waitActiveRef.current||reminderBusyRef.current)return;const token=op.start();if(token===undefined)return;reset();setList(undefined);setListProjected(false);setColdResult(undefined);
+    if(waitActiveRef.current||reminderBusyRef.current)return;const token=start();if(token===undefined)return;reset();setList(undefined);setListProjected(false);setColdResult(undefined);
     try{
       const v=await desktop.listPersonalTodosNative();if(!op.current(token))return;
       if(!validList(v))throw new Error();setList(v);
     }catch{if(op.current(token))setError("本机待办列表无法核对；不能当成没有待办。");}
-    finally{op.finish(token);}
+    finally{finish(token);}
   }
   const pendingAdd=()=>Array.from(attempts.values()).some(a=>a.action==="add"&&a.state==="pending");
   const availableCapacity=(id?:string)=>id!==undefined&&attempts.has(id)||attempts.size<1024;
@@ -112,7 +128,7 @@ export default function NativeTodoPanel({onTodoReminderWaitActiveChange,ackAttem
     return {base_digest:list.base_digest,text,...(normalized?{due_at:normalized}:{})};
   }
   async function previewAdd(){
-    if(waitActiveRef.current||reminderBusyRef.current)return;const q=addRequest(),base=list;if(!q||!base)return;const token=op.start();if(token===undefined)return;reset();
+    if(waitActiveRef.current||reminderBusyRef.current)return;const q=addRequest(),base=list;if(!q||!base)return;const token=start();if(token===undefined)return;reset();
     try{
       const p=await desktop.previewPersonalTodoAddNative(q);if(!op.current(token))return;
       if(!addMatch(p,q,base))throw new Error();
@@ -120,21 +136,21 @@ export default function NativeTodoPanel({onTodoReminderWaitActiveChange,ackAttem
       if(attempts.has(p.record_id))throw Error();
       setReview({kind:"add",q,p,candidate:p.candidate!});
     }catch{if(op.current(token)){setList(undefined);setError("待办新增预览无法核对。请重新读取当前本机待办，不会新增。");}}
-    finally{op.finish(token);}
+    finally{finish(token);}
   }
   async function previewComplete(row:NativeTodoItem){
-    if(waitActiveRef.current||reminderBusyRef.current||!list||!list.items.includes(row)||!canComplete(row))return;const q={base_digest:list.base_digest,record_id:row.id},token=op.start();if(token===undefined)return;reset();
+    if(waitActiveRef.current||reminderBusyRef.current||!list||!list.items.includes(row)||!canComplete(row))return;const q={base_digest:list.base_digest,record_id:row.id},token=start();if(token===undefined)return;reset();
     try{
       const p=await desktop.previewPersonalTodoCompleteNative(q);if(!op.current(token))return;
       if(!completeMatch(p,q,row))throw new Error();setReview({kind:"complete",q,p,candidate:p.record});
     }catch{if(op.current(token)){setList(undefined);setError("原待办完成预览无法核对，请重新读取当前列表。不会标记完成。");}}
-    finally{op.finish(token);}
+    finally{finish(token);}
   }
   async function confirm(){
     if(waitActiveRef.current||reminderBusyRef.current)return;const f=review;if(!f||!list||f.q.base_digest!==list.base_digest||instant(f.p.valid_until)!<=nsNow())return;
     const before=list,original=before.items.find(r=>r.id===f.candidate.id);
     if(f.kind==="add"?pendingAdd()||!availableCapacity()||attempts.has(f.candidate.id)||!addMatch(f.p,f.q,list):!original||!canComplete(original)||!completeMatch(f.p,f.q,original))return;
-    const token=op.start();if(token===undefined)return;attempts.set(f.candidate.id,{action:f.kind,state:"pending",identity:identity(f.candidate)});reset();setList(undefined);setListProjected(false);setColdID(f.candidate.id);setColdResult(undefined);
+    const token=start();if(token===undefined)return;attempts.set(f.candidate.id,{action:f.kind,state:"pending",identity:identity(f.candidate)});reset();setList(undefined);setListProjected(false);setColdID(f.candidate.id);setColdResult(undefined);
     try{
       const r=f.kind==="add"?await desktop.confirmPersonalTodoAddNative({...f.q,record_id:f.p.record_id,created_at:f.p.created_at!,valid_until:f.p.valid_until!,review_digest:f.p.review_digest!}):
         await desktop.confirmPersonalTodoCompleteNative({...f.q,reviewed_at:f.p.reviewed_at!,valid_until:f.p.valid_until!,review_digest:f.p.review_digest!});
@@ -151,10 +167,10 @@ export default function NativeTodoPanel({onTodoReminderWaitActiveChange,ackAttem
       // The fixed local summary notification cannot change this settled receipt.
       try{onApplied?.();}catch{/* 本次写入已确认；父摘要通知失败不改变回执。 */}
     }catch{if(op.current(token))setError("本次写入结果无法核对，不能判断是否已保存。请只读核对原待办编号，不会重试。");}
-    finally{op.finish(token);}
+    finally{finish(token);}
   }
   async function cold(){
-    if(waitActiveRef.current||reminderBusyRef.current||!itemID.test(coldID))return;const original=coldID;setReminderRow(undefined);const token=op.start();if(token===undefined)return;setColdResult(undefined);setReview(undefined);setList(undefined);setListProjected(false);setError("");
+    if(waitActiveRef.current||reminderBusyRef.current||!itemID.test(coldID))return;const original=coldID;setReminderRow(undefined);const token=start();if(token===undefined)return;setColdResult(undefined);setReview(undefined);setList(undefined);setListProjected(false);setError("");
     try{
       const v=await desktop.readPersonalTodoStatusNative(original);if(!op.current(token))return;
       if(!v||v.record_id!==original)throw new Error();
@@ -170,7 +186,7 @@ export default function NativeTodoPanel({onTodoReminderWaitActiveChange,ackAttem
       }else throw new Error();
       setColdResult(v);
     }catch{if(op.current(token))setError("无法核对原待办编号，不能判断为已存在、已完成或不存在。");}
-    finally{op.finish(token);}
+    finally{finish(token);}
   }
   const reminderRecord=list?.items.find(r=>r.id===reminderRow&&r.state==="open"&&r.displayable&&rowAllowed(r)&&r.due_at);
   const available=list?.items.filter(r=>r.state==="open")??[],closed=list?.items.filter(r=>r.state==="closed")??[];
@@ -200,6 +216,7 @@ export default function NativeTodoPanel({onTodoReminderWaitActiveChange,ackAttem
     <label className="ah-signal-field">原待办编号（只读核对）<input value={coldID} disabled={blocked} onChange={e=>chooseCold(e.target.value)}/></label>
     <button type="button" disabled={blocked||!itemID.test(coldID)} onClick={()=>void cold()}>只读核对原待办</button>
     {coldResult&&<div className="ah-signal-evidence" aria-label="原待办只读状态"><h4>原待办只读状态</h4><p>原编号：{coldResult.record_id}</p>{coldResult.status==="found"&&coldResult.record?<><TodoRecord v={coldResult.record}/><p>这是当前本机记录，不单独证明先前是哪次操作写入。</p></>:<p>{coldResult.status==="not_found"?"本次未找到原编号，不会重建。":"原记录状态尚未确认，不会重试写入。"}</p>}{attempts.get(coldResult.record_id)?.state==="pending"&&<p>原写入结果仍待核对，不重新确认。{!attempts.get(coldResult.record_id)!.identity.displayable&&!attempts.get(coldResult.record_id)!.identity.identity_digest&&"旧记录缺少完整身份摘要，仅凭元数据不能结算旧写入。"}</p>}</div>}
-    {(reminderAvailable||waitActive)&&<NativeTodoReminderPanel selection={list&&reminderRecord?{base_digest:list.base_digest,record:reminderRecord}:undefined} disabled={op.busy} onBusyChange={onReminderBusyChange} onWaitActiveChange={onWaitActiveChange} ackAttempts={ackAttempts} onApplied={onApplied}/>}
+    {(reminderAvailable||waitActive)&&<NativeTodoReminderPanel selection={list&&reminderRecord?{base_digest:list.base_digest,record:reminderRecord}:undefined} disabled={op.busy} onBusyChange={onReminderBusyChange} onWaitActiveChange={onWaitActiveChange} ackAttempts={ackAttempts} onApplied={onApplied}
+      locator={reminderLocator?.serial===forwardedLocator?.serial?forwardedLocator:undefined} onLocatorConsumed={completeLocator} onLocatorHistoryBusy={locatorHistoryBusy}/>}
   </section>;
 }

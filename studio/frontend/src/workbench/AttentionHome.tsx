@@ -9,6 +9,7 @@ import type { AttentionItem, AttentionView, DiscoveryNativeRunView, RunHistoryVi
 import SignalReviewPanel from "./SignalReviewPanel";
 import SignalWatchHistoryPanel from "./SignalWatchHistoryPanel";
 import NativeTodoPanel, {type NativeTodoAttempt} from "./NativeTodoPanel";
+import type {TodoReminderLocator} from "./NativeTodoReminderPanel";
 import NativeCalendarPanel, {type NativeCalendarAttempt} from "./NativeCalendarPanel";
 import NativePersonalChatPanel from "./NativePersonalChatPanel";
 import NativePersonalChatContinuePanel from "./NativePersonalChatContinuePanel";
@@ -76,7 +77,7 @@ type Props = {
   onWorkflow: (id: string) => void;
   onRefresh: () => Promise<void>;
 };
-type Row = AttentionItem & { open?: () => void; actionLabel?: string; disabled?: boolean };
+type Row = AttentionItem & { open?: () => void; actionLabel?: string; actionText?: string; disabled?: boolean };
 type ReviewEntry = {id: string; revision: number; title: string};
 type ReportEntry = {id?: string; serial: number};
 type AttentionReadQueue = {version:number;running:boolean;reason:"manual"|"applied"};
@@ -91,8 +92,11 @@ const labels: Record<string, string> = {
   approval: "待审批", reconcile: "待对账", failed: "失败",
 };
 
+function nativeReminderID(id:string){
+  return /^native-todo-reminder-(mandate_[0-9]{1,20}_[A-Za-z0-9_-]{22})$/.exec(id)?.[0]===id?id.slice("native-todo-reminder-".length):undefined;
+}
 function sourceCommand(id: string) {
-  if (/^native-todo-reminder-mandate_[0-9]{1,20}_[A-Za-z0-9_-]{22}$/.test(id)) return "在本机提醒授权区手动核对原编号：" + id.slice("native-todo-reminder-".length);
+  const local=nativeReminderID(id);if(local)return "在本机提醒授权区手动核对原编号：" + local;
   if (/^followup_[0-9a-f]{64}$/.test(id)) return "yifold assistant mandate follow-up-status --id " + id;
   if (id.startsWith("study_")) return "yifold assistant discover report --id " + id;
   if (id.startsWith("mandate_")) return "yifold assistant mandate status --id " + id;
@@ -108,7 +112,7 @@ function Section({ title, rows, secondary = [], empty, tone = "neutral" }: {
 }) {
   const renderRows = (items: Row[]) => items.map((row, index) => {
     const content = <>
-      <span className="ah-text"><strong>{row.title}</strong><small>{row.detail}</small></span>
+      <span className="ah-text"><strong>{row.title}</strong><small>{row.detail}{row.actionText&&" · "+row.actionText}</small></span>
       <span className={"ah-label ah-" + row.status}>{labels[row.status] ?? row.status}</span>
     </>;
     const key = row.id + "-" + index;
@@ -186,6 +190,12 @@ export default function AttentionHome(props: Props) {
   const [personalSaving, setSavingReview] = useState(false);
   const [calendarBusy,setCalendarBusy]=useState(false);
   const calendarBusyRef=useRef(false);
+  const [todoLocatorBusy,setTodoLocatorBusy]=useState(false),todoLocatorBusyRef=useRef(false);
+  const [reminderLocator,setReminderLocator]=useState<TodoReminderLocator>(),locatorSerial=useRef(0);
+  const locatorWorkspace=useRef(props.workspace);
+  if(locatorWorkspace.current!==props.workspace){locatorWorkspace.current=props.workspace;if(reminderLocator)setReminderLocator(undefined);}
+  const onTodoLocatorBusyChange=(value:boolean)=>{todoLocatorBusyRef.current=value;setTodoLocatorBusy(value);if(value)setReminderLocator(undefined);};
+  const consumeReminderLocator=(serial:number)=>setReminderLocator(v=>v?.serial===serial?undefined:v);
   const onCalendarBusyChange=(v:boolean)=>{calendarBusyRef.current=v;setCalendarBusy(v);};
   const savingRef = useRef<symbol>();
   const reviewOwner=useMemo(()=>Symbol("attention-signal"),[reviewEntry]);
@@ -281,7 +291,7 @@ export default function AttentionHome(props: Props) {
     if(!mounted.current)return;
     const queue=attentionReadQueue.current;
     queue.version++;queue.reason=reason;
-    setBusy(true);setError(false);setAppliedReadFailure(false);setView(undefined);
+    setReminderLocator(undefined);setBusy(true);setError(false);setAppliedReadFailure(false);setView(undefined);
     pumpAttention(queue);
   }
   // Called only after the child has verified the exact applied local
@@ -307,6 +317,19 @@ export default function AttentionHome(props: Props) {
   const nativeDiscovery = typeof desktop.nativeDiscoveryReviewAvailable === "function" && desktop.nativeDiscoveryReviewAvailable();
   const nativeWatchHistory = desktop.nativeSignalWatchHistoryAvailable?.() === true;
   const nativePersonalTodos = desktop.nativePersonalTodosAvailable?.() === true;
+  const nativeTodoLocator=nativePersonalTodos&&desktop.nativePersonalTodoReminderAvailable?.()===true;
+  const locatorBlocked=busy||refreshing||savingReview||todoLocatorBusy;
+  if(reminderLocator&&(!nativeTodoLocator||locatorBlocked))setReminderLocator(undefined);
+  const locatorVersion=attentionReadQueue.current.version;
+  function reminderLocatorRow(row:AttentionItem,status:"due"|"check_host"):Row{
+    const id=nativeReminderID(row.id);
+    if(!nativeTodoLocator||row.status!==status||!id)return row;
+    return {...row,actionLabel:"定位原提醒授权："+id,actionText:"定位原提醒授权",disabled:locatorBlocked,open:()=>{
+      if(!mounted.current||isLocked()||todoLocatorBusyRef.current||busy||refreshing||attentionReadQueue.current.running||attentionReadQueue.current.version!==locatorVersion||
+        desktop.nativePersonalTodosAvailable?.()!==true||desktop.nativePersonalTodoReminderAvailable?.()!==true)return;
+      setReminderLocator({id,serial:++locatorSerial.current});
+    }};
+  }
   const nativePersonalChat = desktop.nativePersonalChatAvailable?.() === true;
   const nativePersonalChatContinuation = desktop.nativePersonalChatContinuationAvailable?.() === true;
   const openReport = (id?: string) => {
@@ -317,6 +340,7 @@ export default function AttentionHome(props: Props) {
   const opportunityRows: Row[] = (view?.opportunities ?? []).map(row => nativeDiscovery && /^study_[0-9a-f]{64}$/.test(row.id) && (row.status === "test" || row.status === "hold")
     ? {...row, disabled: savingReview, actionLabel: "查看探索报告：" + row.title, open: () => openReport(row.id)} : row);
   const personalIssues: Row[] = (view?.issues ?? []).map(row => {
+    const local=reminderLocatorRow(row,"check_host");if(local.open)return local;
     const revision = row.review_revision;
     if (!nativeReview || row.status !== "review" || !/^mandate_[0-9]{1,20}_[A-Za-z0-9_-]{22}$/.test(row.id) || revision === undefined || !Number.isSafeInteger(revision) || revision <= 0) return row;
     return {...row, actionLabel: "核对公开信号：" + row.title, disabled: savingReview, open: () => {
@@ -414,11 +438,12 @@ export default function AttentionHome(props: Props) {
             {view && <Section title="今天的安排" rows={view.agenda} empty="本机暂无已录入的今日事项。" />}
             {(calendarBusy||typeof desktop.nativePersonalCalendarAvailable==="function"&&desktop.nativePersonalCalendarAvailable())&&<NativeCalendarPanel calendarAttempts={props.calendarAttempts} disabled={props.todoReminderWaitActive===true||props.personalChatActive===true||personalSaving||hasInFlight()} onBusyChange={onCalendarBusyChange} onApplied={onLocalApplied}/>}
             {(nativePersonalTodos||props.todoReminderWaitActive) && <fieldset disabled={!props.todoReminderWaitActive&&(props.personalChatActive===true||personalSaving||hasInFlight()||calendarBusy)} style={{display:"contents"}}>
-              <NativeTodoPanel onTodoReminderWaitActiveChange={props.onTodoReminderWaitActiveChange} ackAttempts={props.todoReminderAckAttempts} todoAttempts={props.todoAttempts} onApplied={onLocalApplied}/>
+              <NativeTodoPanel onTodoReminderWaitActiveChange={props.onTodoReminderWaitActiveChange} ackAttempts={props.todoReminderAckAttempts} todoAttempts={props.todoAttempts} onApplied={onLocalApplied}
+                reminderLocator={nativeTodoLocator&&!busy&&!refreshing&&!savingReview?reminderLocator:undefined} onReminderLocatorConsumed={consumeReminderLocator} onReminderLocatorBusyChange={onTodoLocatorBusyChange}/>
             </fieldset>}
             {nativeWatchHistory && <fieldset disabled={calendarBusy||props.todoReminderWaitActive===true} style={{display:"contents"}}><SignalWatchHistoryPanel /></fieldset>}
             {view && <>
-              <Section title="长期委托" rows={view.mandates}
+              <Section title="长期委托" rows={view.mandates.map(row=>reminderLocatorRow(row,"due"))}
                 empty={view.issues.some(row => row.id.startsWith("mandate_")) ? "当前委托均在「需要核对」中显示。" : "尚无委托。创建后可在这里查看检查次数和下次时间。"} />
               <aside className="ah-meta">
                 <strong>个人资料 · 本机</strong>
