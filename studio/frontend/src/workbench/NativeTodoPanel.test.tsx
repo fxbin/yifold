@@ -3,7 +3,7 @@ import {act,fireEvent,render,screen,within} from "@testing-library/react";
 import {desktop} from "../desktop/client";
 import type {NativeTodoList,NativeTodoItem,NativeTodoAddPreview,NativeTodoCompletePreview,NativeTodoChangeReceipt} from "../desktop/types";
 import NativeTodoPanel,{type NativeTodoAttempt} from "./NativeTodoPanel";
-vi.mock("../desktop/client",()=>({desktop:{nativePersonalTodoReminderAvailable:vi.fn(),listPersonalTodosNative:vi.fn(),previewPersonalTodoAddNative:vi.fn(),confirmPersonalTodoAddNative:vi.fn(),previewPersonalTodoCompleteNative:vi.fn(),confirmPersonalTodoCompleteNative:vi.fn(),readPersonalTodoStatusNative:vi.fn()}}));
+vi.mock("../desktop/client",()=>({desktop:{nativePersonalTodosAvailable:vi.fn(),nativePersonalChatAvailable:vi.fn(),nativePersonalTodoReminderAvailable:vi.fn(),listPersonalTodosNative:vi.fn(),previewPersonalTodoAddNative:vi.fn(),confirmPersonalTodoAddNative:vi.fn(),previewPersonalTodoCompleteNative:vi.fn(),confirmPersonalTodoCompleteNative:vi.fn(),readPersonalTodoStatusNative:vi.fn()}}));
 const id=(c:string)=>"item_1_"+c.repeat(22),openID=id("a"),closedID=id("b"),newID=id("c"),hiddenID=id("d"),sha=(c:string)=>"sha256:"+c.repeat(64);
 const iso=(n:number)=>new Date(n).toISOString(),base=sha("a"),proof=sha("b"),newBase=sha("c"),text="检查公告",due="2027-02-03T09:00+08:00",utc="2027-02-03T01:00:00.000Z";
 let list:NativeTodoList,open:NativeTodoItem,closed:NativeTodoItem,hidden:NativeTodoItem,add:NativeTodoAddPreview,complete:NativeTodoCompletePreview,now:number;
@@ -200,5 +200,78 @@ describe("精确待办应用回执通知当前父摘要",()=>{
   it("通知抛错不改变成功收据及已结算账本，后续新行仍可操作",async()=>{
     const attempts=new Map<string,NativeTodoAttempt>(),onApplied=vi.fn(()=>{throw Error("fixture summary");});
     render(<NativeTodoPanel todoAttempts={attempts} onApplied={onApplied}/>);await read();fill();await prep();fireEvent.click(btn("确认新增待办"));await screen.findByText("本机待办已新增");expect(onApplied).toHaveBeenCalledTimes(1);expect(attempts.get(newID)?.state).toBe("closed");expect(screen.queryByRole("alert")).toBeNull();expect(completeBtn(newID)).toBeEnabled();
+  });
+});
+
+describe("明确把已核对待办内容交给普通个人对话草稿",()=>{
+  const offerBtn=(id:string)=>btn("请助手帮我拆解："+id);
+  const queryOffer=(id:string)=>screen.queryByRole("button",{name:"请助手帮我拆解："+id});
+  beforeEach(()=>{
+    vi.mocked(desktop.nativePersonalTodosAvailable).mockReturnValue(true);
+    vi.mocked(desktop.nativePersonalChatAvailable).mockReturnValue(true);
+  });
+  function noMutationOrRead(){
+    expect(desktop.previewPersonalTodoAddNative).not.toHaveBeenCalled();
+    expect(desktop.confirmPersonalTodoAddNative).not.toHaveBeenCalled();
+    expect(desktop.previewPersonalTodoCompleteNative).not.toHaveBeenCalled();
+    expect(desktop.confirmPersonalTodoCompleteNative).not.toHaveBeenCalled();
+    expect(desktop.readPersonalTodoStatusNative).not.toHaveBeenCalled();
+  }
+  it("仅在明确读取并点击选定原行后交草稿，精确可见标题和截止之外的字段不传",async()=>{
+    open.text='联系 "旧书" 店';
+    open.due_at="2031-02-03T09:00:00.123456789+08:00";
+    open.identity_digest=sha("e");
+    const sibling={...open,id:newID,text:"不要带入的其他待办"};
+    list.items=[open,sibling,hidden,closed];
+    const offer=vi.fn((_question:string)=>true);
+    render(<NativeTodoPanel onOfferTodoChatDraft={offer}/>);
+    expect(queryOffer(openID)).toBeNull();expect(offer).not.toHaveBeenCalled();expect(desktop.listPersonalTodosNative).not.toHaveBeenCalled();
+    await read();expect(offer).not.toHaveBeenCalled();
+    expect(queryOffer(hiddenID)).toBeNull();expect(queryOffer(closedID)).toBeNull();
+    fireEvent.click(offerBtn(openID));expect(offer).toHaveBeenCalledTimes(1);
+    const question=offer.mock.calls[0][0];
+    expect(question).toContain(JSON.stringify(open.text));expect(question).toContain(open.due_at);
+    for(const other of [open.id,open.created_at,open.identity_digest,sibling.id,sibling.text,closed.text,base])expect(question).not.toContain(other!);
+    expect(offer.mock.calls[0]).toHaveLength(1);
+    expect(desktop.listPersonalTodosNative).toHaveBeenCalledTimes(1);noMutationOrRead();
+  });
+  it("无截止仍只交原可见标题，未来和旧不透明项不提供动作",async()=>{
+    delete open.due_at;
+    const future={...open,id:newID,created_at:iso(now+3600000),can_complete:false,text:"未来记录"};
+    list.items=[open,future,hidden,closed];
+    const offer=vi.fn((_question:string)=>true);render(<NativeTodoPanel onOfferTodoChatDraft={offer}/>);await read();
+    expect(queryOffer(newID)).toBeNull();expect(queryOffer(hiddenID)).toBeNull();
+    fireEvent.click(offerBtn(openID));const question=offer.mock.calls[0][0];
+    expect(question).toContain(JSON.stringify(open.text));expect(question).not.toContain("未来记录");expect(question).not.toContain(open.created_at);
+    noMutationOrRead();
+  });
+  it.each(["todo","chat","parent"] as const)("缺少 %s 真能力或父回调，不展示草稿入口",async missing=>{
+    if(missing==="todo")vi.mocked(desktop.nativePersonalTodosAvailable).mockReturnValue(false);
+    if(missing==="chat")vi.mocked(desktop.nativePersonalChatAvailable).mockReturnValue(false);
+    const offer=vi.fn((_question:string)=>true);render(<NativeTodoPanel onOfferTodoChatDraft={missing==="parent"?undefined:offer}/>);await read();
+    expect(queryOffer(openID)).toBeNull();expect(offer).not.toHaveBeenCalled();noMutationOrRead();
+  });
+  it.each(["pending","drift","completed"] as const)("旧原行 %s 不传草稿，独立可见行仍可准备",async variant=>{
+    const other={...open,id:newID,text:"另一独立可见行"};
+    list.items=[open,other];
+    const attempts=new Map<string,NativeTodoAttempt>([[openID,{state:variant==="pending"?"pending":"closed",action:variant==="completed"?"complete":"add",identity:{...open,text:variant==="drift"?"旧原题":open.text}}]]);
+    const offer=vi.fn((_question:string)=>true);render(<NativeTodoPanel todoAttempts={attempts} onOfferTodoChatDraft={offer}/>);await read();
+    expect(queryOffer(openID)).toBeNull();expect(offerBtn(newID)).toBeEnabled();fireEvent.click(offerBtn(newID));expect(offer).toHaveBeenCalledTimes(1);noMutationOrRead();
+  });
+  it("父忙只禁草稿动作，不改待办；解除后仍需重新明确点击",async()=>{
+    const offer=vi.fn((_question:string)=>true),v=render(<NativeTodoPanel draftBlocked onOfferTodoChatDraft={offer}/>);await read();
+    expect(offerBtn(openID)).toBeDisabled();fireEvent.click(offerBtn(openID));expect(offer).not.toHaveBeenCalled();
+    expect(completeBtn(openID)).toBeEnabled();v.rerender(<NativeTodoPanel onOfferTodoChatDraft={offer}/>);expect(offerBtn(openID)).toBeEnabled();expect(offer).not.toHaveBeenCalled();
+    fireEvent.click(offerBtn(openID));expect(offer).toHaveBeenCalledTimes(1);noMutationOrRead();
+  });
+  it("已有待办变更预览期间不准备；取消后不排队，刷新时旧原行消失",async()=>{
+    const offer=vi.fn((_question:string)=>true),busy=vi.fn();render(<NativeTodoPanel onOfferTodoChatDraft={offer} onReminderLocatorBusyChange={busy}/>);await read();
+    fireEvent.click(completeBtn(openID));await screen.findByText("请核对这条原待办");
+    expect(offerBtn(openID)).toBeDisabled();fireEvent.click(offerBtn(openID));expect(offer).not.toHaveBeenCalled();
+    fireEvent.click(btn("取消本次待办预览"));expect(offerBtn(openID)).toBeEnabled();expect(offer).not.toHaveBeenCalled();
+    let done!:(v:NativeTodoList)=>void;vi.mocked(desktop.listPersonalTodosNative).mockImplementationOnce(()=>new Promise(r=>{done=r;}));
+    fireEvent.click(btn("重新读取本机待办"));expect(queryOffer(openID)).toBeNull();expect(busy).toHaveBeenLastCalledWith(true);
+    await act(async()=>done({status:"checked",base_digest:newBase,items:[closed]}));expect(queryOffer(openID)).toBeNull();expect(offer).not.toHaveBeenCalled();expect(busy).toHaveBeenLastCalledWith(false);
+    expect(desktop.confirmPersonalTodoCompleteNative).not.toHaveBeenCalled();expect(desktop.readPersonalTodoStatusNative).not.toHaveBeenCalled();
   });
 });

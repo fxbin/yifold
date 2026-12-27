@@ -12,7 +12,7 @@ import NativeTodoPanel, {type NativeTodoAttempt} from "./NativeTodoPanel";
 import type {TodoReminderLocator} from "./NativeTodoReminderPanel";
 import {itemID,mandateID} from "./nativeCaptureFields";
 import NativeCalendarPanel, {type NativeCalendarAttempt} from "./NativeCalendarPanel";
-import NativePersonalChatPanel from "./NativePersonalChatPanel";
+import NativePersonalChatPanel, {type TodoChatDraftProposal} from "./NativePersonalChatPanel";
 import NativePersonalChatContinuePanel from "./NativePersonalChatContinuePanel";
 import type {PersonalChatMemoryAttempt} from "./NativePersonalChatMemoryPanel";
 import type { DiscoveryRunAnchor, DiscoveryStopState } from "./SelectedDiscoveryModelPlanPanel";
@@ -202,9 +202,26 @@ export default function AttentionHome(props: Props) {
   const [reminderLocator,setReminderLocator]=useState<TodoReminderLocator>(),locatorSerial=useRef(0);
   const locatorWorkspace=useRef(props.workspace);
   if(locatorWorkspace.current!==props.workspace){locatorWorkspace.current=props.workspace;if(reminderLocator)setReminderLocator(undefined);}
-  const onTodoLocatorBusyChange=(value:boolean)=>{todoLocatorBusyRef.current=value;setTodoLocatorBusy(value);if(value)setReminderLocator(undefined);};
+  // 单次本机提议，不预览、不发送、不保存。来源状态改变时撤去未采用提议；
+  // 已明确采用的普通对话问题仍由用户编辑。
+  const [todoDraftProposal,setTodoDraftProposal]=useState<TodoChatDraftProposal>();
+  const todoDraftProposalRef=useRef<TodoChatDraftProposal>(),todoDraftSerial=useRef(0);
+  const todoDraftEpoch=useRef(Symbol("todo-draft")),todoDraftChat=useRef<HTMLFieldSetElement>(null);
+  const todoDraftContext=useMemo(()=>Symbol("todo-draft-context"),[props.workspace,props.workspaceReady]);
+  const todoDraftContextRef=useRef(todoDraftContext);
+  function clearTodoDraftProposal(){
+    todoDraftEpoch.current=Symbol("todo-draft");
+    if(todoDraftProposalRef.current){todoDraftProposalRef.current=undefined;setTodoDraftProposal(undefined);}
+  }
+  if(todoDraftContextRef.current!==todoDraftContext){
+    todoDraftContextRef.current=todoDraftContext;clearTodoDraftProposal();
+  }
+  const onTodoLocatorBusyChange=(value:boolean)=>{
+    todoLocatorBusyRef.current=value;setTodoLocatorBusy(value);
+    if(value){setReminderLocator(undefined);if(todoDraftContextRef.current===todoDraftContext)clearTodoDraftProposal();}
+  };
   const consumeReminderLocator=(serial:number)=>setReminderLocator(v=>v?.serial===serial?undefined:v);
-  const onCalendarBusyChange=(v:boolean)=>{calendarBusyRef.current=v;setCalendarBusy(v);};
+  const onCalendarBusyChange=(v:boolean)=>{calendarBusyRef.current=v;setCalendarBusy(v);if(v&&todoDraftContextRef.current===todoDraftContext)clearTodoDraftProposal();};
   const savingRef = useRef<symbol>();
   const reviewOwner=useMemo(()=>Symbol("attention-signal"),[reviewEntry]);
   const reportOwner=useMemo(()=>Symbol("attention-report"),[reportEntry]);
@@ -222,9 +239,12 @@ export default function AttentionHome(props: Props) {
   // Other existing active/unknown operations do not grant a new read.
   canReadApplied.current=()=>!savingRef.current&&!hasInFlight()&&props.personalChatActive!==true&&props.todoReminderWaitActive!==true;
   const changedAttempts=()=>{if(mounted.current)setAttemptRevision(n=>n+1);props.onDiscoveryAttemptsChanged?.();};
-  useEffect(()=>{mounted.current=true;attentionReadQueue.current=newAttentionReadQueue();pendingConfirmedWaitRead.current=false;return()=>{mounted.current=false;attentionReadQueue.current=newAttentionReadQueue();pendingConfirmedWaitRead.current=false;};},[]);
+  useEffect(()=>{mounted.current=true;attentionReadQueue.current=newAttentionReadQueue();pendingConfirmedWaitRead.current=false;return()=>{
+    mounted.current=false;attentionReadQueue.current=newAttentionReadQueue();pendingConfirmedWaitRead.current=false;
+    todoDraftProposalRef.current=undefined;todoDraftEpoch.current=Symbol("todo-draft-unmounted");
+  };},[]);
   const setPersonalSaving = (owner:symbol,value: boolean) => {
-    if(value){if(!mounted.current||isLocked()||!Object.values(activeOwners.current).includes(owner))return false;savingRef.current=owner;if(mounted.current)setSavingReview(true);return true;}
+    if(value){if(!mounted.current||isLocked()||!Object.values(activeOwners.current).includes(owner))return false;savingRef.current=owner;clearTodoDraftProposal();if(mounted.current)setSavingReview(true);return true;}
     if(savingRef.current!==owner)return false;savingRef.current=undefined;if(mounted.current)setSavingReview(false);return true;
   };
   const beginDiscovery=(owner:symbol,id:string,anchor:DiscoveryRunAnchor)=>{
@@ -299,7 +319,7 @@ export default function AttentionHome(props: Props) {
     if(!mounted.current)return;
     const queue=attentionReadQueue.current;
     queue.version++;queue.reason=reason;
-    setReminderLocator(undefined);setBusy(true);setError(false);setAppliedReadFailure(false);setView(undefined);
+    setReminderLocator(undefined);clearTodoDraftProposal();setBusy(true);setError(false);setAppliedReadFailure(false);setView(undefined);
     pumpAttention(queue);
   }
   // Called only after the child has verified the exact applied local
@@ -348,6 +368,30 @@ export default function AttentionHome(props: Props) {
   }
   const nativePersonalChat = desktop.nativePersonalChatAvailable?.() === true;
   const nativePersonalChatContinuation = desktop.nativePersonalChatContinuationAvailable?.() === true;
+  const todoDraftAvailable=nativePersonalTodos&&nativePersonalChat;
+  const draftBlocked=!todoDraftAvailable||busy||refreshing||savingReview||todoLocatorBusy||props.firstChatActive===true||props.continuationChatActive===true;
+  const draftBlockedRef=useRef(draftBlocked);
+  if(draftBlockedRef.current!==draftBlocked){draftBlockedRef.current=draftBlocked;clearTodoDraftProposal();}
+  if(draftBlocked&&todoDraftProposalRef.current)clearTodoDraftProposal();
+  const todoDraftOwner=todoDraftEpoch.current;
+  function todoDraftCurrent(){
+    return mounted.current&&todoDraftEpoch.current===todoDraftOwner&&todoDraftContextRef.current===todoDraftContext&&
+      !draftBlockedRef.current&&!isLocked()&&!todoLocatorBusyRef.current&&!attentionReadQueue.current.running&&
+      desktop.nativePersonalTodosAvailable?.()===true&&desktop.nativePersonalChatAvailable?.()===true;
+  }
+  function offerTodoChatDraft(question:string){
+    if(!todoDraftCurrent()||typeof question!=="string"||!question.trim()||new TextEncoder().encode(question).length>8192||
+      /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/u.test(question))return false;
+    const proposal={serial:++todoDraftSerial.current,question};
+    todoDraftProposalRef.current=proposal;setTodoDraftProposal(proposal);
+    // 仅定位已有对话区，不改变问题或角色，不触发任何 RPC。
+    todoDraftChat.current?.querySelector<HTMLElement>('section[aria-label="本机个人对话"]')?.scrollIntoView?.({block:"start"});
+    return true;
+  }
+  function consumeTodoDraft(serial:number){
+    if(!todoDraftCurrent()||todoDraftProposalRef.current?.serial!==serial)return false;
+    todoDraftProposalRef.current=undefined;setTodoDraftProposal(undefined);return true;
+  }
   const openReport = (id?: string) => {
     if (isLocked() || !nativeDiscovery) return;
     setReviewEntry(undefined); setReviewNotice("");
@@ -369,7 +413,7 @@ export default function AttentionHome(props: Props) {
   const refreshed = view && new Date(view.at);
   const refresh = () => {
     if (isLocked()) return;
-    setReviewEntry(undefined); setReportEntry(undefined); setReviewNotice("");
+    clearTodoDraftProposal();setReviewEntry(undefined); setReportEntry(undefined); setReviewNotice("");
     setVersion((current) => current + 1);
     setRefreshing(true);
     void props.onRefresh().then(() => setWorkspaceError(false)).catch(() => setWorkspaceError(true)).finally(() => setRefreshing(false));
@@ -395,8 +439,9 @@ export default function AttentionHome(props: Props) {
           <div>
             {props.todoReminderWaitActive && <p role="status">原待办前台等候仍在运行或核对；请在原提醒授权区请求停止或只读核对原等候编号。终态前不能切换页面或工作区。</p>}
             {props.personalChatActive && !props.todoReminderWaitActive && <p role="status">原个人对话调用仍在核对；若在保存本机自述，请等待回执；若为模型运行，可请求停止或按原对话编号核对。原操作完成前不能切换页面或工作区。</p>}
-            {(nativePersonalChat || props.firstChatActive) && <fieldset disabled={calendarBusy||props.todoReminderWaitActive===true || props.continuationChatActive===true && !props.firstChatActive} style={{display:"contents"}}>
-              <NativePersonalChatPanel onActiveChange={props.onPersonalChatActiveChange??(()=>{})}/>
+            {(nativePersonalChat || props.firstChatActive) && <fieldset ref={todoDraftChat} disabled={calendarBusy||props.todoReminderWaitActive===true || props.continuationChatActive===true && !props.firstChatActive} style={{display:"contents"}}>
+              <NativePersonalChatPanel onActiveChange={props.onPersonalChatActiveChange??(()=>{})}
+                todoDraftProposal={draftBlocked?undefined:todoDraftProposal} onTodoDraftConsumed={consumeTodoDraft} draftBlocked={draftBlocked}/>
             </fieldset>}
             {(nativePersonalChatContinuation || props.continuationChatActive) && <fieldset disabled={calendarBusy||props.todoReminderWaitActive===true || props.firstChatActive===true && !props.continuationChatActive} style={{display:"contents"}}>
               <NativePersonalChatContinuePanel onActiveChange={props.onPersonalChatContinuationActiveChange??(()=>{})} memoryAttempts={props.personalChatMemoryAttempts}/>
@@ -455,7 +500,8 @@ export default function AttentionHome(props: Props) {
             {(calendarBusy||typeof desktop.nativePersonalCalendarAvailable==="function"&&desktop.nativePersonalCalendarAvailable())&&<NativeCalendarPanel calendarAttempts={props.calendarAttempts} disabled={props.todoReminderWaitActive===true||props.personalChatActive===true||personalSaving||hasInFlight()} onBusyChange={onCalendarBusyChange} onApplied={onLocalApplied}/>}
             {(nativePersonalTodos||props.todoReminderWaitActive) && <fieldset disabled={!props.todoReminderWaitActive&&(props.personalChatActive===true||personalSaving||hasInFlight()||calendarBusy)} style={{display:"contents"}}>
               <NativeTodoPanel onTodoReminderWaitActiveChange={props.onTodoReminderWaitActiveChange} ackAttempts={props.todoReminderAckAttempts} todoAttempts={props.todoAttempts} onApplied={onLocalApplied}
-                reminderLocator={nativeTodoLocator&&!busy&&!refreshing&&!savingReview?reminderLocator:undefined} onReminderLocatorConsumed={consumeReminderLocator} onReminderLocatorBusyChange={onTodoLocatorBusyChange}/>
+                reminderLocator={nativeTodoLocator&&!busy&&!refreshing&&!savingReview?reminderLocator:undefined} onReminderLocatorConsumed={consumeReminderLocator} onReminderLocatorBusyChange={onTodoLocatorBusyChange}
+                onOfferTodoChatDraft={todoDraftAvailable?offerTodoChatDraft:undefined} draftBlocked={draftBlocked}/>
             </fieldset>}
             {nativeWatchHistory && <fieldset disabled={calendarBusy||props.todoReminderWaitActive===true} style={{display:"contents"}}><SignalWatchHistoryPanel /></fieldset>}
             {view && <>

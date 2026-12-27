@@ -4,6 +4,7 @@ import type {NativeTodoList,NativeTodoItem,NativeTodoAddRequest,NativeTodoAddPre
 import {digest,itemID,line,usePanelOperation} from "./nativeCaptureFields";
 import NativeTodoReminderPanel,{type TodoReminderLocator} from "./NativeTodoReminderPanel";
 import {projectTodoReceipt} from "./nativeReceiptProjection";
+import {nativeTodoOrganizerDraft} from "./nativeTodoOrganizerDraft";
 
 const at=(v:unknown)=>typeof v==="string"?Date.parse(v):NaN;
 type TodoIdentity=Pick<NativeTodoItem,"id"|"text"|"created_at"|"due_at"|"displayable"|"identity_digest">;
@@ -76,7 +77,7 @@ function TodoRecord({v}:{v:NativeTodoItem}){
     {v.state==="open"&&v.due_at&&at(v.due_at)<Date.now()&&<><dt>截止状态</dt><dd>已过截止时间（尚未完成）</dd></>}
   </dl>;
 }
-export default function NativeTodoPanel({onTodoReminderWaitActiveChange,ackAttempts,todoAttempts,onApplied,reminderLocator,onReminderLocatorConsumed,onReminderLocatorBusyChange}:{onTodoReminderWaitActiveChange?:(active:boolean)=>void;ackAttempts?:Map<string,"pending"|"closed">;todoAttempts?:Map<string,NativeTodoAttempt>;onApplied?:(source?:"wait")=>void;reminderLocator?:TodoReminderLocator;onReminderLocatorConsumed?:(serial:number)=>void;onReminderLocatorBusyChange?:(busy:boolean)=>void}={}){
+export default function NativeTodoPanel({onTodoReminderWaitActiveChange,ackAttempts,todoAttempts,onApplied,reminderLocator,onReminderLocatorConsumed,onReminderLocatorBusyChange,onOfferTodoChatDraft,draftBlocked=false}:{onTodoReminderWaitActiveChange?:(active:boolean)=>void;ackAttempts?:Map<string,"pending"|"closed">;todoAttempts?:Map<string,NativeTodoAttempt>;onApplied?:(source?:"wait")=>void;reminderLocator?:TodoReminderLocator;onReminderLocatorConsumed?:(serial:number)=>void;onReminderLocatorBusyChange?:(busy:boolean)=>void;onOfferTodoChatDraft?:(question:string)=>boolean;draftBlocked?:boolean}={}){
   const op=usePanelOperation(),ownAttempts=useRef<Map<string,NativeTodoAttempt>>(new Map()),attempts=todoAttempts??ownAttempts.current;
   const [reminderRow,setReminderRow]=useState<string>(),[reminderBusy,setReminderBusy]=useState(false);
   const reminderBusyRef=useRef(false),ownBusyRef=useRef(false),locatorHistoryBusyRef=useRef(false);
@@ -121,6 +122,16 @@ export default function NativeTodoPanel({onTodoReminderWaitActiveChange,ackAttem
     return row.state==="open"&&row.can_complete&&(!old||old.state!=="pending"&&old.action!=="complete"&&sameOriginal(row,old.identity));
   }
   function canComplete(row:NativeTodoItem){return rowAllowed(row)&&availableCapacity(row.id);}
+  const todoChatDraftAvailable=!!onOfferTodoChatDraft&&desktop.nativePersonalTodosAvailable?.()===true&&desktop.nativePersonalChatAvailable?.()===true;
+  function draftFor(row:NativeTodoItem){
+    if(!todoChatDraftAvailable||list?.status!=="checked"||!list.items.includes(row)||!rowAllowed(row))return;
+    return nativeTodoOrganizerDraft(row);
+  }
+  function offerTodoDraft(row:NativeTodoItem){
+    if(draftBlocked||blocked||review||locatorBusy()||desktop.nativePersonalTodosAvailable?.()!==true||desktop.nativePersonalChatAvailable?.()!==true)return;
+    const question=draftFor(row);
+    if(question!==undefined)onOfferTodoChatDraft?.(question);
+  }
   function chooseCold(value:string){if(blocked||waitActiveRef.current||reminderBusyRef.current)return;setColdID(value);setColdResult(undefined);setReview(undefined);setError("");}
   function addRequest():NativeTodoAddRequest|undefined{
     if(!list||pendingAdd()||!availableCapacity()||!line(text,1024))return;
@@ -196,7 +207,8 @@ export default function NativeTodoPanel({onTodoReminderWaitActiveChange,ackAttem
     <button type="button" disabled={blocked} onClick={()=>void read()}>{list?"重新读取本机待办":"读取本机待办"}</button>
     {op.busy&&<p role="status">正在核对本机待办…</p>}{error&&<p role="alert">{error}</p>}
     {list&&<>{listProjected&&<p>依上次完整读取与本次成功回执显示的本机快照，并非实时；可手动重新读取。</p>}<p>{listProjected?"已核对成功回执后的本机快照。":list.status==="missing"?"待办清单尚未创建。":"本机待办清单已核对。"} 未完成 {available.length} 条；已标记完成 {closed.length} 条。</p>
-      <h4>未完成待办</h4>{available.length?available.map(row=><div key={row.id} className="ah-signal-evidence"><TodoRecord v={row}/><button type="button" aria-label={"预览完成待办："+row.id} disabled={blocked||!canComplete(row)} onClick={()=>void previewComplete(row)}>预览完成待办</button>{reminderAvailable&&row.displayable&&row.can_complete&&row.due_at&&<button type="button" aria-label={"设置逾期本机提醒："+row.id} disabled={blocked||!rowAllowed(row)} onClick={()=>{if(waitActiveRef.current||reminderBusyRef.current||!rowAllowed(row))return;reset();setReminderRow(row.id);}}>设置逾期本机提醒</button>}</div>):<p>当前无未完成项。</p>}
+      {todoChatDraftAvailable&&<p>请助手帮我拆解仅准备所选待办的个人对话草稿；须另行采用、预览和明确发送，不执行待办。</p>}
+      <h4>未完成待办</h4>{available.length?available.map(row=><div key={row.id} className="ah-signal-evidence"><TodoRecord v={row}/><button type="button" aria-label={"预览完成待办："+row.id} disabled={blocked||!canComplete(row)} onClick={()=>void previewComplete(row)}>预览完成待办</button>{draftFor(row)!==undefined&&<button type="button" aria-label={"请助手帮我拆解："+row.id} disabled={draftBlocked||blocked||!!review||locatorBusy()} onClick={()=>offerTodoDraft(row)}>请助手帮我拆解</button>}{reminderAvailable&&row.displayable&&row.can_complete&&row.due_at&&<button type="button" aria-label={"设置逾期本机提醒："+row.id} disabled={blocked||!rowAllowed(row)} onClick={()=>{if(waitActiveRef.current||reminderBusyRef.current||!rowAllowed(row))return;reset();setReminderRow(row.id);}}>设置逾期本机提醒</button>}</div>):<p>当前无未完成项。</p>}
       <details><summary>已完成历史（{closed.length}）</summary>{closed.map(row=><div key={row.id}><TodoRecord v={row}/></div>)}</details>
       <h4>手工新增待办</h4><label className="ah-signal-field">待办内容<input value={text} disabled={blocked} onChange={e=>{if(waitActiveRef.current||reminderBusyRef.current)return;reset();setText(e.target.value);}}/></label>
       <label className="ah-signal-field">截止时间（可选，带时区）<input placeholder="2027-01-03T09:00+08:00" value={due} disabled={blocked} onChange={e=>{if(waitActiveRef.current||reminderBusyRef.current)return;reset();setDue(e.target.value);}}/></label>

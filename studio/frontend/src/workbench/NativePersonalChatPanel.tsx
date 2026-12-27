@@ -4,7 +4,8 @@ import type {NativePersonalChatRequest,NativePersonalChatPreview,NativePersonalC
 import {digest,itemID,line,usePanelOperation} from "./nativeCaptureFields";
 import NativePersonalChatWithMemoryPanel from "./NativePersonalChatWithMemoryPanel";
 
-type Props={onActiveChange:(active:boolean)=>void};
+export type TodoChatDraftProposal={serial:number;question:string};
+type Props={onActiveChange:(active:boolean)=>void;todoDraftProposal?:TodoChatDraftProposal;onTodoDraftConsumed?:(serial:number)=>boolean;draftBlocked?:boolean};
 type Role=NativePersonalChatRequest["role"];
 const roles:Record<Role,string>={organizer:"日程整理助手",explorer:"探索助手"};
 const chatID=/^chat_[0-9]{1,20}_[A-Za-z0-9_-]{22}$/,runID=/^run_[0-9]{1,20}_[A-Za-z0-9_-]{22}$/;
@@ -71,9 +72,10 @@ function ChatView({v}:{v:NativePersonalChatView}){
     {(v.status==="running"||v.status==="stopping")&&<p>当前是宿主调用状态，尚不能据此确认回答或计费。</p>}
   </div>;
 }
-export default function NativePersonalChatPanel({onActiveChange}:Props){
+export default function NativePersonalChatPanel({onActiveChange,todoDraftProposal,onTodoDraftConsumed,draftBlocked}:Props){
   const op=usePanelOperation(),alive=useRef(true),active=useRef(false),stopBusy=useRef(false),activeID=useRef("");
   const memoryBusyRef=useRef(false),memoryOwnerRef=useRef(false);
+  const consumedTodoDraft=useRef(0),[consumedTodoSerial,setConsumedTodoSerial]=useState(0);
   const [memoryMode,setMemoryMode]=useState(false),[memoryBusy,setMemoryBusy]=useState(false),[memoryOwner,setMemoryOwner]=useState(false);
   const onMemoryBusyChange=useCallback((value:boolean)=>{memoryBusyRef.current=value;setMemoryBusy(value);},[]);
   const onMemoryActiveChange=useCallback((value:boolean)=>{const changed=memoryOwnerRef.current!==value;memoryOwnerRef.current=value;setMemoryOwner(value);if(changed&&!active.current)onActiveChange(value);},[onActiveChange]);
@@ -86,6 +88,19 @@ export default function NativePersonalChatPanel({onActiveChange}:Props){
   const busy=op.busy||sending||stopping,locked=busy||!!live||memoryBusy||memoryOwner;
   const memoryAvailable=desktop.nativePersonalChatWithMemoryAvailable?.()===true;
   function reset(){setPlan(undefined);setConsent(false);setSent(false);setError("");}
+  // 仅显式采用本次本地草稿，不改变原对话回执或任何模型、记忆授权。
+  const todoDraft=todoDraftProposal&&Object.keys(todoDraftProposal).length===2&&integer(todoDraftProposal.serial,1,Number.MAX_SAFE_INTEGER)&&
+    todoDraftProposal.serial>consumedTodoSerial&&safeText(todoDraftProposal.question,8192)?todoDraftProposal:undefined;
+  const todoDraftLocked=draftBlocked===true||locked||memoryMode||result?.status==="unconfirmed";
+  const todoDraftReplaces=question!==""||role!==""||!!plan||consent;
+  function consumeTodoDraft(serial:number,use:boolean){
+    if(!todoDraft||todoDraft.serial!==serial||serial<=consumedTodoDraft.current)return;
+    if(use&&(todoDraftLocked||active.current||stopBusy.current||memoryBusyRef.current||memoryOwnerRef.current))return;
+    // 父级必须先核对本次仍为当前提案，拒绝迟到的页面/编号或忙碌状态。
+    if(onTodoDraftConsumed?.(serial)!==true)return;
+    consumedTodoDraft.current=serial;setConsumedTodoSerial(serial);
+    if(use){reset();setRole("organizer");setQuestion(todoDraft.question);}
+  }
   const request=():NativePersonalChatRequest|undefined=>role&&safeText(question,8192)?{role,question}:undefined;
   async function preview(){
     const q=request();if(!q||locked||memoryMode||memoryBusyRef.current||memoryOwnerRef.current||sent)return;const t=op.start();if(t===undefined)return;
@@ -141,6 +156,15 @@ export default function NativePersonalChatPanel({onActiveChange}:Props){
   }
   return <section className="ah-signal-evidence" aria-label="本机个人对话" style={{overflowWrap:"anywhere",minWidth:0}}>
     <h3>本机个人对话</h3><p>选择一个个人助手角色，明确一次向模型发送你本次的问题。与编码工作区独立，默认不带入个人记忆、日历、待办、提醒、项目文件、历史对话或外部工具；不自动保存为记忆、续聊或执行其他任务。</p>
+    {todoDraft&&<section className="ah-signal-confirm" aria-label="待办问题草稿">
+      <h4>待办问题草稿</h4><p>来自你明确选择的待办文字。只填写可编辑的问题，不读取其他待办、记忆或日程，不执行任务或发送模型。</p>
+      <p style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{todoDraft.question}</p>
+      {todoDraftReplaces&&<p>采用会替换当前问题、切换至日程整理助手，并清除未发送的旧计划和同意。</p>}
+      {memoryMode&&<p>请先明确退出带记忆的对话模式，再使用普通待办草稿。</p>}
+      {todoDraftLocked&&!memoryMode&&<p>当前原操作或对话尚待核对，暂不能采用新草稿。</p>}
+      <button type="button" disabled={todoDraftLocked||!onTodoDraftConsumed} onClick={()=>consumeTodoDraft(todoDraft.serial,true)}>{todoDraftReplaces?"使用待办问题草稿（替换当前问题）":"使用待办问题草稿"}</button>
+      <button type="button" disabled={!onTodoDraftConsumed} onClick={()=>consumeTodoDraft(todoDraft.serial,false)}>保留当前问题</button>
+    </section>}
     <label className="ah-signal-field">个人助手角色<select value={role} disabled={locked} onChange={e=>{if(locked||memoryBusyRef.current||memoryOwnerRef.current)return;reset();if(!e.target.value)setMemoryMode(false);setRole(e.target.value as Role|"");}}><option value="">请明确选择角色</option>{Object.entries(roles).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
     <label className="ah-signal-field">本次问题<textarea rows={4} style={{width:"100%",boxSizing:"border-box",resize:"vertical",border:"1px solid var(--wb-line-strong)",borderRadius:8,padding:8,color:"var(--wb-ink)",background:"var(--wb-card)",font:"inherit"}} disabled={locked} value={question} onChange={e=>{if(locked||memoryBusyRef.current||memoryOwnerRef.current)return;reset();setQuestion(e.target.value);}}/></label><p>最多 8192 UTF-8 字节，保留原换行和制表符；请勿输入凭据或不希望发送给模型的信息。</p>
     {(memoryAvailable||memoryMode)&&<button type="button" disabled={locked||!role} onClick={()=>{if(locked||memoryBusyRef.current||memoryOwnerRef.current||!memoryMode&&!memoryAvailable)return;reset();setMemoryMode(v=>!v);}}>{memoryMode?"不使用记忆，返回普通对话":"为本次问题选择一条本机记忆"}</button>}
