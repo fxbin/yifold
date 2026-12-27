@@ -22,6 +22,11 @@ const mandateUsage = `工作接续与长期委托
   yifold assistant mandate create --title <职责> --allow <类别> --every 24h --for 168h --checks 7
   yifold assistant mandate create --title <职责> --allow todo --remind-todo <待办编号> --every 1h --for 24h --checks 24
   yifold assistant mandate track --title <职责> --signal <信号编号> --url <原 HTTPS 地址> [--match <定位词>] --every 6h --for 168h --checks 28
+  yifold assistant mandate review --id <委托编号> --revision <当前修订> --intent <意愿编号> --signal <新信号编号> [--constraint <约束编号>]
+  yifold assistant mandate decide --id <委托编号> --revision <修订> --intent <意愿编号> --signal <新信号编号> [--constraint <约束编号>] --choice follow_up|defer|irrelevant|mistaken|withdraw [--until <RFC3339>] [--version <决定版本>] [--confirm <摘要>]
+  yifold assistant mandate decision-status --id <委托编号> --revision <修订> --intent <意愿编号> --signal <新信号编号> [--constraint <约束编号>]
+  yifold assistant mandate follow-up --id <委托编号> --revision <修订> --intent <意愿编号> --signal <新信号编号> [--constraint <约束编号>] --version <决定版本> --text <明确待办> --due <RFC3339> [--confirm <摘要>]
+  yifold assistant mandate follow-up-status --id <跟进回执编号>
   yifold assistant mandate ack --id <委托编号> --revision <当前修订> --confirm <变化摘要>
   yifold assistant mandate list|inbox
   yifold assistant mandate status|tick --id <委托编号>
@@ -31,7 +36,7 @@ const mandateUsage = `工作接续与长期委托
   yifold assistant mandate watch --id <委托编号> --duration 1h
 
 track 只登记。公开信号在 tick、watch 或 start 时联网。变化后停止，ack 核对摘要后可重新 start。
-inbox 离线集中查看需处理的委托，不读取网页正文。ack 不会保存摘录或追加次数。
+inbox 离线集中查看需处理的委托，不读取网页正文。review 离线核对已确认的指定摘录和目标，不写入或授权。follow-up 只有有效 follow_up 决定并确认明确待办时创建一次本地记录，不执行任务。ack 不会保存摘录或追加次数。
 默认只读。--remind-todo 只在指定待办逾期未完成时写一次本地提醒，不能绑定其他来源或任务。
 create 也可用 --goal <任务编号> --workspace <目录> 绑定任务。tick、watch、start 需再次指定原工作区。
 start 在 macOS 或 Linux 独立值守到原期限或额度用完。pause / revoke 停止值守，恢复后需重新 start。
@@ -60,6 +65,10 @@ func (command Command) assistantMandate(ctx context.Context, args []string) int 
 	cmd := app.MandateCommand{Action: action}
 	var spec app.AssistantMandateSpec
 	var signal app.SignalRequest
+	var review app.SignalReviewRequest
+	var decision app.SignalDecisionRequest
+	var follow app.SignalFollowupRequest
+	var until, due string
 	var raw string
 	var duration time.Duration
 	flags.StringVar(&cmd.StateDir, "state-dir", "", "状态根")
@@ -84,6 +93,26 @@ func (command Command) assistantMandate(ctx context.Context, args []string) int 
 		flags.DurationVar(&signal.Every, "every", 0, "至少 15 分钟")
 		flags.DurationVar(&signal.Duration, "for", 0, "跟踪期限")
 		flags.IntVar(&signal.Checks, "checks", 0, "最多检查次数")
+	case "review", "decide", "decision-status", "follow-up":
+		flags.StringVar(&cmd.ID, "id", "", "委托编号")
+		flags.Uint64Var(&cmd.Revision, "revision", 0, "所见修订")
+		flags.StringVar(&review.IntentID, "intent", "", "用户选择的意愿")
+		flags.StringVar(&review.SignalID, "signal", "", "本次变化后已确认的信号")
+		flags.StringVar(&review.ConstraintID, "constraint", "", "用户选择的约束")
+		if action == "decide" {
+			flags.StringVar(&decision.Choice, "choice", "", "事件级选择")
+			flags.StringVar(&until, "until", "", "决定截止时刻 RFC3339")
+			flags.Uint64Var(&decision.ExpectedVersion, "version", 0, "所见决定版本")
+			flags.StringVar(&cmd.Confirm, "confirm", "", "已核对决定摘要")
+		}
+		if action == "follow-up" {
+			flags.Uint64Var(&follow.DecisionVersion, "version", 0, "已确认决定版本")
+			flags.StringVar(&follow.Text, "text", "", "用户明确选择的待办内容")
+			flags.StringVar(&due, "due", "", "待办截止时刻 RFC3339")
+			flags.StringVar(&cmd.Confirm, "confirm", "", "已核对跟进摘要")
+		}
+	case "follow-up-status":
+		flags.StringVar(&cmd.ID, "id", "", "跟进回执编号")
 	case "ack":
 		flags.StringVar(&cmd.ID, "id", "", "委托编号")
 		flags.Uint64Var(&cmd.Revision, "revision", 0, "所见修订")
@@ -113,7 +142,7 @@ func (command Command) assistantMandate(ctx context.Context, args []string) int 
 		}
 		return ExitUsage
 	}
-	invalid := flags.NArg() != 0 || action == "ack" && cmd.Confirm == "" || action == "track" && (signal.Title == "" || signal.RecordID == "" || signal.URL == "" || signal.Every <= 0 || signal.Duration <= 0 || signal.Checks <= 0)
+	invalid := flags.NArg() != 0 || (action == "review" || action == "decide" || action == "decision-status" || action == "follow-up") && (review.IntentID == "" || review.SignalID == "") || action == "follow-up" && (follow.DecisionVersion == 0 || follow.Text == "" || due == "") || action == "decide" && (decision.Choice == "" || (decision.Choice == "withdraw") != (until == "")) || action == "ack" && cmd.Confirm == "" || action == "track" && (signal.Title == "" || signal.RecordID == "" || signal.URL == "" || signal.Every <= 0 || signal.Duration <= 0 || signal.Checks <= 0)
 	flags.Visit(func(f *flag.Flag) {
 		if strings.TrimSpace(f.Value.String()) == "" {
 			invalid = true
@@ -166,6 +195,90 @@ func (command Command) assistantMandate(ctx context.Context, args []string) int 
 	case "track":
 		signal.StateDir = cmd.StateDir
 		result, err = command.Service.TrackSignal(ctx, signal)
+	case "follow-up", "follow-up-status":
+		var v app.SignalFollowupView
+		if action == "follow-up-status" {
+			v, err = command.Service.SignalFollowupStatus(ctx, cmd.StateDir, cmd.ID)
+		} else {
+			review.StateDir, review.ID, review.Revision = cmd.StateDir, cmd.ID, cmd.Revision
+			follow.SignalReviewRequest = review
+			follow.Due, err = time.Parse(time.RFC3339, due)
+			if err != nil {
+				fmt.Fprintln(command.Stderr, "截止时间须使用 RFC3339")
+				return ExitUsage
+			}
+			v, err = command.Service.PrepareSignalFollowup(ctx, follow, cmd.Confirm)
+		}
+		if err != nil {
+			return command.assistantError(err)
+		}
+		if *jsonOut {
+			return command.writeJSONOutput("followup", v)
+		}
+		_, err = fmt.Fprintf(command.Stdout, "%s · %s · 决定版本 %d\n截止 %s · 待办 %s · %s\n确认摘要 %s\n", v.ID, v.State, v.DecisionVersion, v.Due.Format(time.RFC3339), v.TodoID, v.TodoStatus, v.Digest)
+		if err != nil {
+			return command.assistantError(err)
+		}
+		if v.Text != "" {
+			if _, err = fmt.Fprintln(command.Stdout, "明确待办：", v.Text); err != nil {
+				return command.assistantError(err)
+			}
+		}
+		if v.State == "pending" {
+			if _, err = fmt.Fprintln(command.Stdout, "写入结果需人工对账；不会自动重派。"); err != nil {
+				return command.assistantError(err)
+			}
+		}
+		return ExitOK
+	case "decide", "decision-status":
+		review.StateDir, review.ID, review.Revision = cmd.StateDir, cmd.ID, cmd.Revision
+		if action == "decision-status" {
+			v, e := command.Service.SignalDecisionStatus(ctx, review)
+			if e != nil {
+				return command.assistantError(e)
+			}
+			if *jsonOut {
+				return command.writeJSONOutput("signal decision status", v)
+			}
+			_, e = fmt.Fprintf(command.Stdout, "决定状态 %s · 版本 %d · %s · %s\n", v.State, v.Version, v.Choice, v.Until.Format(time.RFC3339))
+			if e != nil {
+				return command.assistantError(e)
+			}
+			return ExitOK
+		}
+		decision.SignalReviewRequest = review
+		if until != "" {
+			decision.Until, err = time.Parse(time.RFC3339, until)
+			if err != nil {
+				fmt.Fprintln(command.Stderr, "截止时间须使用 RFC3339")
+				return ExitUsage
+			}
+		}
+		v, e := command.Service.DecideSignal(ctx, decision, cmd.Confirm)
+		if e != nil {
+			return command.assistantError(e)
+		}
+		if *jsonOut {
+			return command.writeJSONOutput("signal decision", v)
+		}
+		_, e = fmt.Fprintf(command.Stdout, "%s · 修订 %d · 意愿 %s · 信号 %s · 约束 %s\n决定 %s · 版本 %d · 截止 %s\n确认摘要 %s · 已保存 %t\n仅记录事件级选择，不授权执行。\n", v.ID, v.Revision, v.IntentID, v.SignalID, v.ConstraintID, v.Choice, v.Version, v.Until.Format(time.RFC3339), v.Digest, v.Saved)
+		if e != nil {
+			return command.assistantError(e)
+		}
+		return ExitOK
+	case "review":
+		review.StateDir, review.ID, review.Revision = cmd.StateDir, cmd.ID, cmd.Revision
+		v, e := command.Service.ReviewSignal(ctx, review)
+		if e != nil {
+			return command.assistantError(e)
+		}
+		if *jsonOut {
+			return command.writeJSONOutput("signal review", v)
+		}
+		if e = writeSignalReview(command.Stdout, v); e != nil {
+			return command.assistantError(e)
+		}
+		return ExitOK
 	case "inbox":
 		issues, e := command.Service.MandateInbox(ctx, cmd.StateDir)
 		if e != nil {
@@ -301,7 +414,7 @@ func writeMandate(w io.Writer, v app.MandateView) error {
 			}
 		}
 		if last.Signal == "changed" {
-			_, err := fmt.Fprintln(w, "跟踪已停止。请用 discover source 核对公开材料，再用 mandate ack 确认变化摘要", last.Digest)
+			_, err := fmt.Fprintln(w, "跟踪已停止。请用 discover source 核对公开材料，保存确认的摘录后用 mandate review 核对目标，再按需用 mandate ack 确认变化摘要", last.Digest)
 			return err
 		}
 		if v.Phase == "waiting" {
@@ -343,4 +456,23 @@ func writeMandate(w io.Writer, v app.MandateView) error {
 		return err
 	}
 	return nil
+}
+
+// writeSignalReview 只展示已选择的记录，不把比较结果当成目标相关性证明。
+func writeSignalReview(w io.Writer, v app.SignalReview) error {
+	var out strings.Builder
+	fmt.Fprintf(&out, "%s  修订 %d  核对时间 %s\n", v.ID, v.Revision, v.At.Format(time.RFC3339))
+	fmt.Fprintf(&out, "用户意愿 [%s] %s\n", v.Intent.ID, v.Intent.Text)
+	if v.Constraint != nil {
+		fmt.Fprintf(&out, "用户约束 [%s] %s\n", v.Constraint.ID, v.Constraint.Text)
+	}
+	fmt.Fprintf(&out, "原绑定摘录 [%s] %s\n比较基准摘要 %s\n", v.Original.ID, v.Original.Text, v.BaselineDigest)
+	fmt.Fprintf(&out, "本次观察 %s 摘要 %s\n已确认摘录 [%s] %s\n来源 %s · 录入时间 %s\n", v.Change.At.Format(time.RFC3339), v.Change.Digest, v.Signal.ID, v.Signal.Text, v.Signal.Source, v.Signal.Created.Format(time.RFC3339))
+	fmt.Fprintln(&out, v.Evidence)
+	for _, gap := range v.Gaps {
+		fmt.Fprintln(&out, "待核实：", gap)
+	}
+	fmt.Fprintln(&out, "下一步：", v.NextCheck)
+	_, err := io.WriteString(w, out.String())
+	return err
 }

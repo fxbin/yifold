@@ -52,6 +52,32 @@ func (service Service) providerWithDecisionThroughReviewRequestPolicyV2(cfg conf
 
 // providerWithSelectedReviewedRequestPolicyV1 固定单次发送，专属试点保留原有传输边界。
 func (service Service) providerWithSelectedReviewedRequestPolicyV1(configuration config.Config, workspacePath string, checkRedirect func(*http.Request, []*http.Request) error, singleAttempt, noCredential bool, pilot *TaskParallelModelPilotProviderReviewV1, transport http.RoundTripper, pilotSecret string, throughReview bool) (ports.Provider, error) {
+	return service.providerWithCredentialPolicy(configuration, workspacePath, checkRedirect, singleAttempt, noCredential, pilot, transport, pilotSecret, throughReview, nil)
+}
+
+// A non-nil resolver is private to the strictly confirmed assistant probe.
+// Existing provider routes always use their original credential resolution.
+func (service Service) providerWithCredentialPolicy(configuration config.Config, workspacePath string, checkRedirect func(*http.Request, []*http.Request) error, singleAttempt, noCredential bool, pilot *TaskParallelModelPilotProviderReviewV1, transport http.RoundTripper, pilotSecret string, throughReview bool, resolveCredential func(string) (string, error)) (out ports.Provider, err error) {
+	if wire := service.nativeDiscoveryWire; wire != nil {
+		if !wire.valid(configuration) || service.selectedDiscoveryGuard == nil || pilot != nil || singleAttempt || noCredential || throughReview || transport != nil || resolveCredential != nil {
+			return nil, ErrTaskConflict
+		}
+		defer func() {
+			if err == nil && out != nil {
+				out = nativeDiscoveryStrictProvider{next: out, wire: wire, inputRate: configuration.Pricing.InputTokenUSD, outputRate: configuration.Pricing.OutputTokenUSD}
+			}
+		}()
+		if service.NewProvider == nil {
+			transport = modelSendTransport{stateDir: service.modelStateDir, protocol: wire.protocol, guard: service.selectedDiscoveryGuard, next: wire}
+			resolveCredential = assistantProbeCredential
+			checkRedirect = refuseBuilderRedirect
+		}
+	}
+
+	if resolveCredential != nil && (configuration.Preset != config.PresetAssistant || pilot != nil || noCredential || transport == nil || checkRedirect == nil || service.NewProvider != nil) {
+		return nil, ErrTaskConflict
+	}
+
 	validate := validateTaskParallelModelPilotProviderV1
 	if throughReview {
 		if pilot == nil || noCredential || configuration.Provider.Protocol != config.ProtocolAnthropicMessages {
@@ -67,8 +93,18 @@ func (service Service) providerWithSelectedReviewedRequestPolicyV1(configuration
 	if singleAttempt && configuration.Provider.Protocol != config.ProtocolOpenAIChatCompletions && !(pilot != nil && configuration.Provider.Protocol == config.ProtocolAnthropicMessages) {
 		return nil, errors.New("single-attempt builder data requires chat completions")
 	}
+	if service.selectedDiscoveryGuard != nil && configuration.Preset != config.PresetAssistant {
+		return nil, ErrTaskConflict
+	}
 	if service.NewProvider != nil {
-		return service.NewProvider(configuration)
+		client, err := service.NewProvider(configuration)
+		if err != nil || service.selectedDiscoveryGuard == nil {
+			return client, err
+		}
+		if client == nil {
+			return nil, ErrTaskConflict
+		}
+		return selectedDiscoveryProvider{next: client, guard: service.selectedDiscoveryGuard}, nil
 	}
 	if configuration.Provider.BaseURL == "" || configuration.Provider.Model == "" {
 		return nil, errors.New("provider base URL and model are required")
@@ -79,6 +115,8 @@ func (service Service) providerWithSelectedReviewedRequestPolicyV1(configuration
 		if pilot != nil {
 			// 已由当前显式授权入口解析唯一进程环境引用，不回退并不重复解析。
 			apiKey = pilotSecret
+		} else if resolveCredential != nil {
+			apiKey, err = resolveCredential(configuration.Provider.APIKeyEnv)
 		} else if configuration.Preset == config.PresetAssistant {
 			apiKey, err = assistantCredential(configuration.Provider.APIKeyEnv)
 		} else {
@@ -104,7 +142,7 @@ func (service Service) providerWithSelectedReviewedRequestPolicyV1(configuration
 		checkRedirect = refuseBuilderRedirect
 	}
 	if transport == nil && !noCredential {
-		transport = modelSendTransport{stateDir: service.modelStateDir, protocol: protocol}
+		transport = modelSendTransport{stateDir: service.modelStateDir, protocol: protocol, guard: service.selectedDiscoveryGuard}
 	}
 	// 协议静态分派：未知协议失败关闭，不做自动降级或故障转移。
 	switch protocol {

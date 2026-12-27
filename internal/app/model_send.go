@@ -5,6 +5,7 @@
 package app
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
@@ -31,6 +32,7 @@ func (service Service) withModelState(dir string) Service {
 type modelSendTransport struct {
 	stateDir, protocol string
 	next               http.RoundTripper
+	guard              func(context.Context) error
 }
 
 // modelSendIntent 用不可逆摘要关联实际序列化请求，不保存目的地址或请求头。
@@ -141,6 +143,15 @@ func (t modelSendTransport) RoundTrip(req *http.Request) (*http.Response, error)
 		return nil, errors.New("model send reservation unavailable or already taken")
 	}
 	if err = req.Context().Err(); err != nil {
+		return nil, err
+	}
+	// 明确选材的个人探索可在实际发送前重新检查用户决定。预留不回补，不重派。
+	if t.guard != nil {
+		if err := t.guard(req.Context()); err != nil {
+			return nil, err
+		}
+	}
+	if err := req.Context().Err(); err != nil {
 		return nil, err
 	}
 	sent = true

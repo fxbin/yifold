@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"os"
 	"strings"
 	"time"
 	"unicode"
@@ -21,6 +22,8 @@ import (
 // DiscoverySource 公开网络读取与本地导出输入互斥。导出内容不解析成文件路径。
 type DiscoverySource struct {
 	URL, Label, Kind, Match string
+	MandateID               string
+	MandateRevision         uint64
 	Export                  io.Reader
 }
 
@@ -33,7 +36,7 @@ type SourceExcerpt struct {
 }
 
 // ReadDiscoverySource 从首个匹配位置提取单行。确认绑定角色、类型、出处及实际保存的文字。
-func (Service) ReadDiscoverySource(ctx context.Context, state string, s DiscoverySource, confirm string) (SourceExcerpt, error) {
+func (service Service) ReadDiscoverySource(ctx context.Context, state string, s DiscoverySource, confirm string) (SourceExcerpt, error) {
 	const excerptBytes = 512
 	var result SourceExcerpt
 	bad := errors.New("请选择 case、signal 或 counterexample，指定一个公开地址或带出处的导出流")
@@ -41,6 +44,23 @@ func (Service) ReadDiscoverySource(ctx context.Context, state string, s Discover
 	case "case", "signal", "counterexample":
 	default:
 		return result, bad
+	}
+	// 只有带当前委托修订的确认才可把重复内容记为一次新观察。
+	if s.MandateID != "" || s.MandateRevision != 0 {
+		if s.MandateID == "" || s.MandateRevision == 0 || confirm == "" || s.Kind != "signal" || s.URL == "" || s.Export != nil || s.Label != "" {
+			return result, bad
+		}
+		d, err := SelectAssistant("explorer", "")
+		if err != nil {
+			return result, err
+		}
+		rows, err := (PersonalScope{StateDir: state, Agent: d, Category: contract.CapabilityMemory}).All()
+		if err != nil {
+			return result, err
+		}
+		if _, err = service.sourceConfirmationAt(ctx, state, s, d, confirm, rows, time.Now()); err != nil {
+			return result, err
+		}
 	}
 	var raw []byte
 	var err error
@@ -60,27 +80,8 @@ func (Service) ReadDiscoverySource(ctx context.Context, state string, s Discover
 	if err != nil {
 		return result, err
 	}
-	if len(raw) > tools.WebFetchMaxBytes || !utf8.Valid(raw) {
-		return result, errors.New("仅接收不超过 256 KiB 的 UTF-8 导出")
-	}
-	normalized := strings.Join(strings.Fields(string(raw)), " ")
-	start := strings.Index(normalized, s.Match)
-	if start < 0 || len(s.Match) > excerptBytes || normalized == "" {
-		return result, errors.New("没有找到匹配摘录")
-	}
-	normalized = normalized[start:]
-	if len(normalized) > excerptBytes {
-		n := excerptBytes
-		for !utf8.RuneStart(normalized[n]) {
-			n--
-		}
-		normalized = strings.TrimSpace(normalized[:n])
-	}
-	if strings.IndexFunc(normalized+origin, func(r rune) bool { return unicode.IsControl(r) || unicode.In(r, unicode.Bidi_Control) }) >= 0 {
-		return result, bad
-	}
-	entry := PersonalEntry{Kind: s.Kind, Source: origin, Text: normalized}
-	if _, _, err = personal.Add(nil, contract.CapabilityMemory, entry, 0, time.Now()); err != nil {
+	entry, err := discoverySourceEntry(raw, s.Kind, origin, s.Match)
+	if err != nil {
 		return result, err
 	}
 	agent, err := SelectAssistant("explorer", "")
@@ -96,19 +97,109 @@ func (Service) ReadDiscoverySource(ctx context.Context, state string, s Discover
 	if confirm != result.Digest {
 		return SourceExcerpt{}, errors.New("摘录、类别或出处变化，请重新核对")
 	}
-	scope := PersonalScope{StateDir: state, Agent: agent, Category: contract.CapabilityMemory}
-	record, err := scope.update(func(rows []PersonalRecord) ([]PersonalRecord, PersonalRecord, error) {
-		if err := ctx.Err(); err != nil {
-			return nil, PersonalRecord{}, err
-		}
-		now := time.Now()
-		for _, r := range rows {
-			if r.Entry == entry && r.Expires != nil && now.Before(*r.Expires) {
-				return rows, r, nil
-			}
-		}
-		return personal.Add(rows, scope.Category, entry, 0, now)
-	})
+	record, err := service.saveSourceObservation(ctx, state, s, agent, entry, confirm)
+	if err != nil {
+		return SourceExcerpt{}, err
+	}
 	result.RecordID = record.ID
-	return result, err
+	return result, nil
+}
+
+// sourceConfirmationAt 绑定原授权和本次观察，旧基准不作为新证据。
+func (service Service) sourceConfirmationAt(ctx context.Context, state string, s DiscoverySource, agent contract.AgentDefinition, digest string, rows []PersonalRecord, now time.Time) (time.Time, error) {
+	m, err := service.runMandate(ctx, MandateCommand{StateDir: state, ID: s.MandateID, Action: "status"}, func() time.Time { return now })
+	if err != nil {
+		return time.Time{}, err
+	}
+	if m.AgentDigest != agent.Fingerprint() || m.Revision != s.MandateRevision || m.Phase != personal.SignalReview || m.State != "active" || !now.Before(m.Spec.Until) || m.Spec.Signal == nil || m.History[len(m.History)-1].Digest != digest {
+		return time.Time{}, errors.New("请核对当前委托修订及本次变化摘要")
+	}
+	b := m.Spec.Signal
+	for _, r := range personal.Visible(rows, now, false) {
+		if r.ID != b.RecordID || r.Kind != "signal" || r.Created.After(now) {
+			continue
+		}
+		calculated, e := signalDigest(m.AgentDigest, r.Entry)
+		if e == nil && calculated == b.Baseline && r.Source == s.URL && tools.ValidPublicSourceURL(r.Source) && !hasMemoryControl(r.Entry) && len(r.Text) >= b.MatchBytes && len(r.Text) <= 512 && utf8.ValidString(r.Text[:b.MatchBytes]) && r.Text[:b.MatchBytes] == s.Match {
+			return m.History[len(m.History)-1].At, nil
+		}
+	}
+	return time.Time{}, errSignalLost
+}
+
+// saveSourceObservation 仅保存已确认的限定摘录。相同变化重复确认不增加记录。
+func (service Service) saveSourceObservation(ctx context.Context, state string, s DiscoverySource, agent contract.AgentDefinition, entry PersonalEntry, digest string) (PersonalRecord, error) {
+	calculated, err := signalDigest(agent.Fingerprint(), entry)
+	if err != nil || calculated != digest || (s.MandateID != "" && (entry.Kind != "signal" || entry.Source != s.URL || !strings.HasPrefix(entry.Text, s.Match))) {
+		return PersonalRecord{}, errors.New("摘录、类别或出处变化，请重新核对")
+	}
+	scope := PersonalScope{StateDir: state, Agent: agent, Category: contract.CapabilityMemory}
+	save := func() (PersonalRecord, error) {
+		return scope.update(func(rows []PersonalRecord) ([]PersonalRecord, PersonalRecord, error) {
+			if err := ctx.Err(); err != nil {
+				return nil, PersonalRecord{}, err
+			}
+			now := time.Now()
+			var since time.Time
+			if s.MandateID != "" {
+				var err error
+				since, err = service.sourceConfirmationAt(ctx, state, s, agent, digest, rows, now)
+				if err != nil {
+					return nil, PersonalRecord{}, err
+				}
+			}
+			for _, r := range rows {
+				if r.Entry == entry && r.Expires != nil && now.Before(*r.Expires) && !r.Created.Before(since) && !r.Created.After(now) {
+					return rows, r, nil
+				}
+			}
+			return personal.Add(rows, scope.Category, entry, 0, now)
+		})
+	}
+	if s.MandateID == "" {
+		return save()
+	}
+	if !personal.ValidMandateID(s.MandateID) || s.MandateRevision == 0 {
+		return PersonalRecord{}, errors.New("请核对当前委托修订")
+	}
+	// 同决策入口保持委托→个人资料的锁序；网络重新取材不占持久写锁。
+	var record PersonalRecord
+	err = withAssistantState(state, s.MandateID+".json", true, func(_ *os.Root) error {
+		var err error
+		record, err = save()
+		return err
+	})
+	if err != nil {
+		return PersonalRecord{}, err
+	}
+	return record, nil
+}
+
+// discoverySourceEntry 在公开读取与本地导出间共享精确的规范化/截取规则。
+func discoverySourceEntry(raw []byte, kind, origin, match string) (PersonalEntry, error) {
+	const excerptBytes = 512
+	if len(raw) > tools.WebFetchMaxBytes || !utf8.Valid(raw) {
+		return PersonalEntry{}, errors.New("仅接收不超过 256 KiB 的 UTF-8 导出")
+	}
+	normalized := strings.Join(strings.Fields(string(raw)), " ")
+	start := strings.Index(normalized, match)
+	if start < 0 || len(match) > excerptBytes || normalized == "" {
+		return PersonalEntry{}, errors.New("没有找到匹配摘录")
+	}
+	normalized = normalized[start:]
+	if len(normalized) > excerptBytes {
+		n := excerptBytes
+		for !utf8.RuneStart(normalized[n]) {
+			n--
+		}
+		normalized = strings.TrimSpace(normalized[:n])
+	}
+	if strings.IndexFunc(normalized+origin, func(r rune) bool { return unicode.IsControl(r) || unicode.In(r, unicode.Bidi_Control) }) >= 0 {
+		return PersonalEntry{}, errors.New("摘录或出处含控制符")
+	}
+	entry := PersonalEntry{Kind: kind, Source: origin, Text: normalized}
+	if _, _, err := personal.Add(nil, contract.CapabilityMemory, entry, 0, time.Now()); err != nil {
+		return PersonalEntry{}, err
+	}
+	return entry, nil
 }

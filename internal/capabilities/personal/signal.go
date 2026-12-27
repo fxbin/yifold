@@ -119,7 +119,8 @@ func (m *Mandate) FinishSignal(result, digest string) error {
 
 // AcknowledgeSignal 仅推进比较基准，不保存网页原文，不续期或恢复旧宿主。
 func (m *Mandate) AcknowledgeSignal(revision uint64, digest string, now time.Time) error {
-	if m.Revision != revision || m.Phase(now) != SignalReview {
+	// 到期的变化仍可查看，但不能再推进已失效委托的比较基准。
+	if m.Revision != revision || !now.Before(m.Spec.Until) || m.Phase(now) != SignalReview {
 		return errors.New("请重新核对委托修订和变化状态")
 	}
 	h := &m.History[len(m.History)-1]

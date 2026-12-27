@@ -68,11 +68,12 @@ func (service Service) ConfirmProviderAdmission(ctx context.Context, options Con
 		return "", err
 	}
 	defer func() { err = errors.Join(err, workspaceLock.Release()) }()
-	evidenceStore, err := provider.OpenEvidenceStoreReadOnly(stateDir, workspaceHash)
+	mutationLock, err := acquireProviderMutationLock(stateDir, workspaceHash)
 	if err != nil {
 		return "", err
 	}
-	evidence, err := evidenceStore.Get(options.EvidenceFingerprint)
+	defer func() { err = errors.Join(err, mutationLock.Release()) }()
+	evidence, err := readProviderAdmissionEvidencePinned(stateDir, workspaceHash, options.EvidenceFingerprint)
 	if err != nil {
 		return "", err
 	}
@@ -82,28 +83,7 @@ func (service Service) ConfirmProviderAdmission(ctx context.Context, options Con
 	if evidence.Outcome != provider.EvidenceOutcomeCompleted || evidence.Observations.ToolRoundtrip != provider.RoundtripOK || evidence.Observations.UsageStreamed != provider.ObservationObservedTrue {
 		return "", errors.New("interactive admission requires a successful tool roundtrip and streaming usage probe")
 	}
-	decisions, err := provider.OpenDecisionStore(stateDir, workspaceHash)
-	if err != nil {
-		return "", err
-	}
-	partition, err := decisions.ListPartition(requestFingerprint)
-	if err != nil {
-		return "", err
-	}
-	if len(partition) == 0 {
-		if options.Supersedes != "" {
-			return "", errors.New("admission decision changed; review it again")
-		}
-	} else {
-		head, err := provider.ResolveChainHead(partition)
-		if err != nil {
-			return "", err
-		}
-		if options.Supersedes != head.DecisionFingerprint {
-			return "", errors.New("admission decision changed; review it again")
-		}
-	}
-	if err := ctx.Err(); err != nil {
+	if err = ctx.Err(); err != nil {
 		return "", err
 	}
 	decision := provider.ProviderAdmissionDecision{
@@ -112,14 +92,5 @@ func (service Service) ConfirmProviderAdmission(ctx context.Context, options Con
 		Decision: provider.DecisionAdmitted, DecidedAt: time.Now().UTC(),
 		Authority: provider.AuthorityInteractiveConfirm, Reason: options.Reason, SupersedesDecisionFingerprint: options.Supersedes,
 	}
-	fingerprint, err = decisions.Append(&decision)
-	if err != nil {
-		return "", err
-	}
-	partition, err = decisions.ListPartition(requestFingerprint)
-	if err != nil {
-		return "", err
-	}
-	_, err = provider.ResolveChainHead(partition)
-	return fingerprint, err
+	return recordProviderDecisionLocked(ctx, stateDir, workspaceHash, decision)
 }

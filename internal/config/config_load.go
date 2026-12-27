@@ -38,6 +38,11 @@ func LoadAssistantBase(path string) (Config, error) {
 
 // loadConfiguration 共用连接选择和预算优先级。角色文件只为普通运行展开。
 func loadConfiguration(path string, overrides Overrides, assistant bool) (Config, error) {
+	return loadConfigurationWithReader(path, overrides, assistant, os.ReadFile)
+}
+
+// loadConfigurationWithReader 共享原装载算法，专属只读计划可使用已核对的固定文件字节。
+func loadConfigurationWithReader(path string, overrides Overrides, assistant bool, read func(string) ([]byte, error)) (Config, error) {
 	config := Defaults()
 	config.Profile = ProfileDefault
 	recorder := &resolutionRecorder{}
@@ -56,7 +61,7 @@ func loadConfiguration(path string, overrides Overrides, assistant bool) (Config
 	recorder.record("budget.max_wall_time", config.Budget.MaxWallTime, "default")
 	recorder.record("budget.max_cost_usd", strconv.FormatFloat(config.Budget.MaxCostUSD, 'f', -1, 64), "default")
 	if path != "" {
-		content, err := os.ReadFile(path)
+		content, err := read(path)
 		if err != nil {
 			if !os.IsNotExist(err) {
 				return Config{}, fmt.Errorf("read config: %w", err)

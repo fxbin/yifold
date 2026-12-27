@@ -19,16 +19,18 @@ import (
 	"github.com/fxbin/yifold/internal/config"
 	"github.com/fxbin/yifold/internal/contract"
 	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 var studyID = regexp.MustCompile("^study_[0-9a-f]{64}$")
 
 // DiscoveryPreview 显示进入两个模型请求的材料。缺项时不提供启动摘要。
 type DiscoveryPreview struct {
-	ID      string                   `json:"id,omitempty"`
-	Input   assistant.DiscoveryInput `json:"input"`
-	Missing []string                 `json:"missing"`
-	Digest  string                   `json:"digest,omitempty"`
+	ID            string                   `json:"id,omitempty"`
+	Input         assistant.DiscoveryInput `json:"input"`
+	Missing       []string                 `json:"missing"`
+	Digest        string                   `json:"digest,omitempty"`
+	ConfirmDigest string                   `json:"confirm_digest,omitempty"`
 }
 
 // PreviewDiscovery 每类只选最近有效的一条。不会选择背景、偏好或其他角色资料。
@@ -76,14 +78,19 @@ type DiscoveryRun struct {
 
 // DiscoveryReceipt 冻结跨会话交接和人工选择。每个外部动作前先记录意图。
 type DiscoveryReceipt struct {
-	ID            string       `json:"id"`
-	InputDigest   string       `json:"input_digest"`
-	Phase         string       `json:"phase"`
-	Planner       DiscoveryRun `json:"planner"`
-	Reviewer      DiscoveryRun `json:"reviewer"`
-	Pick          int          `json:"pick,omitempty"`
-	TaskID        TaskID       `json:"task_id,omitempty"`
-	WorkspaceHash string       `json:"workspace_hash,omitempty"`
+	ID               string                  `json:"id"`
+	InputDigest      string                  `json:"input_digest"`
+	Phase            string                  `json:"phase"`
+	Planner          DiscoveryRun            `json:"planner"`
+	Reviewer         DiscoveryRun            `json:"reviewer"`
+	Pick             int                     `json:"pick,omitempty"`
+	TaskID           TaskID                  `json:"task_id,omitempty"`
+	WorkspaceHash    string                  `json:"workspace_hash,omitempty"`
+	Selection        *DiscoverySelection     `json:"selection,omitempty"`
+	SelectionConfirm string                  `json:"selection_confirm,omitempty"`
+	ChoiceRevision   uint64                  `json:"choice_revision,omitempty"`
+	ChoiceReason     string                  `json:"choice_reason,omitempty"`
+	Native           *discoveryNativeReceipt `json:"native,omitempty"`
 }
 
 // DiscoveryReport 让用户在同一视图里核对原始证据、实验与反例。
@@ -92,7 +99,8 @@ type DiscoveryReport struct {
 	Input assistant.DiscoveryInput `json:"input"`
 	assistant.Proposals
 	assistant.Challenges
-	Digest string `json:"report_digest,omitempty"`
+	Digest          string `json:"report_digest,omitempty"`
+	nativeResources *DiscoveryNativeResources
 }
 
 // DiscoveryRequest 是一次性授权。资料和模型选择都由调用方明确提供。
@@ -102,6 +110,47 @@ type DiscoveryRequest struct {
 	Confirm     string
 	AllowMemory bool
 	Config      config.Config
+	Selection   *DiscoverySelection
+	native      *nativeDiscoveryRunFence
+}
+
+// previewDiscoveryRequest 保留旧的最近资料入口，明确选择时绝不回退到它。
+func (service Service) previewDiscoveryRequest(ctx context.Context, state, trial string, selection *DiscoverySelection) (DiscoveryPreview, error) {
+	if selection == nil {
+		return service.PreviewDiscovery(state, trial)
+	}
+	return service.PreviewSelectedDiscovery(ctx, state, trial, *selection)
+}
+
+func discoveryConfirmation(p DiscoveryPreview, selection *DiscoverySelection) string {
+	if selection != nil {
+		return p.ConfirmDigest
+	}
+	return p.Digest
+}
+
+func discoveryReceiptMatches(r DiscoveryReceipt, p DiscoveryPreview) bool {
+	if p.Digest == "" || p.Digest != r.InputDigest {
+		return false
+	}
+	if r.Selection != nil {
+		return p.ConfirmDigest != "" && p.ConfirmDigest == r.SelectionConfirm
+	}
+	return p.ConfirmDigest == "" && r.SelectionConfirm == ""
+}
+
+// selectedDiscoveryProvider 是合成及注入 Provider 的最后请求边界；内置 HTTP
+// 协议还在持久发送意图之后、下游 RoundTrip 之前复用同一只读检查。
+type selectedDiscoveryProvider struct {
+	next  ports.Provider
+	guard func(context.Context) error
+}
+
+func (p selectedDiscoveryProvider) Stream(ctx context.Context, request ports.ModelRequest, emit func(ports.ModelEvent) error) error {
+	if err := p.guard(ctx); err != nil {
+		return err
+	}
+	return p.next.Stream(ctx, request, emit)
 }
 
 // discoveryQuestion 只向审查员转交已经通过结构校验的提案。
@@ -167,11 +216,18 @@ func (service Service) RunDiscovery(ctx context.Context, req DiscoveryRequest) (
 	if !req.AllowMemory || !contract.ValidEvidenceDigest(req.Confirm) {
 		return result, errors.New("请核对预览并明确指定 --allow memory 和 --confirm")
 	}
-	preview, err := service.PreviewDiscovery(req.StateDir, req.Trial)
+	if req.native != nil && req.Selection == nil {
+		return result, errors.New("原生探索必须明确选材")
+	}
+	if req.Selection != nil {
+		selection := *req.Selection
+		req.Selection = &selection
+	}
+	preview, err := service.previewDiscoveryRequest(ctx, req.StateDir, req.Trial, req.Selection)
 	if err != nil {
 		return result, err
 	}
-	if preview.Digest != req.Confirm {
+	if preview.Digest == "" || discoveryConfirmation(preview, req.Selection) != req.Confirm {
 		return result, errors.New("资料缺失或已改变，请重新预览")
 	}
 	planner, err := discoveryStageConfig(req.Config, false)
@@ -209,6 +265,41 @@ func (service Service) RunDiscovery(ctx context.Context, req DiscoveryRequest) (
 			return errors.New("此次探索已领取，请查询 report。不会重复派发")
 		}
 		receipt := DiscoveryReceipt{ID: preview.ID, InputDigest: preview.Digest}
+		if req.Selection != nil {
+			selection := *req.Selection
+			selection.StateDir = ""
+			if err := validateSelection(selection); err != nil || !contract.ValidEvidenceDigest(preview.ConfirmDigest) {
+				return errors.Join(errors.New("无效的明确选材确认"), err)
+			}
+			receipt.Selection, receipt.SelectionConfirm = &selection, preview.ConfirmDigest
+		}
+		save := func() error {
+			if req.native == nil {
+				return saveCheckpoint(store, name, receipt)
+			}
+			if err := req.native.verifyRoot(store); err != nil {
+				return err
+			}
+			return saveNativeDiscoveryCheckpoint(store, name, receipt)
+		}
+		if req.native != nil {
+			if err := req.native.recheck(ctx, store); err != nil {
+				return err
+			}
+			if preview.ID != req.native.plan.ID || preview.Digest != req.native.plan.InputDigest {
+				return ErrStateCorrupt
+			}
+			marker := req.native.marker
+			receipt.Native = &marker
+			receipt.Phase = "proposal_started"
+			if e := saveNativeDiscoveryClaim(store, name, receipt); e != nil {
+				return e
+			}
+			req.native.claimed = true
+			if err := req.native.verifyRoot(store); err != nil {
+				return err
+			}
+		}
 		states := map[string]workflow.StepState{"proposal": workflow.StepPending, "challenge": workflow.StepPending, "choose": workflow.StepPending}
 		var p *assistant.Proposals
 		for _, stage := range graph.Nodes {
@@ -219,8 +310,8 @@ func (service Service) RunDiscovery(ctx context.Context, req DiscoveryRequest) (
 			if e != nil {
 				return e
 			}
-			current, e := service.PreviewDiscovery(req.StateDir, req.Trial)
-			if e != nil || current.Digest != req.Confirm {
+			current, e := service.previewDiscoveryRequest(ctx, req.StateDir, req.Trial, receipt.Selection)
+			if e != nil || !discoveryReceiptMatches(receipt, current) || discoveryConfirmation(current, receipt.Selection) != req.Confirm {
 				return errors.Join(errors.New("授权资料已失效，停止后续动作"), e)
 			}
 			if stage.Kind == workflow.StepKindAccept {
@@ -228,7 +319,7 @@ func (service Service) RunDiscovery(ctx context.Context, req DiscoveryRequest) (
 					return ErrStateCorrupt
 				}
 				receipt.Phase = "awaiting_choice"
-				if e = saveCheckpoint(store, name, receipt); e != nil {
+				if e = save(); e != nil {
 					return e
 				}
 				result, e = service.materializeDiscovery(ctx, req.StateDir, receipt)
@@ -238,14 +329,64 @@ func (service Service) RunDiscovery(ctx context.Context, req DiscoveryRequest) (
 				return ErrStateCorrupt
 			}
 			receipt.Phase = stage.ID + "_started"
-			if e = saveCheckpoint(store, name, receipt); e != nil {
+			if e = save(); e != nil {
 				return e
+			}
+			if receipt.Selection != nil {
+				// 外部模型调用不占委托锁；持久化意图后、真正发起前重验明确选择。
+				confirmed, e := service.previewDiscoveryRequest(ctx, req.StateDir, req.Trial, receipt.Selection)
+				if e != nil || !discoveryReceiptMatches(receipt, confirmed) {
+					return errors.Join(errors.New("已预留但资料或决定失效，停止发送，不会自动重派"), e)
+				}
 			}
 			cfg := planner
 			if p != nil {
 				cfg = reviewer
 			}
-			ref, raw, e := service.discoveryStage(ctx, req.StateDir, cfg, preview.Input, p)
+			runner := service
+			nativeStage := 0
+			if p != nil {
+				nativeStage = 1
+			}
+			if req.native != nil {
+				if err := req.native.recheck(ctx, store); err != nil {
+					return err
+				}
+				proof := req.native.proof(nativeStage)
+				if cfg.Fingerprint() != proof.ConfigFingerprint || cfg.Agent == nil || cfg.Agent.ID != proof.RoleID {
+					return ErrStateCorrupt
+				}
+				question, err := discoveryQuestion(preview.Input, p)
+				if err != nil {
+					return err
+				}
+				runner.nativeDiscoveryWire = newNativeDiscoveryWire(req.native.plan.Stages[nativeStage], proof.Protocol, proof.Model, question)
+			}
+			if receipt.Selection != nil {
+				frozen := receipt
+				runner.selectedDiscoveryGuard = func(callCtx context.Context) error {
+					if err := callCtx.Err(); err != nil {
+						return err
+					}
+					current, err := service.previewDiscoveryRequest(callCtx, req.StateDir, req.Trial, frozen.Selection)
+					if err != nil || !discoveryReceiptMatches(frozen, current) {
+						return errors.New("明确选材或决定已失效，禁止发送本次模型请求")
+					}
+					if req.native != nil {
+						return req.native.consume(callCtx, store, nativeStage)
+					}
+					return callCtx.Err()
+				}
+			}
+			ref, raw, e := runner.discoveryStage(ctx, req.StateDir, cfg, preview.Input, p)
+			if req.native != nil {
+				if ref.Session == "" || ref.ID == "" {
+					ref = DiscoveryRun{}
+				}
+				if e == nil {
+					e = service.verifyNativeDiscoveryStage(ctx, req.StateDir, ref, req.native.proof(nativeStage), service.NewProvider != nil)
+				}
+			}
 			if p == nil {
 				receipt.Planner = ref
 				if e == nil {
@@ -261,11 +402,11 @@ func (service Service) RunDiscovery(ctx context.Context, req DiscoveryRequest) (
 			}
 			if e != nil {
 				receipt.Phase = stage.ID + "_stopped"
-				return errors.Join(e, saveCheckpoint(store, name, receipt))
+				return errors.Join(e, save())
 			}
 			states[stage.ID] = workflow.StepSucceeded
 			receipt.Phase = stage.ID + "_complete"
-			if e = saveCheckpoint(store, name, receipt); e != nil {
+			if e = save(); e != nil {
 				return e
 			}
 		}
@@ -292,8 +433,23 @@ func (service Service) discoveryTurn(ctx context.Context, state string, ref Disc
 // materializeDiscovery 逐字核对前后两条输入，再从原回执恢复用户看到的精确报告。
 func (service Service) materializeDiscovery(ctx context.Context, state string, r DiscoveryReceipt) (DiscoveryReport, error) {
 	out := DiscoveryReport{DiscoveryReceipt: r}
-	if r.Phase != "awaiting_choice" && r.Phase != "adopting" && r.Phase != "adopted" {
+	if r.Phase != "awaiting_choice" && r.Phase != "dismissed" && r.Phase != "adopting" && r.Phase != "adopted" {
 		return out, nil
+	}
+	if r.Native != nil {
+		if err := verifyNativeDiscoveryReceipt(r); err != nil {
+			return out, err
+		}
+		// Use the resource projection from the very same strict checks
+		// that previously returned only success/failure; it is not serialized
+		// into receipt/report bytes or their digest.
+		out.nativeResources = service.nativeDiscoveryResources(ctx, state, r)
+		if out.nativeResources == nil || out.nativeResources.VerifiedStageCount != 2 {
+			if err := ctx.Err(); err != nil {
+				return out, err
+			}
+			return out, ErrStateCorrupt
+		}
 	}
 	first, err := service.discoveryTurn(ctx, state, r.Planner, false)
 	if err != nil {
@@ -309,6 +465,20 @@ func (service Service) materializeDiscovery(ctx context.Context, state string, r
 	digest, err := out.Input.Digest()
 	if err != nil || digest != r.InputDigest {
 		return out, ErrStateCorrupt
+	}
+	if r.Selection != nil {
+		// 历史报告保留原事实，即使决定后来失效；只核对实际冻结输入对应的明确选择。
+		q := r.Selection
+		ids := map[string]string{"intent": q.IntentID, "constraint": q.ConstraintID, "case": q.CaseID, "signal": q.SignalID, "counterexample": q.CounterexampleID}
+		if len(out.Input.Evidence) != len(ids) {
+			return DiscoveryReport{}, ErrStateCorrupt
+		}
+		for _, item := range out.Input.Evidence {
+			if ids[item.Kind] == "" || ids[item.Kind] != item.ID {
+				return DiscoveryReport{}, ErrStateCorrupt
+			}
+			delete(ids, item.Kind)
+		}
 	}
 	out.Proposals, err = out.Input.ParseProposals(first.Response)
 	if err != nil {
@@ -332,5 +502,36 @@ func (service Service) materializeDiscovery(ctx context.Context, state string, r
 		Options           assistant.Proposals
 		Reviews           assistant.Challenges
 	}{digest, r.Planner, r.Reviewer, out.Proposals, out.Challenges})
+	if err != nil {
+		return out, err
+	}
+	if r.Selection != nil {
+		// 旧报告摘要不变；明确选材报告的采用摘要同时绑定原决定确认。
+		out.Digest, err = canonicaljson.Fingerprint("yifold-selected-discovery-report-v1", struct {
+			Report    string
+			Confirm   string
+			Selection DiscoverySelection
+		}{out.Digest, r.SelectionConfirm, *r.Selection})
+		if err != nil {
+			return out, err
+		}
+	}
+	if r.Native != nil {
+		out.Digest, err = canonicaljson.Fingerprint("yifold-native-discovery-report-v1", struct {
+			Report string
+			Native discoveryNativeReceipt
+		}{out.Digest, *r.Native})
+		if err != nil {
+			return DiscoveryReport{}, err
+		}
+	}
+	if r.ChoiceRevision != 0 {
+		// 每次明确搁置/重开都更换确认摘要；既有历史证据和试验身份保持原样。
+		out.Digest, err = canonicaljson.Fingerprint("yifold-discovery-choice-report-v1", struct {
+			Report   string
+			Revision uint64
+			Reason   string
+		}{out.Digest, r.ChoiceRevision, r.ChoiceReason})
+	}
 	return out, err
 }

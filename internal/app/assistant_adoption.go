@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"reflect"
 	"strings"
 
 	"github.com/fxbin/yifold/internal/capabilities/workbench/assistant"
@@ -25,8 +26,18 @@ func (service Service) loadDiscovery(ctx context.Context, root *os.Root, state, 
 	if r.ID != id || r.InputDigest != "sha256:"+strings.TrimPrefix(id, "study_") {
 		return DiscoveryReport{}, ErrStateCorrupt
 	}
+	if r.Selection == nil {
+		if r.SelectionConfirm != "" {
+			return DiscoveryReport{}, ErrStateCorrupt
+		}
+	} else if validateSelection(*r.Selection) != nil || !contract.ValidEvidenceDigest(r.SelectionConfirm) {
+		return DiscoveryReport{}, ErrStateCorrupt
+	}
+	if !validDiscoveryChoice(r) || verifyNativeDiscoveryReceipt(r) != nil {
+		return DiscoveryReport{}, ErrStateCorrupt
+	}
 	switch r.Phase {
-	case "proposal_started", "proposal_complete", "proposal_stopped", "challenge_started", "challenge_complete", "challenge_stopped", "awaiting_choice":
+	case "proposal_started", "proposal_complete", "proposal_stopped", "challenge_started", "challenge_complete", "challenge_stopped", "awaiting_choice", "dismissed":
 		if r.TaskID != "" || r.Pick != 0 || r.WorkspaceHash != "" {
 			return DiscoveryReport{}, ErrStateCorrupt
 		}
@@ -70,7 +81,12 @@ type ExperimentTask struct {
 }
 
 // AdoptDiscovery 只在资料未漂移且该项通过独立检查时接受用户明确选择。
-func (service Service) AdoptDiscovery(ctx context.Context, a Adoption) (out ExperimentTask, err error) {
+func (service Service) AdoptDiscovery(ctx context.Context, a Adoption) (ExperimentTask, error) {
+	return service.adoptDiscovery(ctx, a, nil)
+}
+
+// 私有 guard 只为独立原生采用确认服务；原 CLI 继续通过报告摘要与明确工作区。
+func (service Service) adoptDiscovery(ctx context.Context, a Adoption, guard *discoveryAdoptionGuard) (out ExperimentTask, err error) {
 	if !studyID.MatchString(a.ID) || !contract.ValidEvidenceDigest(a.Confirm) || a.Pick < 1 || a.Pick > assistant.DiscoveryCandidates || strings.TrimSpace(a.Workspace) == "" {
 		return out, errors.New("需要核对的报告、选项编号和明确的工作区")
 	}
@@ -81,8 +97,25 @@ func (service Service) AdoptDiscovery(ctx context.Context, a Adoption) (out Expe
 	if err = requireIsolatedVerificationState(scope.Workspace, scope.StateDir); err != nil {
 		return out, err
 	}
+	if guard != nil {
+		if err = guard.identity.verify(scope, hash); err != nil {
+			return out, err
+		}
+	}
 	name := a.ID + ".json"
 	err = withAssistantState(a.StateDir, name, true, func(root *os.Root) error {
+		verifyGuard := func(opened *os.Root) error {
+			if guard == nil {
+				return nil
+			}
+			if err := guard.identity.verifyRoot(opened); err != nil {
+				return err
+			}
+			return guard.identity.verify(scope, hash)
+		}
+		if err := verifyGuard(root); err != nil {
+			return err
+		}
 		report, err := service.loadDiscovery(ctx, root, a.StateDir, a.ID)
 		if err != nil {
 			return err
@@ -91,40 +124,116 @@ func (service Service) AdoptDiscovery(ctx context.Context, a Adoption) (out Expe
 		if r.Phase != "awaiting_choice" || report.Digest != a.Confirm {
 			return errors.New("报告已经处理或摘要不匹配")
 		}
-		option := report.Options[a.Pick-1]
-		review := report.Reviews[a.Pick-1]
-		if review.Verdict != "test" {
-			return errors.New("该方案仍需补证，不能立项")
+		if guard != nil {
+			if err = guard.checkReport(report); err != nil || guard.q.Pick != a.Pick {
+				return errors.Join(errors.New("采用方案或报告修订已经变化"), err)
+			}
 		}
-		current, err := service.PreviewDiscovery(a.StateDir, report.Input.Trial)
-		if err != nil || current.Digest != r.InputDigest {
-			return errors.Join(errors.New("资料已撤销、过期或变更，请重新探索"), err)
+		adopt := func() error {
+			definition, err := discoveryTaskDefinition(report, a.Pick)
+			if err != nil {
+				return err
+			}
+			current, err := service.previewDiscoveryRequest(ctx, a.StateDir, report.Input.Trial, r.Selection)
+			if err != nil || !discoveryReceiptMatches(r, current) {
+				return errors.Join(errors.New("资料已撤销、过期或变更，请重新探索"), err)
+			}
+			if guard != nil {
+				currentDefinition, err := normalizedDiscoveryDefinition(hash, report, a.Pick)
+				if err != nil || !reflect.DeepEqual(currentDefinition, guard.definition) {
+					return errors.Join(errors.New("采用任务定义已经变化"), err)
+				}
+				if err = guard.identity.verify(scope, hash); err != nil {
+					return err
+				}
+			}
+			if err = ctx.Err(); err != nil {
+				return err
+			}
+			r.Phase, r.Pick, r.WorkspaceHash = "adopting", a.Pick, hash
+			if err = verifyGuard(root); err != nil {
+				return err
+			}
+			if err = saveCheckpoint(root, name, r); err != nil {
+				return err
+			}
+			if r.Selection != nil {
+				// 已预留而选定决定到期时停止，不创建任务，也不自动重派。
+				latest, err := service.previewDiscoveryRequest(ctx, a.StateDir, report.Input.Trial, r.Selection)
+				if err != nil || !discoveryReceiptMatches(r, latest) {
+					return errors.Join(errors.New("选定资料或决定已失效，立项未执行，请核对原回执"), err)
+				}
+			}
+			var task Task
+			if r.Selection == nil && guard == nil {
+				task, err = service.CreateTask(ctx, scope, definition)
+			} else {
+				task, err = service.createTaskChecked(ctx, scope, definition, func(actual TaskScope, actualHash string, current Task) error {
+					if guard != nil {
+						if err := guard.identity.verifyRoot(root); err != nil {
+							return err
+						}
+						if err := guard.identity.verify(actual, actualHash); err != nil {
+							return err
+						}
+						if current.WorkspaceHash != guard.identity.hash || !reflect.DeepEqual(current.Definition, guard.definition) {
+							return errors.New("采用任务定义或工作区已经变化")
+						}
+					}
+					// 原工作区锁内最后校验，不能在等待工作区时沿用过期决定。
+					latest, err := service.previewDiscoveryRequest(ctx, a.StateDir, report.Input.Trial, r.Selection)
+					if err != nil || !discoveryReceiptMatches(r, latest) {
+						return errors.Join(errors.New("选定资料或决定已失效，禁止立项"), err)
+					}
+					return ctx.Err()
+				})
+			}
+			if err != nil {
+				return fmt.Errorf("立项状态未确认，请检查任务清单，不自动重试: %w", err)
+			}
+			r.Phase, r.TaskID = "adopted", task.ID
+			if err = verifyGuard(root); err != nil {
+				return fmt.Errorf("任务 %s 已创建，回执未确认: %w", task.ID, err)
+			}
+			if err = saveCheckpoint(root, name, r); err != nil {
+				return fmt.Errorf("任务 %s 已创建，回执未确认: %w", task.ID, err)
+			}
+			plan, err := service.PreviewTaskPlan(ctx, scope, task.ID, 0)
+			if err != nil {
+				return fmt.Errorf("任务 %s 已创建，计划预览失败: %w", task.ID, err)
+			}
+			out = ExperimentTask{StudyID: a.ID, Task: task, Plan: plan}
+			return nil
 		}
-		definition := TaskDefinition{
-			Goal:       fmt.Sprintf("实验 %s｜对象 %s｜假设 %s｜行动 %s｜来源 %s 第 %d 项", option.Title, option.Customer, option.Claim, option.Experiment, a.ID, a.Pick),
-			Acceptance: []string{"记录实际结果并对照成功标准 " + option.Success, "核对停止条件 " + option.Stop, "核对反例 " + review.Objection, "补充或明确标记证据缺口 " + review.Gap},
+		if r.Selection == nil && guard == nil {
+			return adopt()
 		}
-		if err = ctx.Err(); err != nil {
+		// 只在本地采用阶段持委托→记忆锁；模型运行期间不持这些锁。
+		d, err := SelectAssistant("explorer", "")
+		if err != nil {
 			return err
 		}
-		r.Phase, r.Pick, r.WorkspaceHash = "adopting", a.Pick, hash
-		if err = saveCheckpoint(root, name, r); err != nil {
+		_, file, err := (PersonalScope{StateDir: a.StateDir, Agent: d, Category: contract.CapabilityMemory}).locate()
+		if err != nil {
 			return err
 		}
-		task, err := service.CreateTask(ctx, scope, definition)
-		if err != nil {
-			return fmt.Errorf("立项状态未确认，请检查任务清单，不自动重试: %w", err)
+		memory := func() error {
+			return withAssistantState(a.StateDir, file.name(), true, func(opened *os.Root) error {
+				if err := verifyGuard(opened); err != nil {
+					return err
+				}
+				return adopt()
+			})
 		}
-		r.Phase, r.TaskID = "adopted", task.ID
-		if err = saveCheckpoint(root, name, r); err != nil {
-			return fmt.Errorf("任务 %s 已创建，回执未确认: %w", task.ID, err)
+		if r.Selection == nil {
+			return memory()
 		}
-		plan, err := service.PreviewTaskPlan(ctx, scope, task.ID, 0)
-		if err != nil {
-			return fmt.Errorf("任务 %s 已创建，计划预览失败: %w", task.ID, err)
-		}
-		out = ExperimentTask{StudyID: a.ID, Task: task, Plan: plan}
-		return nil
+		return withAssistantState(a.StateDir, r.Selection.ID+".json", true, func(opened *os.Root) error {
+			if err := verifyGuard(opened); err != nil {
+				return err
+			}
+			return memory()
+		})
 	})
 	return out, err
 }

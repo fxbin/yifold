@@ -551,23 +551,9 @@ func (command Command) providerAdmit(ctx context.Context, arguments []string) in
 	if *stateDir == "" {
 		*stateDir = app.DefaultStateDir()
 	}
-	evidenceStore, err := app.ProviderOpenEvidenceStore(*stateDir, workspaceHash)
-	if err != nil {
-		fmt.Fprintln(command.Stderr, "evidence store error:", err)
-		return ExitFailed
-	}
-	evidence, err := evidenceStore.Get(*evidenceFingerprint)
-	if err != nil {
-		fmt.Fprintln(command.Stderr, "evidence error:", err)
-		return ExitFailed
-	}
 	profile, requestFingerprint, err := resolvedProfileForConfig(configuration)
 	if err != nil {
 		fmt.Fprintln(command.Stderr, "profile error:", err)
-		return ExitFailed
-	}
-	if evidence.Selection != profile.Selection {
-		fmt.Fprintln(command.Stderr, "evidence selection does not match the current configuration binding")
 		return ExitFailed
 	}
 	decision := app.ProviderAdmissionDecision{
@@ -577,25 +563,9 @@ func (command Command) providerAdmit(ctx context.Context, arguments []string) in
 		Authority: app.ProviderAuthorityMaintainer, Reason: *reason,
 		SupersedesDecisionFingerprint: *supersedes,
 	}
-	decisions, err := app.ProviderOpenDecisionStore(*stateDir, workspaceHash)
-	if err != nil {
-		fmt.Fprintln(command.Stderr, "decision store error:", err)
-		return ExitFailed
-	}
-	fingerprint, err := decisions.Append(&decision)
+	fingerprint, err := app.RecordMaintainerProviderAdmission(ctx, *stateDir, workspaceHash, decision, profile.Selection)
 	if err != nil {
 		fmt.Fprintln(command.Stderr, "admit failed:", err)
-		return ExitFailed
-	}
-	// 追加后立即校验链完整性：断链/环/多链头在写入当下暴露，而不是等到
-	// run 过门时才发现分区损坏。
-	partition, err := decisions.ListPartition(requestFingerprint)
-	if err != nil {
-		fmt.Fprintln(command.Stderr, "decision store corrupted:", err)
-		return ExitFailed
-	}
-	if _, err := app.ProviderResolveChainHead(partition); err != nil {
-		fmt.Fprintln(command.Stderr, "admission chain corrupted:", err)
 		return ExitFailed
 	}
 	fmt.Fprintf(command.Stdout, "决定已记录: %s\n", fingerprint)

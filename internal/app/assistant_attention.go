@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/fxbin/yifold/internal/capabilities/personal"
 	"github.com/fxbin/yifold/internal/contract"
@@ -19,10 +20,12 @@ import (
 
 // AttentionItem 只保存展示文本、来源编号和状态。引用不能启动任务。
 type AttentionItem struct {
-	ID     string `json:"id"`
-	Title  string `json:"title"`
-	Detail string `json:"detail"`
-	Status string `json:"status"`
+	ID             string `json:"id"`
+	Title          string `json:"title"`
+	Detail         string `json:"detail"`
+	Status         string `json:"status"`
+	Priority       string `json:"priority,omitempty"`        // later 仅调整展示优先级，不改变待核对状态。
+	ReviewRevision uint64 `json:"review_revision,omitempty"` // 仅用于打开当前有效的公开信号核对。
 }
 
 // AttentionView 缺失来源单列，避免空列表被解释为全部完成。
@@ -88,7 +91,7 @@ func (service Service) Attention(ctx context.Context, state string) (AttentionVi
 	if err != nil {
 		return v, err
 	}
-	var studies []os.DirEntry
+	var studies, followups []os.DirEntry
 	for _, e := range entries {
 		if err = ctx.Err(); err != nil {
 			return v, err
@@ -102,6 +105,9 @@ func (service Service) Attention(ctx context.Context, state string) (AttentionVi
 		}
 		if studyID.MatchString(id) {
 			studies = append(studies, e)
+		}
+		if followupID.MatchString(id) {
+			followups = append(followups, e)
 		}
 	}
 	// 限制单次回放的报告数量。报告身份是摘要，必须按修改时间选取。
@@ -130,7 +136,61 @@ func (service Service) Attention(ctx context.Context, state string) (AttentionVi
 		}
 		service.attentionStudy(ctx, state, item.id, &v)
 	}
+	if err := service.attentionFollowups(ctx, state, followups, &v); err != nil {
+		return v, err
+	}
 	return v, ctx.Err()
+}
+
+// 跟进回执独立于委托当前状态；ack 或 revoke 都不能消除未结算写入。
+func (service Service) attentionFollowups(ctx context.Context, state string, entries []os.DirEntry, v *AttentionView) error {
+	const followupLimit = 24
+	type candidate struct {
+		id string
+		at time.Time
+	}
+	var recent []candidate
+	for _, entry := range entries {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		info, err := entry.Info()
+		if err != nil {
+			v.Gaps = append(v.Gaps, "有跟进回执无法定位")
+			continue
+		}
+		recent = append(recent, candidate{strings.TrimSuffix(entry.Name(), ".json"), info.ModTime()})
+	}
+	sort.SliceStable(recent, func(i, j int) bool { return recent[i].at.After(recent[j].at) })
+	if len(recent) > followupLimit {
+		v.Gaps = append(v.Gaps, fmt.Sprintf("只核对最近更新的 %d 份跟进回执", followupLimit))
+		recent = recent[:followupLimit]
+	}
+	for _, item := range recent {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		status, err := service.SignalFollowupStatus(ctx, state, item.id)
+		row := AttentionItem{ID: item.id, Title: "本地跟进待核对", Status: "unavailable", Detail: "回执无法核对；不要重派"}
+		if err == nil {
+			switch status.State {
+			case "created":
+				// 成功创建和后续完成/删除不是未知写入，不重复提醒。
+				continue
+			case "pending":
+				switch status.TodoStatus {
+				case "open":
+					row.Status, row.Detail = "reconcile", "已找到原待办；回执尚待对账，不要重派"
+				case "closed":
+					row.Status, row.Detail = "reconcile", "原待办已完成；回执尚待对账，不要重派"
+				case "missing":
+					row.Status, row.Detail = "unknown", "未找到原待办，写入结果尚不确定；请核对原回执，不要重派"
+				}
+			}
+		}
+		v.Issues = append(v.Issues, row)
+	}
+	return ctx.Err()
 }
 
 // attentionMandate 分别呈现委托状态与宿主锁。当前结论不能沿用到错过检查之后。
@@ -152,8 +212,36 @@ func (service Service) attentionMandate(ctx context.Context, state, id string, v
 	if m.Spec.Signal != nil {
 		detail = "公开信号 · " + detail
 	}
-	if problem := mandateProblem(m, host); problem != "" {
-		v.Issues = append(v.Issues, AttentionItem{ID: id, Title: m.Spec.Title, Detail: problem + " · " + detail, Status: "review"})
+	now := time.Now()
+	kind, problem := mandateProblem(m, host, now)
+	priority := ""
+	var reviewRevision uint64
+	if kind == "review" && m.Phase == personal.SignalReview {
+		if k, p := attentionSignalReview(state, m, now); p != "" {
+			kind, problem = k, p
+		} else {
+			decision, err := service.CurrentSignalDecision(ctx, state, id, m.Revision)
+			// 已记录的选择只是当前事件的参考，不改变原待审状态。
+			after := time.Now()
+			if after.Before(m.Updated) {
+				kind, problem = "check_host", "系统时钟早于最近检查，请先核对时间"
+			} else if !after.Before(m.Spec.Until) {
+				kind, problem = mandateProblem(m, host, after)
+			} else {
+				problem += " · " + attentionDecisionSummary(decision, err, after)
+				priority = attentionDecisionPriority(decision, err, after, host)
+				// 入口只表示可重新读取核对候选，而非操作授权。决定账本不可读时不提供入口。
+				if err == nil && decision.State != "unavailable" && decision.State != "" {
+					current, readErr := service.RunMandate(ctx, MandateCommand{StateDir: state, ID: id, Action: "status"})
+					if readErr == nil && current.Revision == m.Revision && current.Phase == personal.SignalReview && time.Now().Before(current.Spec.Until) {
+						reviewRevision = m.Revision
+					}
+				}
+			}
+		}
+	}
+	if problem != "" {
+		v.Issues = append(v.Issues, AttentionItem{ID: id, Title: m.Spec.Title, Detail: problem + " · " + detail, Status: kind, Priority: priority, ReviewRevision: reviewRevision})
 		return
 	}
 	status := m.Phase
@@ -175,15 +263,15 @@ func (service Service) attentionStudy(ctx context.Context, state, id string, v *
 		v.Issues = append(v.Issues, AttentionItem{ID: id, Title: "探索报告无法核验", Detail: "请检查原会话和回执", Status: "unavailable"})
 		return
 	}
-	if report.Phase == "adopted" {
+	if report.Phase == "adopted" || report.Phase == "dismissed" {
 		return
 	}
 	if report.Phase != "awaiting_choice" {
 		v.Issues = append(v.Issues, AttentionItem{ID: id, Title: "探索尚未确认", Detail: "核对原记录 · " + report.Phase, Status: "review"})
 		return
 	}
-	current, err := service.PreviewDiscovery(state, report.Input.Trial)
-	if err != nil || current.Digest != report.InputDigest {
+	current, err := service.previewDiscoveryRequest(ctx, state, report.Input.Trial, report.Selection)
+	if err != nil || !discoveryReceiptMatches(report.DiscoveryReceipt, current) {
 		v.Issues = append(v.Issues, AttentionItem{ID: id, Title: "探索材料已变化或失效", Detail: "重新核对材料后再决定", Status: "stale"})
 		return
 	}
@@ -220,20 +308,113 @@ func (service Service) MandateInbox(ctx context.Context, state string) ([]Attent
 	return v.Issues, ctx.Err()
 }
 
-func mandateProblem(m MandateView, host MandateHost) string {
+// 仅有明确且仍有效的用户选择及已停止的健康宿主才可降低展示优先级。
+// 保留统一待核对状态；任何不可读、失效、未决结果或未知枚举均在优先清单。
+func attentionDecisionPriority(v SignalDecisionStatus, err error, now time.Time, host MandateHost) string {
+	if err != nil || v.State != "active" || !now.Before(v.Until) {
+		return ""
+	}
+	switch host.State {
+	case "not_started", "finished", "control_changed":
+	default:
+		return ""
+	}
+	switch v.Choice {
+	case "defer", "irrelevant", "mistaken":
+		return "later"
+	default:
+		return ""
+	}
+}
+
+// attentionDecisionSummary 仅投影经过复核的枚举与当前期限，不携带记录编号和内容。
+func attentionDecisionSummary(v SignalDecisionStatus, err error, now time.Time) string {
+	const unknown = "事件选择状态无法核对"
+	if err != nil {
+		return unknown
+	}
+	switch v.State {
+	case "active":
+		label := map[string]string{"follow_up": "继续核对", "defer": "延后核对", "irrelevant": "与所选意愿无关", "mistaken": "观察有误"}[v.Choice]
+		if label == "" || v.Until.IsZero() {
+			return unknown
+		}
+		if !now.Before(v.Until) {
+			return "事件选择已到期"
+		}
+		return "已记录事件选择：" + label + "（截至 " + v.Until.Local().Format(time.RFC3339) + "）"
+	case "expired":
+		return "事件选择已到期"
+	case "withdrawn":
+		return "事件选择已撤回"
+	case "stale":
+		return "事件选择已失效"
+	case "ambiguous":
+		return "存在多个事件选择范围，请核对各选择，不能推断唯一决定"
+	case "missing":
+		return "尚未记录事件选择"
+	default:
+		return unknown
+	}
+}
+
+// attentionSignalReview 只核验原绑定，不读取网页，不保存检查点。待审变化不会再 tick，
+// 所以原记录的撤回不能依赖下一次轮询才能呈现。
+func attentionSignalReview(state string, m MandateView, now time.Time) (string, string) {
+	const stale = "原绑定信号已失效；不能继续按原委托核对或启动"
+	const unavailable = "原绑定信号无法核对；请先检查本机资料和角色"
+	d, err := SelectAssistant("explorer", "")
+	if err != nil || d.Fingerprint() != m.AgentDigest {
+		return "unavailable", unavailable
+	}
+	b := m.Spec.Signal
+	if b == nil || m.State != "active" {
+		return "stale", stale
+	}
+	r, err := signalRecord(state, d, b.RecordID, now)
+	if errors.Is(err, errSignalLost) {
+		return "stale", stale
+	}
+	if err != nil {
+		return "unavailable", unavailable
+	}
+	digest, err := signalDigest(m.AgentDigest, r.Entry)
+	if err != nil {
+		return "unavailable", unavailable
+	}
+	if digest != b.Baseline || len(r.Text) > 512 || len(r.Text) < b.MatchBytes || !utf8.ValidString(r.Text[:b.MatchBytes]) || hasMemoryControl(r.Entry) {
+		return "stale", stale
+	}
+	return "", ""
+}
+
+// 同一检查点可同时留下未知结果与到期事实；到期后不能建议按旧修订继续。
+func mandateProblem(m MandateView, host MandateHost, now time.Time) (string, string) {
 	switch {
 	case m.ReminderState == "pending":
-		return "提醒写入结果不明，请核对提醒编号 " + m.ReminderID
+		return "review", "提醒写入结果不明，请核对提醒编号 " + m.ReminderID
 	case m.ReminderState == "blocked":
-		return "未能创建提醒，请检查提醒存储和待办状态"
+		return "review", "未能创建提醒，请检查提醒存储和待办状态"
+	case m.Phase == "clock_regressed":
+		return "check_host", "系统时钟早于最近检查，请先核对时间"
 	case m.Phase == personal.SignalReview:
-		return "公开摘录已变化，等待核对后重新启动"
+		if !now.Before(m.Spec.Until) {
+			return "expired", "曾观察到摘录变化，委托已到期；不能继续核对或启动原委托"
+		}
+		return "review", fmt.Sprintf("公开摘录已变化；请先确认新摘录，再按修订 %d 用 mandate review 对照所选意愿；这不是行动授权", m.Revision)
 	case m.Phase == personal.SignalLost:
-		return "信号已失效，跟踪已停止"
-	case m.Spec.Signal != nil && len(m.History) > 0 && m.History[len(m.History)-1].Status == personal.Unknown:
-		return "未取得有效摘录，请检查来源和剩余额度"
-	case m.Phase == "due" && host.State != "leased" && host.State != "failed" && host.State != "interrupted" && host.State != "unavailable":
-		return "已到检查时间，请核对是否需要值守"
+		return "stale", "绑定信号已失效，跟踪已停止"
 	}
-	return ""
+	if m.Spec.Signal != nil && len(m.History) > 0 {
+		switch m.History[len(m.History)-1].Signal {
+		case personal.SignalPending:
+			return "unknown", "本次检查已占用额度，结果尚不确定；先核对状态，不要重派本次检查"
+		case personal.SignalUnavailable:
+			return "unavailable", "上次未取得有效摘录，不代表没有变化；请检查来源和剩余额度"
+		}
+	}
+	if m.Phase == "due" && host.State != "leased" && host.State != "failed" && host.State != "interrupted" && host.State != "unavailable" {
+		return "review", "已到检查时间，请核对是否需要值守"
+	}
+	return "", ""
 }

@@ -46,7 +46,10 @@ type Service struct {
 	modelStateDir         string
 	residentMiniMaxPermit *residentMiniMaxMutationPermitV1
 	NewProvider           func(config.Config) (ports.Provider, error)
-	liveness              *operationLiveness
+	// 仅明确选材的个人探索阶段携带，不可从持久配置或模型输出构造。
+	selectedDiscoveryGuard func(context.Context) error
+	nativeDiscoveryWire    *nativeDiscoveryWire
+	liveness               *operationLiveness
 	// isolatedRehearsal 禁止合成排练读取宿主规约，仅由固定入口设置。
 	isolatedRehearsal bool
 	// goalWorkerMemory 只由显式目标首启参考入口设置；不随普通 Service 调用传递。

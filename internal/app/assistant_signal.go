@@ -113,10 +113,17 @@ func (service Service) pollSignal(ctx context.Context, cmd MandateCommand, root 
 
 // 两次核对同一记录。读取期间若来源被撤回，丢弃响应，后续不得再次派发。
 func compareSignal(ctx context.Context, state string, d contract.AgentDefinition, m *personal.Mandate, clock func() time.Time, read signalReader) (string, SourceExcerpt) {
+	return compareSignalWithRecord(ctx, m, clock, read, func(now time.Time) (PersonalRecord, error) {
+		return signalRecord(state, d, m.Spec.Signal.RecordID, now)
+	})
+}
+
+// compareSignalWithRecord 让原生固定角色与旧 CLI 共用额度后的比较流程；记录边界由宿主装配。
+func compareSignalWithRecord(ctx context.Context, m *personal.Mandate, clock func() time.Time, read signalReader, record func(time.Time) (PersonalRecord, error)) (string, SourceExcerpt) {
 	b := m.Spec.Signal
 	lost, unavailable := personal.SignalLost, personal.SignalUnavailable
 	var empty SourceExcerpt
-	r, err := signalRecord(state, d, b.RecordID, clock())
+	r, err := record(clock())
 	if errors.Is(err, errSignalLost) {
 		return lost, empty
 	}
@@ -135,7 +142,7 @@ func compareSignal(ctx context.Context, state string, d contract.AgentDefinition
 	defer cancel()
 	item, readErr := read(request, DiscoverySource{URL: r.Source, Match: r.Text[:b.MatchBytes], Kind: "signal"})
 	now = clock()
-	current, err := signalRecord(state, d, b.RecordID, now)
+	current, err := record(now)
 	if errors.Is(err, errSignalLost) || err == nil && current.Entry != r.Entry {
 		return lost, empty
 	}

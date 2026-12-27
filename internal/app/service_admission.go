@@ -11,40 +11,27 @@ import (
 
 // 不拦截，也验证现有 admitted 决定及其证据，供 Run 与 Doctor 共享同一事实。
 func checkAdmissionGate(stateDir, workspaceHash string, configuration config.Config) (AdmissionHealth, error) {
-	status := AdmissionHealth{Mode: configuration.Provider.Admission}
-	profile, err := provider.ResolveResolvedProfile(provider.ResolvedFacts{
-		Selection:     provider.SelectionFacts{ProviderID: configuration.Provider.ID, Model: configuration.Provider.Model, BaseURL: configuration.Provider.BaseURL, Protocol: configuration.Provider.Protocol},
-		Capability:    config.ProviderCapabilityDeclaration(configuration),
-		Generation:    config.ProviderGenerationDeclaration(configuration),
-		CredentialRef: configuration.Provider.APIKeyEnv,
-	})
-	if err != nil {
-		status.Error = admissionErrorSummary(err)
-		return status, err
-	}
+	status, _, err := checkAdmissionGateSnapshot(stateDir, workspaceHash, configuration)
+	return status, err
+}
+
+// admissionCheckSeal 供本机只读计划绑定真正的在档链头，不向界面暴露证据内部或凭据引用。
+type admissionCheckSeal struct {
+	ProfileFingerprint, DecisionFingerprint, EvidenceFingerprint string
+}
+
+func checkAdmissionGateSnapshot(stateDir, workspaceHash string, configuration config.Config) (AdmissionHealth, admissionCheckSeal, error) {
 	if stateDir == "" {
 		stateDir = DefaultStateDir()
 	}
-	decisions, err := provider.OpenDecisionStoreReadOnly(stateDir, workspaceHash)
+	// Share the same bounded pinned read used by the native reviewed plan.
+	// The historical gate always evaluated required semantics for status;
+	// enforceAdmissionGate still permits optional mode as before.
+	status, seal, err := checkDiscoveryPlanAdmissionSnapshot(stateDir, workspaceHash, configuration)
 	if err != nil {
 		status.Error = admissionErrorSummary(err)
-		return status, err
 	}
-	evidence, err := provider.OpenEvidenceStoreReadOnly(stateDir, workspaceHash)
-	if err != nil {
-		status.Error = admissionErrorSummary(err)
-		return status, err
-	}
-	outcome, err := provider.EvaluateAdmissionGate(decisions, evidence, profile, config.ProviderAdmissionRequired)
-	if err != nil {
-		status.Error = admissionErrorSummary(err)
-		return status, err
-	}
-	status.Admitted = outcome.Head != nil && outcome.Head.Decision == provider.DecisionAdmitted
-	if configuration.Provider.Admission == config.ProviderAdmissionRequired {
-		status.Admitted = outcome.Allowed
-	}
-	return status, nil
+	return status, seal, err
 }
 
 // admissionErrorSummary 把准入失败归一为不含路径和凭据的稳定诊断原因。
