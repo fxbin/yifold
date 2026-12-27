@@ -2856,6 +2856,43 @@ export interface TaskContextReadRequest {
   state_dir?: string;
 }
 
+/** 仅核对明确选择的普通原生 Task 与用户给出的实际本地 Git 候选。 */
+export interface NativeTaskDeliveryCheckRequest {
+  workspace: string;
+  workspace_hash: string;
+  task_id: string;
+  task_revision: number;
+  workflow_id: string;
+  sequence: number;
+  head: string;
+}
+
+/** 本次本地只读一致性观察，既非提交回执、远端验证，也非人工验收。 */
+export interface NativeTaskDeliveryCheck {
+  head: string;
+  tree: string;
+  parent: string;
+  workspace_observation: string;
+  files: number;
+  bytes: number;
+  task_id: string;
+  task_revision: number;
+  workflow_id: string;
+  sequence: number;
+  phase: "waiting_human" | "completed";
+  workspace_hash: string;
+  config_fingerprint: string;
+  reviewed_plan_digest: string;
+  definition_sha256: string;
+  worker_run_id: string;
+  program_run_id: string;
+  review_run_id: string;
+  program_evidence_sha256: string;
+  review_evidence_sha256: string;
+  verification_digest: string;
+  rework_attempts_used?: number;
+}
+
 export interface TaskTimelineRequest extends TaskContextReadRequest {
   cursor?: string;
 }

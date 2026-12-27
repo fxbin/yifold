@@ -18,6 +18,7 @@ import GoalHandoffPanel, { type GoalReconcileTarget } from "./GoalHandoffPanel";
 import GoalHandoffBuilder from "./GoalHandoffBuilder";
 import PreparedTaskBindingPanel from "./PreparedTaskBindingPanel";
 import TaskPlanReview from "./TaskPlanReview";
+import TaskDeliveryCheckPanel from "./TaskDeliveryCheckPanel";
 import TaskCreatePanel from "./TaskCreatePanel";
 import DecisionThroughReviewAcceptancePanel from "./DecisionThroughReviewAcceptancePanel";
 import DecisionBoundedConsentPanel from "./DecisionBoundedConsentPanel";
@@ -904,6 +905,10 @@ function TaskCenterDetail({
                 <WorkflowVerificationSummary report={workflow.verification} criteria={workflow.verification_criteria} onOpenRun={onOpenRun} />
               </div>
             </details>
+          )}
+          {instance && (
+            <TaskDeliveryCheckPanel workspace={workspace} task={detail} workflow={instance}
+              fresh={fresh && !historyError && !approvalInFlight} />
           )}
           {workflow && (
             <WorkflowInstanceControls

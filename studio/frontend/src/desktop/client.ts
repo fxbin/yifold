@@ -6,6 +6,8 @@
 import { Bindings as DesktopAPI, bridgeMode, nativeBindingsAvailable, nativeTodoReminderHistoryBindingsAvailable, nativeCalendarBindingsAvailable } from "./wails-api";
 import type {
   AttentionView,
+  NativeTaskDeliveryCheckRequest,
+  NativeTaskDeliveryCheck,
   NativeSignalReviewChoices,
   NativeSignalReviewRequest,
   NativeSignalReview,
@@ -734,6 +736,13 @@ export const desktop = {
       return detail;
     });
   },
+  // 可用性探测只核宿主与平台，不读取任何工作区；核对调用另行点击。
+  nativeTaskDeliveryCheckAvailable: () => nativeBindingsAvailable("NativeTaskDeliveryCheckAvailable", "CheckTaskDeliveryNative"),
+  taskDeliveryCheckAvailable: (): Promise<boolean> =>
+    nativeBindingsAvailable("NativeTaskDeliveryCheckAvailable", "CheckTaskDeliveryNative")
+      ? call(() => DesktopAPI.NativeTaskDeliveryCheckAvailable()) : Promise.resolve(false),
+  checkTaskDeliveryNative: (...args: [NativeTaskDeliveryCheckRequest]): Promise<NativeTaskDeliveryCheck> =>
+    call(() => DesktopAPI.CheckTaskDeliveryNative(...args)),
   startPreparedTask: (request: PreparedTaskFirstStartRequest): Promise<TaskControlResult> =>
     call(() => DesktopAPI.StartPreparedTask(request)),
   nativeDecisionAcceptanceAvailable: () => bridgeMode() === "wails",

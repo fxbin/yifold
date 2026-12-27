@@ -7,6 +7,8 @@
 import * as RawAPI from "../../bindings/github.com/fxbin/yifold/studio/backend/service.js";
 import type {
   AttentionView,
+  NativeTaskDeliveryCheckRequest,
+  NativeTaskDeliveryCheck,
   NativeSignalReviewChoices,
   NativeSignalReviewRequest,
   NativeSignalReview,
@@ -515,6 +517,8 @@ interface DesktopBindings {
   CreateTask(request: TaskCreateRequest): Promise<TaskCreateReceipt>;
   ListTasks(request: TaskListRequest): Promise<TaskListPage>;
   GetTask(request: TaskContextReadRequest): Promise<TaskDetail>;
+  NativeTaskDeliveryCheckAvailable(): Promise<boolean>;
+  CheckTaskDeliveryNative(request: NativeTaskDeliveryCheckRequest): Promise<NativeTaskDeliveryCheck>;
   StartPreparedTask(request: PreparedTaskFirstStartRequest): Promise<TaskControlResult>;
   ControlTask(request: TaskControlRequest): Promise<TaskControlResult>;
   ReadTaskRecurringReviewHint(request: TaskRecurringReviewReadRequest): Promise<TaskRecurringReviewReadAck>;
@@ -1816,8 +1820,91 @@ function nativeCalendarResult(method: string, args: unknown[], value: unknown): 
   return { ...row, record };
 }
 
+// 普通编码本地交付只接受原 Task/Workflow 及显式 Git SHA-1；其余摘要用 SHA-256。
+const deliveryRequestKeys = ["workspace", "workspace_hash", "task_id", "task_revision", "workflow_id", "sequence", "head"];
+const deliveryResultKeys = [
+  "head", "tree", "parent", "workspace_observation", "files", "bytes", "task_id", "task_revision", "workflow_id",
+  "sequence", "phase", "workspace_hash", "config_fingerprint", "reviewed_plan_digest", "definition_sha256",
+  "worker_run_id", "program_run_id", "review_run_id", "program_evidence_sha256", "review_evidence_sha256", "verification_digest",
+];
+const ordinaryWorkflowID = /^wf_[0-9]{1,20}_[A-Za-z0-9_-]{22}$/u;
+const finiteReviewedWorkflowID = /^wf_reviewed_limit_[0-9a-f]{64}$/u;
+const localGitOID = /^[0-9a-f]{40}$/u;
+
+function nativeDeliveryDigest(value: unknown): value is string {
+  return validNativeReportDigest(value) && value !== "sha256:" + "0".repeat(64);
+}
+
+function nativeDeliveryOID(value: unknown): value is string {
+  return matchesNativePattern(value, localGitOID) && value !== "0".repeat(40);
+}
+
+function nativeDeliveryWorkflowID(value: unknown): boolean {
+  return matchesNativePattern(value, ordinaryWorkflowID) ||
+    (matchesNativePattern(value, finiteReviewedWorkflowID) && value !== "wf_reviewed_limit_" + "0".repeat(64));
+}
+
+function nativeDeliveryWorkspace(value: unknown): value is string {
+  // 仅支持实际原生 Unix 宿主；严格匹配 Go 的绝对清洁路径，不改写用户选择。
+  return validNativeOutcomeText(value) && value.startsWith("/") && value.trim() === value
+    && new TextEncoder().encode(value).length <= 4096
+    && (value === "/" || value.slice(1).split("/").every(part => part !== "" && part !== "." && part !== ".."));
+}
+
+function nativeDeliveryRequest(args: unknown[]): NativeTaskDeliveryCheckRequest | undefined {
+  if (args.length !== 1) return;
+  const row = exactNativeHistoryObject(args[0], deliveryRequestKeys);
+  if (!row || !nativeDeliveryWorkspace(row.workspace)
+      || !nativeDeliveryDigest(row.workspace_hash) || !matchesNativePattern(row.task_id, nativeTaskID)
+      || !positiveNativeRevision(row.task_revision) || !nativeDeliveryWorkflowID(row.workflow_id)
+      || !positiveNativeRevision(row.sequence) || !nativeDeliveryOID(row.head)) return;
+  // 复制精确自有数据字段；能力探测期间调用方也不能换成另一个 Task。
+  return row as unknown as NativeTaskDeliveryCheckRequest;
+}
+
+function nativeDeliveryResult(value: unknown, request: NativeTaskDeliveryCheckRequest): NativeTaskDeliveryCheck | undefined {
+  const hasRework = typeof value === "object" && value !== null && Object.prototype.hasOwnProperty.call(value, "rework_attempts_used");
+  const row = exactNativeHistoryObject(value, hasRework ? [...deliveryResultKeys, "rework_attempts_used"] : deliveryResultKeys);
+  if (!row || row.head !== request.head || row.task_id !== request.task_id || row.task_revision !== request.task_revision
+      || row.workflow_id !== request.workflow_id || row.sequence !== request.sequence || row.workspace_hash !== request.workspace_hash
+      || !nativeDeliveryOID(row.tree) || !nativeDeliveryOID(row.parent) || new Set([row.head, row.tree, row.parent]).size !== 3
+      || !inNativeRange(row.files, 1, 2049) || !inNativeRange(row.bytes, 0, 16 * 1024 * 1024)
+      || !["workspace_observation", "config_fingerprint", "definition_sha256", "program_evidence_sha256",
+        "review_evidence_sha256", "verification_digest"].every(key => nativeDeliveryDigest(row[key]))) return;
+  const runs = [row.worker_run_id, row.program_run_id, row.review_run_id];
+  if (!runs.every(run => matchesNativePattern(run, nativePersonalChatRunID)) || new Set(runs).size !== 3) return;
+  if (row.phase === "waiting_human") {
+    if (!nativeDeliveryDigest(row.reviewed_plan_digest) || hasRework) return;
+  } else if (row.phase === "completed") {
+    if (matchesNativePattern(row.workflow_id, finiteReviewedWorkflowID) || row.reviewed_plan_digest !== ""
+        || (hasRework && !inNativeRange(row.rework_attempts_used, 1, 3))) return;
+  } else return;
+  return row as unknown as NativeTaskDeliveryCheck;
+}
+
 const impl: DesktopBindings = new Proxy({} as DesktopBindings, {
   get(_target, prop: string) {
+    if (prop === "NativeTaskDeliveryCheckAvailable" || prop === "CheckTaskDeliveryNative") {
+      return async (...args: unknown[]) => {
+        const reject = (detail: string): never => { throw new BridgeUnavailableError(prop, detail); };
+        const available = () => nativeBindingsAvailable("NativeTaskDeliveryCheckAvailable", "CheckTaskDeliveryNative");
+        if (!available()) return reject("仅真实原生桌面可核对本地交付候选");
+        const raw = RawAPI as unknown as DesktopBindings;
+        if (prop === "NativeTaskDeliveryCheckAvailable") {
+          if (args.length !== 0) return reject("可用性探测不接收参数");
+          const capability = await raw.NativeTaskDeliveryCheckAvailable();
+          if (!available() || typeof capability !== "boolean") return reject("原生交付能力无法核对");
+          return capability;
+        }
+        const request = nativeDeliveryRequest(args);
+        if (!request) return reject("原 Task、Workflow、Git 候选字段或编号不合法");
+        // 先向实际宿主核对平台支持；等待期间若宿主变化绝不降级到 HTTP/demo。
+        if (await raw.NativeTaskDeliveryCheckAvailable() !== true || !available()) return reject("当前宿主不支持原生本地交付核对");
+        const result = nativeDeliveryResult(await raw.CheckTaskDeliveryNative(request), request);
+        if (!available() || !result) return reject("本地候选回执无法核对原任务与证据");
+        return result;
+      };
+    }
     if (nativeSignalReviewMethods.has(prop)) {
       return async (...args: unknown[]) => {
         if (bridgeMode() !== "wails" || !hasRawBindings()) {
