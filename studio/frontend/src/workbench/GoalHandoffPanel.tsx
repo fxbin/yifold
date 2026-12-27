@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState } from "react";
 import { desktop } from "../desktop/client";
 import type { GoalBatchDraftView, GoalHandoffInspection, GoalHandoffRemainingView } from "../desktop/types";
+import { ordinaryGoalTaskTarget, type OrdinaryGoalTaskTarget } from "./ordinaryGoalTaskTarget";
 
 // 与 App 的 GoalHandoffMaxBytes 一致；宿主再次独立校验。
 const maxHandoffBytes = 16 * 1024;
@@ -69,10 +70,11 @@ export interface GoalReconcileTarget {
 }
 
 /** 选取文件后仅在用户确认时读取。换文件或工作区后作废此前请求。 */
-export default function GoalHandoffPanel({ workspace, onInspectReconcile, onResetReconcile }: {
+export default function GoalHandoffPanel({ workspace, onInspectReconcile, onResetReconcile, onOpenCurrentTask }: {
   workspace: string;
   onInspectReconcile?: (target: GoalReconcileTarget) => void;
   onResetReconcile?: () => void;
+  onOpenCurrentTask?: (target: OrdinaryGoalTaskTarget) => void;
 }) {
   const [file, setFile] = useState<File | null>(null);
   const [view, setView] = useState<GoalHandoffInspection | null>(null);
@@ -209,7 +211,8 @@ export default function GoalHandoffPanel({ workspace, onInspectReconcile, onRese
         {busy ? "正在核验目标交接文件。" : preview ? `${statuses[preview.status] ?? preview.status}；连续已验收 ${preview.accepted_prefix}/${preview.total} 项。不代表目标已验收。` : ""}
       </p>
       {error && <p role="alert">{error}</p>}
-      {view && <GoalFacts view={view} onInspectReconcile={onInspectReconcile} />}
+      {view && <GoalFacts view={view} onInspectReconcile={onInspectReconcile}
+        onOpenCurrentTask={verifiedHandoff && !busy && !remainingBusy && !draftBusy ? onOpenCurrentTask : undefined} />}
       {canCheckRemaining && <section aria-label="后续计划锚点">
         <button type="button" disabled={remainingBusy || busy} onClick={() => void inspectRemaining()}>
           {remainingBusy ? "正在核对后续计划…" : "核对后续冻结计划"}
@@ -253,10 +256,13 @@ export default function GoalHandoffPanel({ workspace, onInspectReconcile, onRese
 }
 
 /** 清单子任务验收不等于整个目标达成；不对后续未读取项推断状态。 */
-export function GoalFacts({ view: { progress, coverage }, onInspectReconcile }: {
+export function GoalFacts({ view, onInspectReconcile, onOpenCurrentTask }: {
   view: GoalHandoffInspection;
   onInspectReconcile?: (target: GoalReconcileTarget) => void;
+  onOpenCurrentTask?: (target: OrdinaryGoalTaskTarget) => void;
 }) {
+  const { progress, coverage } = view;
+  const currentTaskTarget = onOpenCurrentTask ? ordinaryGoalTaskTarget(view) : undefined;
   const p = progress.preview;
   const current = p.review_only === true && p.status === "blocked" && p.task_id
     ? progress.items.find((item) => item.position === p.accepted_prefix + 1 && item.task_id === p.task_id && item.status === "blocked")
@@ -284,6 +290,12 @@ export function GoalFacts({ view: { progress, coverage }, onInspectReconcile }: 
               <button type="button" className="wb-ghost" onClick={() => onInspectReconcile(target)}>查看关联运行当前记录</button>
             )}
           </div>}
+          {currentTaskTarget && item.position === currentTaskTarget.position && item.task_id === currentTaskTarget.taskId && onOpenCurrentTask && (
+            <div>
+              <button type="button" className="wb-ghost" onClick={() => onOpenCurrentTask(currentTaskTarget)}>查看当前子任务详情</button>
+              <p className="wb-hint">仅定位并重新核对当前子任务，不启动、批准或验收。</p>
+            </div>
+          )}
         </li>)}
       </ol>
       <h4>验收标准覆盖</h4>

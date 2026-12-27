@@ -15,6 +15,7 @@ import type {
 } from "../desktop/types";
 import type { RecurringTaskTarget } from "./RecurringAutomationPanel";
 import GoalHandoffPanel, { type GoalReconcileTarget } from "./GoalHandoffPanel";
+import type { OrdinaryGoalTaskTarget } from "./ordinaryGoalTaskTarget";
 import GoalHandoffBuilder from "./GoalHandoffBuilder";
 import PreparedTaskBindingPanel from "./PreparedTaskBindingPanel";
 import TaskPlanReview from "./TaskPlanReview";
@@ -144,6 +145,7 @@ export default function TaskCenter(props: TaskCenterProps) {
   const [catalog, setCatalog] = useState<TaskListItem[] | null>(null);
   const [catalogError, setCatalogError] = useState("");
   const [catalogVersion, setCatalogVersion] = useState(0);
+  const [catalogReadKey, setCatalogReadKey] = useState<string | null>(null);
   const [refresh, setRefresh] = useState(0);
   const [filter, setFilter] = useState<Filter>("all");
   // null 表示尚未进入检索；清空输入也不自动打开下一条任务。
@@ -157,6 +159,15 @@ export default function TaskCenter(props: TaskCenterProps) {
   const [recurringTarget, setRecurringTarget] = useState<RecurringTaskTarget | null>(null);
   const [goalRoute, setGoalRoute] = useState<{ workspace: string; target: GoalReconcileTarget } | null>(null);
   const goalTarget = goalRoute?.workspace === workspace ? goalRoute.target : null;
+  const [goalCurrentRoute, setGoalCurrentRoute] = useState<{ workspace: string; target: OrdinaryGoalTaskTarget; nextCatalogVersion: number } | null>(null);
+  const goalCurrentTarget = goalCurrentRoute?.workspace === workspace ? goalCurrentRoute.target : null;
+  const staleGoalCurrent = goalCurrentRoute !== null && goalCurrentRoute.workspace !== workspace;
+  useEffect(() => {
+    if (!staleGoalCurrent) return;
+    setGoalCurrentRoute(null);
+    setQuery("");
+    setSelection(null);
+  }, [staleGoalCurrent]);
 
   useEffect(() => {
     let live = true;
@@ -166,11 +177,13 @@ export default function TaskCenter(props: TaskCenterProps) {
         const tasks = await readCatalog(workspace, () => live);
         if (!live) return;
         setCatalog(tasks);
+        setCatalogReadKey(JSON.stringify([workspace, refresh]));
         setCatalogVersion((value) => value + 1);
         setCatalogError("");
       } catch (error) {
         if (!live) return;
         setCatalog(null);
+        setCatalogReadKey(null);
         setCatalogError(errorMessage(error));
       }
       if (live) timer = window.setTimeout(poll, catalogRefreshMs);
@@ -221,16 +234,25 @@ export default function TaskCenter(props: TaskCenterProps) {
       : [item.id];
     return fields.some((field) => field?.toLowerCase().includes(needle));
   });
-  const target = goalTarget ?? recurringTarget;
-  const requested = target ? rows.find(({ item }) => item.id === target.taskId &&
+  const target = goalTarget ?? goalCurrentTarget ?? recurringTarget;
+  // 新的普通目标定位先等待一次目录冷读；即使旧目录有同号，也不能复用或回退到其他行。
+  const goalCurrentRows = goalCurrentTarget && goalCurrentRoute && catalogReadKey === JSON.stringify([workspace, refresh]) && catalogVersion >= goalCurrentRoute.nextCatalogVersion
+    ? rows.filter(({ item }) => item.id === goalCurrentTarget.taskId) : [];
+  const goalCurrentRow = goalCurrentRows.length === 1 ? goalCurrentRows[0] : undefined;
+  const goalCurrentRequested = goalCurrentRow?.item.source_state === "known" && goalCurrentRow.item.state === "active" &&
+    usableTaskRevision(goalCurrentRow.item.revision) && !isParallelBatchV1Workflow(goalCurrentRow.item) && !isParallelV2Workflow(goalCurrentRow.item) &&
+    (goalCurrentTarget?.kind === "review_required" ? !goalCurrentRow.item.workflow_id : goalCurrentRow.item.workflow_id === goalCurrentTarget?.workflowId)
+    ? goalCurrentRow : undefined;
+  const requested = goalCurrentTarget ? goalCurrentRequested : target ? rows.find(({ item }) => item.id === target.taskId &&
     item.source_state === "known" && (!target.workflowId || item.workflow_id === target.workflowId)) : undefined;
   // 新增提示只扩展「待关注」的发现范围，不自动读取新条目的详情。
   const canDefaultTo = (row: typeof rows[number]) => filter !== "attention" || !row.attentionNeedsSelection;
   const visibleSelection = visible.find((row) => row.item.id === selectedId && (selection?.explicit || canDefaultTo(row)));
   const allowDefault = !selection?.explicit && filter !== "review" && query === null;
-  const selected = target ? requested : visibleSelection ?? (allowDefault ? visible.find(canDefaultTo) : undefined);
+  const selected = staleGoalCurrent ? undefined : target ? requested : visibleSelection ?? (allowDefault ? visible.find(canDefaultTo) : undefined);
 
   function chooseTask(id: string) {
+    setGoalCurrentRoute(null);
     setGoalRoute(null);
     setRecurringTarget(null);
     setSelection(id ? { id, explicit: true } : null);
@@ -246,6 +268,7 @@ export default function TaskCenter(props: TaskCenterProps) {
 
   function chooseFilter(next: Filter) {
     setFilter(next);
+    setGoalCurrentRoute(null);
     setGoalRoute(null);
     setRecurringTarget(null);
     // 保留明确选中的身份；出筛选时只隐藏详情，不替换成另一项。
@@ -253,6 +276,7 @@ export default function TaskCenter(props: TaskCenterProps) {
   }
 
   function changeQuery(value: string) {
+    setGoalCurrentRoute(null);
     setGoalRoute(null);
     setCompositionText(null);
     setRecurringTarget(null);
@@ -260,6 +284,7 @@ export default function TaskCenter(props: TaskCenterProps) {
   }
 
   function openRecurringTask(target: RecurringTaskTarget) {
+    setGoalCurrentRoute(null);
     setGoalRoute(null);
     setCompositionText(null);
     setQuery(null);
@@ -270,6 +295,7 @@ export default function TaskCenter(props: TaskCenterProps) {
   }
 
   function openGoalReconcile(target: GoalReconcileTarget) {
+    setGoalCurrentRoute(null);
     setCompositionText(null);
     setQuery(null);
     setFilter("all");
@@ -279,8 +305,20 @@ export default function TaskCenter(props: TaskCenterProps) {
     setRefresh((value) => value + 1);
   }
 
+  function openGoalCurrentTask(target: OrdinaryGoalTaskTarget) {
+    setGoalRoute(null);
+    setRecurringTarget(null);
+    setCompositionText(null);
+    setQuery(null);
+    setFilter("all");
+    setGoalCurrentRoute({ workspace, target, nextCatalogVersion: catalogVersion + 1 });
+    setSelection({ id: target.taskId, explicit: true });
+    setRefresh((value) => value + 1);
+  }
+
   function resetGoalReconcile() {
-    if (!goalTarget) return;
+    if (!goalTarget && !goalCurrentTarget) return;
+    setGoalCurrentRoute(null);
     setGoalRoute(null);
     // 退出固定目标不自动落到第一条任务。
     setQuery("");
@@ -343,7 +381,7 @@ export default function TaskCenter(props: TaskCenterProps) {
       {desktop.nativeInitialGoalHandoffAvailable?.() && <GoalHandoffBuilder key={"initial-goal:" + workspace} workspace={workspace} catalog={catalog} />}
       {desktop.nativeDecisionAcceptanceAvailable?.() && <DecisionThroughReviewAcceptancePanel key={"decision-acceptance:" + workspace} workspace={workspace} />}
       {desktop.nativeBoundedConsentAvailable?.() && <DecisionBoundedConsentPanel key={"native-bounded-consent:" + workspace} workspace={workspace} />}
-      <GoalHandoffPanel key={workspace} workspace={workspace} onInspectReconcile={openGoalReconcile} onResetReconcile={resetGoalReconcile} />
+      <GoalHandoffPanel key={workspace} workspace={workspace} onInspectReconcile={openGoalReconcile} onOpenCurrentTask={openGoalCurrentTask} onResetReconcile={resetGoalReconcile} />
       {historyError && <p role="alert">工作流来源暂不可核验。待关注及待人工验收计数暂不可用。{historyError}</p>}
       {catalogError && <p role="alert">无法读取任务目录。{catalogError}</p>}
       {!catalog && !catalogError && <p role="status">正在读取任务目录</p>}
@@ -353,6 +391,9 @@ export default function TaskCenter(props: TaskCenterProps) {
         : "当前已核实的工作流中，没有等待人工验收的任务。" : "此筛选暂无任务。"}</p>}
       {goalTarget && !requested && (
         <p role="status">当前目录还未核实原目标任务和工作流。可刷新任务或重新核验交接。</p>
+      )}
+      {goalCurrentTarget && !requested && (
+        <p role="status">当前目录还未核实原目标子任务和工作流。可刷新任务或重新核验交接。</p>
       )}
       {recurringTarget && !requested && (
         <div role="status">
@@ -386,13 +427,14 @@ export default function TaskCenter(props: TaskCenterProps) {
             ? "已选任务不在当前结果中。请从列表重选。"
             : filter === "review" ? "从列表选择一项，查看验收条件与证据。" : "从列表选择任务，查看详情。"}</p> : selected.item.source_state === "known" ? (
             <TaskCenterDetail
-              key={JSON.stringify([workspace, selected.item.id, goalTarget ? [goalTarget.workflowId, goalTarget.stepId, goalTarget.runId, refresh] : null])}
+              key={JSON.stringify([workspace, selected.item.id, goalTarget ? [goalTarget.workflowId, goalTarget.stepId, goalTarget.runId, refresh] : goalCurrentTarget ? [goalCurrentTarget, refresh] : null])}
               {...props}
               item={selected.item}
               liveInstance={selected.instance}
               liveRun={selected.run}
               recurringTarget={recurringTarget}
               goalTarget={goalTarget}
+              goalCurrentTarget={goalCurrentTarget}
               onOpenRecurringTask={openRecurringTask}
               refresh={refresh}
               refreshCatalog={() => setRefresh((value) => value + 1)}
@@ -428,6 +470,7 @@ interface DetailProps extends TaskCenterProps {
   refreshCatalog: () => void;
   recurringTarget: RecurringTaskTarget | null;
   goalTarget: GoalReconcileTarget | null;
+  goalCurrentTarget: OrdinaryGoalTaskTarget | null;
   onOpenRecurringTask: (target: RecurringTaskTarget) => void;
 }
 
@@ -660,10 +703,53 @@ function matchesTaskDetail(item: TaskListItem, detail: TaskDetail): boolean {
       (detail.workflow_binding?.workflow_id ?? "") === (item.workflow_id ?? ""));
 }
 
+/** 交接只给出定位坐标，独立冷读必须仍是原普通任务与原验收门。 */
+function matchesOrdinaryGoalCurrent(detail: TaskDetail, live: WorkflowInstanceView | undefined, target: OrdinaryGoalTaskTarget): boolean {
+  const digest = (v: unknown): v is string => typeof v === "string" && v.length === 71 && /^sha256:[0-9a-f]{64}$/.test(v) && /[1-9a-f]/.test(v.slice(7));
+  const binding = detail.workflow_binding;
+  const own = (v: object, name: string) => Object.prototype.hasOwnProperty.call(v, name);
+  if (detail.id !== target.taskId || detail.state !== "active" || !digest(detail.workspace_hash) || detail.completion ||
+      !Array.isArray(detail.assignments) || detail.assignments.length !== 0 || own(detail.definition, "issue_source")) return false;
+  if (target.kind === "review_required") return !binding && !detail.workflow && !live;
+  if (!binding?.attached || binding.workflow_id !== target.workflowId || !digest(binding.reviewed_plan_digest) ||
+      binding.plan_mode || binding.recurring_series_id || binding.recurring_slot_index || binding.prepared_goal_sequence_digest ||
+      ["decision_delivery", "decision_through_review", "decision_through_review_bounded", "goal_parallel_batch_v1", "goal_parallel_batch_second_v2"].some(key => own(binding, key)) ||
+      (binding.goal_sequence_digest && binding.goal_sequence_digest !== target.sequenceDigest) ||
+      isParallelV2Binding(binding) || isParallelBatchV1Binding(binding) ||
+      !digest(binding.config_fingerprint) || !digest(binding.definition_artifact?.sha256) || !usableTaskRevision(binding.definition_revision) || !binding.definition_id) return false;
+  const currentGate = (w: WorkflowInstanceView | undefined): string | undefined => {
+    const outstanding = (w as (WorkflowInstanceView & { requires_reconcile?: unknown }) | undefined)?.requires_reconcile;
+    if (!w || w.workflow_id !== target.workflowId || w.task_id !== detail.id || w.task_state !== "active" || w.workspace_hash !== detail.workspace_hash ||
+        !usableTaskRevision(w.sequence) || w.authorization_source !== "user:task-workflow" || w.plan_mode || isParallelV2Workflow(w) || isParallelBatchV1Workflow(w) || w.paused ||
+        w.pending_approval || w.pending_reconcile || w.operation_liveness ||
+        (outstanding !== undefined && (!Array.isArray(outstanding) || outstanding.length !== 0)) ||
+        w.config_fingerprint !== binding.config_fingerprint || !w.definition || w.definition.id !== binding.definition_id ||
+        w.definition.revision !== binding.definition_revision || w.definition.artifact?.sha256 !== binding.definition_artifact?.sha256) return;
+    const report = w.verification;
+    if (!report || report.evaluation?.verdict !== "passed" || !Array.isArray(report.evaluation.criteria) ||
+        !digest(detail.definition.acceptance_digest) || report.evaluation.acceptance_digest !== detail.definition.acceptance_digest ||
+        !Array.isArray(report.coverage?.entries) || report.coverage.entries.length !== 2 ||
+        !["program", "review"].every(id => report.coverage.entries.some(entry => entry?.object_id === id && entry.status === "completed")) ||
+        !report.findings || typeof report.findings !== "object" || Array.isArray(report.findings) || !Array.isArray(w.steps) ||
+        !report.worker_run_id || !report.program_run_id || !report.review_run_id || new Set([report.worker_run_id, report.program_run_id, report.review_run_id]).size !== 3) return;
+    const stages = [["worker", "execute", report.worker_run_id], ["program", "verify", report.program_run_id], ["review", "review", report.review_run_id]];
+    if (!stages.every(([id, kind, run], i) => w.steps[i]?.id === id && w.steps[i].kind === kind && w.steps[i].state === "succeeded" && w.steps[i].run_id === run)) return;
+    if (target.kind === "inspect_workflow_acceptance") {
+      const accept = w.steps[3];
+      if (w.finished || w.phase !== "waiting_human" || w.finish_state || w.resume_index !== 3 || w.steps.length !== 4 ||
+          accept?.id !== target.stepId || accept.kind !== "accept" || accept.state !== "pending" || accept.run_id || Boolean(accept.attempts?.length)) return;
+    } else if (!w.finished || w.phase !== "completed" || w.finish_state !== "completed" || w.resume_index !== -1 ||
+        w.steps.length !== 4 || w.steps[2].id !== target.stepId || report.review_run_id !== target.runId || w.steps[3]?.id !== "accept" || w.steps[3].kind !== "accept" || w.steps[3].state !== "succeeded") return;
+    return JSON.stringify([w.sequence, w.phase, w.finished, w.resume_index, report]);
+  };
+  const cold = currentGate(detail.workflow), fresh = currentGate(live);
+  return cold !== undefined && cold === fresh;
+}
+
 /** 在真实任务修订与当前 Workflow 链头上提供用户动作。 */
 function TaskCenterDetail({
   workspace, item, liveInstance, liveRun, historyError, approvalsInFlight, onControlWorkflow,
-  onOpenRun, onOpenEvidence, refresh, refreshCatalog, recurringTarget, goalTarget, onOpenRecurringTask,
+  onOpenRun, onOpenEvidence, refresh, refreshCatalog, recurringTarget, goalTarget, goalCurrentTarget, onOpenRecurringTask,
 }: DetailProps) {
   const [detail, setDetail] = useState<TaskDetail | null>(null);
   const [detailError, setDetailError] = useState("");
@@ -724,9 +810,11 @@ function TaskCenterDetail({
   const reachedGoal = Boolean(identityMatches && goalTarget && current && detail?.id === goalTarget.taskId &&
     detail.revision === item.revision && detail.workflow_binding?.attached &&
     detail.workflow_binding.workflow_id === goalTarget.workflowId && matchesGoalReconcile(detail.workflow, goalTarget));
+  const reachedGoalCurrent = Boolean(goalCurrentTarget && identityMatches && current && detail && !historyError &&
+    matchesOrdinaryGoalCurrent(detail, liveInstance, goalCurrentTarget));
   useEffect(() => {
-    if (reachedTarget || reachedGoal) heading.current?.focus();
-  }, [reachedTarget, reachedGoal]);
+    if (reachedTarget || reachedGoal || reachedGoalCurrent) heading.current?.focus();
+  }, [reachedTarget, reachedGoal, reachedGoalCurrent]);
 
   if (goalTarget) {
     if (reading || waitingCatalog) return <p role="status">正在核对关联的待对账运行。</p>;
@@ -747,6 +835,11 @@ function TaskCenterDetail({
         </dl>
       </article>
     );
+  }
+  if (goalCurrentTarget && !reachedGoalCurrent) {
+    if (waitingCatalog) return <p role="status">原目标子任务修订已更新，等待任务目录同步。同步前不提供任务操作。</p>;
+    if (reading) return <p role="status">正在核对原目标子任务的当前记录。</p>;
+    return <p role="alert">原目标子任务的当前记录已变化或无法核实。请重新核验目标交接。</p>;
   }
   if (recurringTarget && detail && !reachedTarget) {
     return <p role="alert">时隙回执与当前任务不一致。请刷新后核对。</p>;
@@ -849,6 +942,7 @@ function TaskCenterDetail({
         <h2 ref={heading} tabIndex={-1}>{detail.definition.goal}</h2>
         <span className="wb-badge">{taskLabels[detail.state]}</span>
       </div>
+      {reachedGoalCurrent && <p role="status">已定位原子任务。此处不是交接验收；任何后续操作仍需在任务详情明确选择。</p>}
       {parallelBatch ? <ParallelBatchV1StatusPanel task={detail} instance={workflow}
         stale={Boolean(historyError) || !current || parallelMismatch || Boolean(liveInstance && !instance)} />
       : parallelV2 ? <ParallelV2StatusPanel instance={workflow} binding={binding} taskState={detail.state} taskId={detail.id} workspaceHash={detail.workspace_hash}

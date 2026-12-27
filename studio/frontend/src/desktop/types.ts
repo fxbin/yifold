@@ -2023,6 +2023,7 @@ export interface WorkflowVerificationView {
   program_run_id?: string;
   review_run_id?: string;
   evaluation: {
+    acceptance_digest?: string;
     verdict: string;
     criteria: Array<{ criterion_id: string; verdict: string; reason?: string }>;
   };
@@ -2614,7 +2615,7 @@ export interface GoalHandoffInspection {
   progress: {
     preview: {
       goal_task_id: string; goal_revision: number; accepted_prefix: number; total: number; status: string;
-      task_id?: string; review_only: boolean; sequence_digest?: string;
+      task_id?: string; criterion_id?: string; review_only: boolean; sequence_version?: number; sequence_digest?: string;
     };
     items: {
       position: number; task_id: string; criterion_id: string; status: string;
@@ -2625,10 +2626,17 @@ export interface GoalHandoffInspection {
     }[];
   };
   coverage: {
+    // 当前生成 ABI 提供同次目标核验锚点；旧宿主缺省时仅可展示摘要，不授权新定位。
+    goal_task_id?: string;
+    goal_revision?: number;
+    sequence_version?: number;
+    sequence_digest?: string;
+    review_only?: boolean;
     uncovered_criteria: number;
     uncovered_required_criteria?: number;
     criteria: {
       criterion_id: string; statement: string; listed: number; verified_accepted: number; uncovered: boolean;
+      required?: boolean; pending_in_view?: number; review_required?: number; blocked?: number; not_evaluated?: number;
     }[];
   };
 }
