@@ -114,13 +114,16 @@ func goalWorkerMemoryIntentVersion(draft EventDraft, seq uint64, prevHash string
 // ordinary legacy event rows. It does not project state or prove authorization.
 func ValidateOrdinaryEventSchema(event Event) error {
 	draft := EventDraft{WorkflowID: event.WorkflowID, WorkspaceHash: event.WorkspaceHash, Type: event.Type, Payload: event.Payload}
-	version, err := goalWorkerMemoryIntentVersion(draft, event.Seq, event.PrevHash)
+	version, err := ordinaryCreationIntentVersion(draft, event.Seq, event.PrevHash)
 	if err != nil {
 		return err
 	}
-	if version == GoalWorkerMemoryIntentEventSchemaV1 {
+	if IsOrdinaryCreationIntentSchema(version) {
 		if event.SchemaVersion != version {
-			return errors.New("goal worker memory intent requires its creation event schema")
+			if version == GoalWorkerMemoryIntentEventSchemaV1 {
+				return errors.New("goal worker memory intent requires its creation event schema")
+			}
+			return errors.New("manual skill start intent requires its creation event schema")
 		}
 		return nil
 	}

@@ -116,6 +116,7 @@ type RunCreatedPayload struct {
 	TaskID                 string                    `json:"task_id,omitempty"`
 	HostLaunch             *HostLaunchRecordV1       `json:"host_launch_v1,omitempty"`
 	GoalWorkerMemoryIntent *GoalWorkerMemoryIntentV1 `json:"goal_worker_memory_intent_v1,omitempty"`
+	ManualSkillStartIntent *ManualSkillStartIntentV1 `json:"manual_skill_start_intent_v1,omitempty"`
 }
 
 // StepStartedPayload 是 workflow_step_started 的负载。RunID 可选绑定驱动该
@@ -169,7 +170,7 @@ func NewEvent(draft EventDraft, seq uint64, prevHash string) (Event, error) {
 	if err := validatePayload(draft.Type, draft.Payload); err != nil {
 		return Event{}, err
 	}
-	version, err := goalWorkerMemoryIntentVersion(draft, seq, prevHash)
+	version, err := ordinaryCreationIntentVersion(draft, seq, prevHash)
 	if err != nil {
 		return Event{}, err
 	}
@@ -228,13 +229,13 @@ func VerifyChain(events []Event) error {
 		if err := ValidateOrdinaryEventSchema(event); err != nil {
 			return fmt.Errorf("workflow event %d schema: %w", event.Seq, err)
 		}
-		if event.SchemaVersion == GoalWorkerMemoryIntentEventSchemaV1 {
+		if IsOrdinaryCreationIntentSchema(event.SchemaVersion) {
 			if index != 0 {
-				return fmt.Errorf("workflow event %d repeated goal worker memory creation", event.Seq)
+				return fmt.Errorf("workflow event %d repeated ordinary intent creation", event.Seq)
 			}
 			marked = true
 		} else if marked && event.SchemaVersion != SchemaVersion {
-			return fmt.Errorf("workflow event %d must retain ordinary schema1 after goal worker memory creation", event.Seq)
+			return fmt.Errorf("workflow event %d must retain ordinary schema1 after marked creation", event.Seq)
 		}
 		if err := validatePayload(event.Type, event.Payload); err != nil {
 			return fmt.Errorf("workflow event %d payload: %w", event.Seq, err)
@@ -394,6 +395,7 @@ type Snapshot struct {
 	TaskID                 string
 	HostLaunch             *HostLaunchRecordV1
 	GoalWorkerMemoryIntent *GoalWorkerMemoryIntentV1
+	ManualSkillStartIntent *ManualSkillStartIntentV1
 	Specs                  []StepSpec
 	Attempts               map[string][]Attempt
 	Paused                 bool
@@ -439,7 +441,7 @@ func Project(events []Event) (*Snapshot, error) {
 		StepRuns:            make(map[string]string, len(created.Steps)),
 		ResumeIndex:         -1,
 		Definition:          created.Definition, SessionID: created.SessionID, Specs: created.Steps,
-		TaskID: created.TaskID, HostLaunch: created.HostLaunch, GoalWorkerMemoryIntent: created.GoalWorkerMemoryIntent, Attempts: make(map[string][]Attempt, len(created.Steps)),
+		TaskID: created.TaskID, HostLaunch: created.HostLaunch, GoalWorkerMemoryIntent: created.GoalWorkerMemoryIntent, ManualSkillStartIntent: created.ManualSkillStartIntent, Attempts: make(map[string][]Attempt, len(created.Steps)),
 	}
 	stepIndex := make(map[string]int, len(created.Steps))
 	for index, spec := range created.Steps {

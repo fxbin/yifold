@@ -118,6 +118,10 @@ func (service Service) attachTaskWorkflow(ctx context.Context, scope TaskScope, 
 		}
 	}
 	var memoryIntent *workflow.GoalWorkerMemoryIntentV1
+	var manualIntent *workflow.ManualSkillStartIntentV1
+	if service.manualSkillStart != nil && (prepared == nil || !manualSkillStartOptionsValid(*prepared) || service.goalWorkerMemory != nil) {
+		return view, false, ErrTaskConflict
+	}
 	if prepared != nil {
 		if prepared.fanoutRoots != nil {
 			if prepared.goal == nil || !prepared.manualHost || view.WorkflowBinding == nil || view.WorkflowBinding.Attached {
@@ -164,6 +168,12 @@ func (service Service) attachTaskWorkflow(ctx context.Context, scope TaskScope, 
 			if err != nil {
 				return view, false, err
 			}
+		}
+		if service.manualSkillStart != nil {
+			if _, err := service.recheckPreparedManualSkillIntent(ctx, scope, view.ID, prepared.WorkflowID, false); err != nil {
+				return view, false, err
+			}
+			manualIntent = &service.manualSkillStart.intent
 		}
 	}
 	if view.WorkflowBinding != nil {
@@ -221,7 +231,7 @@ func (service Service) attachTaskWorkflow(ctx context.Context, scope TaskScope, 
 			return view, false, err
 		}
 	}
-	if err := ensureTaskWorkflowInstanceWithStartIntent(ctx, scope, view.Task, launch, memoryIntent); err != nil {
+	if err := ensureTaskWorkflowInstanceWithSelectedIntent(ctx, scope, view.Task, launch, memoryIntent, manualIntent); err != nil {
 		return view, false, err
 	}
 	if err := view.AttachWorkflow(); err != nil {
@@ -329,6 +339,10 @@ func ensureTaskWorkflowInstanceWithLaunch(ctx context.Context, scope TaskScope, 
 
 // ensureTaskWorkflowInstanceWithStartIntent 在原创建事件内一起保存明确历史首启意图；残留创建不重新领取。
 func ensureTaskWorkflowInstanceWithStartIntent(ctx context.Context, scope TaskScope, current task.Task, launch *workflow.HostLaunchRecordV1, intent *workflow.GoalWorkerMemoryIntentV1) error {
+	return ensureTaskWorkflowInstanceWithSelectedIntent(ctx, scope, current, launch, intent, nil)
+}
+
+func ensureTaskWorkflowInstanceWithSelectedIntent(ctx context.Context, scope TaskScope, current task.Task, launch *workflow.HostLaunchRecordV1, intent *workflow.GoalWorkerMemoryIntentV1, manual *workflow.ManualSkillStartIntentV1) error {
 	binding := current.WorkflowBinding
 	if binding == nil || binding.Attached || current.State != task.Active {
 		return ErrTaskTransition
@@ -341,7 +355,15 @@ func ensureTaskWorkflowInstanceWithStartIntent(ctx context.Context, scope TaskSc
 		current.Revision != intent.PreparedRevision || current.Definition.IssueSource != nil) {
 		return ErrTaskConflict
 	}
+	if manual != nil && (launch != nil || intent != nil || binding.ReviewedPlanDigest == "" || binding.PlanMode != "" ||
+		binding.RecurringSeriesID != "" || binding.GoalSequenceDigest != "" || current.Definition.IssueSource != nil ||
+		binding.WorkflowID != limitedReviewedWorkflowID(*binding) || binding.MaxModelRequests == 0 || current.Revision != manual.PreparedRevision) {
+		return ErrTaskConflict
+	}
 	snapshot, err := readTaskWorkflowSnapshot(ctx, scope.StateDir, current.WorkspaceHash, current)
+	if err == nil && (manual != nil || snapshot.ManualSkillStartIntent != nil) {
+		return fmt.Errorf("%w: %w", ErrTaskConflict, ErrManualSkillFirstDispatchUnconfirmed)
+	}
 	if err == nil && (intent != nil || snapshot.GoalWorkerMemoryIntent != nil) {
 		return fmt.Errorf("%w: %w", ErrTaskConflict, ErrGoalWorkerMemoryFirstDispatchUnconfirmed)
 	}
@@ -369,7 +391,7 @@ func ensureTaskWorkflowInstanceWithStartIntent(ctx context.Context, scope TaskSc
 		return err
 	}
 	if binding.ReviewedPlanDigest != "" {
-		_, err = createReviewedTaskWorkflowInstance(ctx, scope, current, definition, ref, launch, intent)
+		_, err = createReviewedTaskWorkflowInstanceWithSelectedIntent(ctx, scope, current, definition, ref, launch, intent, manual)
 	} else {
 		_, err = createWorkflowInstanceAt(ctx, WorkflowScope(scope), current.WorkspaceHash, definition, ref, workflow.ID(binding.WorkflowID), string(current.ID))
 	}
@@ -527,6 +549,15 @@ func validateTaskWorkflowSnapshot(current task.Task, snapshot *workflow.Snapshot
 			binding.AuthorizedRevision != intent.PreparedRevision-1 ||
 			(!binding.Attached && (current.Revision < intent.PreparedRevision || binding.GoalSequenceDigest != "")) ||
 			(binding.Attached && (current.Revision <= intent.PreparedRevision || binding.GoalSequenceDigest != intent.GoalSequenceDigest)) {
+			return ErrStateCorrupt
+		}
+	}
+	if manual := snapshot.ManualSkillStartIntent; manual != nil {
+		if snapshot.GoalWorkerMemoryIntent != nil || binding.PlanMode != "" || binding.ReviewedPlanDigest == "" || current.Definition.IssueSource != nil ||
+			binding.RecurringSeriesID != "" || binding.RecurringSlotIndex != 0 || binding.GoalSequenceDigest != "" || legacyTaskMemorySourceExcluded(binding) ||
+			binding.WorkflowID != limitedReviewedWorkflowID(*binding) || binding.MaxModelRequests == 0 || manual.PreparedRevision < 2 ||
+			binding.AuthorizedRevision != manual.PreparedRevision-1 ||
+			(!binding.Attached && current.Revision < manual.PreparedRevision) || (binding.Attached && current.Revision <= manual.PreparedRevision) {
 			return ErrStateCorrupt
 		}
 	}

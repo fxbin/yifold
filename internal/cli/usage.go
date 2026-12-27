@@ -153,6 +153,8 @@ Usage:
   yifold task plan-admission <task-id> --task-revision <n> --definition-revision <n> --plan-digest <sha256:...> [scope flags] [--json]
   yifold task prepare-reviewed-plan <task-id> --task-revision <n> --definition-revision <n> --plan-digest <sha256:...> --config-fingerprint <sha256:...> [scope flags] [--json]
   yifold task run-reviewed-plan <task-id> --task-revision <n> --definition-revision <n> --plan-digest <sha256:...> --config-fingerprint <sha256:...> [scope flags] [--json]
+  yifold task review-prepared-skill <task-id> --prepared-revision <n> --workflow-id <id> --definition-revision <n> --skill <name> --expect-package-digest <sha256:...> --workspace <absolute-directory> --state-dir <absolute-directory> [--config <absolute-file>] [--json]
+  yifold task start-prepared-with-skill <task-id> --prepared-revision <n> --workflow-id <id> --definition-revision <n> --skill <name> --expect-package-digest <sha256:...> --expect-review-digest <sha256:...> --workspace <absolute-directory> --state-dir <absolute-directory> [--config <absolute-file>] [--json]
   yifold task delivery-check <task-id> --head <full-sha1> --expect-seq <workflow-sequence> [--projected-base <full-sha1>] [scope flags] [--json]
     Read-only: compare a reviewed task at human acceptance with a clean, local single-parent candidate.
     Requires /usr/bin/git with --no-lazy-fetch, a standard SHA-1 clone and a v2 index.

@@ -187,6 +187,9 @@ func (execution workflowExecution) startBoundStepRun(ctx context.Context, snapsh
 	if err := execution.service.requireGoalWorkerMemoryFirstDispatch(snapshot); err != nil {
 		return err
 	}
+	if err := execution.service.requireManualSkillFirstDispatch(snapshot); err != nil {
+		return err
+	}
 	if strings.HasPrefix(string(snapshot.WorkflowID), limitedRecurringPrefix) && (reserve == nil || claim == nil || limitedRecurringWorkflowID(claim.PlanDigest) != string(snapshot.WorkflowID) || string(claim.TaskID) != snapshot.TaskID) {
 		return ErrScheduleInitialStartRequired
 	}
@@ -219,6 +222,12 @@ func (execution workflowExecution) startBoundStepRun(ctx context.Context, snapsh
 			}
 		}
 
+	}
+	if snapshot.ManualSkillStartIntent != nil && node.ID == taskWorkerStepID {
+		if snapshot.ResumeIndex != 0 || node.Kind != workflow.StepKindExecute || previous != "" || len(snapshot.Attempts[node.ID]) != 0 || snapshot.GoalWorkerMemoryIntent != nil {
+			return ErrTaskConflict
+		}
+		input.workflowLink.ManualSkillStartIntent = snapshot.ManualSkillStartIntent
 	}
 	var goalMemoryText string
 	if snapshot.GoalWorkerMemoryIntent != nil && node.ID == taskWorkerStepID {
@@ -311,6 +320,32 @@ func (execution workflowExecution) startBoundStepRun(ctx context.Context, snapsh
 				return err
 			}
 		}
+		if input.workflowLink.ManualSkillStartIntent != nil {
+			current, err := execution.reload(ctx, snapshot.WorkflowID)
+			if err != nil {
+				return err
+			}
+			if current.LastSeq != snapshot.LastSeq || !sameManualSkillStartIntent(current.ManualSkillStartIntent, snapshot.ManualSkillStartIntent) {
+				return ErrTaskConflict
+			}
+			if err := execution.service.requireManualSkillFirstDispatch(current); err != nil {
+				return err
+			}
+			scope := TaskScope{Workspace: execution.workspacePath, StateDir: execution.stateDir, Config: execution.configuration}
+			content, err := execution.service.recheckPreparedManualSkillIntent(ctx, scope, TaskID(snapshot.TaskID), snapshot.WorkflowID, true)
+			if err != nil {
+				return err
+			}
+			if err := verifyManualSkillContent(current.ManualSkillStartIntent, content); err != nil {
+				return err
+			}
+			if err := verifyManualSkillCreationLink(boot.Artifacts, current.ManualSkillStartIntent, current.WorkflowID, draft.Payload); err != nil {
+				return err
+			}
+			if err := bindManualSkillPin(boot, scope, current.ManualSkillStartIntent); err != nil {
+				return err
+			}
+		}
 		if execution.definition.MaxModelRequests != 0 && node.Kind != workflow.StepKindVerify {
 			if err := bindWorkflowRequestLimit(ctx, boot, snapshot, *input.workflowLink, nil); err != nil {
 				return err
@@ -387,6 +422,9 @@ func (execution workflowExecution) resumeVersionedStepRun(ctx context.Context, s
 		return err
 	}
 	if err := verifyGoalWorkerMemoryRecordedAttempt(execution.stateDir, execution.workspaceHash, snapshot, node.ID, attempt, events); err != nil {
+		return err
+	}
+	if err := verifyManualSkillRecordedAttempt(execution.stateDir, execution.workspaceHash, snapshot, node.ID, attempt, events); err != nil {
 		return err
 	}
 	if run.Phase() != "running" {

@@ -281,6 +281,9 @@ func restoreWorkflowRun(ctx context.Context, stateDir string, first domain.Event
 		if link.MaxModelRequests != 0 {
 			return nil, false, restoreWorkflowRequestLimit(ctx, stateDir, boot, first, link)
 		}
+		if link.ManualSkillStartIntent != nil {
+			return nil, false, ErrStateCorrupt // 明确技能首启只允许有限且已审原工作流。
+		}
 		if link.GoalWorkerMemoryIntent != nil {
 			return nil, false, restoreUnboundedGoalWorkerMemoryRun(ctx, stateDir, boot, first, link)
 		}

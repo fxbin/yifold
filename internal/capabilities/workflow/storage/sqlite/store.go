@@ -251,7 +251,7 @@ func (store *Store) Append(ctx context.Context, expectedSeq uint64, draft workfl
 		return workflow.Event{}, fmt.Errorf("%w: workflow %s expected %d, current %d", workflow.ErrConflict, draft.WorkflowID, expectedSeq, sequence)
 	}
 	if sequence != 0 {
-		if err := verifyGoalWorkerMemoryIntentAppend(ctx, transaction, draft.WorkflowID); err != nil {
+		if err := verifyOrdinaryCreationIntentAppend(ctx, transaction, draft.WorkflowID); err != nil {
 			return workflow.Event{}, err
 		}
 	}
@@ -343,10 +343,12 @@ func (store *Store) InstancesWithRun(ctx context.Context, workspaceHash string, 
 
 // loadWorkflowEventsSQL 保持工作流行解码的固定字段顺序。
 var loadWorkflowEventsSQL = fmt.Sprintf(`SELECT schema_version, event_id, workflow_id, workspace_hash, seq, occurred_at, event_type,
-		CASE WHEN schema_version = %d AND (typeof(payload_json) <> 'blob' OR length(payload_json) > %d)
-		     THEN NULL ELSE payload_json END, prev_hash, event_hash
+		CASE WHEN schema_version = %d AND (typeof(payload_json) <> 'blob' OR length(payload_json) > %d) THEN NULL
+		     WHEN schema_version = %d AND (typeof(payload_json) <> 'blob' OR length(payload_json) > %d) THEN NULL
+		     ELSE payload_json END, prev_hash, event_hash
 		FROM workflow_events WHERE workflow_id = ? ORDER BY seq ASC`,
-	workflow.GoalWorkerMemoryIntentEventSchemaV1, workflow.MaxGoalWorkerMemoryIntentPayloadBytes)
+	workflow.GoalWorkerMemoryIntentEventSchemaV1, workflow.MaxGoalWorkerMemoryIntentPayloadBytes,
+	workflow.ManualSkillStartIntentEventSchemaV1, workflow.MaxManualSkillStartIntentPayloadBytes)
 
 // workflowEventRow 限定读取当前行所需的观察错误与扫描端口。
 type workflowEventRow interface {
@@ -395,7 +397,11 @@ func scanWorkflowEvent(rows workflowEventRow) (workflow.Event, error) {
 		occurredAt != event.OccurredAt.UTC().Format(time.RFC3339Nano) {
 		return workflow.Event{}, fmt.Errorf("%w: invalid goal worker memory intent creation timestamp", ErrPersistedContent)
 	}
-	if (event.SchemaVersion <= workflow.SchemaVersion || event.SchemaVersion == workflow.GoalWorkerMemoryIntentEventSchemaV1) &&
+	if event.SchemaVersion == workflow.ManualSkillStartIntentEventSchemaV1 &&
+		occurredAt != event.OccurredAt.UTC().Format(time.RFC3339Nano) {
+		return workflow.Event{}, fmt.Errorf("%w: invalid manual skill start intent creation timestamp", ErrPersistedContent)
+	}
+	if (event.SchemaVersion <= workflow.SchemaVersion || workflow.IsOrdinaryCreationIntentSchema(event.SchemaVersion)) &&
 		workflow.ValidateOrdinaryEventSchema(event) != nil {
 		return workflow.Event{}, fmt.Errorf("%w: invalid ordinary workflow event schema", ErrPersistedContent)
 	}

@@ -78,6 +78,13 @@ func appendAuthorizedWorkflowInstance(ctx context.Context, scope WorkflowScope, 
 
 // appendAuthorizedWorkflowInstanceWithStartIntent 在同一原创建事件写入可选历史首启选择摘要。
 func appendAuthorizedWorkflowInstanceWithStartIntent(ctx context.Context, scope WorkflowScope, hash string, definition WorkflowDefinition, ref WorkflowDefinitionRef, id workflow.ID, taskID, builderAuthorization string, launch *workflow.HostLaunchRecordV1, intent *workflow.GoalWorkerMemoryIntentV1) (WorkflowStatusView, error) {
+	return appendAuthorizedWorkflowInstanceWithSelectedIntent(ctx, scope, hash, definition, ref, id, taskID, builderAuthorization, launch, intent, nil)
+}
+
+func appendAuthorizedWorkflowInstanceWithSelectedIntent(ctx context.Context, scope WorkflowScope, hash string, definition WorkflowDefinition, ref WorkflowDefinitionRef, id workflow.ID, taskID, builderAuthorization string, launch *workflow.HostLaunchRecordV1, intent *workflow.GoalWorkerMemoryIntentV1, manual *workflow.ManualSkillStartIntentV1) (WorkflowStatusView, error) {
+	if manual != nil && (intent != nil || launch != nil || taskID == "" || builderAuthorization != "") {
+		return WorkflowStatusView{}, workflow.ErrConflict
+	}
 	if isBuilderAgentDefinition(ref.ID) {
 		if taskID != "" || (builderAuthorization != builderAgentManualAuthorization && builderAuthorization != builderAgentSeriesAuthorization) {
 			return WorkflowStatusView{}, workflow.ErrConflict
@@ -103,7 +110,7 @@ func appendAuthorizedWorkflowInstanceWithStartIntent(ctx context.Context, scope 
 		Payload: contract.MustEncodeRedactedJSON(workflow.RunCreatedPayload{
 			Steps: specs, PlanSHA256: workflowPlanDigest(specs, ref.Artifact.SHA256, fingerprint),
 			ConfigFingerprint: fingerprint, AuthorizationSource: authorization,
-			Definition: &ref, SessionID: domain.NewID("session"), TaskID: taskID, HostLaunch: launch, GoalWorkerMemoryIntent: intent,
+			Definition: &ref, SessionID: domain.NewID("session"), TaskID: taskID, HostLaunch: launch, GoalWorkerMemoryIntent: intent, ManualSkillStartIntent: manual,
 		}),
 	})
 	if err != nil {

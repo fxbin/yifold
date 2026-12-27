@@ -37,3 +37,21 @@ func TestOfflineTaskEvidenceSkipsCredentialPreload(t *testing.T) {
 		t.Fatal("task run must retain its normal credential policy")
 	}
 }
+
+func TestReviewedSkillCommandsSkipAmbientCredentialPreload(t *testing.T) {
+	for _, scope := range []string{"skills", "skill"} {
+		for _, action := range []string{"inspect-source", "review-source", "install-reviewed", "status-reviewed", "enable-reviewed"} {
+			if !credentialFreeCommand([]string{scope, action}) {
+				t.Fatalf("%s %s loaded credentials", scope, action)
+			}
+		}
+		for _, action := range []string{"review-source-other", "enable", "install"} {
+			if credentialFreeCommand([]string{scope, action}) {
+				t.Fatalf("%s %s changed legacy policy", scope, action)
+			}
+		}
+	}
+	if !credentialFreeCommand([]string{"task", "review-prepared-skill"}) || credentialFreeCommand([]string{"task", "start-prepared-with-skill"}) || credentialFreeCommand([]string{"task", "review-prepared-skill-other"}) {
+		t.Fatal("manual skill preview and explicit execution require distinct credential policies")
+	}
+}

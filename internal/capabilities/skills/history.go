@@ -21,12 +21,12 @@ type HistorySource interface {
 // 临时映射仅用于核验，不能替代已持久化事件或授予技能权限。
 type History struct {
 	source    HistorySource
-	proposals map[domain.OperationID]string
+	proposals map[domain.OperationID]toolProposal
 	succeeded map[domain.OperationID]successReceipt
 }
 
 // toolProposal 保留原提议载荷的解码类型，避免迁移后容忍原先拒绝的字段类型。
-// 只有工具名称参与关联；调用标识与参数不用于执行或重新授权。
+// 旧普通历史仅按工具名称关联；明确审阅技能可额外核对原参数，不用于执行或重新授权。
 type toolProposal struct {
 	CallID    string          `json:"call_id"`
 	ToolName  string          `json:"tool_name"`
@@ -80,7 +80,7 @@ func (history *History) BeginReplay(events []domain.Event) error {
 		break
 	}
 	history.source.PrepareSkills(task)
-	history.proposals = make(map[domain.OperationID]string)
+	history.proposals = make(map[domain.OperationID]toolProposal)
 	history.succeeded = make(map[domain.OperationID]successReceipt)
 	return nil
 }
@@ -108,10 +108,10 @@ func (history *History) ReplayEvent(event domain.Event) error {
 	case domain.EventToolCallProposed:
 		var proposal toolProposal
 		if json.Unmarshal(event.Payload, &proposal) == nil {
-			history.proposals[operationID] = proposal.ToolName
+			history.proposals[operationID] = proposal
 		}
 	case domain.EventOperationSucceeded:
-		if history.proposals[operationID] != "skill" {
+		if history.proposals[operationID].ToolName != "skill" {
 			return nil
 		}
 		var receipt successReceipt
@@ -119,7 +119,7 @@ func (history *History) ReplayEvent(event domain.Event) error {
 			history.succeeded[operationID] = receipt
 		}
 	case domain.EventToolResultAppended:
-		if history.proposals[operationID] != "skill" {
+		if history.proposals[operationID].ToolName != "skill" {
 			return nil
 		}
 		var result contract.ToolResult
@@ -137,6 +137,13 @@ func (history *History) ReplayEvent(event domain.Event) error {
 		b, otherErr := canonicaljson.Fingerprint("yifold-skill-result-v1", result)
 		if err != nil || otherErr != nil || a != b {
 			return errors.New("skill activation does not match its operation receipt")
+		}
+		if validator, ok := history.source.(interface {
+			ValidateReviewedManualSkillResultArguments(json.RawMessage, contract.ToolResult) error
+		}); ok {
+			if err := validator.ValidateReviewedManualSkillResultArguments(history.proposals[operationID].Arguments, result); err != nil {
+				return err
+			}
 		}
 		return history.ObserveToolResult("skill", result)
 	}

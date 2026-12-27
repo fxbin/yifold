@@ -65,6 +65,9 @@ func (service Service) ResumeWorkflow(ctx context.Context, options WorkflowContr
 		if err := execution.service.requireGoalWorkerMemoryFirstDispatch(snapshot); err != nil {
 			return WorkflowOutcome{}, err
 		}
+		if err := execution.service.requireManualSkillFirstDispatch(snapshot); err != nil {
+			return WorkflowOutcome{}, err
+		}
 		if _, err := execution.appendDraftAt(ctx, options.WorkflowID, snapshot.LastSeq, workflow.EventWorkflowContinued, workflow.ControlPayload{Reason: reason}); err != nil {
 			return WorkflowOutcome{}, err
 		}

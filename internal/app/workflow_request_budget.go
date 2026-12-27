@@ -49,6 +49,9 @@ func restoreWorkflowRequestLimit(ctx context.Context, stateDir string, boot *Boo
 	if err := verifyGoalWorkerMemoryResumeBinding(stateDir, boot.WorkspaceHash, snapshot, first, link); err != nil {
 		return err
 	}
+	if err := restoreManualSkillResumeBinding(stateDir, boot, snapshot, first, link); err != nil {
+		return err
+	}
 
 	if strings.HasPrefix(link.WorkflowID, limitedRecurringPrefix) {
 		owner, err := execution.taskWorkflowOwner(ctx, snapshot, &definition)

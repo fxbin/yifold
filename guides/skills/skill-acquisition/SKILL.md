@@ -90,6 +90,6 @@ yifold skills enable-reviewed example-query --expect-package-digest 'sha256:<已
 ```
 
 - `enable-reviewed` 只针对原生工作区中当前停用的同名包。按明确摘要核对内容和规范化可执行位，原安装作用域及配置须仍满足条件。同名冲突、包或状态漂移时停止；不更换目标或修改配置，不创建其它包。此路径不证明它历史上一定通过 `install-reviewed` 安装、由谁批准，或其语义及效果已独立验证。
-- 经确认的本地启用只改变该包的停用管理状态（`disabled: false`）；不会运行脚本、调用模型、自动加载技能或赋予任何工具、网络、读写和审批权限。后续任务仍受原有规则限制；`disable-model-invocation: true` 的人工技能只能由用户在任务开头明确选择（如 `$example-query` 或 `/skill:example-query`），不是自动选择。
+- 经确认的本地启用只改变该包的停用管理状态（`disabled: false`）；不会运行脚本、调用模型、自动加载技能或赋予任何工具、网络、读写和审批权限。后续任务仍受原有规则限制；`disable-model-invocation: true` 的人工技能只有显式选择才可用：独立 Run 在用户原输入开头选择（如 `$example-query` 或 `/skill:example-query`）；正式普通已准备 Task 另行通过 `task review-prepared-skill` 与 `task start-prepared-with-skill` 绑定精确包、原任务与首 Worker，首版仅满足单个非可执行正文且明确可由用户调用的已启用工作区包。不要仅把名字写进旧目标或后续引用就当作授权。
 - 精确启用路径适用于实现支持的 macOS/Linux 本地目录；Windows 不支持此激活入口。其它平台只按实际能力做只读核对，不从只读成功推断可安装或启用。原目录锁与摘要核对不保证外部进程或共享技能根以后不改变内容，成功回执不证明永久不变。
 - 现有旧 `skills enable` 不绑定此前审阅摘要，行为保持不变，不能代替此精确启用流程。若失败、超时或回执不明，不宣称原包已启用或仍停用；用同一 `status-reviewed` 冷核原内容摘要及 `disabled` 状态。无论观察到何种状态，都不得自动重试、重装或改用旧启用命令；有漂移或证据不足时保持未知并请用户另行决定。

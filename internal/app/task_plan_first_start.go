@@ -63,7 +63,7 @@ func (service Service) StartPreparedTaskWorkflow(ctx context.Context, scope Task
 	if options.fanoutRoots != nil {
 		return service.driveTaskWorkflowReviewed(ctx, scope, view, nil, firstDispatchSequence, options.fanoutRoots, nil)
 	}
-	if options.goal != nil || options.manualHost {
+	if options.goal != nil || options.manualHost || service.manualSkillStart != nil {
 		return service.driveTaskWorkflowAtSequence(ctx, scope, view, options.OnEvent, firstDispatchSequence)
 	}
 	return service.driveTaskWorkflow(ctx, scope, view, options.OnEvent)
@@ -92,6 +92,9 @@ func checkPreparedTaskFirstStart(ctx context.Context, scope TaskScope, hash stri
 	if err != nil {
 		return err
 	}
+	if snapshot.ManualSkillStartIntent != nil {
+		return fmt.Errorf("%w: %w", ErrTaskConflict, ErrManualSkillFirstDispatchUnconfirmed)
+	}
 	if snapshot.GoalWorkerMemoryIntent != nil {
 		return fmt.Errorf("%w: %w", ErrTaskConflict, ErrGoalWorkerMemoryFirstDispatchUnconfirmed)
 	}
@@ -113,6 +116,9 @@ func (service Service) checkAttachedGoalFirstDispatch(ctx context.Context, scope
 	snapshot, err := readTaskWorkflowSnapshot(ctx, scope.StateDir, hash, view.Task)
 	if err != nil {
 		return err
+	}
+	if snapshot.ManualSkillStartIntent != nil {
+		return fmt.Errorf("%w: %w", ErrTaskConflict, ErrManualSkillFirstDispatchUnconfirmed)
 	}
 	if snapshot.GoalWorkerMemoryIntent != nil {
 		if len(snapshot.Attempts[taskWorkerStepID]) == 0 {

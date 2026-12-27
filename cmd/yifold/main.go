@@ -48,8 +48,11 @@ func credentialFreeCommand(args []string) bool {
 	if len(args) >= 2 && (args[0] == "package" || args[0] == "packages") && args[1] == "inspect" {
 		return true
 	}
-	if len(args) >= 2 && (args[0] == "skills" || args[0] == "skill") && args[1] == "inspect-source" {
-		return true
+	if len(args) >= 2 && (args[0] == "skills" || args[0] == "skill") {
+		switch args[1] {
+		case "inspect-source", "review-source", "install-reviewed", "status-reviewed", "enable-reviewed":
+			return true
+		}
 	}
 	if len(args) >= 2 && args[0] == "workflow" {
 		switch args[1] {
@@ -68,7 +71,7 @@ func credentialFreeCommand(args []string) bool {
 		case "issue-observe", "pr-ci-observe": // 旧命令只输出迁移提示。
 			return true
 		case "issue-plan-check", "pr-checkout-inspect", "pr-snapshot-check", "delivery-check",
-			"draft-goal-next-batch", "review-prepared-goal-worker-memory":
+			"draft-goal-next-batch", "review-prepared-goal-worker-memory", "review-prepared-skill":
 			return true
 		}
 	}

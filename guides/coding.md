@@ -43,6 +43,7 @@
 - **另行明确安装已复验候选**：只有人工批准确切摘要和目标后，才执行 `yifold skills install-reviewed <绝对目录> --expect-package-digest sha256:<已复验摘要> --workspace <已有配置的工作区绝对目录> --json`。候选仍须在实际技能发现根之外，目标为已有 coding 配置且 Skills 已启用的工作区。核对摘要、同名不覆盖，原子发布为停用（`disabled: true`），不运行或激活。仅 Darwin（macOS）/Linux 且底层支持固定目录中原子不替换发布时可用；不支持时拒绝，不退回替换发布。Windows 及其它平台在写入前拒绝本安装入口，`review-source` 仍可只读核对。旧 `skills install` 默认启用的行为不变；也不是跨外部根的原子事务。结果不明时只冷读原目标，不断言未发布，不重新安装或激活。是否启用须另行人工确认，不自动启用。
 - **只读核对原停用/启用状态**：`yifold skills status-reviewed <原包名> --workspace <原工作区绝对目录> --json` 返回原同名工作区包的名称、内容摘要、文件数/字节数及 `disabled`；不读运行配置，不创建或修改注册目录，不证明运行语义或授权执行。安装或启用回执不明时均使用该原号冷读，不自动重试。
 - **另行明确启用已复验的停用包**：用户另行批准确切摘要、同一工作区及包名后，才执行 `yifold skills enable-reviewed <原包名> --expect-package-digest sha256:<已复验摘要> --workspace <原工作区绝对目录> --json`。核对当前原停用包及精确内容，不自动加载或执行；仅 macOS/Linux 实现支持的严格本地路径，Windows 不支持本激活入口，其它平台按实际能力只读核对。成功不是历史安装/审阅来源或独立效果证据，也不保证此后无外部改写。旧 `skills enable` 不绑定摘要、行为不变，不是精确启用路径；失败或回执不明只冷读原状态，不自动启用、重试或改用旧命令。
+- **正式任务明确选择已审手动技能**：先按普通四阶段流程审阅、保存、准入并准备有明确请求上限的本地 Task（`task prepare-reviewed-plan`，尚未启动），确认同一原生工作区 `skills status-reviewed` 为启用。仅支持单个非可执行 `SKILL.md`、明确 `disable-model-invocation: true` 与 `user-invocable: true`、无附加资源的精确包。以原准备任务修订、工作流标识、定义修订、技能名称、包摘要及明确工作区和状态目录运行 `task review-prepared-skill` 只读审阅；另行确认返回的 `review_digest` 后，使用相同参数的 `task start-prepared-with-skill --expect-review-digest <摘要>`。以 `yifold --help` 为参数参考。只让原首 Worker 可明确加载该技能；不会从旧任务正文隐式解锁，也不把正文自动传给程序验证或独立审查。首次新加载复验精确包，旧已落盘的同 Run 说明只作为历史，不自动刷新、不给予新工具或执行权限。若首派发不明，仅冷核原任务或明确停止，不改用普通首启。当前不声称已安装技能的工作区支持 Git 交付核对。
 
 ## 从 Issue 到 PR 的人工验收
 

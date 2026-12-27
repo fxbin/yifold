@@ -154,6 +154,9 @@ func (execution workflowExecution) projectWorkflowAttempts(ctx context.Context, 
 			if err := verifyGoalWorkerMemoryRecordedAttempt(execution.stateDir, execution.workspaceHash, snapshot, step.ID, attempt, events); err != nil {
 				return err
 			}
+			if err := verifyManualSkillRecordedAttempt(execution.stateDir, execution.workspaceHash, snapshot, step.ID, attempt, events); err != nil {
+				return err
+			}
 			if step.Kind == workflow.StepKindVerify && attempt.State == workflow.StepSucceeded {
 				if err := checkRunArtifactReferences(events, execution.stateDir, execution.workspaceHash); err != nil {
 					return fmt.Errorf("%w: workflow verification artifacts: %w", ErrStateCorrupt, err)

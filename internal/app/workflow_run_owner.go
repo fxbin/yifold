@@ -29,6 +29,7 @@ type workflowRunLink struct {
 	StepID                 string                             `json:"step_id"`
 	MaxModelRequests       uint64                             `json:"max_model_requests,omitempty"`
 	GoalWorkerMemoryIntent *workflow.GoalWorkerMemoryIntentV1 `json:"goal_worker_memory_intent_v1,omitempty"`
+	ManualSkillStartIntent *workflow.ManualSkillStartIntentV1 `json:"manual_skill_start_intent_v1,omitempty"`
 }
 
 // storeWorkflowRunLink 写入只读归属制品，保证 Journal 自身可识别新尝试。

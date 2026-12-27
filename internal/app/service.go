@@ -58,6 +58,8 @@ type Service struct {
 	isolatedRehearsal bool
 	// goalWorkerMemory 只由显式目标首启参考入口设置；不随普通 Service 调用传递。
 	goalWorkerMemory *goalWorkerMemoryRequest
+	// manualSkillStart 仅由明确审阅技能首启入口设置，不传入普通运行。
+	manualSkillStart *manualSkillStartRequest
 }
 
 // RunOptions 描述启动一次全新 Agent 运行所需的输入与依赖。
