@@ -118,7 +118,7 @@ func ReviewPullEvidence(anchor PRAuditAnchor, first, last delivery.TaskDeliveryC
 	}
 	hash, err := PRTaskDigest(first)
 	if err != nil || hash != anchor.TaskDigest || first != last || first.Phase != "waiting_human" ||
-		first.Projection != "" || first.Omitted != 0 || first.TaskID == "" || first.TaskRevision == 0 || first.WorkflowID == "" || first.Sequence == 0 || first.ReviewedPlanDigest == "" ||
+		first.Projection != "" || first.Omitted != 0 || first.ManagedSkillCount != 0 || first.ManagedSkillSetDigest != "" || first.TaskID == "" || first.TaskRevision == 0 || first.WorkflowID == "" || first.Sequence == 0 || first.ReviewedPlanDigest == "" ||
 		first.RecurringSeriesID != "" || first.RecurringSlotIndex != 0 || first.ReworkAttemptsUsed != 0 ||
 		first.ProgramEvidenceSHA256 == "" || first.ReviewEvidenceSHA256 == "" || first.VerificationDigest == "" ||
 		first.Head != anchor.Head || first.Parent != anchor.Base || first.Tree != anchor.Tree {

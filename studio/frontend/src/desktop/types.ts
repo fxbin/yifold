@@ -2902,6 +2902,27 @@ export interface NativeTaskDeliveryCheck {
   projection?: "reviewed_manual_skill_v1";
 }
 
+/** 明确列出已安装的伴随受管技能；原首派选定技能由 App 根据既有记录核对。 */
+export interface TaskDeliveryManagedSkillCompanion {
+  name: string;
+  package_digest: string;
+  package_files: 1;
+  package_bytes: number;
+  enabled: boolean;
+}
+
+export interface NativeTaskDeliveryManagedSkillsRequest extends NativeTaskDeliveryCheckRequest {
+  companions: TaskDeliveryManagedSkillCompanion[];
+}
+
+/** 本地待人验的受管技能集合观察，不是远端、Git 提交或人工验收证明。 */
+export interface NativeTaskDeliveryManagedSkillsCheck extends Omit<NativeTaskDeliveryCheck, "projection" | "phase" | "rework_attempts_used"> {
+  phase: "waiting_human";
+  projection: "reviewed_manual_skills_v2";
+  managed_skill_count: number;
+  managed_skill_set_digest: string;
+}
+
 /** 仅按原 Run 创建事件读取本机历史参考记录，不接受材料路径、授权或目标选择。 */
 export interface NativeGoalWorkerMemoryReceiptRequest {
   workspace: string;

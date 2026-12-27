@@ -46,6 +46,15 @@ func (service Service) checkTaskDeliveryWithExpectedSelection(ctx context.Contex
 	var firstIntent *workflow.ManualSkillStartIntentV1
 	var firstManaged tools.ReviewedManualGitObservation
 	var firstSelected reviewedWorkspaceSkillSelection
+	var firstManagedSet tools.ReviewedManualGitSetObservation
+	var firstSetSample reviewedManualDeliverySetSample
+	var companions []TaskDeliveryManagedSkillCompanion
+	if expected != nil {
+		companions = expected.companions
+	}
+	if len(companions) != 0 && (expected.intent == nil || base != "" || issue != nil || !managedCompanionsExcludeSelected(expected.intent.Name, companions)) {
+		return empty, ErrTaskConflict
+	}
 	scope, hash, err := scope.resolve()
 	if err != nil {
 		return empty, err
@@ -68,7 +77,7 @@ func (service Service) checkTaskDeliveryWithExpectedSelection(ctx context.Contex
 			return empty, errors.New("issue_task_evidence_mismatch")
 		}
 		// 原明示技能首启是唯一允许的管理材料例外；不能由调用者指定忽略路径。
-		intent, selection, err := reviewedManualDeliverySelection(ctx, scope, hash, view, check, base, issue)
+		intent, selection, err := reviewedManualDeliverySelectionWithCompanions(ctx, scope, hash, view, check, base, issue, companions)
 		if err != nil {
 			return empty, err
 		}
@@ -79,7 +88,18 @@ func (service Service) checkTaskDeliveryWithExpectedSelection(ctx context.Contex
 			return empty, ErrTaskConflict
 		}
 		var candidate tools.LocalGitDelivery
-		if intent != nil {
+		if intent != nil && len(companions) != 0 {
+			var managed tools.ReviewedManualGitSetObservation
+			var sample reviewedManualDeliverySetSample
+			candidate, managed, sample, err = service.checkReviewedManualDeliverySet(ctx, scope, ws, head, intent, selection, companions)
+			if err != nil {
+				return empty, err
+			}
+			if pass > 0 && (!firstManagedSet.Same(managed) || !sameReviewedManualDeliverySet(firstSetSample, sample)) {
+				return empty, ErrTaskConflict
+			}
+			firstManagedSet, firstSetSample = managed, sample
+		} else if intent != nil {
 			before, err := service.reviewedManualDeliveryCurrent(ctx, scope, intent, selection)
 			if err != nil {
 				return empty, err
@@ -114,6 +134,10 @@ func (service Service) checkTaskDeliveryWithExpectedSelection(ctx context.Contex
 			return empty, fmt.Errorf("%w: delivery changed during observation", ErrTaskConflict)
 		}
 		first = check
+	}
+	if len(companions) != 0 {
+		// 只有已通过两次实际采样的原摘要进入外层精确回执匹配。
+		expected.managedSetDigest = first.ManagedSkillSetDigest
 	}
 	return first, nil
 }

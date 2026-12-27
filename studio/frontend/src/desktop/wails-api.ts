@@ -9,6 +9,9 @@ import type {
   AttentionView,
   NativeTaskDeliveryCheckRequest,
   NativeTaskDeliveryCheck,
+  NativeTaskDeliveryManagedSkillsRequest,
+  NativeTaskDeliveryManagedSkillsCheck,
+  TaskDeliveryManagedSkillCompanion,
   NativeGoalWorkerMemoryReceiptRequest,
   GoalWorkerMemoryReceipt,
   GoalWorkerMemoryReceiptReference,
@@ -542,6 +545,8 @@ interface DesktopBindings {
   GetTask(request: TaskContextReadRequest): Promise<TaskDetail>;
   NativeTaskDeliveryCheckAvailable(): Promise<boolean>;
   CheckTaskDeliveryNative(request: NativeTaskDeliveryCheckRequest): Promise<NativeTaskDeliveryCheck>;
+  NativeTaskDeliveryManagedSkillsAvailable(): Promise<boolean>;
+  CheckTaskDeliveryManagedSkillsNative(request: NativeTaskDeliveryManagedSkillsRequest): Promise<NativeTaskDeliveryManagedSkillsCheck>;
   NativeGoalWorkerMemoryReceiptAvailable(): Promise<boolean>;
   ReadGoalWorkerMemoryReceiptNative(request: NativeGoalWorkerMemoryReceiptRequest): Promise<GoalWorkerMemoryReceipt>;
   NativeGoalWorkerMemoryStartAvailable(): Promise<boolean>;
@@ -2258,6 +2263,38 @@ function nativeSkillCandidateDisableAck(value: unknown, request: NativeWorkspace
   return row as unknown as NativeWorkspaceSkillCandidateDisableAck;
 }
 
+// 此入口只核对原有界待人验任务和用户明确列出的伴随包；不改变既有单包核对入口。
+function nativeDeliveryManagedSkillsRequest(args: unknown[]): NativeTaskDeliveryManagedSkillsRequest | undefined {
+  if (args.length !== 1) return;
+  const row = exactNativeHistoryObject(args[0], [...deliveryRequestKeys, "companions"]);
+  if (!row) return;
+  const base = nativeDeliveryRequest([Object.fromEntries(deliveryRequestKeys.map(key => [key, row[key]]))]);
+  if (!base || !matchesNativePattern(base.workflow_id, finiteReviewedWorkflowID)) return;
+  const values = exactNativeHistoryArray(row.companions, 7);
+  if (!values || values.length === 0) return;
+  const companions: TaskDeliveryManagedSkillCompanion[] = [];
+  let previous = "";
+  for (const value of values) {
+    const item = exactNativeHistoryObject(value, ["name", "package_digest", "package_files", "package_bytes", "enabled"]);
+    if (!item || !matchesNativePattern(item.name, preparedSkillName) || item.name.length > 64 || !candidateSourceIdentifier(item.name)
+        || item.name <= previous || !nativeDeliveryDigest(item.package_digest)
+        || item.package_files !== 1 || !inNativeRange(item.package_bytes, 1, 65536) || typeof item.enabled !== "boolean") return;
+    companions.push(item as unknown as TaskDeliveryManagedSkillCompanion);
+    previous = item.name;
+  }
+  return { ...base, companions };
+}
+
+function nativeDeliveryManagedSkillsResult(value: unknown, request: NativeTaskDeliveryManagedSkillsRequest): NativeTaskDeliveryManagedSkillsCheck | undefined {
+  const row = exactNativeHistoryObject(value, [...deliveryResultKeys, "projection", "managed_skill_count", "managed_skill_set_digest"]);
+  if (!row || row.projection !== "reviewed_manual_skills_v2" || row.phase !== "waiting_human"
+      || row.managed_skill_count !== request.companions.length + 1 || !nativeDeliveryDigest(row.managed_skill_set_digest)) return;
+  // 复用原三Run、候选/任务及摘要严格核对。只验证公共字段，不将v2交给旧结果路径。
+  const base = Object.fromEntries(deliveryResultKeys.map(key => [key, row[key]]));
+  if (!nativeDeliveryResult(base, request)) return;
+  return row as unknown as NativeTaskDeliveryManagedSkillsCheck;
+}
+
 const impl: DesktopBindings = new Proxy({} as DesktopBindings, {
   get(_target, prop: string) {
     if (prop === "NativeWorkspaceSkillCandidateDisableAvailable" || prop === "DisableWorkspaceSkillCandidateNative") {
@@ -2428,6 +2465,26 @@ const impl: DesktopBindings = new Proxy({} as DesktopBindings, {
         if (await raw.NativeGoalWorkerMemoryReceiptAvailable() !== true || !available()) return reject("当前宿主不支持原生历史参考回执");
         const result = nativeGoalMemoryReceiptResult(await raw.ReadGoalWorkerMemoryReceiptNative(request), request);
         if (!available() || !result) return reject("历史参考回执无法核对原创建事件");
+        return result;
+      };
+    }
+    if (prop === "NativeTaskDeliveryManagedSkillsAvailable" || prop === "CheckTaskDeliveryManagedSkillsNative") {
+      return async (...args: unknown[]) => {
+        const reject = (detail: string): never => { throw new BridgeUnavailableError(prop, detail); };
+        const available = () => nativeBindingsAvailable("NativeTaskDeliveryManagedSkillsAvailable", "CheckTaskDeliveryManagedSkillsNative");
+        if (!available()) return reject("仅真实原生桌面可核对明确受管技能集合的本地候选");
+        const raw = RawAPI as unknown as DesktopBindings;
+        if (prop === "NativeTaskDeliveryManagedSkillsAvailable") {
+          if (args.length !== 0) return reject("可用性探测不接收参数");
+          const capability = await raw.NativeTaskDeliveryManagedSkillsAvailable();
+          if (!available() || typeof capability !== "boolean") return reject("原生受管技能集合核对能力无法确认");
+          return capability;
+        }
+        const request = nativeDeliveryManagedSkillsRequest(args);
+        if (!request) return reject("原任务、本地候选或明确伴随技能集合不合法");
+        if (await raw.NativeTaskDeliveryManagedSkillsAvailable() !== true || !available()) return reject("当前宿主不支持本地受管技能集合核对");
+        const result = nativeDeliveryManagedSkillsResult(await raw.CheckTaskDeliveryManagedSkillsNative(request), request);
+        if (!available() || !result) return reject("原本地候选与受管技能集合回执无法核对");
         return result;
       };
     }

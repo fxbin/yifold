@@ -33,13 +33,19 @@ type TaskDeliverySelection struct {
 // never a request field. A nonnil expectation with nil intent requires an
 // ordinary unmarked workflow; nil expectation leaves older CLI callers alone.
 type taskDeliveryExpectedSelection struct {
-	intent *workflow.ManualSkillStartIntentV1
+	intent           *workflow.ManualSkillStartIntentV1
+	companions       []TaskDeliveryManagedSkillCompanion
+	managedSetDigest string // 实际两次原Runtime采样和App核对后的本次摘要
 }
 
 const reviewedManualDeliveryProjectionV1 = "reviewed_manual_skill_v1"
+const reviewedManualDeliveryProjectionV2 = "reviewed_manual_skills_v2"
 
 func (expected taskDeliveryExpectedSelection) projection() string {
 	if expected.intent != nil {
+		if len(expected.companions) != 0 {
+			return reviewedManualDeliveryProjectionV2
+		}
 		return reviewedManualDeliveryProjectionV1
 	}
 	return ""
@@ -132,6 +138,13 @@ func matchesTaskDeliverySelectionResult(q TaskDeliverySelection, v TaskView, got
 		got.ReworkAttemptsUsed < 0 || got.ReworkAttemptsUsed > b.ReworkAttempts {
 		return false
 	}
+	if len(expected.companions) == 0 {
+		if got.ManagedSkillCount != 0 || got.ManagedSkillSetDigest != "" {
+			return false
+		}
+	} else if expected.intent == nil || !managedCompanionsExcludeSelected(expected.intent.Name, expected.companions) || got.ManagedSkillCount != 1+len(expected.companions) || !contract.ValidEvidenceDigest(expected.managedSetDigest) || got.ManagedSkillSetDigest != expected.managedSetDigest {
+		return false
+	}
 	count := 0
 	for _, entry := range report.Coverage.Entries {
 		if entry.Status != contract.CoverageCompleted || entry.EvidenceRef == nil || entry.EvidenceRef.Bytes <= 0 ||
@@ -160,6 +173,19 @@ func matchesTaskDeliverySelectionResult(q TaskDeliverySelection, v TaskView, got
 // CheckTaskDeliveryForSelection 冷读原选择，收窄至普通线性工作流后调用既有双采样
 // 交付核对；最终结果须与最初已核快照完全一致。旧 CLI 的候选核对接口保持原语义。
 func (service Service) CheckTaskDeliveryForSelection(ctx context.Context, scope TaskScope, q TaskDeliverySelection) (TaskDeliveryCheck, error) {
+	return service.checkTaskDeliveryForSelection(ctx, scope, q, nil)
+}
+
+// CheckTaskDeliveryForManagedSkills 只在原明确选中一个手动技能的普通工作流上另行核对明确附带管理包，
+// 不用附带包启动、授权或代替原选中技能。旧单包入口保持原语义。
+func (service Service) CheckTaskDeliveryForManagedSkills(ctx context.Context, scope TaskScope, q TaskDeliverySelection, companions []TaskDeliveryManagedSkillCompanion) (TaskDeliveryCheck, error) {
+	if !strings.HasPrefix(q.WorkflowID, limitedReviewedPrefix) || !ValidTaskDeliveryManagedSkillCompanions(companions) {
+		return TaskDeliveryCheck{}, ErrTaskConflict
+	}
+	return service.checkTaskDeliveryForSelection(ctx, scope, q, append([]TaskDeliveryManagedSkillCompanion(nil), companions...))
+}
+
+func (service Service) checkTaskDeliveryForSelection(ctx context.Context, scope TaskScope, q TaskDeliverySelection, companions []TaskDeliveryManagedSkillCompanion) (TaskDeliveryCheck, error) {
 	var empty TaskDeliveryCheck
 	if ctx == nil || !q.Valid() || scope.Config.Preset != config.PresetCoding {
 		return empty, ErrTaskConflict
@@ -188,6 +214,12 @@ func (service Service) CheckTaskDeliveryForSelection(ctx context.Context, scope 
 	expected, err := nativeTaskDeliveryExpectedSelection(q, v, scope, hash, snapshot)
 	if err != nil {
 		return empty, err
+	}
+	if len(companions) != 0 {
+		if expected.intent == nil || !managedCompanionsExcludeSelected(expected.intent.Name, companions) {
+			return empty, ErrTaskConflict
+		}
+		expected.companions = companions
 	}
 	got, err := service.checkTaskDeliveryWithExpectedSelection(ctx, scope, q.TaskID, q.Head, "", q.Sequence, nil, &expected)
 	if err != nil {

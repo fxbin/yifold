@@ -8,6 +8,8 @@ import type {
   AttentionView,
   NativeTaskDeliveryCheckRequest,
   NativeTaskDeliveryCheck,
+  NativeTaskDeliveryManagedSkillsRequest,
+  NativeTaskDeliveryManagedSkillsCheck,
   NativeGoalWorkerMemoryReceiptRequest,
   GoalWorkerMemoryReceipt,
   NativeGoalWorkerMemoryStartRequest,
@@ -765,6 +767,12 @@ export const desktop = {
       ? call(() => DesktopAPI.NativeTaskDeliveryCheckAvailable()) : Promise.resolve(false),
   checkTaskDeliveryNative: (...args: [NativeTaskDeliveryCheckRequest]): Promise<NativeTaskDeliveryCheck> =>
     call(() => DesktopAPI.CheckTaskDeliveryNative(...args)),
+  nativeTaskDeliveryManagedSkillsAvailable: () => nativeBindingsAvailable("NativeTaskDeliveryManagedSkillsAvailable", "CheckTaskDeliveryManagedSkillsNative"),
+  taskDeliveryManagedSkillsAvailable: (): Promise<boolean> =>
+    nativeBindingsAvailable("NativeTaskDeliveryManagedSkillsAvailable", "CheckTaskDeliveryManagedSkillsNative")
+      ? call(() => DesktopAPI.NativeTaskDeliveryManagedSkillsAvailable()) : Promise.resolve(false),
+  checkTaskDeliveryManagedSkillsNative: (...args: [NativeTaskDeliveryManagedSkillsRequest]): Promise<NativeTaskDeliveryManagedSkillsCheck> =>
+    call(() => DesktopAPI.CheckTaskDeliveryManagedSkillsNative(...args)),
   // 仅本机原始创建事件的历史记录，不读取当前记忆或触发执行。
   nativeGoalWorkerMemoryReceiptAvailable: () => nativeBindingsAvailable("NativeGoalWorkerMemoryReceiptAvailable", "ReadGoalWorkerMemoryReceiptNative"),
   goalWorkerMemoryReceiptAvailable: (): Promise<boolean> =>

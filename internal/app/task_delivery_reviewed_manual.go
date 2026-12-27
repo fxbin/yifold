@@ -19,6 +19,10 @@ import (
 // the original Worker. The loader can never execute here: replay only reads the
 // persisted proposal/success/appended-result chain, not the selected source.
 func reviewedManualDeliveryLoad(intent *workflow.ManualSkillStartIntentV1, events []domain.Event) (int64, error) {
+	return reviewedManualDeliveryLoadWithCompanions(intent, events, nil)
+}
+
+func reviewedManualDeliveryLoadWithCompanions(intent *workflow.ManualSkillStartIntentV1, events []domain.Event, companions []TaskDeliveryManagedSkillCompanion) (int64, error) {
 	if intent == nil {
 		return 0, ErrStateCorrupt
 	}
@@ -38,13 +42,26 @@ func reviewedManualDeliveryLoad(intent *workflow.ManualSkillStartIntentV1, event
 			return 0, errors.Join(ErrTaskUnverified, err)
 		}
 	}
+	var selectedBytes int64
 	for _, content := range source.ActiveSkills() {
+		// 附带管理包不是本任务的选用材料。仅v2保守拒绝实际原Worker加载过的附带同名技能。
+		for _, companion := range companions {
+			if content.Name == companion.Name {
+				return 0, ErrTaskUnverified
+			}
+		}
 		if content.Name == intent.Name {
 			if err := verifyManualSkillContent(intent, content); err != nil {
 				return 0, err
 			}
-			return content.Resources[0].Bytes, nil
+			if len(companions) == 0 {
+				return content.Resources[0].Bytes, nil
+			}
+			selectedBytes = content.Resources[0].Bytes
 		}
+	}
+	if selectedBytes > 0 {
+		return selectedBytes, nil
 	}
 	return 0, ErrTaskUnverified
 }
@@ -53,6 +70,10 @@ func reviewedManualDeliveryLoad(intent *workflow.ManualSkillStartIntentV1, event
 // authoritative original workflow and its first Worker, never from a caller's
 // filename or the current catalog. All old nil-marker workflows remain strict.
 func reviewedManualDeliverySelection(ctx context.Context, scope TaskScope, hash string, view TaskView, check TaskDeliveryCheck, base string, issue *TaskIssueAnchor) (*workflow.ManualSkillStartIntentV1, tools.ReviewedManualGitSelection, error) {
+	return reviewedManualDeliverySelectionWithCompanions(ctx, scope, hash, view, check, base, issue, nil)
+}
+
+func reviewedManualDeliverySelectionWithCompanions(ctx context.Context, scope TaskScope, hash string, view TaskView, check TaskDeliveryCheck, base string, issue *TaskIssueAnchor, companions []TaskDeliveryManagedSkillCompanion) (*workflow.ManualSkillStartIntentV1, tools.ReviewedManualGitSelection, error) {
 	var zero tools.ReviewedManualGitSelection
 	snapshot, err := readTaskWorkflowSnapshot(ctx, scope.StateDir, hash, view.Task)
 	if err != nil {
@@ -63,7 +84,13 @@ func reviewedManualDeliverySelection(ctx context.Context, scope TaskScope, hash 
 	}
 	intent := snapshot.ManualSkillStartIntent
 	if intent == nil {
+		if len(companions) != 0 {
+			return nil, zero, ErrTaskConflict
+		}
 		return nil, zero, nil
+	}
+	if len(companions) != 0 && !managedCompanionsExcludeSelected(intent.Name, companions) {
+		return nil, zero, ErrTaskConflict
 	}
 	opts := PreparedTaskFirstStartOptions{Revision: intent.PreparedRevision, WorkflowID: snapshot.WorkflowID, DefinitionRevision: view.WorkflowBinding.DefinitionRevision}
 	if base != "" || issue != nil || snapshot.GoalWorkerMemoryIntent != nil || snapshot.HostLaunch != nil || !manualSkillOrdinaryBinding(view, scope, hash, opts, true) {
@@ -85,7 +112,7 @@ func reviewedManualDeliverySelection(ctx context.Context, scope TaskScope, hash 
 	if err := verifyManualSkillRecordedAttempt(scope.StateDir, hash, snapshot, taskWorkerStepID, attempts[0], events); err != nil {
 		return nil, zero, err
 	}
-	rawBytes, err := reviewedManualDeliveryLoad(intent, events)
+	rawBytes, err := reviewedManualDeliveryLoadWithCompanions(intent, events, companions)
 	if err != nil || rawBytes <= 0 {
 		return nil, zero, errors.Join(ErrTaskUnverified, err)
 	}

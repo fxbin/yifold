@@ -22,14 +22,16 @@ import (
 
 // LocalGitDelivery 只表示本次读取，不是签名或验收回执。
 type LocalGitDelivery struct {
-	Head        string `json:"head"`
-	Tree        string `json:"tree"`
-	Parent      string `json:"parent"`
-	Observation string `json:"workspace_observation"`
-	Files       int    `json:"files"`
-	Bytes       int64  `json:"bytes"`
-	Projection  string `json:"projection,omitempty"`
-	Omitted     int    `json:"omitted_tracked_files,omitempty"`
+	Head                  string `json:"head"`
+	Tree                  string `json:"tree"`
+	Parent                string `json:"parent"`
+	Observation           string `json:"workspace_observation"`
+	Files                 int    `json:"files"`
+	Bytes                 int64  `json:"bytes"`
+	Projection            string `json:"projection,omitempty"`
+	Omitted               int    `json:"omitted_tracked_files,omitempty"`
+	ManagedSkillCount     int    `json:"managed_skill_count,omitempty"`
+	ManagedSkillSetDigest string `json:"managed_skill_set_digest,omitempty"`
 }
 
 // deliveryObject 保留核对原始 Git 对象所需的类型和字节。
@@ -50,7 +52,7 @@ type deliveryInventory struct {
 	objects            map[string]deliveryObject
 	allowed            map[string]projectedTreeEntry
 	modes              map[string]os.FileMode
-	reviewedManual     *reviewedManualGitGuard
+	reviewedManual     reviewedManualDeliveryGuard
 	reviewedManualSeen bool
 }
 
@@ -229,7 +231,7 @@ func (workspace Workspace) CheckGitDelivery(ctx context.Context, head string) (L
 	return workspace.checkGitDelivery(ctx, root, head, nil)
 }
 
-func (workspace Workspace) checkGitDelivery(ctx context.Context, root *os.Root, head string, managed *reviewedManualGitGuard) (LocalGitDelivery, error) {
+func (workspace Workspace) checkGitDelivery(ctx context.Context, root *os.Root, head string, managed reviewedManualDeliveryGuard) (LocalGitDelivery, error) {
 	var empty LocalGitDelivery
 	if err := deliveryMetadata(root, head); err != nil {
 		return empty, err
@@ -283,7 +285,7 @@ func (workspace Workspace) checkGitDelivery(ctx context.Context, root *os.Root, 
 		if err := managed.verify(); err != nil {
 			return empty, err
 		}
-		result.Projection = "reviewed_manual_skill_v1"
+		result.Projection, result.ManagedSkillCount, result.ManagedSkillSetDigest = managed.deliveryProjection()
 	}
 	return result, nil
 }

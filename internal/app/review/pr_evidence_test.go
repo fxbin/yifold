@@ -66,17 +66,22 @@ func TestOfflinePullEvidenceBindsIndependentRepository(t *testing.T) {
 	// 专属本机排除不能通过普通离线 PR 门。每项重新计算正确的完整任务摘要，
 	// 保持其余来源/候选/PR/CI 锚完全相同，确保拒绝不是过期摘要或其它格式问题。
 	for _, row := range []struct {
-		name, projection string
-		omitted          int
+		name, projection, setDigest string
+		omitted, managedCount       int
 	}{
-		{"reviewed-manual-skill", "reviewed_manual_skill_v1", 0},
-		{"protected-projection", "protected-absent-v1", 0},
-		{"omitted-tracked", "", 1},
-		{"reviewed-manual-with-omitted", "reviewed_manual_skill_v1", 1},
+		{"reviewed-manual-skill", "reviewed_manual_skill_v1", "", 0, 0},
+		{"protected-projection", "protected-absent-v1", "", 0, 0},
+		{"omitted-tracked", "", "", 1, 0},
+		{"reviewed-manual-with-omitted", "reviewed_manual_skill_v1", "", 1, 0},
+		{"managed-skill-set", "reviewed_manual_skills_v2", "sha256:" + strings.Repeat("a", 64), 0, 2},
+		{"ordinary-forged-managed-count", "", "", 0, 2},
+		{"ordinary-forged-managed-digest", "", "sha256:" + strings.Repeat("a", 64), 0, 0},
+		{"ordinary-forged-managed-set", "", "sha256:" + strings.Repeat("a", 64), 0, 2},
 	} {
 		t.Run(row.name, func(t *testing.T) {
 			projected := local
 			projected.Projection, projected.Omitted = row.projection, row.omitted
+			projected.ManagedSkillCount, projected.ManagedSkillSetDigest = row.managedCount, row.setDigest
 			anchor := a
 			td, err := PRTaskDigest(projected)
 			if err != nil || td == "" || td == a.TaskDigest {
