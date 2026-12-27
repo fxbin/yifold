@@ -88,6 +88,12 @@ import type {
   NativeTodoReminderCheckRequest,
   NativeTodoReminderControlRequest,
   NativeTodoReminderView,
+  NativeTodoReminderAckRequest,
+  NativeTodoReminderAckView,
+  NativeTodoReminderAckPreviewRequest,
+  NativeTodoReminderAckPreview,
+  NativeTodoReminderAckConfirmRequest,
+  NativeTodoReminderAckReceipt,
   NativeTodoReminderHistory,
   NativeTodoReminderWaitHistory,
   NativeTodoReminderWaitRequest,
@@ -451,6 +457,13 @@ export const desktop = {
     nativePersonalChatCall(() => DesktopAPI.ReadPersonalChatStatusNative(...args)),
   requestPersonalChatStopNative: (...args: [NativePersonalChatStopRequest]): Promise<NativePersonalChatView> =>
     nativePersonalChatCall(() => DesktopAPI.RequestPersonalChatStopNative(...args)),
+  nativePersonalTodoReminderAckAvailable: (): boolean => nativeBindingsAvailable("ReadPersonalTodoReminderAckStatusNative", "PreviewPersonalTodoReminderAckNative", "ConfirmPersonalTodoReminderAckNative", "ReadPersonalTodoReminderStatusNative"),
+  readPersonalTodoReminderAckStatusNative: (...args: [NativeTodoReminderAckRequest]): Promise<NativeTodoReminderAckView> =>
+    nativePersonalRecordsCall(() => DesktopAPI.ReadPersonalTodoReminderAckStatusNative(...args)),
+  previewPersonalTodoReminderAckNative: (...args: [NativeTodoReminderAckPreviewRequest]): Promise<NativeTodoReminderAckPreview> =>
+    nativePersonalRecordsCall(() => DesktopAPI.PreviewPersonalTodoReminderAckNative(...args)),
+  confirmPersonalTodoReminderAckNative: (...args: [NativeTodoReminderAckConfirmRequest]): Promise<NativeTodoReminderAckReceipt> =>
+    nativePersonalRecordsCall(() => DesktopAPI.ConfirmPersonalTodoReminderAckNative(...args)),
   nativePersonalTodoReminderHistoryAvailable: (): boolean => nativeTodoReminderHistoryBindingsAvailable(false),
   listPersonalTodoReminderHistoryNative: (...args: []): Promise<NativeTodoReminderHistory> =>
     nativePersonalRecordsCall(() => DesktopAPI.ListPersonalTodoReminderHistoryNative(...args)),

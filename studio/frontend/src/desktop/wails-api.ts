@@ -89,6 +89,12 @@ import type {
   NativeTodoReminderCheckRequest,
   NativeTodoReminderControlRequest,
   NativeTodoReminderView,
+  NativeTodoReminderAckRequest,
+  NativeTodoReminderAckView,
+  NativeTodoReminderAckPreviewRequest,
+  NativeTodoReminderAckPreview,
+  NativeTodoReminderAckConfirmRequest,
+  NativeTodoReminderAckReceipt,
   NativeTodoReminderHistory,
   NativeTodoReminderWaitHistory,
   NativeTodoReminderWaitRequest,
@@ -337,6 +343,9 @@ interface DesktopBindings {
   ConfirmPersonalChatNative(request: NativePersonalChatConfirmRequest): Promise<NativePersonalChatView>;
   ReadPersonalChatStatusNative(id: string): Promise<NativePersonalChatView>;
   RequestPersonalChatStopNative(request: NativePersonalChatStopRequest): Promise<NativePersonalChatView>;
+  ReadPersonalTodoReminderAckStatusNative(request: NativeTodoReminderAckRequest): Promise<NativeTodoReminderAckView>;
+  PreviewPersonalTodoReminderAckNative(request: NativeTodoReminderAckPreviewRequest): Promise<NativeTodoReminderAckPreview>;
+  ConfirmPersonalTodoReminderAckNative(request: NativeTodoReminderAckConfirmRequest): Promise<NativeTodoReminderAckReceipt>;
   ListPersonalTodoReminderHistoryNative(): Promise<NativeTodoReminderHistory>;
   ListPersonalTodoReminderWaitHistoryNative(mandateID: string): Promise<NativeTodoReminderWaitHistory>;
   PreviewPersonalTodoReminderWaitNative(request: NativeTodoReminderWaitRequest): Promise<NativeTodoReminderWaitPreview>;
@@ -782,6 +791,9 @@ const nativeSignalReviewMethods = new Set([
   "ConfirmPersonalChatNative",
   "ReadPersonalChatStatusNative",
   "RequestPersonalChatStopNative",
+  "ReadPersonalTodoReminderAckStatusNative",
+  "PreviewPersonalTodoReminderAckNative",
+  "ConfirmPersonalTodoReminderAckNative",
   "ListPersonalTodoReminderHistoryNative",
   "ListPersonalTodoReminderWaitHistoryNative",
   "PreviewPersonalTodoReminderWaitNative",
@@ -850,7 +862,12 @@ const todoAddFields = new Set(["base_digest", "text", "due_at"]);
 const todoCompleteFields = new Set(["base_digest", "record_id"]);
 const reminderFields = new Set(["base_digest", "record_id", "duration_hours"]);
 const reminderWaitFields = new Set(["mandate_id", "revision", "duration_minutes"]);
+const reminderAckFields = new Set(["mandate_id", "reminder_id"]);
+const reminderAckPreviewFields = new Set([...reminderAckFields, "base_digest"]);
 const todoFields = new Map<string, Set<string>>([
+  ["ReadPersonalTodoReminderAckStatusNative", reminderAckFields],
+  ["PreviewPersonalTodoReminderAckNative", reminderAckPreviewFields],
+  ["ConfirmPersonalTodoReminderAckNative", new Set([...reminderAckPreviewFields, "reviewed_at", "valid_until", "review_digest", "allow_local_acknowledge"])],
   ["PreviewPersonalTodoReminderWaitNative", reminderWaitFields],
   ["StartPersonalTodoReminderWaitNative", new Set([...reminderWaitFields, "wait_id", "created_at", "until", "valid_until", "review_digest", "allow_local_reminder"])],
   ["RequestPersonalTodoReminderWaitStopNative", new Set(["wait_id", "review_digest"])],
@@ -1188,6 +1205,15 @@ function nativePrivateArgs(method: string, args: unknown[]): unknown[] {
         || request.allow_model_send !== true)) return reject();
     return [request];
   }
+  if (todo && ["ReadPersonalTodoReminderAckStatusNative", "PreviewPersonalTodoReminderAckNative", "ConfirmPersonalTodoReminderAckNative"].includes(method)) {
+    if ([...todo].some(key => !Object.prototype.hasOwnProperty.call(request, key))
+        || !nativeTodoReminderAckTargetOK(request.mandate_id, request.reminder_id)) return reject();
+    if (method !== "ReadPersonalTodoReminderAckStatusNative" && !validNativeReportDigest(request.base_digest)) return reject();
+    if (method === "ConfirmPersonalTodoReminderAckNative" && (!validNativeReportDigest(request.review_digest)
+        || request.review_digest === request.base_digest || !validNativeChatMemoryWindow(request.reviewed_at, request.valid_until)
+        || request.allow_local_acknowledge !== true)) return reject();
+    return [request];
+  }
   if (todo && ["PreviewPersonalTodoReminderWaitNative", "StartPersonalTodoReminderWaitNative", "RequestPersonalTodoReminderWaitStopNative"].includes(method)) {
     if ([...todo].some(key => !Object.prototype.hasOwnProperty.call(request, key))) return reject();
     if (method === "RequestPersonalTodoReminderWaitStopNative") {
@@ -1453,6 +1479,70 @@ function nativeTodoReminderHistoryResult(method: string, args: unknown[], value:
   return wait ? { mandate_id: args[0], coverage, items: projected, gaps } : { coverage, items: projected, gaps };
 }
 
+const ackIdentityKeys = ["mandate_id", "reminder_id"];
+const ackBaseKeys = [...ackIdentityKeys, "base_digest"];
+
+function exactNativeObjectState(value: unknown, stateKey: string): unknown {
+  if (typeof value !== "object" || value === null) return undefined;
+  const property = Object.getOwnPropertyDescriptor(value, stateKey);
+  return property?.enumerable && "value" in property ? property.value : undefined;
+}
+
+function nativeTodoReminderAckTargetOK(mandateID: unknown, reminderID: unknown): boolean {
+  return matchesNativePattern(mandateID, nativeMandateID) && matchesNativePattern(reminderID, nativeMemoryID)
+    && reminderID !== "item_" + mandateID.slice(8);
+}
+
+function nativeTodoReminderAckViewResult(value: unknown, request: Record<string, unknown>): Record<string, unknown> | undefined {
+  const state = exactNativeObjectState(value, "status");
+  const known = state === "open" || state === "closed";
+  if (!known && state !== "not_found" && state !== "not_created" && state !== "unconfirmed") return;
+  const keys = [...ackIdentityKeys, "status"];
+  if (known) keys.push("base_digest", "todo_id", "created_at");
+  if (state === "closed") keys.push("closed_at");
+  const row = exactNativeHistoryObject(value, keys);
+  if (!row || row.mandate_id !== request.mandate_id || row.reminder_id !== request.reminder_id) return;
+  if (!known) return row;
+  if (!validNativeReportDigest(row.base_digest) || !matchesNativePattern(row.todo_id, nativeMemoryID)
+      || row.mandate_id !== "mandate_" + row.todo_id.slice(5) || row.todo_id === row.reminder_id
+      || !validNativeChatMemoryTime(row.created_at)) return;
+  if (state === "closed" && (!validNativeChatMemoryTime(row.closed_at) || nativeUTCBefore(row.closed_at, row.created_at))) return;
+  return row;
+}
+
+// 已阅服务只发布原提醒的闭合证据，不接受或透传待办正文、额外权限或模糊成功状态。
+function nativeTodoReminderAckResult(method: string, args: unknown[], value: unknown): unknown {
+  const request = args[0] as Record<string, unknown>;
+  const reject = () => { throw new BridgeUnavailableError(method, "原本机提醒已阅回执无法核对"); };
+  if (method === "ReadPersonalTodoReminderAckStatusNative") return nativeTodoReminderAckViewResult(value, request) ?? reject();
+  const state = exactNativeObjectState(value, "status");
+  if (method === "PreviewPersonalTodoReminderAckNative") {
+    if (state !== "reviewable" && state !== "existing") return reject();
+    const keys = [...ackBaseKeys, "status", "view"];
+    if (state === "reviewable") keys.push("reviewed_at", "valid_until", "review_digest");
+    const result = exactNativeHistoryObject(value, keys);
+    if (!result || result.mandate_id !== request.mandate_id || result.reminder_id !== request.reminder_id || result.base_digest !== request.base_digest) return reject();
+    const view = nativeTodoReminderAckViewResult(result.view, request);
+    if (!view || view.base_digest !== result.base_digest || view.status !== (state === "reviewable" ? "open" : "closed")) return reject();
+    if (state === "reviewable" && (!validNativeReportDigest(result.review_digest) || result.review_digest === request.base_digest
+        || !validNativeChatMemoryWindow(result.reviewed_at, result.valid_until)
+        || !validNativeChatMemoryTime(result.reviewed_at) || !validNativeChatMemoryTime(view.created_at)
+        || nativeUTCBefore(result.reviewed_at, view.created_at))) return reject();
+    return { ...result, view };
+  }
+  if (state !== "applied" && state !== "unconfirmed") return reject();
+  const keys = [...ackBaseKeys, "review_digest", "status"];
+  if (state === "applied") keys.push("new_digest", "closed_at");
+  const row = exactNativeHistoryObject(value, keys);
+  if (!row || row.mandate_id !== request.mandate_id || row.reminder_id !== request.reminder_id
+      || row.base_digest !== request.base_digest || row.review_digest !== request.review_digest) return reject();
+  if (state === "applied" && (!validNativeReportDigest(row.new_digest) || row.new_digest === request.base_digest || row.new_digest === request.review_digest
+      || !validNativeChatMemoryTime(row.closed_at) || !validNativeChatMemoryTime(request.reviewed_at)
+      || !validNativeChatMemoryTime(request.valid_until) || nativeUTCBefore(row.closed_at, request.reviewed_at)
+      || !nativeUTCBefore(row.closed_at, request.valid_until))) return reject();
+  return row;
+}
+
 const impl: DesktopBindings = new Proxy({} as DesktopBindings, {
   get(_target, prop: string) {
     if (nativeSignalReviewMethods.has(prop)) {
@@ -1470,9 +1560,11 @@ const impl: DesktopBindings = new Proxy({} as DesktopBindings, {
         if (typeof method !== "function") return failClosed(prop);
         const history = prop === "ListPersonalTodoReminderHistoryNative" || prop === "ListPersonalTodoReminderWaitHistoryNative";
         if (history && !nativeTodoReminderHistoryBindingsAvailable(prop === "ListPersonalTodoReminderWaitHistoryNative")) return failClosed(prop);
+        const ack = prop === "ReadPersonalTodoReminderAckStatusNative" || prop === "PreviewPersonalTodoReminderAckNative" || prop === "ConfirmPersonalTodoReminderAckNative";
+        if (ack && !nativeBindingsAvailable("ReadPersonalTodoReminderAckStatusNative", "PreviewPersonalTodoReminderAckNative", "ConfirmPersonalTodoReminderAckNative", "ReadPersonalTodoReminderStatusNative")) return failClosed(prop);
         const checked = nativePrivateArgs(prop, args);
         const result = await method.apply(raw, checked);
-        return history ? nativeTodoReminderHistoryResult(prop, checked, result) : result;
+        return history ? nativeTodoReminderHistoryResult(prop, checked, result) : ack ? nativeTodoReminderAckResult(prop, checked, result) : result;
       };
     }
     const bindings = resolveBindings() as unknown as Record<string, unknown>;

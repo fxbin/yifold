@@ -58,7 +58,7 @@ function TodoRecord({v}:{v:NativeTodoItem}){
     {v.state==="open"&&v.due_at&&at(v.due_at)<Date.now()&&<><dt>截止状态</dt><dd>已过截止时间（尚未完成）</dd></>}
   </dl>;
 }
-export default function NativeTodoPanel({onTodoReminderWaitActiveChange}:{onTodoReminderWaitActiveChange?:(active:boolean)=>void}={}){
+export default function NativeTodoPanel({onTodoReminderWaitActiveChange,ackAttempts}:{onTodoReminderWaitActiveChange?:(active:boolean)=>void;ackAttempts?:Map<string,"pending"|"closed">}={}){
   const op=usePanelOperation();
   const [reminderRow,setReminderRow]=useState<string>(),[reminderBusy,setReminderBusy]=useState(false);
   const waitActiveRef=useRef(false),[waitActive,setWaitActive]=useState(false);
@@ -160,6 +160,6 @@ export default function NativeTodoPanel({onTodoReminderWaitActiveChange}:{onTodo
     <label className="ah-signal-field">原待办编号（只读核对）<input value={coldID} disabled={blocked} onChange={e=>{if(waitActiveRef.current)return;setColdID(e.target.value);setColdResult(undefined);}}/></label>
     <button type="button" disabled={blocked||!itemID.test(coldID)} onClick={()=>void cold()}>只读核对原待办</button>
     {coldResult&&<div className="ah-signal-evidence" aria-label="原待办只读状态"><h4>原待办只读状态</h4><p>原编号：{coldResult.record_id}</p>{coldResult.status==="found"&&coldResult.record?<><TodoRecord v={coldResult.record}/><p>这是当前本机记录，不单独证明先前是哪次操作写入。</p></>:<p>{coldResult.status==="not_found"?"本次未找到原编号，不会重建。":"原记录状态尚未确认，不会重试写入。"}</p>}</div>}
-    {(reminderAvailable||waitActive)&&<NativeTodoReminderPanel selection={list&&reminderRecord?{base_digest:list.base_digest,record:reminderRecord}:undefined} disabled={op.busy} onBusyChange={setReminderBusy} onWaitActiveChange={onWaitActiveChange}/>}
+    {(reminderAvailable||waitActive)&&<NativeTodoReminderPanel selection={list&&reminderRecord?{base_digest:list.base_digest,record:reminderRecord}:undefined} disabled={op.busy} onBusyChange={setReminderBusy} onWaitActiveChange={onWaitActiveChange} ackAttempts={ackAttempts}/>}
   </section>;
 }

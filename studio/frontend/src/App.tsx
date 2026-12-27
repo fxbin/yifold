@@ -1091,6 +1091,8 @@ export default function App() {
   const discoveryAttempts = useRef<DiscoveryAttemptLedger>(new Map());
   // 本次应用会话内保留已提交的原自述回执，手动进入资料库核对后返回也不重复确认。
   const personalChatMemoryAttempts = useRef<Map<string, PersonalChatMemoryAttempt>>(new Map());
+  // 原提醒已阅结果不明时，本应用会话内跨页面保留原编号，避免重复确认。
+  const todoReminderAckAttempts = useRef<Map<string, "pending"|"closed">>(new Map());
   const [,setDiscoveryAttemptRevision]=useState(0);
   const onDiscoveryAttemptsChanged=useCallback(()=>setDiscoveryAttemptRevision(n=>n+1),[]);
   // 原生标记可晚于首帧。用户开始操作后，不再切换默认页。
@@ -5168,6 +5170,7 @@ export default function App() {
               onPersonalChatActiveChange={onChatActiveChange} onPersonalChatContinuationActiveChange={onChatContinuationActiveChange}
               discoveryAttempts={discoveryAttempts.current} onDiscoveryAttemptsChanged={onDiscoveryAttemptsChanged}
               personalChatMemoryAttempts={personalChatMemoryAttempts.current}
+              todoReminderAckAttempts={todoReminderAckAttempts.current}
               onOpenPersonalRecords={personalSettingsAvailable?()=>{if(desktop.nativePersonalRecordsAvailable?.()||desktop.nativePublicSourceAvailable?.()||desktop.nativeSignalMandateAvailable?.()||desktop.nativeSignalMandateControlAvailable?.()||desktop.nativeSignalWatchAvailable?.()){setSettingsTab("personal");openSettings();}}:undefined}
               workspaceReady={Boolean(workspace && workspaceStatus && workspaceStatus.path === workspace && workspaceStatus.exists && workspaceStatus.is_workspace)}
               runs={runs.filter((r) => runNeedsAttention(r) || (!r.archived && r.state === "failed"))}

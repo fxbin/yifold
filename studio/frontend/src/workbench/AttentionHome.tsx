@@ -55,6 +55,7 @@ type Props = {
   workspaceReady?: boolean;
   discoveryAttempts?: DiscoveryAttemptLedger;
   personalChatMemoryAttempts?: Map<string,PersonalChatMemoryAttempt>;
+  todoReminderAckAttempts?:Map<string,"pending"|"closed">;
   onDiscoveryAttemptsChanged?: ()=>void;
   onOpenPersonalRecords?: ()=>void;
   personalChatActive?:boolean;
@@ -354,7 +355,7 @@ export default function AttentionHome(props: Props) {
           <div>
             {view && <Section title="今天的安排" rows={view.agenda} empty="本机暂无已录入的今日事项。" />}
             {(nativePersonalTodos||props.todoReminderWaitActive) && <fieldset disabled={!props.todoReminderWaitActive&&(props.personalChatActive===true||personalSaving||hasInFlight())} style={{display:"contents"}}>
-              <NativeTodoPanel onTodoReminderWaitActiveChange={props.onTodoReminderWaitActiveChange}/>
+              <NativeTodoPanel onTodoReminderWaitActiveChange={props.onTodoReminderWaitActiveChange} ackAttempts={props.todoReminderAckAttempts}/>
             </fieldset>}
             {nativeWatchHistory && <fieldset disabled={props.todoReminderWaitActive===true} style={{display:"contents"}}><SignalWatchHistoryPanel /></fieldset>}
             {view && <>

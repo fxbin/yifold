@@ -888,6 +888,40 @@ export interface NativeTodoReminderView {
   reminder_observation?: "found" | "not_found" | "unconfirmed";
 }
 
+export interface NativeTodoReminderAckRequest {
+  mandate_id: string;
+  reminder_id: string;
+}
+export interface NativeTodoReminderAckView extends NativeTodoReminderAckRequest {
+  status: "open" | "closed" | "not_found" | "not_created" | "unconfirmed";
+  base_digest?: string;
+  todo_id?: string;
+  created_at?: string;
+  closed_at?: string;
+}
+export interface NativeTodoReminderAckPreviewRequest extends NativeTodoReminderAckRequest {
+  base_digest: string;
+}
+export interface NativeTodoReminderAckPreview extends NativeTodoReminderAckPreviewRequest {
+  status: "reviewable" | "existing";
+  view: NativeTodoReminderAckView;
+  reviewed_at?: string;
+  valid_until?: string;
+  review_digest?: string;
+}
+export interface NativeTodoReminderAckConfirmRequest extends NativeTodoReminderAckPreviewRequest {
+  reviewed_at: string;
+  valid_until: string;
+  review_digest: string;
+  allow_local_acknowledge: true;
+}
+export interface NativeTodoReminderAckReceipt extends NativeTodoReminderAckPreviewRequest {
+  review_digest: string;
+  status: "applied" | "unconfirmed";
+  new_digest?: string;
+  closed_at?: string;
+}
+
 export interface NativeTodoReminderHistoryItem {
   mandate_id: string;
   record_id: string;
