@@ -1,8 +1,8 @@
 import {useEffect,useRef,useState} from "react";
 import {desktop} from "../desktop/client";
-import type {NativeTodoItem,NativeTodoReminderRequest,NativeTodoReminderPreview,NativeTodoReminderView} from "../desktop/types";
+import type {NativeTodoItem,NativeTodoReminderRequest,NativeTodoReminderPreview,NativeTodoReminderView,NativeTodoReminderHistory} from "../desktop/types";
 import {digest,itemID,mandateID,line,usePanelOperation} from "./nativeCaptureFields";
-import NativeTodoReminderWaitPanel from "./NativeTodoReminderWaitPanel";
+import NativeTodoReminderWaitPanel,{exactHistoryKeys,historyEnvelope,historyInstant,historyOrder,useReminderHistory,ReminderHistoryCoverage} from "./NativeTodoReminderWaitPanel";
 
 type Selection={base_digest:string;record:NativeTodoItem};
 type Action="check"|"pause"|"resume"|"revoke";
@@ -33,6 +33,16 @@ const num=(v:unknown,min:number,max:number):v is number=>typeof v==="number"&&Nu
 function eligible(s:Selection){
   const r=s.record;
   return digest.test(s.base_digest)&&itemID.test(r.id)&&r.state==="open"&&r.displayable&&r.can_complete&&line(r.text,1024)&&instant(r.created_at)!==undefined&&instant(r.created_at)!<=now()&&instant(r.due_at)!==undefined;
+}
+function validReminderHistory(v:NativeTodoReminderHistory){
+  if(!historyEnvelope(v,["coverage","items","gaps"]))return false;
+  const records=new Set<string>(),reminders=new Set<string>();
+  return v.items.every(r=>{
+    if(!r||!exactHistoryKeys(r,["mandate_id","record_id","reminder_id","created_at","due_at","until","status"])||r.status!=="recorded"||typeof r.mandate_id!=="string"||typeof r.record_id!=="string"||typeof r.reminder_id!=="string"||!mandateID.test(r.mandate_id)||!itemID.test(r.record_id)||r.mandate_id!==expectedID(r.record_id)||!itemID.test(r.reminder_id)||r.reminder_id===r.record_id||records.has(r.record_id)||reminders.has(r.reminder_id))return false;
+    const c=historyInstant(instant,r.created_at),d=historyInstant(instant,r.due_at),u=historyInstant(instant,r.until);
+    if(c===undefined||d===undefined||u===undefined||d>=u||u-c<HOUR||u-c>2160n*HOUR||(u-c)%HOUR!==0n)return false;
+    records.add(r.record_id);reminders.add(r.reminder_id);return true;
+  })&&historyOrder(v.items,r=>r.mandate_id,r=>historyInstant(instant,r.created_at));
 }
 function sameRecord(r:NativeTodoItem,s:Selection){
   const a=s.record;
@@ -92,6 +102,13 @@ export default function NativeTodoReminderPanel({selection,disabled=false,onBusy
   const [waitActive,setWaitActive]=useState(false),[waitBusy,setWaitBusy]=useState(false);
   const waitAvailable=desktop.nativePersonalTodoReminderWaitAvailable?.()===true;
   const locked=disabled||op.busy||waitActive||waitBusy;
+  const historyAvailable=desktop.nativePersonalTodoReminderHistoryAvailable?.()===true;
+  const historySelection=useRef<NativeTodoReminderHistory["items"][number]>();
+  const history=useReminderHistory<NativeTodoReminderHistory["items"][number],NativeTodoReminderHistory>(locked||!historyAvailable,"organizer",()=>desktop.listPersonalTodoReminderHistoryNative(),validReminderHistory);
+  function chooseMandate(value:string,historyRow?:NativeTodoReminderHistory["items"][number]){
+    if(locked||waitOwner.current||waitBusyRef.current)return;
+    historySelection.current=historyRow;setID(value);setReminder(attempts.current.get(value)??"");clearReview();clearRead();
+  }
   function changeWaitActive(active:boolean){waitOwner.current=active;setWaitActive(active);onWaitActiveChange?.(active);onBusyChange(active||waitBusyRef.current);}
   function changeWaitBusy(busy:boolean){waitBusyRef.current=busy;setWaitBusy(busy);onBusyChange(waitOwner.current||busy);}
   function waitAttempt(mandate:string,revision:number){
@@ -138,8 +155,8 @@ export default function NativeTodoReminderPanel({selection,disabled=false,onBusy
     }catch{if(op.current(t))setError("登记结果无法核对；保留原编号，只读核对，不会重复登记。");}finally{finish(t);}
   }
   async function read(){
-    if(!mandateID.test(id))return;const t=start();if(t===undefined)return;const original=id;clearReview();clearRead();
-    try{const v=await desktop.readPersonalTodoReminderStatusNative(original);if(!op.current(t))return;if(!viewOK(v,original))throw Error();
+    if(!mandateID.test(id))return;const t=start();if(t===undefined)return;const original=id,selected=historySelection.current?.mandate_id===id?historySelection.current:undefined;clearReview();clearRead();
+    try{const v=await desktop.readPersonalTodoReminderStatusNative(original);if(!op.current(t))return;if(!viewOK(v,original)||selected&&v.record_id!==undefined&&(v.record_id!==selected.record_id||v.reminder_id!==selected.reminder_id||!dateEqual(v.created_at,selected.created_at)||!dateEqual(v.due_at,selected.due_at)||!dateEqual(v.until,selected.until)))throw Error();
       const prior=attempts.current.get(original);if(prior&&v.reminder_id&&v.reminder_id!==prior)throw Error();
       if(v.reminder_id)setReminder(v.reminder_id);else setReminder(prior??"");setSnapshot(v);
       if(v.status==="not_found")setMessage("未找到原授权编号；不会自动重建或执行。");
@@ -173,7 +190,13 @@ export default function NativeTodoReminderPanel({selection,disabled=false,onBusy
       <button type="button" disabled={locked||!consent||!selection||!request()||!planOK(plan,request()!,selection)} onClick={()=>void register()}>确认登记逾期提醒授权</button>
       <button type="button" disabled={locked} onClick={clearReview}>取消本次提醒授权预览</button>
     </div>}
-    <label className="ah-signal-field">原逾期提醒授权编号<input value={id} disabled={locked} onChange={e=>{setID(e.target.value);setReminder(attempts.current.get(e.target.value)??"");clearReview();clearRead();}}/></label>
+    {historyAvailable&&<section className="ah-signal-evidence" aria-label="本机逾期提醒授权记录" style={{overflowWrap:"anywhere",minWidth:0}}>
+      <h4>本机逾期提醒授权记录</h4><p>仅显示已核对的原授权登记元数据，不代表已创建提醒、当前授权仍有效或可以检查。选择原编号仅填写下方输入框，仍须手动只读核对。</p>
+      <button type="button" disabled={locked||history.loading} onClick={()=>void history.read()}>{history.result?"重新读取本机逾期提醒授权记录":"读取本机逾期提醒授权记录"}</button>
+      {history.loading&&<p role="status">正在核对本机有限授权记录…</p>}{history.error&&<p role="alert">{history.error}</p>}
+      {history.result&&<><ReminderHistoryCoverage v={history.result}/>{history.result.items.map(r=><div className="ah-signal-evidence" key={r.mandate_id}><dl><dt>原授权编号</dt><dd>{r.mandate_id}</dd><dt>原待办 / 提醒编号</dt><dd>{r.record_id}<br/>{r.reminder_id}</dd><dt>原截止 / 授权登记窗口</dt><dd>{r.due_at}<br/>{r.created_at} 至 {r.until}</dd></dl><button type="button" aria-label={"选择原逾期提醒授权编号："+r.mandate_id} disabled={locked||history.loading} onClick={()=>history.select(r,()=>chooseMandate(r.mandate_id,r))}>选择原逾期提醒授权编号</button></div>)}</>}
+    </section>}
+    <label className="ah-signal-field">原逾期提醒授权编号<input value={id} disabled={locked} onChange={e=>chooseMandate(e.target.value)}/></label>
     <button type="button" disabled={locked||!mandateID.test(id)} onClick={()=>void read()}>只读核对原提醒授权</button>
     {reminder&&<p>原提醒编号：{reminder}</p>}{op.busy&&<p role="status">正在核对原提醒授权…</p>}{error&&<p role="alert">{error}</p>}{message&&<p role="status">{message}</p>}
     {shown&&<Snapshot v={shown}/>}
@@ -183,6 +206,6 @@ export default function NativeTodoReminderPanel({selection,disabled=false,onBusy
     {snapshot&&action&&<div className="ah-signal-confirm"><h4>请确认：{actions[action]}</h4><p>原授权 {snapshot.mandate_id} · 原修订 {snapshot.revision}。{action==="check"?"只在当前逾期且原待办未完成时创建至多一条本机提醒，不重试。":"仅改变本机授权状态，不触发检查、创建提醒或改变原期限。"}</p>
       <button type="button" disabled={locked||!allowed(snapshot,action)} onClick={()=>void confirmAction()}>确认{actions[action]}（仅本机）</button><button type="button" disabled={locked} onClick={()=>setAction(undefined)}>取消本次提醒操作</button></div>}
     {receipt&&<p>后续操作须手动核对原编号与最新修订。</p>}
-    {(waitAvailable||waitActive||waitBusy)&&<NativeTodoReminderWaitPanel snapshot={snapshot&&!actionAttempts.current.has(snapshot.mandate_id+":"+snapshot.revision)?snapshot:undefined} disabled={disabled||op.busy} onActiveChange={changeWaitActive} onBusyChange={changeWaitBusy} onAttempt={waitAttempt} onNoAttempt={waitNoAttempt} parseTime={instant} validReminder={viewOK}/>}
+    {(waitAvailable||waitActive||waitBusy)&&<NativeTodoReminderWaitPanel sourceMandateID={id} snapshot={snapshot&&!actionAttempts.current.has(snapshot.mandate_id+":"+snapshot.revision)?snapshot:undefined} disabled={disabled||op.busy} onActiveChange={changeWaitActive} onBusyChange={changeWaitBusy} onAttempt={waitAttempt} onNoAttempt={waitNoAttempt} parseTime={instant} validReminder={viewOK}/>}
   </section>;
 }

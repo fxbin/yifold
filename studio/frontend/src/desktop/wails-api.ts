@@ -89,6 +89,8 @@ import type {
   NativeTodoReminderCheckRequest,
   NativeTodoReminderControlRequest,
   NativeTodoReminderView,
+  NativeTodoReminderHistory,
+  NativeTodoReminderWaitHistory,
   NativeTodoReminderWaitRequest,
   NativeTodoReminderWaitPreview,
   NativeTodoReminderWaitStartRequest,
@@ -335,6 +337,8 @@ interface DesktopBindings {
   ConfirmPersonalChatNative(request: NativePersonalChatConfirmRequest): Promise<NativePersonalChatView>;
   ReadPersonalChatStatusNative(id: string): Promise<NativePersonalChatView>;
   RequestPersonalChatStopNative(request: NativePersonalChatStopRequest): Promise<NativePersonalChatView>;
+  ListPersonalTodoReminderHistoryNative(): Promise<NativeTodoReminderHistory>;
+  ListPersonalTodoReminderWaitHistoryNative(mandateID: string): Promise<NativeTodoReminderWaitHistory>;
   PreviewPersonalTodoReminderWaitNative(request: NativeTodoReminderWaitRequest): Promise<NativeTodoReminderWaitPreview>;
   StartPersonalTodoReminderWaitNative(request: NativeTodoReminderWaitStartRequest): Promise<NativeTodoReminderWaitView>;
   ReadPersonalTodoReminderWaitStatusNative(id: string): Promise<NativeTodoReminderWaitView>;
@@ -628,6 +632,12 @@ export function nativeBindingsAvailable(...methods: Array<keyof DesktopBindings>
   return bridgeMode() === "wails" && hasRawBindings() && methods.every(method => typeof raw[method] === "function");
 }
 
+export function nativeTodoReminderHistoryBindingsAvailable(wait: boolean): boolean {
+  return wait
+    ? nativeBindingsAvailable("ListPersonalTodoReminderWaitHistoryNative", "PreviewPersonalTodoReminderWaitNative", "StartPersonalTodoReminderWaitNative", "ReadPersonalTodoReminderWaitStatusNative", "RequestPersonalTodoReminderWaitStopNative", "ReadPersonalTodoReminderStatusNative")
+    : nativeBindingsAvailable("ListPersonalTodoReminderHistoryNative", "PreviewPersonalTodoReminderNative", "ConfirmPersonalTodoReminderNative", "ReadPersonalTodoReminderStatusNative", "CheckPersonalTodoReminderNative", "ControlPersonalTodoReminderNative", "ListPersonalTodosNative", "ReadPersonalTodoStatusNative");
+}
+
 /** BridgeUnavailableError 表示缺少真实桌面后端且未显式启用演示桥。 */
 export class BridgeUnavailableError extends Error {
   readonly code = "bridge_unavailable";
@@ -772,6 +782,8 @@ const nativeSignalReviewMethods = new Set([
   "ConfirmPersonalChatNative",
   "ReadPersonalChatStatusNative",
   "RequestPersonalChatStopNative",
+  "ListPersonalTodoReminderHistoryNative",
+  "ListPersonalTodoReminderWaitHistoryNative",
   "PreviewPersonalTodoReminderWaitNative",
   "StartPersonalTodoReminderWaitNative",
   "ReadPersonalTodoReminderWaitStatusNative",
@@ -1056,7 +1068,7 @@ function nativePrivateArgs(method: string, args: unknown[]): unknown[] {
     if (args.length !== 1 || !matchesNativePattern(args[0], nativeTodoReminderWaitID)) reject();
     return args;
   }
-  if (method === "ReadPersonalTodoReminderStatusNative") {
+  if (method === "ReadPersonalTodoReminderStatusNative" || method === "ListPersonalTodoReminderWaitHistoryNative") {
     if (args.length !== 1 || !matchesNativePattern(args[0], nativeMandateID)) reject();
     return args;
   }
@@ -1064,7 +1076,7 @@ function nativePrivateArgs(method: string, args: unknown[]): unknown[] {
     if (args.length !== 1 || !matchesNativePattern(args[0], nativeMemoryID)) reject();
     return args;
   }
-  if (method === "ListSignalWatchHistoryNative" || method === "ListPersonalChatHistoryNative") {
+  if (method === "ListSignalWatchHistoryNative" || method === "ListPersonalChatHistoryNative" || method === "ListPersonalTodoReminderHistoryNative") {
     if (args.length !== 0) reject();
     return args;
   }
@@ -1372,6 +1384,75 @@ function nativePrivateArgs(method: string, args: unknown[]): unknown[] {
   return [request];
 }
 
+const reminderHistoryGaps = new Set(["root_unavailable", "root_limit", "candidate_limit", "candidate_unverified", "changed", "output_limit"]);
+
+// 目录不具备授权效力。仅从原生响应复制确切自有数据字段，拒绝额外属性和访问器。
+function exactNativeHistoryObject(value: unknown, keys: readonly string[]): Record<string, unknown> | undefined {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return;
+  const proto = Object.getPrototypeOf(value);
+  if ((proto !== Object.prototype && proto !== null) || Reflect.ownKeys(value).length !== keys.length) return;
+  const result: Record<string, unknown> = {};
+  for (const key of keys) {
+    const property = Object.getOwnPropertyDescriptor(value, key);
+    if (!property?.enumerable || !("value" in property)) return;
+    result[key] = property.value;
+  }
+  return result;
+}
+
+function exactNativeHistoryArray(value: unknown, limit: number): unknown[] | undefined {
+  if (!Array.isArray(value) || Object.getPrototypeOf(value) !== Array.prototype || value.length > limit
+      || Reflect.ownKeys(value).length !== value.length + 1) return;
+  const result: unknown[] = [];
+  for (let i = 0; i < value.length; i++) {
+    const property = Object.getOwnPropertyDescriptor(value, String(i));
+    if (!property?.enumerable || !("value" in property)) return;
+    result.push(property.value);
+  }
+  return result;
+}
+
+function nativeTodoReminderHistoryResult(method: string, args: unknown[], value: unknown): unknown {
+  const wait = method === "ListPersonalTodoReminderWaitHistoryNative";
+  const reject = () => { throw new BridgeUnavailableError(method, "原生提醒目录无法核对"); };
+  const outer = exactNativeHistoryObject(value, wait ? ["mandate_id", "coverage", "items", "gaps"] : ["coverage", "items", "gaps"]);
+  if (!outer || (wait && outer.mandate_id !== args[0])) return reject();
+  const { coverage } = outer;
+  const items = exactNativeHistoryArray(outer.items, 24), gaps = exactNativeHistoryArray(outer.gaps, 6);
+  if (!items || !gaps || !gaps.every(gap => typeof gap === "string" && reminderHistoryGaps.has(gap)) || new Set(gaps).size !== gaps.length) return reject();
+  if (coverage === "complete") {
+    if (gaps.length !== 0) return reject();
+  } else if (coverage === "partial") {
+    if (gaps.length === 0) return reject();
+  } else if (coverage === "unavailable") {
+    if (gaps.length === 0 || items.length !== 0) return reject();
+  } else return reject();
+  const ids = new Set<string>(), reminders = new Set<string>(), projected: Record<string, unknown>[] = [];
+  for (const value of items) {
+    const item = exactNativeHistoryObject(value, wait
+      ? ["wait_id", "revision", "started_at", "until", "status"]
+      : ["mandate_id", "record_id", "reminder_id", "created_at", "due_at", "until", "status"]);
+    if (!item) return reject();
+    if (wait) {
+      if (!matchesNativePattern(item.wait_id, nativeTodoReminderWaitID) || ids.has(item.wait_id) || item.status !== "claimed"
+          || !positiveNativeRevision(item.revision) || !validNativeChatMemoryTime(item.started_at)
+          || !validNativeChatMemoryTime(item.until) || !nativeUTCBefore(item.started_at, item.until)) return reject();
+      ids.add(item.wait_id);
+    } else {
+      if (!matchesNativePattern(item.mandate_id, nativeMandateID) || !matchesNativePattern(item.record_id, nativeMemoryID)
+          || item.mandate_id !== "mandate_" + item.record_id.slice(5) || ids.has(item.mandate_id)
+          || !matchesNativePattern(item.reminder_id, nativeMemoryID) || item.reminder_id === item.record_id || reminders.has(item.reminder_id)
+          || item.status !== "recorded" || !validNativeChatMemoryTime(item.created_at) || !validNativeChatMemoryTime(item.due_at)
+          || !validNativeChatMemoryTime(item.until) || !nativeUTCBefore(item.created_at, item.until)
+          || !nativeUTCBefore(item.due_at, item.until)) return reject();
+      ids.add(item.mandate_id);
+      reminders.add(item.reminder_id);
+    }
+    projected.push(item);
+  }
+  return wait ? { mandate_id: args[0], coverage, items: projected, gaps } : { coverage, items: projected, gaps };
+}
+
 const impl: DesktopBindings = new Proxy({} as DesktopBindings, {
   get(_target, prop: string) {
     if (nativeSignalReviewMethods.has(prop)) {
@@ -1387,7 +1468,11 @@ const impl: DesktopBindings = new Proxy({} as DesktopBindings, {
         const raw = RawAPI as unknown as Record<string, unknown>;
         const method = raw[prop];
         if (typeof method !== "function") return failClosed(prop);
-        return await method.apply(raw, nativePrivateArgs(prop, args));
+        const history = prop === "ListPersonalTodoReminderHistoryNative" || prop === "ListPersonalTodoReminderWaitHistoryNative";
+        if (history && !nativeTodoReminderHistoryBindingsAvailable(prop === "ListPersonalTodoReminderWaitHistoryNative")) return failClosed(prop);
+        const checked = nativePrivateArgs(prop, args);
+        const result = await method.apply(raw, checked);
+        return history ? nativeTodoReminderHistoryResult(prop, checked, result) : result;
       };
     }
     const bindings = resolveBindings() as unknown as Record<string, unknown>;

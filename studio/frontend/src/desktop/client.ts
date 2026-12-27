@@ -3,7 +3,7 @@
  * [OUTPUT]: 仅在原生端读取个人清单。统一调用工作台宿主方法，包括显式目标交接查询与持久任务创建。
  * [POS]: 组件通过此处连接 App 和事件出口。
  */
-import { Bindings as DesktopAPI, bridgeMode, nativeBindingsAvailable } from "./wails-api";
+import { Bindings as DesktopAPI, bridgeMode, nativeBindingsAvailable, nativeTodoReminderHistoryBindingsAvailable } from "./wails-api";
 import type {
   AttentionView,
   NativeSignalReviewChoices,
@@ -88,6 +88,8 @@ import type {
   NativeTodoReminderCheckRequest,
   NativeTodoReminderControlRequest,
   NativeTodoReminderView,
+  NativeTodoReminderHistory,
+  NativeTodoReminderWaitHistory,
   NativeTodoReminderWaitRequest,
   NativeTodoReminderWaitPreview,
   NativeTodoReminderWaitStartRequest,
@@ -449,6 +451,12 @@ export const desktop = {
     nativePersonalChatCall(() => DesktopAPI.ReadPersonalChatStatusNative(...args)),
   requestPersonalChatStopNative: (...args: [NativePersonalChatStopRequest]): Promise<NativePersonalChatView> =>
     nativePersonalChatCall(() => DesktopAPI.RequestPersonalChatStopNative(...args)),
+  nativePersonalTodoReminderHistoryAvailable: (): boolean => nativeTodoReminderHistoryBindingsAvailable(false),
+  listPersonalTodoReminderHistoryNative: (...args: []): Promise<NativeTodoReminderHistory> =>
+    nativePersonalRecordsCall(() => DesktopAPI.ListPersonalTodoReminderHistoryNative(...args)),
+  nativePersonalTodoReminderWaitHistoryAvailable: (): boolean => nativeTodoReminderHistoryBindingsAvailable(true),
+  listPersonalTodoReminderWaitHistoryNative: (...args: [string]): Promise<NativeTodoReminderWaitHistory> =>
+    nativePersonalRecordsCall(() => DesktopAPI.ListPersonalTodoReminderWaitHistoryNative(...args)),
   nativePersonalTodoReminderWaitAvailable: (): boolean => nativeBindingsAvailable("PreviewPersonalTodoReminderWaitNative", "StartPersonalTodoReminderWaitNative", "ReadPersonalTodoReminderWaitStatusNative", "RequestPersonalTodoReminderWaitStopNative", "ReadPersonalTodoReminderStatusNative"),
   previewPersonalTodoReminderWaitNative: (...args: [NativeTodoReminderWaitRequest]): Promise<NativeTodoReminderWaitPreview> =>
     nativePersonalRecordsCall(() => DesktopAPI.PreviewPersonalTodoReminderWaitNative(...args)),

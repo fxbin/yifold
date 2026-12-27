@@ -888,6 +888,34 @@ export interface NativeTodoReminderView {
   reminder_observation?: "found" | "not_found" | "unconfirmed";
 }
 
+export interface NativeTodoReminderHistoryItem {
+  mandate_id: string;
+  record_id: string;
+  reminder_id: string;
+  created_at: string;
+  due_at: string;
+  until: string;
+  status: "recorded";
+}
+export interface NativeTodoReminderWaitHistoryItem {
+  wait_id: string;
+  revision: number;
+  started_at: string;
+  until: string;
+  status: "claimed";
+}
+export interface NativeTodoReminderHistory {
+  coverage: "complete" | "partial" | "unavailable";
+  items: NativeTodoReminderHistoryItem[];
+  gaps: string[];
+}
+export interface NativeTodoReminderWaitHistory {
+  mandate_id: string;
+  coverage: "complete" | "partial" | "unavailable";
+  items: NativeTodoReminderWaitHistoryItem[];
+  gaps: string[];
+}
+
 export interface NativeTodoReminderWaitRequest {
   mandate_id: string;
   revision: number;

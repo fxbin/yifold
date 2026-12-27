@@ -1,9 +1,9 @@
 import {useEffect,useRef,useState} from "react";
 import {desktop} from "../desktop/client";
-import type {NativeTodoReminderView,NativeTodoReminderWaitRequest,NativeTodoReminderWaitPreview,NativeTodoReminderWaitView} from "../desktop/types";
+import type {NativeTodoReminderView,NativeTodoReminderWaitRequest,NativeTodoReminderWaitPreview,NativeTodoReminderWaitView,NativeTodoReminderWaitHistory} from "../desktop/types";
 import {digest,itemID,mandateID,usePanelOperation} from "./nativeCaptureFields";
 
-type Props={snapshot?:NativeTodoReminderView;disabled?:boolean;onActiveChange:(active:boolean)=>void;onBusyChange:(busy:boolean)=>void;onAttempt:(mandate:string,revision:number)=>void;onNoAttempt:(mandate:string,revision:number)=>void;parseTime:(v:unknown)=>bigint|undefined;validReminder:(v:NativeTodoReminderView,id:string)=>boolean};
+type Props={snapshot?:NativeTodoReminderView;sourceMandateID?:string;disabled?:boolean;onActiveChange:(active:boolean)=>void;onBusyChange:(busy:boolean)=>void;onAttempt:(mandate:string,revision:number)=>void;onNoAttempt:(mandate:string,revision:number)=>void;parseTime:(v:unknown)=>bigint|undefined;validReminder:(v:NativeTodoReminderView,id:string)=>boolean};
 const waitID=/^wait_[0-9]{1,20}_[A-Za-z0-9_-]{22}$/;
 const min=(a:bigint,b:bigint)=>a<b?a:b;
 const now=()=>BigInt(Date.now())*1000000n;
@@ -13,6 +13,65 @@ const keys=(v:object,allowed:string[])=>Object.keys(v).every(k=>allowed.includes
 const labels={running:"前台正在等候",stopping:"停止请求处理中",ended:"前台等候已结束",unconfirmed:"前台等候结果未确认",not_found:"未找到原等候编号"};
 const reasons={created:"已核对历史提醒创建",invalidated:"原待办失效",stopped:"用户取消前台等待",elapsed:"等待窗口已到",mandate_changed:"原提醒授权变化",todo_changed:"原待办变化",clock_regressed:"本机时钟异常"};
 const known=(map:object,k:unknown):k is string=>typeof k==="string"&&Object.prototype.hasOwnProperty.call(map,k);
+const historyGaps={
+  root_unavailable:"本机记录位置暂不可核对",
+  root_limit:"本机记录所在范围超出扫描上限",
+  candidate_limit:"候选超出本次扫描上限，旧记录未全部核对",
+  candidate_unverified:"有候选原记录无法核对",
+  changed:"读取期间原记录发生变化，请重新读取",
+  output_limit:"本次最多展示24项，尚有已核对记录未展示",
+} as const;
+const historyCoverage={complete:"本次完整覆盖",partial:"部分覆盖，仍可能存在未展示记录",unavailable:"本机记录暂不可核对，不能当成没有记录"} as const;
+type HistoryEnvelope<T>={coverage:keyof typeof historyCoverage;items:T[];gaps:string[]};
+export function exactHistoryKeys(v:object,fields:string[]){return Object.keys(v).length===fields.length&&keys(v,fields);}
+export function historyEnvelope<T>(v:HistoryEnvelope<T>,fields:string[]){
+  if(!v||!exactHistoryKeys(v,fields)||!known(historyCoverage,v.coverage)||!Array.isArray(v.items)||v.items.length>24||!Array.isArray(v.gaps)||new Set(v.gaps).size!==v.gaps.length||!v.gaps.every(g=>known(historyGaps,g)))return false;
+  return (v.coverage==="complete"?v.gaps.length===0:v.gaps.length>0)&&(v.coverage!=="unavailable"||v.items.length===0);
+}
+export function historyInstant(at:Props["parseTime"],value:unknown){
+  if(typeof value!=="string"||!value.endsWith("Z"))return;
+  const t=at(value);
+  if(t===undefined||t===-62135596800000000000n)return;
+  return t;
+}
+export function historyOrder<T>(items:T[],id:(v:T)=>string,time:(v:T)=>bigint|undefined){
+  const seen=new Set<string>();let previous:{id:string;at:bigint}|undefined;
+  return items.every(item=>{
+    const k=id(item),t=time(item);
+    if(t===undefined||seen.has(k)||previous&&(t>previous.at||t===previous.at&&k<previous.id))return false;
+    seen.add(k);previous={id:k,at:t};return true;
+  });
+}
+export function useReminderHistory<T,V extends HistoryEnvelope<T>>(disabled:boolean,scope:string,load:(scope:string)=>Promise<V>,valid:(v:V,scope:string)=>boolean){
+  const generation=useRef(0),pending=useRef(false),latest=useRef({disabled,scope});latest.current={disabled,scope};
+  const [state,setState]=useState<{scope:string,result?:V,error?:string}>(),[loading,setLoading]=useState(false);
+  useEffect(()=>()=>{++generation.current;},[]);
+  useEffect(()=>{++generation.current;pending.current=false;setLoading(false);setState(undefined);},[scope]);
+  useEffect(()=>{if(disabled){++generation.current;pending.current=false;setLoading(false);}},[disabled]);
+  async function read(){
+    const original=latest.current.scope;if(latest.current.disabled||!original||pending.current)return;
+    const t=++generation.current;pending.current=true;setLoading(true);setState(undefined);
+    const current=()=>t===generation.current&&!latest.current.disabled&&latest.current.scope===original;
+    try{const r=await load(original);if(!current())return;if(!valid(r,original))throw Error();setState({scope:original,result:r});}
+    catch{if(current())setState({scope:original,error:"本机历史记录无法核对；仍可手工输入原编号。"});}
+    finally{if(t===generation.current){pending.current=false;setLoading(false);}}
+  }
+  const result=state?.scope===scope?state.result:undefined,error=state?.scope===scope?state.error:undefined;
+  function select(row:T,fn:()=>void){if(!latest.current.disabled&&latest.current.scope===scope&&!pending.current&&result?.items.includes(row))fn();}
+  return {result,error,loading,read,select};
+}
+export function ReminderHistoryCoverage<T>({v}:{v:HistoryEnvelope<T>}){
+  return <><p>{historyCoverage[v.coverage]}</p>{v.gaps.length>0&&<><strong>覆盖缺口</strong><ul>{v.gaps.map(g=><li key={g}>{historyGaps[g as keyof typeof historyGaps]}</li>)}</ul><p>不能据此断言其余没有记录。</p></>}{v.coverage==="complete"&&v.items.length===0&&<p>本次完整核对没有可展示的历史记录。</p>}</>;
+}
+function validWaitHistory(v:NativeTodoReminderWaitHistory,scope:string,at:Props["parseTime"]){
+  if(!v||v.mandate_id!==scope||!mandateID.test(scope)||!historyEnvelope(v,["mandate_id","coverage","items","gaps"]))return false;
+  return v.items.every(r=>{
+    if(!r||!exactHistoryKeys(r,["wait_id","revision","started_at","until","status"])||r.status!=="claimed"||typeof r.wait_id!=="string"||!waitID.test(r.wait_id)||!num(r.revision,1,Number.MAX_SAFE_INTEGER))return false;
+    const a=historyInstant(at,r.started_at),b=historyInstant(at,r.until);
+    return a!==undefined&&b!==undefined&&b>a&&b-a<=1440n*minute;
+  })&&historyOrder(v.items,r=>r.wait_id,r=>historyInstant(at,r.started_at));
+}
+
 type Time=Props["parseTime"];
 const same=(at:Time,a:unknown,b:unknown)=>at(a)!==undefined&&at(a)===at(b);
 function watchable(v:NativeTodoReminderView|undefined,at:Time){
@@ -55,7 +114,7 @@ function Result({v}:{v:NativeTodoReminderWaitView}){
     {v.result&&<p>原提醒结算：{v.result.state==="created"?"历史已创建":"原待办失效"}，修订 {v.result.revision}。{v.result.state==="created"&&<>原提醒当前观察：{v.result.reminder_observation==="found"?"存在":v.result.reminder_observation==="not_found"?"未找到":"尚未核对"}；不会再次创建。</>}</p>}
   </div>;
 }
-export default function NativeTodoReminderWaitPanel({snapshot,disabled=false,onActiveChange,onBusyChange,onAttempt,onNoAttempt,parseTime:at,validReminder}:Props){
+export default function NativeTodoReminderWaitPanel({snapshot,sourceMandateID,disabled=false,onActiveChange,onBusyChange,onAttempt,onNoAttempt,parseTime:at,validReminder}:Props){
   const op=usePanelOperation(),alive=useRef(true),runningRef=useRef(false),stopBusy=useRef(false),ownerRef=useRef(false),idRef=useRef(""),used=useRef(new Set<string>());
   const [duration,setDuration]=useState("60"),[preview,setPreview]=useState<NativeTodoReminderWaitPreview>(),[consent,setConsent]=useState(false),[current,setCurrent]=useState<NativeTodoReminderWaitPreview>(),[manualID,setManualID]=useState(""),[result,setResult]=useState<NativeTodoReminderWaitView>(),[live,setLive]=useState<NativeTodoReminderWaitView>(),[running,setRunning]=useState(false),[stopping,setStopping]=useState(false),[requested,setRequested]=useState(false),[error,setError]=useState(""),[message,setMessage]=useState(""),[stopMessage,setStopMessage]=useState(""),[clock,setClock]=useState(0);
   useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
@@ -85,7 +144,7 @@ export default function NativeTodoReminderWaitPanel({snapshot,disabled=false,onA
   async function start(){
     const q=request(),p=preview,s=snapshot;if(!q||!p||!s||!consent||runningRef.current||used.current.has(p.wait_id)||!planOK(p,q,s,at))return;
     const t=begin();if(t===undefined)return;
-    runningRef.current=true;used.current.add(p.wait_id);idRef.current=p.wait_id;setManualID(p.wait_id);setCurrent(p);setResult(undefined);setLive(undefined);setRequested(false);setStopMessage("");clear();setRunning(true);
+    selectedHistory.current=undefined;runningRef.current=true;used.current.add(p.wait_id);idRef.current=p.wait_id;setManualID(p.wait_id);setCurrent(p);setResult(undefined);setLive(undefined);setRequested(false);setStopMessage("");clear();setRunning(true);
     lock(true);onAttempt(p.mandate_id,p.revision);let settled=false;
     try{const v=await desktop.startPersonalTodoReminderWaitNative({...q,wait_id:p.wait_id,created_at:p.created_at,until:p.until,valid_until:p.valid_until,review_digest:p.review_digest,allow_local_reminder:true});
       if(!op.current(t))return;if(!viewOK(v,p.wait_id,at,validReminder,p)||!["ended","unconfirmed"].includes(v.status)||!v.mandate_id)throw Error();
@@ -97,9 +156,9 @@ export default function NativeTodoReminderWaitPanel({snapshot,disabled=false,onA
   async function cold(){
     if(disabled||!waitID.test(manualID)||live&&manualID!==live.wait_id||runningRef.current)return;
     const t=begin();if(t===undefined)return;const original=manualID;idRef.current=original;
-    const p=current?.wait_id===original?current:undefined;clear();setResult(undefined);setStopMessage("");setRequested(false);if(!p)setCurrent(undefined);
+    const p=current?.wait_id===original?current:undefined,selected=selectedHistory.current?.row.wait_id===original?selectedHistory.current:undefined;clear();setResult(undefined);setStopMessage("");setRequested(false);if(!p)setCurrent(undefined);
     try{const v=await desktop.readPersonalTodoReminderWaitStatusNative(original);if(!op.current(t))return;
-      if(!viewOK(v,original,at,validReminder,p)||live?.review_digest&&v.review_digest&&live.review_digest!==v.review_digest||live?.status==="stopping"&&v.status==="running")throw Error();
+      if(!viewOK(v,original,at,validReminder,p)||selected&&v.mandate_id!==undefined&&(v.mandate_id!==selected.scope||v.revision!==selected.row.revision||!same(at,v.started_at,selected.row.started_at)||!same(at,v.until,selected.row.until))||live?.review_digest&&v.review_digest&&live.review_digest!==v.review_digest||live?.status==="stopping"&&v.status==="running")throw Error();
       if(v.status==="running"||v.status==="stopping"){setLive(v);lock(true);}
       else{setLive(undefined);mark(v,!!p);lock(false);}
       setResult(v);if(v.status==="unconfirmed")setError("原前台等候结果未确认，不会再次派发检查。");
@@ -117,6 +176,18 @@ export default function NativeTodoReminderWaitPanel({snapshot,disabled=false,onA
     finally{stopBusy.current=false;if(alive.current)setStopping(false);}
   }
   const busy=disabled||op.busy||running||stopping,locked=busy||!!live;
+  const historyScope=sourceMandateID&&mandateID.test(sourceMandateID)?sourceMandateID:"";
+  const historyAvailable=desktop.nativePersonalTodoReminderWaitHistoryAvailable?.()===true;
+  const selectedHistory=useRef<{scope:string;row:NativeTodoReminderWaitHistory["items"][number]}>();
+  const history=useReminderHistory<NativeTodoReminderWaitHistory["items"][number],NativeTodoReminderWaitHistory>(locked||!historyAvailable,historyScope,scope=>desktop.listPersonalTodoReminderWaitHistoryNative(scope),(v,scope)=>validWaitHistory(v,scope,at));
+  function chooseWait(value:string,fromScope?:string,row?:NativeTodoReminderWaitHistory["items"][number]){
+    if(locked||ownerRef.current)return;
+    selectedHistory.current=fromScope&&row?{scope:fromScope,row}:undefined;clear();setManualID(value);idRef.current=value;setResult(undefined);setCurrent(undefined);setRequested(false);setStopMessage("");
+  }
+  useEffect(()=>{
+    if(selectedHistory.current&&selectedHistory.current.scope!==historyScope&&!ownerRef.current){selectedHistory.current=undefined;chooseWait("");}
+  },[historyScope]);
+
   return <section className="ah-signal-evidence" aria-label="前台等候逾期提醒" style={{overflowWrap:"anywhere",minWidth:0}}>
     <h4>前台等候逾期提醒</h4><p>只在本次明确核准窗口内等待原待办逾期，最多发起一次本机检查。不后台常驻、不自动恢复或重试，不发送外部通知。取消等待不撤销原提醒授权。</p>
     {snapshot&&watchable(snapshot,at)&&!live&&!running&&<><p>原授权：{snapshot.mandate_id} · 修订 {snapshot.revision}<br/>原待办 {snapshot.record_id}<br/>原截止 {snapshot.due_at}；原授权绝对截止 {snapshot.until}</p>
@@ -130,7 +201,14 @@ export default function NativeTodoReminderWaitPanel({snapshot,disabled=false,onA
     {live&&<p role="status">{live.status==="unconfirmed"?"无法确认原前台调用是否结束。":"最近核对到原前台调用仍活跃。"} 只能核对原等候编号或请求停止，终态核对前保持此页。</p>}
     {stopTarget&&<button type="button" disabled={stopping||requested} onClick={()=>void stop()}>请求停止原前台等候</button>}
     {stopMessage&&<p role="status">{stopMessage}</p>}{error&&<p role="alert">{error}</p>}{message&&<p role="status">{message}</p>}{result&&<Result v={result}/>}
-    <label className="ah-signal-field">原前台等候编号（只读核对）<input value={manualID} disabled={locked} onChange={e=>{if(locked||ownerRef.current)return;clear();setManualID(e.target.value);idRef.current=e.target.value;setResult(undefined);setCurrent(undefined);setRequested(false);setStopMessage("");}}/></label>
+    {historyAvailable&&<section className="ah-signal-evidence" aria-label="此原授权的前台等候记录" style={{overflowWrap:"anywhere",minWidth:0}}>
+      <h4>此原授权的前台等候记录</h4><p>仅显示所选原提醒授权的已核对领取元数据，不代表正在运行、已经结算或可以再次检查。选择原编号仅填写下方输入框，仍须手动只读核对。</p>
+      {historyScope?<p>原授权编号：{historyScope}</p>:<p>先手工输入或选择一个合法原逾期提醒授权编号。</p>}
+      <button type="button" disabled={locked||!historyScope||history.loading} onClick={()=>void history.read()}>{history.result?"重新读取此原授权的前台等候记录":"读取此原授权的前台等候记录"}</button>
+      {history.loading&&<p role="status">正在核对原授权的有限等候记录…</p>}{history.error&&<p role="alert">{history.error}</p>}
+      {history.result&&<><ReminderHistoryCoverage v={history.result}/>{history.result.items.map(r=><div className="ah-signal-evidence" key={r.wait_id}><dl><dt>原等候编号 / 领取修订</dt><dd>{r.wait_id}<br/>{r.revision}</dd><dt>已核对领取时间 / 原窗口</dt><dd>{r.started_at} 至 {r.until}</dd></dl><button type="button" aria-label={"选择原前台等候编号："+r.wait_id} disabled={locked||history.loading} onClick={()=>history.select(r,()=>chooseWait(r.wait_id,historyScope,r))}>选择原前台等候编号</button></div>)}</>}
+    </section>}
+    <label className="ah-signal-field">原前台等候编号（只读核对）<input value={manualID} disabled={locked} onChange={e=>chooseWait(e.target.value)}/></label>
     <button type="button" disabled={busy||!waitID.test(manualID)||!!live&&manualID!==live.wait_id} onClick={()=>void cold()}>只读核对原前台等候</button>
   </section>;
 }

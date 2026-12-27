@@ -1,9 +1,9 @@
 import {beforeEach,describe,it,expect,vi} from "vitest";
 import {act,fireEvent,render,screen,within} from "@testing-library/react";
 import {desktop} from "../desktop/client";
-import type {NativeTodoReminderPreview,NativeTodoReminderView,NativeTodoItem,NativeTodoList} from "../desktop/types";
+import type {NativeTodoReminderPreview,NativeTodoReminderView,NativeTodoItem,NativeTodoList,NativeTodoReminderHistory} from "../desktop/types";
 import NativeTodoPanel from "./NativeTodoPanel";
-vi.mock("../desktop/client",()=>({desktop:{nativePersonalTodoReminderAvailable:vi.fn(),listPersonalTodosNative:vi.fn(),previewPersonalTodoAddNative:vi.fn(),confirmPersonalTodoAddNative:vi.fn(),previewPersonalTodoCompleteNative:vi.fn(),confirmPersonalTodoCompleteNative:vi.fn(),readPersonalTodoStatusNative:vi.fn(),previewPersonalTodoReminderNative:vi.fn(),confirmPersonalTodoReminderNative:vi.fn(),readPersonalTodoReminderStatusNative:vi.fn(),checkPersonalTodoReminderNative:vi.fn(),controlPersonalTodoReminderNative:vi.fn()}}));
+vi.mock("../desktop/client",()=>({desktop:{nativePersonalTodoReminderAvailable:vi.fn(),nativePersonalTodoReminderHistoryAvailable:vi.fn(),listPersonalTodoReminderHistoryNative:vi.fn(),listPersonalTodosNative:vi.fn(),previewPersonalTodoAddNative:vi.fn(),confirmPersonalTodoAddNative:vi.fn(),previewPersonalTodoCompleteNative:vi.fn(),confirmPersonalTodoCompleteNative:vi.fn(),readPersonalTodoStatusNative:vi.fn(),previewPersonalTodoReminderNative:vi.fn(),confirmPersonalTodoReminderNative:vi.fn(),readPersonalTodoReminderStatusNative:vi.fn(),checkPersonalTodoReminderNative:vi.fn(),controlPersonalTodoReminderNative:vi.fn()}}));
 const item=(c:string)=>"item_1_"+c.repeat(22),todo=item("a"),rem=item("b"),other=item("c"),mid="mandate_"+todo.slice(5),sha=(c:string)=>"sha256:"+c.repeat(64),base=sha("a"),recordDigest=sha("b"),proof=sha("c");
 const iso=(n:number)=>new Date(n).toISOString();
 let now:number,row:NativeTodoItem,list:NativeTodoList,p:NativeTodoReminderPreview,v:NativeTodoReminderView;
@@ -14,7 +14,7 @@ beforeEach(()=>{
   list={status:"checked",base_digest:base,items:[row,{...row,id:other,due_at:undefined},{...row,id:item("d"),state:"closed",can_complete:false,closed_at:iso(now-1000)},{...row,id:item("e"),displayable:false,text:undefined}]};
   p={status:"reviewable",base_digest:base,record_id:todo,duration_hours:24,mandate_id:mid,reminder_id:rem,record_digest:recordDigest,review_digest:proof,created_at:iso(now-2000),due_at:row.due_at,until:iso(now-2000+86400000),valid_until:iso(now-2000+300000),record:row};
   v={status:"checked",mandate_id:mid,record_id:todo,reminder_id:rem,created_at:p.created_at,due_at:p.due_at,until:p.until,updated_at:p.created_at,revision:1,state:"armed",phase:"due"};
-  vi.mocked(desktop.nativePersonalTodoReminderAvailable).mockReturnValue(true);vi.mocked(desktop.listPersonalTodosNative).mockImplementation(async()=>list);
+  vi.mocked(desktop.nativePersonalTodoReminderAvailable).mockReturnValue(true);vi.mocked(desktop.nativePersonalTodoReminderHistoryAvailable).mockReturnValue(false);vi.mocked(desktop.listPersonalTodosNative).mockImplementation(async()=>list);
   vi.mocked(desktop.previewPersonalTodoReminderNative).mockImplementation(async()=>p);
   vi.mocked(desktop.confirmPersonalTodoReminderNative).mockImplementation(async()=>v);vi.mocked(desktop.readPersonalTodoReminderStatusNative).mockImplementation(async()=>v);
 });
@@ -72,5 +72,49 @@ describe("有限逾期本机提醒授权",()=>{
   });
   it("缺少实际 native capability 不挂子面板，不影响普通待办",async()=>{
     vi.mocked(desktop.nativePersonalTodoReminderAvailable).mockReturnValue(false);render(<NativeTodoPanel/>);click("读取本机待办");await screen.findByRole("button",{name:"预览完成待办："+todo});expect(screen.queryByRole("region",{name:"待办逾期本机提醒"})).toBeNull();expect(within(screen.getByRole("region",{name:"本机手工待办"})).queryByText("设置逾期本机提醒")).toBeNull();
+  });
+});
+
+describe("本机授权登记索引",()=>{
+  const region=()=>screen.getByRole("region",{name:"本机逾期提醒授权记录"});
+  const selectLabel=(id:string)=>"选择原逾期提醒授权编号："+id;
+  const data=():NativeTodoReminderHistory=>({coverage:"complete",gaps:[],items:[{mandate_id:mid,record_id:todo,reminder_id:rem,created_at:p.created_at!,due_at:p.due_at!,until:p.until!,status:"recorded"}]});
+  beforeEach(()=>{vi.mocked(desktop.nativePersonalTodoReminderHistoryAvailable).mockReturnValue(true);vi.mocked(desktop.listPersonalTodoReminderHistoryNative).mockImplementation(async()=>data());});
+  it("明确读取选择原号，既不自动冷读也不检查；用户仍须另点旧原号入口",async()=>{
+    render(<NativeTodoPanel/>);
+    expect(desktop.listPersonalTodoReminderHistoryNative).not.toHaveBeenCalled();expect(desktop.readPersonalTodoReminderStatusNative).not.toHaveBeenCalled();
+    click("读取本机逾期提醒授权记录");await within(region()).findByRole("button",{name:selectLabel(mid)});
+    expect(within(region()).getByText(/不代表已创建提醒/)).toBeVisible();expect(desktop.listPersonalTodoReminderHistoryNative).toHaveBeenCalledTimes(1);
+    click(selectLabel(mid));expect(screen.getByLabelText("原逾期提醒授权编号")).toHaveValue(mid);
+    expect(desktop.readPersonalTodoReminderStatusNative).not.toHaveBeenCalled();expect(desktop.checkPersonalTodoReminderNative).not.toHaveBeenCalled();expect(desktop.confirmPersonalTodoReminderNative).not.toHaveBeenCalled();
+    click("只读核对原提醒授权");await screen.findByText("当前状态 / 修订");expect(desktop.readPersonalTodoReminderStatusNative).toHaveBeenCalledWith(mid);
+    expect(within(region()).getByRole("button",{name:selectLabel(mid)})).toBeEnabled();expect(desktop.listPersonalTodoReminderHistoryNative).toHaveBeenCalledTimes(1);
+  });
+  it.each(["partial","unavailable","complete"] as const)("覆盖 %s 空列表诚实区分",async coverage=>{
+    vi.mocked(desktop.listPersonalTodoReminderHistoryNative).mockResolvedValueOnce({coverage,items:[],gaps:coverage==="complete"?[]:[coverage==="partial"?"candidate_unverified":"root_unavailable"]});
+    render(<NativeTodoPanel/>);click("读取本机逾期提醒授权记录");await within(region()).findByRole("button",{name:"重新读取本机逾期提醒授权记录"});
+    expect(within(region()).queryByText("本次完整核对没有可展示的历史记录。")!==null).toBe(coverage==="complete");
+    if(coverage!=="complete")expect(within(region()).getByText("不能据此断言其余没有记录。")).toBeVisible();
+  });
+  it.each(["wrong grant","wrong reminder","bad status","extra proof","bad duration","wrong time","unsupported gap","duplicate","order","too many"])( "拒不可信元数据 %s",async k=>{
+    const h=data(),r=h.items[0];
+    switch(k){case "wrong grant":r.mandate_id="mandate_"+other.slice(5);break;case "wrong reminder":r.reminder_id=todo;break;case "bad status":Object.assign(r,{status:"created"});break;case "extra proof":Object.assign(r,{review_digest:proof});break;case "bad duration":r.until=iso(now+1);break;case "wrong time":r.created_at=r.created_at.replace(/Z$/,"+08:00");break;case "unsupported gap":h.coverage="partial";h.gaps=["opaque path"];break;case "duplicate":h.items.push({...r});break;case "order":h.items.push({...r,mandate_id:"mandate_"+other.slice(5),record_id:other,reminder_id:item("z"),created_at:iso(now-1000),until:iso(now-1000+86400000)});break;case "too many":h.items=Array(25).fill(r);break;}
+    vi.mocked(desktop.listPersonalTodoReminderHistoryNative).mockResolvedValueOnce(h);render(<NativeTodoPanel/>);click("读取本机逾期提醒授权记录");expect(await within(region()).findByRole("alert")).toHaveTextContent("无法核对");expect(within(region()).queryByRole("button",{name:selectLabel(mid)})).toBeNull();expect(desktop.readPersonalTodoReminderStatusNative).not.toHaveBeenCalled();
+  });
+  it("时钟回拨后的历史时间仍可核对、纳秒顺序不会错判",async()=>{
+    const h=data(),r=h.items[0],c1=iso(now+1000).replace(/(\d{3})Z$/,"$1002Z"),c2=iso(now+1000).replace(/(\d{3})Z$/,"$1001Z");
+    h.items=[{...r,created_at:c1,until:iso(now+1000+86400000).replace(/(\d{3})Z$/,"$1002Z"),mandate_id:"mandate_"+other.slice(5),record_id:other,reminder_id:item("z")},{...r,created_at:c2,until:iso(now+1000+86400000).replace(/(\d{3})Z$/,"$1001Z")}];
+    vi.mocked(desktop.listPersonalTodoReminderHistoryNative).mockResolvedValueOnce(h);render(<NativeTodoPanel/>);click("读取本机逾期提醒授权记录");await within(region()).findByRole("button",{name:selectLabel(mid)});expect(within(region()).getAllByRole("button",{name:/选择原逾期提醒授权编号：/})).toHaveLength(2);
+  });
+  it("从历史选择后拒绝同ID但原提醒身份被替换的冷读；手填仍兼容",async()=>{
+    vi.mocked(desktop.readPersonalTodoReminderStatusNative).mockResolvedValueOnce({...v,reminder_id:item("z")});
+    render(<NativeTodoPanel/>);click("读取本机逾期提醒授权记录");await within(region()).findByRole("button",{name:selectLabel(mid)});click(selectLabel(mid));click("只读核对原提醒授权");
+    expect(await screen.findByRole("alert")).toHaveTextContent("无法核对原提醒授权");expect(screen.queryByRole("button",{name:"本次手动检查逾期"})).toBeNull();
+    input("原逾期提醒授权编号","");input("原逾期提醒授权编号",mid);click("只读核对原提醒授权");await screen.findByText("当前状态 / 修订");
+  });
+  it("重复点列表不发第二请求，旧实例迟到结果丢弃",async()=>{
+    let done!:(h:NativeTodoReminderHistory)=>void;vi.mocked(desktop.listPersonalTodoReminderHistoryNative).mockImplementationOnce(()=>new Promise(resolve=>{done=resolve;}));
+    const a=render(<NativeTodoPanel/>);click("读取本机逾期提醒授权记录");expect(btn("读取本机逾期提醒授权记录")).toBeDisabled();click("读取本机逾期提醒授权记录");
+    expect(desktop.listPersonalTodoReminderHistoryNative).toHaveBeenCalledTimes(1);a.unmount();render(<NativeTodoPanel/>);await act(async()=>done(data()));expect(within(region()).queryByRole("button",{name:selectLabel(mid)})).toBeNull();
   });
 });
