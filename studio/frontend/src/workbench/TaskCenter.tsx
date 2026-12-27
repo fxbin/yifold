@@ -19,6 +19,7 @@ import {claimGoalFirstStartAttempt,findGoalFirstStartAttempt,settleGoalFirstStar
 import type { OrdinaryGoalTaskTarget } from "./ordinaryGoalTaskTarget";
 import GoalHandoffBuilder from "./GoalHandoffBuilder";
 import PreparedTaskBindingPanel from "./PreparedTaskBindingPanel";
+import PreparedTaskManualSkillStartPanel from "./PreparedTaskManualSkillStartPanel";
 import TaskPlanReview from "./TaskPlanReview";
 import TaskDeliveryCheckPanel from "./TaskDeliveryCheckPanel";
 import TaskCreatePanel from "./TaskCreatePanel";
@@ -1015,6 +1016,9 @@ function TaskCenterDetail({
             ) : <button type="button" className="wb-secondary" disabled={!fresh}
               onClick={() => setFirstStartConfirmation(firstStartKey)}>启动已准备计划…</button>
           )}
+          {firstStartKey && <PreparedTaskManualSkillStartPanel workspace={workspace} task={detail}
+            workflowObserved={Boolean(liveInstance || detail.workflow)} fresh={fresh && !historyError && !approvalInFlight}
+            attempts={firstStartAttempts} onAttemptsChanged={onFirstStartAttemptsChanged} />}
           {workflow?.verification && (
             <details className="wb-task-disclosure">
               <summary>逐项验收证据</summary>

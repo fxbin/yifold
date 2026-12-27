@@ -2,7 +2,7 @@
 export interface GoalFirstStartIdentity {
   workspace:string; workspaceHash?:string; taskId:string; workflowId:string; preparedRevision:number; definitionRevision:number;
 }
-export interface GoalFirstStartAttempt extends GoalFirstStartIdentity {state:"attempted"|"returned"|"unconfirmed";kind:"ordinary"|"memory"}
+export interface GoalFirstStartAttempt extends GoalFirstStartIdentity {state:"attempted"|"returned"|"unconfirmed";kind:"ordinary"|"memory"|"skill"}
 export type GoalFirstStartAttempts=Map<string,GoalFirstStartAttempt>;
 export const goalFirstStartAttemptLimit=1024;
 const key=(q:GoalFirstStartIdentity)=>JSON.stringify([q.workspaceHash??q.workspace,q.taskId,q.workflowId,q.preparedRevision,q.definitionRevision]);

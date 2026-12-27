@@ -14,6 +14,10 @@ import type {
   NativeGoalWorkerMemoryStartConfirmRequest,
   GoalWorkerMemoryStartReview,
   NativeGoalWorkerMemoryStartAck,
+  NativePreparedTaskSkillStartRequest,
+  PreparedTaskSkillStartReview,
+  NativePreparedTaskSkillStartConfirmRequest,
+  NativePreparedTaskSkillStartAck,
   NativeSignalReviewChoices,
   NativeSignalReviewRequest,
   NativeSignalReview,
@@ -764,6 +768,14 @@ export const desktop = {
     call(() => DesktopAPI.PreviewGoalWorkerMemoryStartNative(...args)),
   confirmGoalWorkerMemoryStartNative: (...args:[NativeGoalWorkerMemoryStartConfirmRequest]): Promise<NativeGoalWorkerMemoryStartAck> =>
     call(() => DesktopAPI.ConfirmGoalWorkerMemoryStartNative(...args)),
+  nativePreparedTaskSkillStartAvailable: () => nativeBindingsAvailable("ListSkills", "NativePreparedTaskSkillStartAvailable", "PreviewPreparedTaskSkillStartNative", "ConfirmPreparedTaskSkillStartNative"),
+  preparedTaskSkillStartAvailable: (): Promise<boolean> =>
+    nativeBindingsAvailable("ListSkills", "NativePreparedTaskSkillStartAvailable", "PreviewPreparedTaskSkillStartNative", "ConfirmPreparedTaskSkillStartNative")
+      ? call(() => DesktopAPI.NativePreparedTaskSkillStartAvailable()) : Promise.resolve(false),
+  previewPreparedTaskSkillStartNative: (...args: [NativePreparedTaskSkillStartRequest]): Promise<PreparedTaskSkillStartReview> =>
+    call(() => DesktopAPI.PreviewPreparedTaskSkillStartNative(...args)),
+  confirmPreparedTaskSkillStartNative: (...args: [NativePreparedTaskSkillStartConfirmRequest]): Promise<NativePreparedTaskSkillStartAck> =>
+    call(() => DesktopAPI.ConfirmPreparedTaskSkillStartNative(...args)),
   startPreparedTask: (request: PreparedTaskFirstStartRequest): Promise<TaskControlResult> =>
     call(() => DesktopAPI.StartPreparedTask(request)),
   nativeDecisionAcceptanceAvailable: () => bridgeMode() === "wails",

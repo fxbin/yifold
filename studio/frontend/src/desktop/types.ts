@@ -3021,6 +3021,57 @@ export interface NativeGoalWorkerMemoryStartAck {
   error_code?:string;
 }
 
+/** 仅明确原已准备 Task 及选定的本机受审技能名称；不接受状态目录或模型覆盖。 */
+export interface NativePreparedTaskSkillStartRequest {
+  workspace: string;
+  workspace_hash: string;
+  task_id: string;
+  prepared_revision: number;
+  workflow_id: string;
+  definition_revision: number;
+  name: string;
+}
+
+interface PreparedTaskSkillStartProof {
+  package_digest: string;
+  skill_sha256: string;
+  content_digest: string;
+  source_digest: string;
+  review_digest: string;
+}
+
+/** 原受审包和已冻结计划的只读信息，不含技能正文、凭据或授权。 */
+export interface PreparedTaskSkillStartReview extends Omit<NativePreparedTaskSkillStartRequest, "workspace">, PreparedTaskSkillStartProof {
+  review_only: true;
+  reviewed_task_revision: number;
+  reviewed_plan_digest: string;
+  definition_sha256: string;
+  config_fingerprint: string;
+  acceptance_digest: string;
+  package_files: 1;
+  package_bytes: number;
+  max_model_requests: number;
+  provider_origin: string;
+  provider_model: string;
+  provider_protocol: string;
+  provider_admission: "required" | "optional";
+  provider_admission_status: "admitted" | "not_admitted";
+  max_input_tokens: number;
+  max_output_tokens: number;
+  max_wall_time: string;
+}
+
+export interface NativePreparedTaskSkillStartConfirmRequest extends NativePreparedTaskSkillStartRequest, PreparedTaskSkillStartProof {
+  allow_skill_send: true;
+  allow_model_send: true;
+}
+
+/** 仅回显原 Task 与明确选择，不能作为模型送达或任务验收证明。 */
+export interface NativePreparedTaskSkillStartAck extends Omit<NativePreparedTaskSkillStartRequest, "workspace">, PreparedTaskSkillStartProof {
+  status: "returned" | "unconfirmed";
+  error_code?: string;
+}
+
 export interface TaskTimelineRequest extends TaskContextReadRequest {
   cursor?: string;
 }

@@ -183,9 +183,17 @@ type nativeGoalMemoryStartOwner struct {
 	revision, definition             uint64
 }
 
+type nativeSpecialStartKind uint8
+
+const (
+	nativeHistoryStart nativeSpecialStartKind = iota + 1
+	nativeManualSkillStart
+)
+
+// 历史参考、手动技能与普通首启共享同一原准备身份；各自保留失败关闭语义。
 type nativeGoalMemoryStartClaims struct {
 	mu       sync.Mutex
-	consumed map[nativeGoalMemoryStartOwner]bool
+	consumed map[nativeGoalMemoryStartOwner]nativeSpecialStartKind
 	ordinary map[nativeGoalMemoryStartOwner]bool
 }
 
@@ -198,23 +206,38 @@ func nativeGoalMemoryOwner(scope app.WorkflowScope, taskID, workflowID string, r
 }
 
 func (c *nativeGoalMemoryStartClaims) consume(owner nativeGoalMemoryStartOwner) error {
+	return c.consumeSpecial(owner, nativeHistoryStart)
+}
+
+func (c *nativeGoalMemoryStartClaims) consumeManualSkill(owner nativeGoalMemoryStartOwner) error {
+	return c.consumeSpecial(owner, nativeManualSkillStart)
+}
+
+func nativeSpecialStartUnconfirmed(kind nativeSpecialStartKind) error {
+	if kind == nativeManualSkillStart {
+		return app.ErrManualSkillFirstDispatchUnconfirmed
+	}
+	return app.ErrGoalWorkerMemoryFirstDispatchUnconfirmed
+}
+
+func (c *nativeGoalMemoryStartClaims) consumeSpecial(owner nativeGoalMemoryStartOwner, kind nativeSpecialStartKind) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.consumed[owner] || c.ordinary[owner] || len(c.consumed) >= 1024 {
-		return app.ErrGoalWorkerMemoryFirstDispatchUnconfirmed
+	if _, claimed := c.consumed[owner]; claimed || c.ordinary[owner] || len(c.consumed) >= 1024 {
+		return nativeSpecialStartUnconfirmed(kind)
 	}
 	if c.consumed == nil {
-		c.consumed = make(map[nativeGoalMemoryStartOwner]bool)
+		c.consumed = make(map[nativeGoalMemoryStartOwner]nativeSpecialStartKind)
 	}
-	c.consumed[owner] = true
+	c.consumed[owner] = kind
 	return nil
 }
 
 func (c *nativeGoalMemoryStartClaims) beginOrdinary(owner nativeGoalMemoryStartOwner) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.consumed[owner] {
-		return app.ErrGoalWorkerMemoryFirstDispatchUnconfirmed
+	if kind, claimed := c.consumed[owner]; claimed {
+		return nativeSpecialStartUnconfirmed(kind)
 	}
 	if c.ordinary[owner] {
 		return app.ErrTaskConflict

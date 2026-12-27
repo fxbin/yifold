@@ -47,6 +47,9 @@ const CodeLegacyVerificationUnfinished = "legacy_verification_unfinished"
 // CodeGoalWorkerMemoryFirstDispatchUnconfirmed 只提示原历史参考首派发尚未核实，不能自动重试。
 const CodeGoalWorkerMemoryFirstDispatchUnconfirmed = "goal_worker_memory_first_dispatch_unconfirmed"
 
+// CodeManualSkillFirstDispatchUnconfirmed 只核对原技能首派发，不作为重新发送入口。
+const CodeManualSkillFirstDispatchUnconfirmed = "manual_skill_first_dispatch_unconfirmed"
+
 // MapError 将任意错误转换为可序列化 ErrorBody；未知错误收敛为 internal。
 func MapError(err error) ErrorBody {
 	if err == nil {
@@ -111,6 +114,8 @@ func MapError(err error) ErrorBody {
 		return ErrorBody{Code: CodeWorkflowApprovalBusy, Message: "工作流正在处理操作，请等待当前状态更新"}
 	case errors.Is(err, app.ErrGoalWorkerMemoryFirstDispatchUnconfirmed):
 		return ErrorBody{Code: CodeGoalWorkerMemoryFirstDispatchUnconfirmed, Message: "原已选历史参考的首个 Worker 创建尚未核实，已停止普通继续。请核对原任务和历史参考；不要重试、重新准备或验收，如需结束请明确取消原工作流。"}
+	case errors.Is(err, app.ErrManualSkillFirstDispatchUnconfirmed):
+		return ErrorBody{Code: CodeManualSkillFirstDispatchUnconfirmed, Message: "原已选本机手动技能的首个 Worker 创建尚未核实，已停止普通继续。请核对原任务和技能选择；不要重试、重新准备或验收，如需结束请明确取消原工作流。"}
 	case errors.Is(err, app.ErrWorkflowDefinitionConflict), errors.Is(err, app.ErrTaskConflict):
 		return ErrorBody{Code: CodeConflict, Message: "状态已更新，请重新加载后提交"}
 	case errors.Is(err, app.ErrWorkflowDisabled), errors.Is(err, app.ErrTaskDisabled):

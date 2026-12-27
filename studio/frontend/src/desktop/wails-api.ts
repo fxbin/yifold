@@ -16,6 +16,10 @@ import type {
   NativeGoalWorkerMemoryStartConfirmRequest,
   GoalWorkerMemoryStartReview,
   NativeGoalWorkerMemoryStartAck,
+  NativePreparedTaskSkillStartRequest,
+  PreparedTaskSkillStartReview,
+  NativePreparedTaskSkillStartConfirmRequest,
+  NativePreparedTaskSkillStartAck,
   NativeSignalReviewChoices,
   NativeSignalReviewRequest,
   NativeSignalReview,
@@ -531,6 +535,9 @@ interface DesktopBindings {
   NativeGoalWorkerMemoryStartAvailable(): Promise<boolean>;
   PreviewGoalWorkerMemoryStartNative(request: NativeGoalWorkerMemoryStartRequest): Promise<GoalWorkerMemoryStartReview>;
   ConfirmGoalWorkerMemoryStartNative(request: NativeGoalWorkerMemoryStartConfirmRequest): Promise<NativeGoalWorkerMemoryStartAck>;
+  NativePreparedTaskSkillStartAvailable(): Promise<boolean>;
+  PreviewPreparedTaskSkillStartNative(request: NativePreparedTaskSkillStartRequest): Promise<PreparedTaskSkillStartReview>;
+  ConfirmPreparedTaskSkillStartNative(request: NativePreparedTaskSkillStartConfirmRequest): Promise<NativePreparedTaskSkillStartAck>;
   StartPreparedTask(request: PreparedTaskFirstStartRequest): Promise<TaskControlResult>;
   ControlTask(request: TaskControlRequest): Promise<TaskControlResult>;
   ReadTaskRecurringReviewHint(request: TaskRecurringReviewReadRequest): Promise<TaskRecurringReviewReadAck>;
@@ -2037,8 +2044,86 @@ function nativeGoalMemoryStartResult(value: unknown,q:NativeGoalWorkerMemoryStar
   return row as unknown as NativeGoalWorkerMemoryStartAck;
 }
 
+// 明确选定一个原 native 包：冻结原身份和五个独立证明，不允许其它技能或授权字段。
+const preparedSkillOwnerKeys = ["workspace_hash", "task_id", "prepared_revision", "workflow_id", "definition_revision", "name"];
+const preparedSkillProofKeys = ["package_digest", "skill_sha256", "content_digest", "source_digest", "review_digest"];
+const preparedSkillRequestKeys = ["workspace", ...preparedSkillOwnerKeys];
+const preparedSkillConfirmKeys = [...preparedSkillRequestKeys, ...preparedSkillProofKeys, "allow_skill_send", "allow_model_send"];
+const preparedSkillName = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
+
+function nativePreparedSkillRequest(args: unknown[], confirm: boolean): NativePreparedTaskSkillStartRequest | NativePreparedTaskSkillStartConfirmRequest | undefined {
+  if (args.length !== 1) return;
+  const row = exactNativeHistoryObject(args[0], confirm ? preparedSkillConfirmKeys : preparedSkillRequestKeys);
+  if (!row || !nativeDeliveryWorkspace(row.workspace) || !nativeDeliveryDigest(row.workspace_hash)
+      || !matchesNativePattern(row.task_id, nativeTaskID)
+      || !matchesNativePattern(row.workflow_id, finiteReviewedWorkflowID) || row.workflow_id === "wf_reviewed_limit_" + "0".repeat(64)
+      || !inNativeRange(row.prepared_revision, 2, Number.MAX_SAFE_INTEGER) || !positiveNativeRevision(row.definition_revision)
+      || !matchesNativePattern(row.name, preparedSkillName) || row.name.length > 64 || /^sk-[a-z0-9_-]{12,}$/u.test(row.name)) return;
+  if (confirm && (!preparedSkillProofKeys.every(key => nativeDeliveryDigest(row[key]))
+      || row.allow_skill_send !== true || row.allow_model_send !== true)) return;
+  return row as unknown as NativePreparedTaskSkillStartRequest | NativePreparedTaskSkillStartConfirmRequest;
+}
+
+function nativePreparedSkillPreview(value: unknown, request: NativePreparedTaskSkillStartRequest): PreparedTaskSkillStartReview | undefined {
+  const row = exactNativeHistoryObject(value, [...preparedSkillOwnerKeys, ...preparedSkillProofKeys,
+    "review_only", "reviewed_task_revision", "reviewed_plan_digest", "definition_sha256", "config_fingerprint", "acceptance_digest",
+    "package_files", "package_bytes", "max_model_requests", "provider_origin", "provider_model", "provider_protocol",
+    "provider_admission", "provider_admission_status", "max_input_tokens", "max_output_tokens", "max_wall_time"]);
+  if (!row || !preparedSkillOwnerKeys.every(key => row[key] === (request as unknown as Record<string, unknown>)[key])
+      || row.review_only !== true || !positiveNativeRevision(row.reviewed_task_revision) || row.reviewed_task_revision + 1 !== request.prepared_revision
+      || ![...preparedSkillProofKeys, "reviewed_plan_digest", "definition_sha256", "config_fingerprint", "acceptance_digest"].every(key => nativeDeliveryDigest(row[key]))
+      || row.package_files !== 1 || !inNativeRange(row.package_bytes, 1, 65536) || !positiveNativeRevision(row.max_model_requests)
+      || !goalMemoryProviderOrigin(row.provider_origin) || !validNativePersonalText(row.provider_model, 256)
+      || typeof row.provider_protocol !== "string" || !["openai-chat-completions", "openai-responses", "anthropic-messages", "gemini-generate-content"].includes(row.provider_protocol)
+      || (row.provider_admission !== "required" && row.provider_admission !== "optional")
+      || (row.provider_admission_status !== "admitted" && row.provider_admission_status !== "not_admitted")
+      || (row.provider_admission === "required" && row.provider_admission_status !== "admitted")
+      || !positiveNativeRevision(row.max_input_tokens) || !positiveNativeRevision(row.max_output_tokens)
+      || !matchesNativePattern(row.max_wall_time, /^(?:(?:\d+(?:\.\d+)?)(?:h|m|s|ms|µs|ns))+$/u)
+      || !/[1-9]/u.test(row.max_wall_time)) return;
+  return row as unknown as PreparedTaskSkillStartReview;
+}
+
+function nativePreparedSkillAck(value: unknown, request: NativePreparedTaskSkillStartConfirmRequest): NativePreparedTaskSkillStartAck | undefined {
+  const proofKeys = [...preparedSkillOwnerKeys, ...preparedSkillProofKeys];
+  const keys = ["status", ...proofKeys];
+  const bare = exactNativeHistoryObject(value, keys);
+  const row = bare ?? exactNativeHistoryObject(value, [...keys, "error_code"]);
+  if (!row || !proofKeys.every(key => row[key] === (request as unknown as Record<string, unknown>)[key])) return;
+  if (row.status === "unconfirmed") {
+    if (row.error_code !== "manual_skill_first_dispatch_unconfirmed") return;
+  } else if (row.status === "returned") {
+    if (!bare && (typeof row.error_code !== "string" || !goalMemoryStartErrorCodes.has(row.error_code))) return;
+  } else return;
+  return row as unknown as NativePreparedTaskSkillStartAck;
+}
+
 const impl: DesktopBindings = new Proxy({} as DesktopBindings, {
   get(_target, prop: string) {
+    if (prop === "NativePreparedTaskSkillStartAvailable" || prop === "PreviewPreparedTaskSkillStartNative" || prop === "ConfirmPreparedTaskSkillStartNative") {
+      return async (...args: unknown[]) => {
+        const reject = (detail: string): never => { throw new BridgeUnavailableError(prop, detail); };
+        const available = () => nativeBindingsAvailable("ListSkills", "NativePreparedTaskSkillStartAvailable", "PreviewPreparedTaskSkillStartNative", "ConfirmPreparedTaskSkillStartNative");
+        if (!available()) return reject("仅真实原生桌面可审阅明确受审技能首启");
+        const raw = RawAPI as unknown as DesktopBindings;
+        if (prop === "NativePreparedTaskSkillStartAvailable") {
+          if (args.length !== 0) return reject("可用性探测不接收参数");
+          const capability = await raw.NativePreparedTaskSkillStartAvailable();
+          if (!available() || typeof capability !== "boolean") return reject("原生技能首启能力无法核对");
+          return capability;
+        }
+        const confirm = prop === "ConfirmPreparedTaskSkillStartNative";
+        const request = nativePreparedSkillRequest(args, confirm);
+        if (!request) return reject("原准备身份、受审技能或明确双重许可无法核对");
+        // 能力探测前复制原冻结选择；不自动列表、普通首启、回退或重试。
+        if (await raw.NativePreparedTaskSkillStartAvailable() !== true || !available()) return reject("当前宿主不支持原生受审技能首启");
+        const result = confirm
+          ? nativePreparedSkillAck(await raw.ConfirmPreparedTaskSkillStartNative(request as NativePreparedTaskSkillStartConfirmRequest), request as NativePreparedTaskSkillStartConfirmRequest)
+          : nativePreparedSkillPreview(await raw.PreviewPreparedTaskSkillStartNative(request), request);
+        if (!available() || !result) return reject("原受审技能首启回执无法核对");
+        return result;
+      };
+    }
     if (prop === "NativeGoalWorkerMemoryStartAvailable" || prop === "PreviewGoalWorkerMemoryStartNative" || prop === "ConfirmGoalWorkerMemoryStartNative") {
       return async (...args:unknown[]) => {
         const reject=(detail:string):never=>{throw new BridgeUnavailableError(prop,detail);};
