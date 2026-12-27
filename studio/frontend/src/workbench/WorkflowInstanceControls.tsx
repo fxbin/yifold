@@ -3,7 +3,7 @@
  * [OUTPUT]: 从显式用户输入提交实例控制请求。
  * [POS]: 工作流目录使用同一请求和权威状态，界面不执行步骤。
  */
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { WorkflowAction, WorkflowControlRequest, WorkflowInstanceView } from "../desktop/types";
 import { workflowPhaseLabel } from "./workflowConversation";
 import { isParallelV2Workflow } from "./ParallelV2StatusPanel";
@@ -11,24 +11,66 @@ import { isParallelBatchV1Workflow } from "./ParallelBatchV1StatusPanel";
 
 export type WorkflowControl = (request: WorkflowControlRequest) => Promise<void>;
 
-export function WorkflowInstanceControls({
-  workspace,
-  instance,
-  onControl,
-  onOpenRun,
-  approvalInFlight = false,
-}: {
+interface WorkflowInstanceControlsProps {
   workspace: string;
   instance: WorkflowInstanceView;
   onControl: WorkflowControl;
   onOpenRun?: (runID: string) => void;
   approvalInFlight?: boolean;
-}) {
+}
+
+const exactID = (value: string | undefined): value is string => typeof value === "string" && value.length > 0 && value.trim() === value;
+const reconciliationVerdicts = new Set(["applied_success", "applied_failure", "not_applied", "abort_run"]);
+
+/** 只对同一当前工作流步骤的原运行和原操作提供对账入口。 */
+function currentReconciliation(workspace: string, instance: WorkflowInstanceView): boolean {
+  const pending = instance.pending_reconcile;
+  const node = instance.steps?.[instance.resume_index];
+  const attempts = node?.attempts;
+  return Boolean(pending && workspace.trim() && exactID(instance.workflow_id) &&
+    Number.isSafeInteger(instance.sequence) && (instance.sequence ?? 0) > 0 &&
+    node && exactID(node.id) && (node.state === "running" || node.state === "uncertain") &&
+    exactID(node.run_id) && node.run_id === pending.run_id &&
+    (!attempts?.length || attempts[attempts.length - 1].run_id === pending.run_id) &&
+    exactID(pending.operation_id) && exactID(pending.tool_name) &&
+    (pending.side_effect_class === "workspace" || pending.side_effect_class === "process") &&
+    instance.operation_liveness !== "in_flight");
+}
+
+/** 同一父控制器未结算的提交继续持锁；其对账草稿不能随新坐标迁移。 */
+export function WorkflowInstanceControls(props: WorkflowInstanceControlsProps) {
+  const { workspace, instance, onControl } = props;
+  const [busy, setBusy] = useState(false);
+  const inFlight = useRef(false);
+  const node = instance.steps?.[instance.resume_index];
+  const pending = instance.pending_reconcile;
+  const current = currentReconciliation(workspace, instance);
+  const draftKey = pending ? JSON.stringify([workspace, instance.workflow_id, instance.sequence,
+    node?.id, node?.run_id, pending.run_id, pending.operation_id, pending.tool_name, pending.side_effect_class, current]) : "ordinary";
+
+  const submit = async (request: WorkflowControlRequest) => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setBusy(true);
+    try {
+      await onControl(request);
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
+    }
+  };
+
+  // 以原身份同步替换表单（而非提交后或 effect 中清空），A→B→A 也不会还原旧核查。
+  return <WorkflowControlDraft key={draftKey} {...props} onControl={submit} busy={busy} />;
+}
+
+function WorkflowControlDraft({
+  workspace, instance, onControl, onOpenRun, approvalInFlight = false, busy,
+}: WorkflowInstanceControlsProps & { busy: boolean }) {
   const [reason, setReason] = useState("");
   const [target, setTarget] = useState("");
   const [verdict, setVerdict] = useState("");
   const [evidence, setEvidence] = useState("");
-  const [busy, setBusy] = useState(false);
   if (isParallelBatchV1Workflow(instance)) return <p role="status">并行批次 V1 仅供查看；普通工作流操作不可用。</p>;
   if (isParallelV2Workflow(instance)) return <p role="status">并行 V2 仅供查看；普通工作流操作不可用。</p>;
   const node = instance.steps[instance.resume_index];
@@ -38,7 +80,10 @@ export function WorkflowInstanceControls({
   const canDecide = gate || (!instance.paused && Boolean(approval));
   const retryTargets = instance.retry_targets ?? [];
   const retryTarget = retryTargets.includes(target) ? target : retryTargets[0];
-  const canControl = Boolean(!approvalInFlight && instance.sequence && !instance.finished && node && instance.phase !== "binding_unconfirmed");
+  const reconcileMatches = !reconcile || currentReconciliation(workspace, instance);
+  const canControl = Boolean(!approvalInFlight && instance.sequence && !instance.finished && node && instance.phase !== "binding_unconfirmed" && reconcileMatches);
+  const validReconciliation = Boolean(reconcile && reconcileMatches && reason.trim() && reconciliationVerdicts.has(verdict) &&
+    (!instance.paused || verdict === "abort_run") && (reconcile.side_effect_class !== "process" || evidence.trim()));
 
   const submit = async (action: WorkflowAction) => {
     if (!instance.sequence || busy || !canControl || (action !== "advance" && !reason.trim())) return;
@@ -53,19 +98,15 @@ export function WorkflowInstanceControls({
       request.fingerprint = approval?.fingerprint;
     } else if (action === "retry") {
       request.step_id = retryTarget;
-    } else if (action === "reconcile" && reconcile) {
+    } else if (action === "reconcile") {
+      if (!reconcile || !validReconciliation || !currentReconciliation(workspace, instance)) return;
       request.step_id = node.id;
       request.run_id = reconcile.run_id;
       request.operation_id = reconcile.operation_id;
       request.verdict = verdict;
       request.evidence = evidence.trim() || undefined;
     }
-    setBusy(true);
-    try {
-      await onControl(request);
-    } finally {
-      setBusy(false);
-    }
+    await onControl(request);
   };
 
   return (
@@ -93,10 +134,11 @@ export function WorkflowInstanceControls({
         </ol>
       </details>
       {instance.finish_reason && <p>{instance.finish_reason}</p>}
+      {!reconcileMatches && <p role="alert">原待对账操作与当前工作流步骤或运行无法核对，请刷新后重新核实，不提交对账。</p>}
       {canControl && (
         <fieldset disabled={busy} aria-label="实例操作">
           {canDecide && <p>{approval?.summary || `确认人工门「${node.id}」`}</p>}
-          {reconcile && <p>{reconcile.tool_name} · {reconcile.operation_id}</p>}
+          {reconcile && <p style={{ overflowWrap: "anywhere" }}>工作流 <code>{instance.workflow_id}</code> · 序号 {instance.sequence} · 步骤 <code>{node.id}</code> · 运行 <code>{reconcile.run_id}</code> · 操作 <code>{reconcile.operation_id}</code> · {reconcile.tool_name}（{reconcile.side_effect_class}）</p>}
           <label>操作原因 <input value={reason} onChange={(event) => setReason(event.target.value)} maxLength={256} /></label>
           <div className="wb-wf-history-actions">
             {canDecide && (
@@ -131,7 +173,7 @@ export function WorkflowInstanceControls({
                   </select>
                 </label>
                 <label>对账证据 <input value={evidence} onChange={(event) => setEvidence(event.target.value)} /></label>
-                <button type="button" disabled={!reason.trim() || !verdict || (instance.paused && verdict !== "abort_run") || (reconcile.side_effect_class === "process" && !evidence.trim())} onClick={() => void submit("reconcile")}>提交对账</button>
+                <button type="button" disabled={!validReconciliation} onClick={() => void submit("reconcile")}>提交对账</button>
               </>
             )}
             {instance.paused ? (

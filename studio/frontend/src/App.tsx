@@ -1746,6 +1746,46 @@ export default function App() {
     );
     return instance ? resolveWorkflowExecution(instance) : null;
   }, [runId, workflowInstances]);
+  // 历史尝试只提供归属关系，不能把当前另一尝试的操作当成选中会话的授权。
+  const transcriptWorkflowReconcile = useMemo(() => {
+    const instance = activeWorkflowExecution?.instance;
+    const pending = instance?.pending_reconcile;
+    const step = instance?.steps[instance.resume_index];
+    if (!workspace || !runId || !selected?.waiting_reconcile || finished.has(selected.state) ||
+        selected.operation_liveness === "in_flight" || workflowHistoryError ||
+        !instance || instance.finished || instance.phase === "binding_unconfirmed" ||
+        instance.operation_liveness === "in_flight" || !pending?.operation_id ||
+        pending.run_id !== runId || step?.run_id !== runId ||
+        (pending.side_effect_class !== "workspace" && pending.side_effect_class !== "process")) return false;
+    // 先等原号详情。旧桥可省略事件/工作区摘要；若已返回这些证据，矛盾
+    // 必须失败关闭，而不能借另一轮相同实例的坐标提交。
+    if (!detail || detail.run_id !== runId || finished.has(detail.state) ||
+        detail.summary?.operation_liveness === "in_flight" || detail.summary?.pending_operation === false ||
+        (detail.summary?.workspace_hash && instance.workspace_hash &&
+          detail.summary.workspace_hash !== instance.workspace_hash)) return false;
+    const events = detail.events;
+    if (!events?.length) return true;
+    if (events[0]?.type !== "run_created" ||
+        events.some((event, index) => event.run_id !== runId || event.seq !== index + 1 ||
+          (instance.workspace_hash && event.workspace_hash && event.workspace_hash !== instance.workspace_hash))) return false;
+    const unresolved = new Map<string, { tool_name?: unknown; side_effect_class?: unknown }>();
+    for (const event of events) {
+      const id = event.operation_id;
+      if (event.type === "operation_started") {
+        if (!id || !event.payload || typeof event.payload !== "object" || Array.isArray(event.payload)) return false;
+        const payload = event.payload as { tool_name?: unknown; side_effect_class?: unknown };
+        if (payload.side_effect_class === "none") continue;
+        if ((payload.side_effect_class !== "workspace" && payload.side_effect_class !== "process") || unresolved.size) return false;
+        unresolved.set(id, payload);
+      } else if (["operation_succeeded", "operation_failed", "operation_cancelled", "operation_reconciled"].includes(event.type)) {
+        if (!id) return false;
+        unresolved.delete(id);
+      }
+    }
+    const original = unresolved.get(pending.operation_id);
+    return unresolved.size === 1 && original?.side_effect_class === pending.side_effect_class &&
+      (original.tool_name === undefined || original.tool_name === pending.tool_name);
+  }, [workspace, runId, selected, detail, activeWorkflowExecution, workflowHistoryError]);
   // 保留标识只能拒绝普通操作；无完整来源时不推断状态或授权。
   const parallelV2RunIds = useMemo(() => new Set([...batchRunIds, ...workflowInstances.flatMap(knownParallelV2RunIds)]), [workflowInstances, batchRunIds]);
   const selectedBatchRun = Boolean(runId && batchRunIds.has(runId));
@@ -4984,13 +5024,16 @@ export default function App() {
                         ← 返回父运行 {parentRun}
                       </button>
                     )}
-                    {!selectedParallelV2 && selected?.waiting_reconcile && runId && activeWorkflowExecution && (
+                    {!selectedParallelV2 && transcriptWorkflowReconcile && activeWorkflowExecution && (
                       <WorkflowInstanceControls
                         key={activeWorkflowExecution.instance.pending_reconcile?.operation_id ?? activeWorkflowExecution.instance.workflow_id}
                         workspace={workspace}
                         instance={activeWorkflowExecution.instance}
                         onControl={controlWorkflow}
                       />
+                    )}
+                    {!selectedParallelV2 && selected?.waiting_reconcile && runId && activeWorkflowExecution && !transcriptWorkflowReconcile && (
+                      <p role="status" className="wb-hint">当前会话的原工作流对账操作尚未核实，只查看历史；请重新核对原运行。</p>
                     )}
                     {!selectedParallelV2 && selected?.waiting_reconcile && runId && !activeWorkflowExecution && (
                       <>
