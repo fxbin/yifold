@@ -11,6 +11,8 @@ export interface AttentionItem {
   status: string;
   priority?: string;
   review_revision?: number;
+  /** 仅已创建的精确本机提醒的显示/导航线索，不授予已阅或执行权限。 */
+  reminder_locator?: { mandate_id: string; reminder_id: string };
 }
 
 export interface AttentionView {

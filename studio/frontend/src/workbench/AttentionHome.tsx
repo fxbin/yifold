@@ -10,6 +10,7 @@ import SignalReviewPanel from "./SignalReviewPanel";
 import SignalWatchHistoryPanel from "./SignalWatchHistoryPanel";
 import NativeTodoPanel, {type NativeTodoAttempt} from "./NativeTodoPanel";
 import type {TodoReminderLocator} from "./NativeTodoReminderPanel";
+import {itemID,mandateID} from "./nativeCaptureFields";
 import NativeCalendarPanel, {type NativeCalendarAttempt} from "./NativeCalendarPanel";
 import NativePersonalChatPanel from "./NativePersonalChatPanel";
 import NativePersonalChatContinuePanel from "./NativePersonalChatContinuePanel";
@@ -94,6 +95,13 @@ const labels: Record<string, string> = {
 
 function nativeReminderID(id:string){
   return /^native-todo-reminder-(mandate_[0-9]{1,20}_[A-Za-z0-9_-]{22})$/.exec(id)?.[0]===id?id.slice("native-todo-reminder-".length):undefined;
+}
+function createdReminderPair(row:AttentionItem){
+  const v=row.reminder_locator;
+  if(row.status!=="due"||typeof row.id!=="string"||itemID.exec(row.id)?.[0]!==row.id||!v||typeof v!=="object"||Array.isArray(v)||
+    Object.keys(v).length!==2||!Object.prototype.hasOwnProperty.call(v,"mandate_id")||!Object.prototype.hasOwnProperty.call(v,"reminder_id")||
+    typeof v.mandate_id!=="string"||mandateID.exec(v.mandate_id)?.[0]!==v.mandate_id||v.reminder_id!==row.id||row.id==="item_"+v.mandate_id.slice("mandate_".length))return;
+  return v;
 }
 function sourceCommand(id: string) {
   const local=nativeReminderID(id);if(local)return "在本机提醒授权区手动核对原编号：" + local;
@@ -318,17 +326,25 @@ export default function AttentionHome(props: Props) {
   const nativeWatchHistory = desktop.nativeSignalWatchHistoryAvailable?.() === true;
   const nativePersonalTodos = desktop.nativePersonalTodosAvailable?.() === true;
   const nativeTodoLocator=nativePersonalTodos&&desktop.nativePersonalTodoReminderAvailable?.()===true;
+  const nativeCreatedReminderLocator=nativeTodoLocator&&desktop.nativePersonalTodoReminderAckAvailable?.()===true;
   const locatorBlocked=busy||refreshing||savingReview||todoLocatorBusy;
-  if(reminderLocator&&(!nativeTodoLocator||locatorBlocked))setReminderLocator(undefined);
+  if(reminderLocator&&(!nativeTodoLocator||locatorBlocked||reminderLocator.reminderId!==undefined&&!nativeCreatedReminderLocator))setReminderLocator(undefined);
   const locatorVersion=attentionReadQueue.current.version;
+  function locatorRow(row:AttentionItem,id:string,reminderId?:string):Row{
+    const actionText=reminderId===undefined?"定位原提醒授权":"定位原提醒授权（待已阅核对）";
+    return {...row,actionLabel:actionText+"："+(reminderId??id),actionText,disabled:locatorBlocked,open:()=>{
+      if(!mounted.current||isLocked()||todoLocatorBusyRef.current||busy||refreshing||attentionReadQueue.current.running||attentionReadQueue.current.version!==locatorVersion||
+        desktop.nativePersonalTodosAvailable?.()!==true||desktop.nativePersonalTodoReminderAvailable?.()!==true||reminderId!==undefined&&desktop.nativePersonalTodoReminderAckAvailable?.()!==true)return;
+      setReminderLocator({id,serial:++locatorSerial.current,...(reminderId===undefined?{}:{reminderId})});
+    }};
+  }
   function reminderLocatorRow(row:AttentionItem,status:"due"|"check_host"):Row{
     const id=nativeReminderID(row.id);
-    if(!nativeTodoLocator||row.status!==status||!id)return row;
-    return {...row,actionLabel:"定位原提醒授权："+id,actionText:"定位原提醒授权",disabled:locatorBlocked,open:()=>{
-      if(!mounted.current||isLocked()||todoLocatorBusyRef.current||busy||refreshing||attentionReadQueue.current.running||attentionReadQueue.current.version!==locatorVersion||
-        desktop.nativePersonalTodosAvailable?.()!==true||desktop.nativePersonalTodoReminderAvailable?.()!==true)return;
-      setReminderLocator({id,serial:++locatorSerial.current});
-    }};
+    return nativeTodoLocator&&row.status===status&&id?locatorRow(row,id):row;
+  }
+  function agendaLocatorRow(row:AttentionItem):Row{
+    const pair=createdReminderPair(row);
+    return nativeCreatedReminderLocator&&pair?locatorRow(row,pair.mandate_id,pair.reminder_id):row;
   }
   const nativePersonalChat = desktop.nativePersonalChatAvailable?.() === true;
   const nativePersonalChatContinuation = desktop.nativePersonalChatContinuationAvailable?.() === true;
@@ -435,7 +451,7 @@ export default function AttentionHome(props: Props) {
             </fieldset>
           </div>
           <div>
-            {view && <Section title="今天的安排" rows={view.agenda} empty="本机暂无已录入的今日事项。" />}
+            {view && <Section title="今天的安排" rows={view.agenda.map(agendaLocatorRow)} empty="本机暂无已录入的今日事项。" />}
             {(calendarBusy||typeof desktop.nativePersonalCalendarAvailable==="function"&&desktop.nativePersonalCalendarAvailable())&&<NativeCalendarPanel calendarAttempts={props.calendarAttempts} disabled={props.todoReminderWaitActive===true||props.personalChatActive===true||personalSaving||hasInFlight()} onBusyChange={onCalendarBusyChange} onApplied={onLocalApplied}/>}
             {(nativePersonalTodos||props.todoReminderWaitActive) && <fieldset disabled={!props.todoReminderWaitActive&&(props.personalChatActive===true||personalSaving||hasInFlight()||calendarBusy)} style={{display:"contents"}}>
               <NativeTodoPanel onTodoReminderWaitActiveChange={props.onTodoReminderWaitActiveChange} ackAttempts={props.todoReminderAckAttempts} todoAttempts={props.todoAttempts} onApplied={onLocalApplied}

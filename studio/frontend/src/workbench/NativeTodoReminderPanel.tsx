@@ -7,7 +7,7 @@ import NativeTodoReminderWaitPanel,{exactHistoryKeys,historyEnvelope,historyInst
 
 type Selection={base_digest:string;record:NativeTodoItem};
 type Action="check"|"pause"|"resume"|"revoke";
-export type TodoReminderLocator={id:string;serial:number};
+export type TodoReminderLocator={id:string;serial:number;reminderId?:string};
 type Props={selection?:Selection;disabled?:boolean;onBusyChange:(busy:boolean)=>void;onWaitActiveChange?:(active:boolean)=>void;ackAttempts?:TodoReminderAckAttempts;onApplied?:(source?:"wait")=>void;locator?:TodoReminderLocator;onLocatorConsumed?:(serial:number)=>void;onLocatorHistoryBusy?:(busy:boolean)=>void};
 const actions:Record<Action,string>={check:"本次手动检查逾期",pause:"暂停提醒授权",resume:"恢复提醒授权",revoke:"撤回提醒授权"};
 const states={armed:"已登记",paused:"已暂停",revoked:"已撤回",pending:"结果待核对",created:"曾创建本机提醒",invalidated:"原待办失效"};
@@ -111,6 +111,7 @@ export default function NativeTodoReminderPanel({selection,disabled=false,onBusy
 
   const historyAvailable=desktop.nativePersonalTodoReminderHistoryAvailable?.()===true;
   const historySelection=useRef<NativeTodoReminderHistory["items"][number]>();
+  const agendaExpectation=useRef<{id:string;reminderId:string}>();
   const history=useReminderHistory<NativeTodoReminderHistory["items"][number],NativeTodoReminderHistory>(locked||!historyAvailable,"organizer",()=>desktop.listPersonalTodoReminderHistoryNative(),validReminderHistory);
   const inputRef=useRef<HTMLInputElement>(null),consumedLocator=useRef<number>();
   const historyBusy=useRef(false),historyAlive=useRef(true),historyBusyCallback=useRef(onLocatorHistoryBusy);historyBusyCallback.current=onLocatorHistoryBusy;
@@ -121,13 +122,19 @@ export default function NativeTodoReminderPanel({selection,disabled=false,onBusy
   }
   function chooseMandate(value:string,historyRow?:NativeTodoReminderHistory["items"][number]){
     if(locked||waitOwner.current||waitBusyRef.current||ackBusyRef.current)return;
-    historySelection.current=historyRow;setID(value);setReminder(attempts.current.get(value)??"");clearReview();clearRead();
+    historySelection.current=historyRow;agendaExpectation.current=undefined;setID(value);setReminder(attempts.current.get(value)??"");clearReview();clearRead();
   }
   useLayoutEffect(()=>{
     if(!locator||consumedLocator.current===locator.serial)return;
     consumedLocator.current=locator.serial;
-    if(!locked&&!waitOwner.current&&!waitBusyRef.current&&!ackBusyRef.current&&!historyBusy.current&&mandateID.exec(locator.id)?.[0]===locator.id&&desktop.nativePersonalTodoReminderAvailable?.()===true){
-      chooseMandate(locator.id);setMessage("已定位原提醒授权，仅填写编号；请手动只读核对当前状态。");
+    const originalReminder=locator.reminderId;
+    const pairOK=originalReminder===undefined||typeof originalReminder==="string"&&itemID.exec(originalReminder)?.[0]===originalReminder&&originalReminder!=="item_"+locator.id.slice("mandate_".length)&&ackAvailable;
+    if(!locked&&!waitOwner.current&&!waitBusyRef.current&&!ackBusyRef.current&&!historyBusy.current&&mandateID.exec(locator.id)?.[0]===locator.id&&desktop.nativePersonalTodoReminderAvailable?.()===true&&pairOK){
+      chooseMandate(locator.id);
+      if(originalReminder!==undefined){
+        agendaExpectation.current={id:locator.id,reminderId:originalReminder};
+        setMessage("已定位今日原提醒授权，仅填写编号；请手动核对原授权及对应原提醒，再单独核对已阅。");
+      }else setMessage("已定位原提醒授权，仅填写编号；请手动只读核对当前状态。");
       inputRef.current?.focus();inputRef.current?.scrollIntoView?.({block:"center"});
     }
     // Even a blocked click is consumed; never replay it when an operation settles.
@@ -179,12 +186,15 @@ export default function NativeTodoReminderPanel({selection,disabled=false,onBusy
     }catch{if(op.current(t))setError("登记结果无法核对；保留原编号，只读核对，不会重复登记。");}finally{finish(t);}
   }
   async function read(){
-    if(!mandateID.test(id))return;const t=start();if(t===undefined)return;const original=id,selected=historySelection.current?.mandate_id===id?historySelection.current:undefined;clearReview();clearRead();
+    if(!mandateID.test(id))return;const t=start();if(t===undefined)return;const original=id,selected=historySelection.current?.mandate_id===id?historySelection.current:undefined,expected=agendaExpectation.current?.id===id?agendaExpectation.current:undefined;clearReview();clearRead();
     try{const v=await desktop.readPersonalTodoReminderStatusNative(original);if(!op.current(t))return;if(!viewOK(v,original)||selected&&v.record_id!==undefined&&(v.record_id!==selected.record_id||v.reminder_id!==selected.reminder_id||!dateEqual(v.created_at,selected.created_at)||!dateEqual(v.due_at,selected.due_at)||!dateEqual(v.until,selected.until)))throw Error();
+      // A created Agenda locator is a selected reminder pair, never a route to inspect/control another armed authorization.
+      if(expected&&(v.reminder_id!==undefined&&v.reminder_id!==expected.reminderId||v.status==="checked"&&(v.state!=="created"||v.phase!=="created"||v.reminder_id!==expected.reminderId)))throw Error();
       const prior=attempts.current.get(original);if(prior&&v.reminder_id&&v.reminder_id!==prior)throw Error();
       if(v.reminder_id)setReminder(v.reminder_id);else setReminder(prior??"");setSnapshot(v);
       if(v.status==="not_found")setMessage("未找到原授权编号；不会自动重建或执行。");
       if(v.status==="unconfirmed")setMessage("原授权结果未确认；不能再次检查或控制。");
+      if(expected&&v.status==="checked"&&v.state==="created"&&v.reminder_observation!=="found")setMessage("原授权曾创建提醒，但当前原提醒存在性未核实；此定位不能标记已阅，请手动重新核对。");
     }catch{if(op.current(t))setError("无法核对原提醒授权；不能判断为已存在或不存在。");}finally{finish(t);}
   }
   function allowed(v:NativeTodoReminderView,a:Action){return can(v,a)&&!actionAttempts.current.has(v.mandate_id+":"+v.revision);}
@@ -202,7 +212,8 @@ export default function NativeTodoReminderPanel({selection,disabled=false,onBusy
       }
     }catch{if(op.current(t))setError("本次操作结果无法核对；保留原编号，只读核对，不会重试。");}finally{finish(t);}
   }
-  const shown=receipt??snapshot;
+  const shown=receipt??snapshot,agenda=agendaExpectation.current?.id===id?agendaExpectation.current:undefined;
+  const ackPairOK=!agenda||!!shown&&shown.mandate_id===agenda.id&&shown.reminder_id===agenda.reminderId&&shown.reminder_observation==="found";
   return <section className="ah-signal-evidence" aria-label="待办逾期本机提醒" style={{overflowWrap:"anywhere",minWidth:0}}>
     <h4>待办逾期本机提醒</h4><p>{waitAvailable?"仅明确手动检查或限时前台等候，未开启后台。":"本批仅手动检查，未开启后台。"}有限授权仅允许在原待办逾期且仍未完成时创建一条本机提醒，不发送外部通知，也不执行工作任务。</p>
     {selection&&<><p>已选择原待办：{selection.record.text}<br/>{selection.record.id}<br/>原截止：{selection.record.due_at}</p>
@@ -225,16 +236,17 @@ export default function NativeTodoReminderPanel({selection,disabled=false,onBusy
     </section>}
     <label className="ah-signal-field">原逾期提醒授权编号<input ref={inputRef} value={id} disabled={locked} onChange={e=>chooseMandate(e.target.value)}/></label>
     <button type="button" disabled={locked||!mandateID.test(id)} onClick={()=>void read()}>只读核对原提醒授权</button>
+    {agenda&&<p>今日原提醒编号：{agenda.reminderId}（仅定位，仍需核对）</p>}
     {reminder&&<p>原提醒编号：{reminder}</p>}{op.busy&&<p role="status">正在核对原提醒授权…</p>}{error&&<p role="alert">{error}</p>}{message&&<p role="status">{message}</p>}
     {shown&&<Snapshot v={shown}/>}
     {snapshot?.state==="created"&&<p>这是历史已创建状态；即使当前找不到原提醒，也不会再次创建。</p>}
     {snapshot?.state==="pending"&&<p>原检查结果仍未确认；不能再次检查或控制。</p>}
-    {(ackAvailable||ackBusy)&&shown?.status==="checked"&&shown.state==="created"&&<NativeTodoReminderAckPanel key={shown.mandate_id+":"+shown.reminder_id+":"+shown.reminder_created_at} original={shown} disabled={disabled||op.busy||waitActive||waitBusy} attempts={ackLedger} onBusyChange={changeAckBusy} parseTime={instant} onApplied={onApplied}/>}
+    {(ackAvailable||ackBusy)&&ackPairOK&&shown?.status==="checked"&&shown.state==="created"&&<NativeTodoReminderAckPanel key={shown.mandate_id+":"+shown.reminder_id+":"+shown.reminder_created_at} original={shown} disabled={disabled||op.busy||waitActive||waitBusy} attempts={ackLedger} onBusyChange={changeAckBusy} parseTime={instant} onApplied={onApplied}/>}
 
-    {snapshot?.status==="checked"&&snapshot.state&&<div className="ah-signal-fields">{(Object.keys(actions) as Action[]).map(a=><button key={a} type="button" disabled={locked||!allowed(snapshot,a)} onClick={()=>{setPlan(undefined);setConsent(false);setAction(a);setError("");}}>{actions[a]}</button>)}</div>}
+    {!agenda&&snapshot?.status==="checked"&&snapshot.state&&<div className="ah-signal-fields">{(Object.keys(actions) as Action[]).map(a=><button key={a} type="button" disabled={locked||!allowed(snapshot,a)} onClick={()=>{setPlan(undefined);setConsent(false);setAction(a);setError("");}}>{actions[a]}</button>)}</div>}
     {snapshot&&action&&<div className="ah-signal-confirm"><h4>请确认：{actions[action]}</h4><p>原授权 {snapshot.mandate_id} · 原修订 {snapshot.revision}。{action==="check"?"只在当前逾期且原待办未完成时创建至多一条本机提醒，不重试。":"仅改变本机授权状态，不触发检查、创建提醒或改变原期限。"}</p>
       <button type="button" disabled={locked||!allowed(snapshot,action)} onClick={()=>void confirmAction()}>确认{actions[action]}（仅本机）</button><button type="button" disabled={locked} onClick={()=>setAction(undefined)}>取消本次提醒操作</button></div>}
     {receipt&&<p>后续操作须手动核对原编号与最新修订。</p>}
-    {(waitAvailable||waitActive||waitBusy)&&<NativeTodoReminderWaitPanel sourceMandateID={id} snapshot={snapshot&&!actionAttempts.current.has(snapshot.mandate_id+":"+snapshot.revision)?snapshot:undefined} disabled={disabled||op.busy||ackBusy} onActiveChange={changeWaitActive} onBusyChange={changeWaitBusy} onAttempt={waitAttempt} onNoAttempt={waitNoAttempt} parseTime={instant} validReminder={viewOK} onApplied={onApplied}/>}
+    {(waitAvailable||waitActive||waitBusy)&&<NativeTodoReminderWaitPanel sourceMandateID={id} snapshot={!agenda&&snapshot&&!actionAttempts.current.has(snapshot.mandate_id+":"+snapshot.revision)?snapshot:undefined} disabled={disabled||op.busy||ackBusy} onActiveChange={changeWaitActive} onBusyChange={changeWaitBusy} onAttempt={waitAttempt} onNoAttempt={waitNoAttempt} parseTime={instant} validReminder={viewOK} onApplied={onApplied}/>}
   </section>;
 }

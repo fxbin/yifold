@@ -18,14 +18,22 @@ import (
 	"github.com/fxbin/yifold/internal/contract"
 )
 
+// AttentionReminderLocator 只关联经核验的原已创建、仍开放的本机提醒。
+// 它不是已阅授权、可执行证明、现场运行状态或原待办的完成记录。
+type AttentionReminderLocator struct {
+	MandateID  string `json:"mandate_id"`
+	ReminderID string `json:"reminder_id"`
+}
+
 // AttentionItem 只保存展示文本、来源编号和状态。引用不能启动任务。
 type AttentionItem struct {
-	ID             string `json:"id"`
-	Title          string `json:"title"`
-	Detail         string `json:"detail"`
-	Status         string `json:"status"`
-	Priority       string `json:"priority,omitempty"`        // later 仅调整展示优先级，不改变待核对状态。
-	ReviewRevision uint64 `json:"review_revision,omitempty"` // 仅用于打开当前有效的公开信号核对。
+	ID              string                    `json:"id"`
+	Title           string                    `json:"title"`
+	Detail          string                    `json:"detail"`
+	Status          string                    `json:"status"`
+	Priority        string                    `json:"priority,omitempty"`         // later 仅调整展示优先级，不改变待核对状态。
+	ReviewRevision  uint64                    `json:"review_revision,omitempty"`  // 仅用于打开当前有效的公开信号核对。
+	ReminderLocator *AttentionReminderLocator `json:"reminder_locator,omitempty"` // 仅用于原编号定位，仍需手动冷读。
 }
 
 // AttentionView 缺失来源单列，避免空列表被解释为全部完成。
@@ -41,6 +49,14 @@ type AttentionView struct {
 // Attention 只读默认角色的今日事项和有效机会。单份损坏不遮蔽其他来源。
 func (service Service) Attention(ctx context.Context, state string) (AttentionView, error) {
 	v := AttentionView{Agenda: []AttentionItem{}, Mandates: []AttentionItem{}, Opportunities: []AttentionItem{}, Issues: []AttentionItem{}, Gaps: []string{}}
+	// Capture the existing root before the Agenda sample. This is only an
+	// additional identity check for optional created-reminder locators; a
+	// failure must not turn the old Attention result into another read policy.
+	briefRoot, _ := assistantRoot(state)
+	var briefRootInfo os.FileInfo
+	if briefRoot != "" {
+		briefRootInfo, _ = os.Lstat(briefRoot)
+	}
 	b, err := service.Brief(ctx, BriefScope{StateDir: state, Sources: []contract.AgentCapability{contract.CapabilityCalendar, contract.CapabilityReminder, contract.CapabilityTodo}})
 	if err != nil {
 		return v, err
@@ -129,6 +145,18 @@ func (service Service) Attention(ctx context.Context, state string) (AttentionVi
 	if err = attentionNativeTodoReminders(ctx, state, dir, reminderRootInfo, b.At, reminders, &v); err != nil {
 		return v, err
 	}
+	createdRootInfo := briefRootInfo
+	if briefRoot != dir || briefRootInfo == nil || reminderRootInfo == nil || !briefRootInfo.IsDir() ||
+		!os.SameFile(briefRootInfo, reminderRootInfo) {
+		createdRootInfo = nil
+	}
+	createdLocators, locatorGap, err := attentionCreatedNativeReminderLocators(ctx, state, dir, createdRootInfo, b.At, reminders, b.Items)
+	if err != nil {
+		return v, err
+	}
+	if attentionApplyCreatedReminderLocators(&v, b.Items, createdLocators) || locatorGap {
+		nativeTodoReminderAttentionGap(&v, "本机已创建提醒的原授权暂无法完整核对")
+	}
 	var studies, followups []os.DirEntry
 	for _, e := range entries {
 		if err = ctx.Err(); err != nil {
@@ -178,6 +206,48 @@ func (service Service) Attention(ctx context.Context, state string) (AttentionVi
 		return v, err
 	}
 	return v, ctx.Err()
+}
+
+// attentionApplyCreatedReminderLocators only annotates the existing Agenda
+// row corresponding to the exact original reminder item in Brief. It does
+// not parse titles or move IDs/statuses, nor attach to other categories
+// even if an independently created item happens to have the same ID.
+func attentionApplyCreatedReminderLocators(v *AttentionView, items []personal.Commitment, locators map[string]AttentionReminderLocator) (gap bool) {
+	if len(locators) == 0 {
+		return false
+	}
+	if v == nil || len(v.Agenda) != len(items) || len(locators) > nativeTodoReminderAttentionLimit {
+		return true
+	}
+	itemCounts, mandateCounts := map[string]int{}, map[string]int{}
+	for _, item := range items {
+		itemCounts[item.ID]++
+	}
+	for _, locator := range locators {
+		mandateCounts[locator.MandateID]++
+	}
+	used := map[string]bool{}
+	for i, item := range items {
+		if item.Category != contract.CapabilityReminder {
+			continue
+		}
+		locator, ok := locators[item.ID]
+		if !ok {
+			continue
+		}
+		row := &v.Agenda[i]
+		if item.Status != "due" || item.Closed != nil || item.Validate() != nil || len(item.Conflicts) != 0 ||
+			!personal.ValidMandateID(locator.MandateID) || !decisionRecordID.MatchString(locator.ReminderID) ||
+			locator.ReminderID != item.ID || itemCounts[item.ID] != 1 || mandateCounts[locator.MandateID] != 1 ||
+			row.ID != item.ID || row.Status != "due" || row.Title != item.Text {
+			gap = true
+			continue
+		}
+		frozen := locator
+		row.ReminderLocator = &frozen
+		used[item.ID] = true
+	}
+	return gap || len(used) != len(locators)
 }
 
 // 跟进回执独立于委托当前状态；ack 或 revoke 都不能消除未结算写入。
