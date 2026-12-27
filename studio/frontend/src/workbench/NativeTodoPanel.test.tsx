@@ -62,7 +62,7 @@ describe("手工本机待办",()=>{
     render(<NativeTodoPanel/>);await read();fireEvent.click(completeBtn(openID));await screen.findByText("请核对这条原待办");
     expect(desktop.previewPersonalTodoCompleteNative).toHaveBeenCalledWith({base_digest:base,record_id:openID});expect(desktop.confirmPersonalTodoCompleteNative).not.toHaveBeenCalled();
     fireEvent.click(btn("确认标记完成"));await screen.findByText("原待办已标记完成");expect(desktop.confirmPersonalTodoCompleteNative).toHaveBeenCalledWith({base_digest:base,record_id:openID,reviewed_at:complete.reviewed_at,valid_until:complete.valid_until,review_digest:proof});
-    expect(screen.getByText("实际完成标记时间")).toBeVisible();expect(desktop.listPersonalTodosNative).toHaveBeenCalledTimes(1);expect(desktop.readPersonalTodoStatusNative).not.toHaveBeenCalled();
+    expect(within(screen.getByLabelText("本机待办成功回执")).getByText(/实际完成标记时间/)).toBeVisible();expect(desktop.listPersonalTodosNative).toHaveBeenCalledTimes(1);expect(desktop.readPersonalTodoStatusNative).not.toHaveBeenCalled();
   });
   it("不安全的旧原文不显示但可明确按原编号完成",async()=>{
     complete={...complete,record:hidden};render(<NativeTodoPanel/>);await read();fireEvent.click(completeBtn(hiddenID));await screen.findByText("请核对这条原待办");
@@ -143,5 +143,35 @@ describe("待办应用会话未知回执账本",()=>{
   });
   it("五分钟proof精确到纳秒，不能把偏移1ns的确认窗口视为有效",async()=>{
     add.valid_until=add.valid_until!.replace(/(\d{3})Z$/,"$1001Z");render(<NativeTodoPanel/>);await read();fill();fireEvent.click(btn("预览新增待办"));expect(await screen.findByRole("alert")).toHaveTextContent("预览无法核对");expect(desktop.confirmPersonalTodoAddNative).not.toHaveBeenCalled();
+  });
+});
+
+describe("成功回执派生本机待办快照",()=>{
+  it("精确applied新增后直接可用新行，并以新base预览后续完成，不重复读取",async()=>{
+    open.due_at="2027-02-03T00:00:00Z";render(<NativeTodoPanel/>);await read();fill();await prep();fireEvent.click(btn("确认新增待办"));await screen.findByText("本机待办已新增");
+    expect(completeBtn(newID)).toBeEnabled();expect(completeBtn(openID)).toBeEnabled();expect(completeBtn(hiddenID)).toBeEnabled();expect(screen.getAllByRole("button",{name:/预览完成待办：/}).map(b=>b.getAttribute("aria-label"))).toEqual(["预览完成待办："+openID,"预览完成待办："+newID,"预览完成待办："+hiddenID]);expect(desktop.listPersonalTodosNative).toHaveBeenCalledTimes(1);
+    vi.mocked(desktop.previewPersonalTodoCompleteNative).mockResolvedValueOnce({base_digest:newBase,status:"reviewable",record:add.candidate!,reviewed_at:iso(now-500),valid_until:iso(now-500+300000),review_digest:sha("d")});
+    fireEvent.click(completeBtn(newID));await screen.findByText("请核对这条原待办");expect(desktop.previewPersonalTodoCompleteNative).toHaveBeenCalledWith({base_digest:newBase,record_id:newID});expect(desktop.listPersonalTodosNative).toHaveBeenCalledTimes(1);expect(desktop.readPersonalTodoStatusNative).not.toHaveBeenCalled();
+  });
+  it("新回执快照非实时；下一次新base预览若拒绝则清除旧快照，不误写或自动读",async()=>{
+    render(<NativeTodoPanel/>);await read();fill();await prep();fireEvent.click(btn("确认新增待办"));await screen.findByText("本机待办已新增");
+    expect(screen.getByText("依上次完整读取与本次成功回执显示的本机快照，并非实时；可手动重新读取。")).toBeVisible();
+    vi.mocked(desktop.previewPersonalTodoCompleteNative).mockRejectedValueOnce(Error());fireEvent.click(completeBtn(newID));expect(await screen.findByRole("alert")).toHaveTextContent("预览无法核对");
+    expect(desktop.previewPersonalTodoCompleteNative).toHaveBeenCalledWith({base_digest:newBase,record_id:newID});expect(screen.queryByRole("button",{name:"预览完成待办："+newID})).toBeNull();expect(desktop.listPersonalTodosNative).toHaveBeenCalledTimes(1);expect(desktop.confirmPersonalTodoCompleteNative).not.toHaveBeenCalled();
+  });
+  it("旧行原先观察为不可完成，不因回执合并时钟推进而推断新权限",async()=>{
+    open.created_at=iso(now+1000);open.can_complete=false;render(<NativeTodoPanel/>);await read();expect(completeBtn(openID)).toBeDisabled();fill();await prep();
+    const clock=vi.spyOn(Date,"now").mockReturnValue(now+2000);try{fireEvent.click(btn("确认新增待办"));await screen.findByText("本机待办已新增");expect(completeBtn(openID)).toBeDisabled();expect(desktop.listPersonalTodosNative).toHaveBeenCalledTimes(1);}finally{clock.mockRestore();}
+  });
+  it("成功回执但旧完整清单无法安全派生时保留成功状态、不给旧版本继续操作",async()=>{
+    const rows=Array.from({length:256},(_,i)=>({...open,id:"item_"+(i+10)+"_"+"x".repeat(22)}));list={base_digest:base,status:"checked",items:rows};
+    render(<NativeTodoPanel/>);await read();fill();await prep();fireEvent.click(btn("确认新增待办"));await screen.findByText("本机待办已新增");
+    expect(screen.getByText(/未能安全形成完整清单/)).toBeVisible();expect(screen.queryByLabelText("待办内容")).toBeNull();expect(desktop.listPersonalTodosNative).toHaveBeenCalledTimes(1);
+  });
+  it("精确完成回执局部移至已完成历史，保留其他行；新base下一次新增预览，不自动读",async()=>{
+    render(<NativeTodoPanel/>);await read();fireEvent.click(completeBtn(openID));await screen.findByText("请核对这条原待办");fireEvent.click(btn("确认标记完成"));await screen.findByText("原待办已标记完成");
+    expect(screen.queryByRole("button",{name:"预览完成待办："+openID})).toBeNull();expect(completeBtn(hiddenID)).toBeEnabled();expect(screen.getByText("已完成历史（2）")).toBeVisible();
+    expect(desktop.listPersonalTodosNative).toHaveBeenCalledTimes(1);fill();vi.mocked(desktop.previewPersonalTodoAddNative).mockResolvedValueOnce({...add,base_digest:newBase});fireEvent.click(btn("预览新增待办"));await screen.findByText("请核对新增待办");
+    expect(desktop.previewPersonalTodoAddNative).toHaveBeenCalledWith({base_digest:newBase,text,due_at:utc});expect(desktop.listPersonalTodosNative).toHaveBeenCalledTimes(1);
   });
 });

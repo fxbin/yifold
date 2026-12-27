@@ -2,6 +2,7 @@ import {useEffect,useRef,useState} from "react";
 import {desktop} from "../desktop/client";
 import type {NativeCalendarList,NativeCalendarItem,NativeCalendarAddRequest,NativeCalendarAddPreview,NativeCalendarCancelRequest,NativeCalendarCancelPreview,NativeCalendarChangeReceipt,NativeCalendarStatusView} from "../desktop/types";
 import {digest,itemID,line,usePanelOperation} from "./nativeCaptureFields";
+import {projectCalendarReceipt} from "./nativeReceiptProjection";
 
 type CalendarIdentity=Pick<NativeCalendarItem,"id"|"text"|"created_at"|"start_at"|"end_at"|"displayable">;
 export type NativeCalendarAttempt={action:"add"|"cancel";state:"pending"|"closed";identity:CalendarIdentity};
@@ -89,6 +90,7 @@ function CalendarRecord({v}:{v:NativeCalendarItem}){
 export default function NativeCalendarPanel({calendarAttempts,disabled=false,onBusyChange}:Props={}){
   const ownAttempts=useRef<Map<string,NativeCalendarAttempt>>(new Map()),attempts=calendarAttempts??ownAttempts.current,op=usePanelOperation();
   const [list,setList]=useState<NativeCalendarList>(),[text,setText]=useState(""),[startAt,setStartAt]=useState(""),[endAt,setEndAt]=useState(""),[review,setReview]=useState<Review>(),[consent,setConsent]=useState(false),[existing,setExisting]=useState<NativeCalendarItem>(),[receipt,setReceipt]=useState<NativeCalendarChangeReceipt>(),[error,setError]=useState(""),[coldID,setColdID]=useState(""),[coldResult,setColdResult]=useState<NativeCalendarStatusView>(),[clock,setClock]=useState(0),[pendingPage,setPendingPage]=useState(0);
+  const [projectedBase,setProjectedBase]=useState<string>();
   const locked=disabled||op.busy;
   const deadline=Date.parse(review?.p.valid_until??"");
   useEffect(()=>{if(deadline>Date.now()){const timer=setTimeout(()=>setClock(c=>c+1),Math.min(2147483647,Math.max(1,deadline-Date.now()+1)));return()=>clearTimeout(timer);}},[deadline,clock]);
@@ -97,7 +99,7 @@ export default function NativeCalendarPanel({calendarAttempts,disabled=false,onB
   function reset(){setReview(undefined);setConsent(false);setExisting(undefined);setReceipt(undefined);setError("");}
   function chooseCold(id:string){if(locked)return;setColdID(id);setColdResult(undefined);setReview(undefined);setConsent(false);setError("");}
   async function read(){
-    const t=begin();if(t===undefined)return;reset();setList(undefined);setColdResult(undefined);
+    const t=begin();if(t===undefined)return;reset();setList(undefined);setProjectedBase(undefined);setColdResult(undefined);
     try{const v=await desktop.listPersonalCalendarNative();if(!op.current(t))return;if(!validList(v))throw Error();setList(v);}
     catch{if(op.current(t))setError("本机日程列表无法核对；不能视为没有日程。");}finally{finish(t);}
   }
@@ -131,19 +133,21 @@ export default function NativeCalendarPanel({calendarAttempts,disabled=false,onB
     const f=review;if(!f||!consent||!list||f.q.base_digest!==list.base_digest||at(f.p.valid_until)!<=now())return;
     const old=list.items.find(i=>i.id===f.row.id);
     if(f.kind==="add"?pendingAdd()||!availableCapacity()||attempts.has(f.row.id)||!addMatch(f.p,f.q,list):!old||!canCancel(old)||!cancelMatch(f.p,f.q,old))return;
-    const t=begin();if(t===undefined)return;attempts.set(f.row.id,{action:f.kind,state:"pending",identity:identity(f.row)});reset();setList(undefined);setColdID(f.row.id);setColdResult(undefined);
+    const before=list,t=begin();if(t===undefined)return;attempts.set(f.row.id,{action:f.kind,state:"pending",identity:identity(f.row)});reset();setList(undefined);setProjectedBase(undefined);setColdID(f.row.id);setColdResult(undefined);
     try{const r=f.kind==="add"?await desktop.confirmPersonalCalendarAddNative({...f.q,record_id:f.p.record_id,created_at:f.p.created_at!,valid_until:f.p.valid_until!,review_digest:f.p.review_digest!,allow_local_calendar:true}):await desktop.confirmPersonalCalendarCancelNative({...f.q,reviewed_at:f.p.reviewed_at!,valid_until:f.p.valid_until!,review_digest:f.p.review_digest!,allow_local_calendar:true});
       if(!op.current(t))return;
       if(!r||r.action!==f.kind||r.record_id!==f.row.id||r.base_digest!==f.q.base_digest||r.review_digest!==f.p.review_digest)throw Error();
       if(r.status==="unconfirmed"&&exact(r,["action","record_id","base_digest","review_digest","status"])){setError("本次写入结果尚未确认；只读核对原日程编号，不会重复确认。");return;}
       if(!receiptMatch(r,f))throw Error();attempts.set(f.row.id,{action:f.kind,state:"closed",identity:identity(f.row)});setReceipt(r);
+      // A verified applied receipt is settled even if the optional display projection is unsafe.
+      const projected=projectCalendarReceipt(before,r);if(projected&&validList(projected)){setList(projected);setProjectedBase(projected.base_digest);}
       if(f.kind==="add"){setText("");setStartAt("");setEndAt("");}
     }catch{if(op.current(t))setError("本次日程写入结果无法核对；保留原编号，只读核对，不会重复确认。");}
     finally{finish(t);}
   }
   async function cold(){
     if(!itemID.test(coldID))return;
-    const t=begin();if(t===undefined)return;const original=coldID;reset();setColdResult(undefined);setList(undefined);
+    const t=begin();if(t===undefined)return;const original=coldID;reset();setColdResult(undefined);setList(undefined);setProjectedBase(undefined);
     try{const v=await desktop.readPersonalCalendarStatusNative(original);if(!op.current(t))return;
       if(!v||v.record_id!==original)throw Error();
       if(v.status==="found"){
@@ -166,7 +170,7 @@ export default function NativeCalendarPanel({calendarAttempts,disabled=false,onB
     <h3>本机手工日程</h3><p>固定本机日程整理助手的日程记录。明确新增或取消；取消只记录本机实际取消时间，保留原编号和历史。不自动调度、创建提醒、调用模型或同步外部日历。</p>
     <button type="button" disabled={locked} onClick={()=>void read()}>{list?"重新读取本机日程":"读取本机日程"}</button>
     {op.busy&&<p role="status">正在核对本机日程…</p>}{error&&<p role="alert">{error}</p>}
-    {list&&<><p>{list.status==="missing"?"本机日程清单尚未创建。":"本机日程已核对。"} 未取消 {open.length} 条；已取消 {cancelled.length} 条。</p>
+    {list&&<><p>{list.status==="missing"?"本机日程清单尚未创建。":projectedBase===list.base_digest?"日程清单依据已核写入回执更新（不是实时读取）。":"本机日程已核对。"} 未取消 {open.length} 条；已取消 {cancelled.length} 条。</p>
       <h4>未取消日程</h4>{open.length?open.map(row=><div key={row.id} className="ah-signal-evidence"><CalendarRecord v={row}/><button type="button" aria-label={"预览取消日程："+row.id} disabled={locked||!canCancel(row)} onClick={()=>void previewCancel(row)}>预览取消日程</button></div>):<p>当前无未取消日程。</p>}
       <details><summary>已取消历史（{cancelled.length}）</summary>{cancelled.map(row=><CalendarRecord key={row.id} v={row}/>)}</details>
       <h4>手工新增日程</h4><label className="ah-signal-field">日程内容<input value={text} disabled={locked} onChange={e=>{reset();setText(e.target.value);}}/></label>
@@ -186,7 +190,7 @@ export default function NativeCalendarPanel({calendarAttempts,disabled=false,onB
       <label style={{display:"flex",alignItems:"flex-start",gap:8}}><input type="checkbox" checked={consent} disabled={locked} onChange={e=>setConsent(e.target.checked)}/>{review.kind==="add"?"同意仅新增这条本机日程":"同意仅取消这条原本机日程"}</label>
       <button type="button" disabled={locked||!consent||at(review.p.valid_until)!<=now()} onClick={()=>void confirm()}>{review.kind==="add"?"确认新增日程":"确认取消日程"}</button><button type="button" disabled={locked} onClick={reset}>取消本次日程预览</button>
     </div>}
-    {receipt?.record&&<div className="ah-signal-confirm"><h4>{receipt.action==="add"?"本机日程已新增":"原本机日程已取消"}</h4><CalendarRecord v={receipt.record}/><p>日程清单版本已更新，请手动重新读取；没有触发提醒或同步外部日历。</p></div>}
+    {receipt?.record&&<div className="ah-signal-confirm"><h4>{receipt.action==="add"?"本机日程已新增":"原本机日程已取消"}</h4><CalendarRecord v={receipt.record}/><p>{list&&projectedBase===list.base_digest?"当前清单由本次已核对回执更新，并非实时读取；可继续明确操作，或手动重新读取。":"日程已应用，当前清单未能安全更新，请手动重新读取。"}没有触发提醒或同步外部日历。</p></div>}
     {unresolved.length>0&&<div><h4>原日程写入待核对</h4><p>本应用会话保留原编号与必要核对信息；选择仅填写原编号，不自动读取或重试。</p>{unresolved.slice(page*24,(page+1)*24).map(([id,v])=><div key={id}><p>{id} · {v.action==="add"?"新增":"取消"}结果待核对</p><button type="button" aria-label={"选择待核对原日程编号："+id} disabled={locked} onClick={()=>chooseCold(id)}>选择原日程编号</button></div>)}{pageCount>1&&<><p>共 {unresolved.length} 条待核对，当前第 {page+1} / {pageCount} 页。</p><button type="button" disabled={locked||page===0} onClick={()=>setPendingPage(page-1)}>上一页待核对日程</button><button type="button" disabled={locked||page>=pageCount-1} onClick={()=>setPendingPage(page+1)}>下一页待核对日程</button></>}</div>}
     <label className="ah-signal-field">原日程编号（只读核对）<input value={coldID} disabled={locked} onChange={e=>chooseCold(e.target.value)}/></label>
     <button type="button" disabled={locked||!itemID.test(coldID)} onClick={()=>void cold()}>只读核对原日程</button>

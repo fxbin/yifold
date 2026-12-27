@@ -3,6 +3,7 @@ import {desktop} from "../desktop/client";
 import type {NativeTodoList,NativeTodoItem,NativeTodoAddRequest,NativeTodoAddPreview,NativeTodoCompleteRequest,NativeTodoCompletePreview,NativeTodoChangeReceipt,NativeTodoStatusView} from "../desktop/types";
 import {digest,itemID,line,usePanelOperation} from "./nativeCaptureFields";
 import NativeTodoReminderPanel from "./NativeTodoReminderPanel";
+import {projectTodoReceipt} from "./nativeReceiptProjection";
 
 const at=(v:unknown)=>typeof v==="string"?Date.parse(v):NaN;
 type TodoIdentity=Pick<NativeTodoItem,"id"|"text"|"created_at"|"due_at"|"displayable"|"identity_digest">;
@@ -84,13 +85,13 @@ export default function NativeTodoPanel({onTodoReminderWaitActiveChange,ackAttem
   function onWaitActiveChange(active:boolean){waitActiveRef.current=active;setWaitActive(active);onTodoReminderWaitActiveChange?.(active);}
   const reminderAvailable=desktop.nativePersonalTodoReminderAvailable?.()===true;
   const blocked=op.busy||reminderBusy||waitActive;
-  const [list,setList]=useState<NativeTodoList>(),[text,setText]=useState(""),[due,setDue]=useState(""),[review,setReview]=useState<Review>(),[existing,setExisting]=useState<NativeTodoItem>(),
+  const [list,setList]=useState<NativeTodoList>(),[listProjected,setListProjected]=useState(false),[text,setText]=useState(""),[due,setDue]=useState(""),[review,setReview]=useState<Review>(),[existing,setExisting]=useState<NativeTodoItem>(),
     [receipt,setReceipt]=useState<NativeTodoChangeReceipt>(),[error,setError]=useState(""),[coldID,setColdID]=useState(""),[coldResult,setColdResult]=useState<NativeTodoStatusView>(),[clock,setClock]=useState(0),[pendingPage,setPendingPage]=useState(0);
   const deadline=at(review?.p.valid_until);
   useEffect(()=>{if(deadline>Date.now()){const timer=setTimeout(()=>setClock(c=>c+1),Math.min(2147483647,Math.max(1,deadline-Date.now()+1)));return()=>clearTimeout(timer);}},[deadline,clock]);
   function reset(){setReminderRow(undefined);setReview(undefined);setExisting(undefined);setReceipt(undefined);setError("");}
   async function read(){
-    if(waitActiveRef.current||reminderBusyRef.current)return;const token=op.start();if(token===undefined)return;reset();setList(undefined);setColdResult(undefined);
+    if(waitActiveRef.current||reminderBusyRef.current)return;const token=op.start();if(token===undefined)return;reset();setList(undefined);setListProjected(false);setColdResult(undefined);
     try{
       const v=await desktop.listPersonalTodosNative();if(!op.current(token))return;
       if(!validList(v))throw new Error();setList(v);
@@ -131,9 +132,9 @@ export default function NativeTodoPanel({onTodoReminderWaitActiveChange,ackAttem
   }
   async function confirm(){
     if(waitActiveRef.current||reminderBusyRef.current)return;const f=review;if(!f||!list||f.q.base_digest!==list.base_digest||instant(f.p.valid_until)!<=nsNow())return;
-    const original=list.items.find(r=>r.id===f.candidate.id);
+    const before=list,original=before.items.find(r=>r.id===f.candidate.id);
     if(f.kind==="add"?pendingAdd()||!availableCapacity()||attempts.has(f.candidate.id)||!addMatch(f.p,f.q,list):!original||!canComplete(original)||!completeMatch(f.p,f.q,original))return;
-    const token=op.start();if(token===undefined)return;attempts.set(f.candidate.id,{action:f.kind,state:"pending",identity:identity(f.candidate)});reset();setList(undefined);setColdID(f.candidate.id);setColdResult(undefined);
+    const token=op.start();if(token===undefined)return;attempts.set(f.candidate.id,{action:f.kind,state:"pending",identity:identity(f.candidate)});reset();setList(undefined);setListProjected(false);setColdID(f.candidate.id);setColdResult(undefined);
     try{
       const r=f.kind==="add"?await desktop.confirmPersonalTodoAddNative({...f.q,record_id:f.p.record_id,created_at:f.p.created_at!,valid_until:f.p.valid_until!,review_digest:f.p.review_digest!}):
         await desktop.confirmPersonalTodoCompleteNative({...f.q,reviewed_at:f.p.reviewed_at!,valid_until:f.p.valid_until!,review_digest:f.p.review_digest!});
@@ -143,12 +144,15 @@ export default function NativeTodoPanel({onTodoReminderWaitActiveChange,ackAttem
         if(r.new_digest!==undefined||r.record!==undefined)throw new Error();
         setError("本次写入结果尚未确认。请只读核对原待办编号，不要重复提交。");return;
       }
-      if(!receiptMatch(r,f))throw new Error();attempts.set(f.candidate.id,{action:f.kind,state:"closed",identity:identity(f.candidate)});setReceipt(r);if(f.kind==="add"){setText("");setDue("");}
+      if(!receiptMatch(r,f))throw new Error();attempts.set(f.candidate.id,{action:f.kind,state:"closed",identity:identity(f.candidate)});setReceipt(r);
+      // 已核对成功回执独立于是否能安全恢复完整清单快照。
+      try{const projected=projectTodoReceipt(before,r);if(projected&&validList(projected)){setList(projected);setListProjected(true);}}catch{/* 保留已成功回执，手动重新读取完整清单。 */}
+      if(f.kind==="add"){setText("");setDue("");}
     }catch{if(op.current(token))setError("本次写入结果无法核对，不能判断是否已保存。请只读核对原待办编号，不会重试。");}
     finally{op.finish(token);}
   }
   async function cold(){
-    if(waitActiveRef.current||reminderBusyRef.current||!itemID.test(coldID))return;const original=coldID;setReminderRow(undefined);const token=op.start();if(token===undefined)return;setColdResult(undefined);setReview(undefined);setList(undefined);setError("");
+    if(waitActiveRef.current||reminderBusyRef.current||!itemID.test(coldID))return;const original=coldID;setReminderRow(undefined);const token=op.start();if(token===undefined)return;setColdResult(undefined);setReview(undefined);setList(undefined);setListProjected(false);setError("");
     try{
       const v=await desktop.readPersonalTodoStatusNative(original);if(!op.current(token))return;
       if(!v||v.record_id!==original)throw new Error();
@@ -173,7 +177,7 @@ export default function NativeTodoPanel({onTodoReminderWaitActiveChange,ackAttem
     <h3>本机手工待办</h3><p>固定本机日程整理助手的待办清单；明确新增或标记完成。完成只记录本机完成时间，不执行工作任务、不创建提醒或删除历史。</p>
     <button type="button" disabled={blocked} onClick={()=>void read()}>{list?"重新读取本机待办":"读取本机待办"}</button>
     {op.busy&&<p role="status">正在核对本机待办…</p>}{error&&<p role="alert">{error}</p>}
-    {list&&<><p>{list.status==="missing"?"待办清单尚未创建。":"本机待办清单已核对。"} 未完成 {available.length} 条；已标记完成 {closed.length} 条。</p>
+    {list&&<>{listProjected&&<p>依上次完整读取与本次成功回执显示的本机快照，并非实时；可手动重新读取。</p>}<p>{listProjected?"已核对成功回执后的本机快照。":list.status==="missing"?"待办清单尚未创建。":"本机待办清单已核对。"} 未完成 {available.length} 条；已标记完成 {closed.length} 条。</p>
       <h4>未完成待办</h4>{available.length?available.map(row=><div key={row.id} className="ah-signal-evidence"><TodoRecord v={row}/><button type="button" aria-label={"预览完成待办："+row.id} disabled={blocked||!canComplete(row)} onClick={()=>void previewComplete(row)}>预览完成待办</button>{reminderAvailable&&row.displayable&&row.can_complete&&row.due_at&&<button type="button" aria-label={"设置逾期本机提醒："+row.id} disabled={blocked||!rowAllowed(row)} onClick={()=>{if(waitActiveRef.current||reminderBusyRef.current||!rowAllowed(row))return;reset();setReminderRow(row.id);}}>设置逾期本机提醒</button>}</div>):<p>当前无未完成项。</p>}
       <details><summary>已完成历史（{closed.length}）</summary>{closed.map(row=><div key={row.id}><TodoRecord v={row}/></div>)}</details>
       <h4>手工新增待办</h4><label className="ah-signal-field">待办内容<input value={text} disabled={blocked} onChange={e=>{if(waitActiveRef.current||reminderBusyRef.current)return;reset();setText(e.target.value);}}/></label>
@@ -189,7 +193,7 @@ export default function NativeTodoPanel({onTodoReminderWaitActiveChange,ackAttem
       <p>确认期限：{review.p.valid_until}。{review.kind==="add"?"仅新增这条本机待办。":"仅写入实际完成标记时间；原编号、正文、创建时间、截止均不变。"}</p>
       <button type="button" disabled={blocked||instant(review.p.valid_until)!<=nsNow()} onClick={()=>void confirm()}>{review.kind==="add"?"确认新增待办":"确认标记完成"}</button><button type="button" disabled={blocked} onClick={()=>{if(!waitActiveRef.current)setReview(undefined);}}>取消本次待办预览</button>
     </div>}
-    {receipt?.record&&<div className="ah-signal-confirm"><h4>{receipt.action==="add"?"本机待办已新增":"原待办已标记完成"}</h4><TodoRecord v={receipt.record}/><p>原清单版本已更新，请手动重新读取待办；没有执行工作任务或创建提醒。</p></div>}
+    {receipt?.record&&<div className="ah-signal-confirm" aria-label="本机待办成功回执"><h4>{receipt.action==="add"?"本机待办已新增":"原待办已标记完成"}</h4>{listProjected?<><p>原编号：{receipt.record.id}</p>{receipt.record.closed_at&&<p>实际完成标记时间：{receipt.record.closed_at}</p>}<p>已按成功回执更新上方本机快照；没有执行工作任务或创建提醒。</p></>:<><TodoRecord v={receipt.record}/><p>本次写入已核对成功，但未能安全形成完整清单，请手动重新读取待办；没有执行工作任务或创建提醒。</p></>}</div>}
     {unresolved.length>0&&<section aria-label="原待办写入待核对"><h4>原待办写入待核对</h4><p>本应用会话保留原编号与必要核对信息；选择仅填写原编号，不自动读取或重试。</p>{unresolved.slice(page*24,(page+1)*24).map(([id,v])=><div key={id}><p>{id} · {v.action==="add"?"新增":"完成"}结果待核对</p><button type="button" aria-label={"选择待核对原待办编号："+id} disabled={blocked} onClick={()=>chooseCold(id)}>选择原待办编号</button></div>)}{pageCount>1&&<><p>共 {unresolved.length} 条待核对，当前第 {page+1} / {pageCount} 页。</p><button type="button" disabled={blocked||page===0} onClick={()=>setPendingPage(page-1)}>上一页待核对待办</button><button type="button" disabled={blocked||page>=pageCount-1} onClick={()=>setPendingPage(page+1)}>下一页待核对待办</button></>}</section>}
     <label className="ah-signal-field">原待办编号（只读核对）<input value={coldID} disabled={blocked} onChange={e=>chooseCold(e.target.value)}/></label>
     <button type="button" disabled={blocked||!itemID.test(coldID)} onClick={()=>void cold()}>只读核对原待办</button>

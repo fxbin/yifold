@@ -33,6 +33,50 @@ describe("本机手工日程",()=>{
     expect(screen.getByText(/你填写的起止时间/)).toHaveTextContent(rawStart);expect(screen.getByText("时间重叠提示（不阻止手工登记）")).toBeVisible();expect(btn("确认新增日程")).toBeDisabled();
     confirmAdd();await screen.findByText("本机日程已新增");expect(desktop.confirmPersonalCalendarAddNative).toHaveBeenCalledWith({base_digest:base,text,start_at:start,end_at:end,record_id:newID,created_at:add.created_at,valid_until:add.valid_until,review_digest:proof,allow_local_calendar:true});expect(desktop.listPersonalCalendarNative).toHaveBeenCalledTimes(1);expect(desktop.readPersonalCalendarStatusNative).not.toHaveBeenCalled();
   });
+  it("已应用新增回执直接归约完整清单，立即用新版本预览取消原编号、对称冲突随之清除",async()=>{
+    const attempts=new Map<string,NativeCalendarAttempt>(),nextBase=sha("d");
+    render(<NativeCalendarPanel calendarAttempts={attempts}/>);await prepare();confirmAdd();await screen.findByText("本机日程已新增");
+    expect(desktop.listPersonalCalendarNative).toHaveBeenCalledTimes(1);
+    const row=(rid:string)=>within(btn(select(rid)).closest(".ah-signal-evidence") as HTMLElement);
+    // The newly inserted interval overlaps the first one, not the adjacent hidden event.
+    expect(row(newID).getByText(aID)).toBeVisible();expect(row(aID).getByText(newID)).toBeVisible();
+    expect(row(hiddenID).queryByText(newID)).toBeNull();expect(attempts.get(newID)?.state).toBe("closed");
+    expect(screen.getByText(/当前清单由本次已核对回执更新/)).toBeVisible();
+    cancel={...cancel,base_digest:newBase,record_id:newID,record:add.candidate!,review_digest:sha("e")};
+    vi.mocked(desktop.confirmPersonalCalendarCancelNative).mockImplementationOnce(async()=>({...cancelled(),base_digest:newBase,review_digest:cancel.review_digest!,new_digest:nextBase}));
+    click(select(newID));await screen.findByText("请核对这条原日程");
+    expect(desktop.previewPersonalCalendarCancelNative).toHaveBeenCalledWith({base_digest:newBase,record_id:newID});
+    expect(btn("确认取消日程")).toBeDisabled();confirmCancel();await screen.findByText("原本机日程已取消");
+    expect(desktop.confirmPersonalCalendarCancelNative).toHaveBeenCalledWith({base_digest:newBase,record_id:newID,reviewed_at:cancel.reviewed_at,valid_until:cancel.valid_until,review_digest:cancel.review_digest,allow_local_calendar:true});
+    expect(screen.queryByRole("button",{name:select(newID)})).toBeNull();expect(row(aID).queryByText(newID)).toBeNull();expect(row(hiddenID).queryByText(newID)).toBeNull();
+    expect(screen.getByText("已取消历史（2）")).toBeVisible();expect(attempts.get(newID)).toMatchObject({action:"cancel",state:"closed"});
+    // Neither a new-version projection nor a cancelled event automatically reads status.
+    expect(desktop.listPersonalCalendarNative).toHaveBeenCalledTimes(1);expect(desktop.readPersonalCalendarStatusNative).not.toHaveBeenCalled();
+    cancel={...cancel,base_digest:nextBase,record_id:aID,record:open,review_digest:sha("f")};click(select(aID));await screen.findByText("请核对这条原日程");expect(desktop.previewPersonalCalendarCancelNative).toHaveBeenLastCalledWith({base_digest:nextBase,record_id:aID});
+  });
+  it("应用回执后外部CAS变化不猜当前状态，手动新版本预览失败清除归约清单",async()=>{
+    render(<NativeCalendarPanel/>);await prepare();confirmAdd();await screen.findByText("本机日程已新增");
+    vi.mocked(desktop.previewPersonalCalendarCancelNative).mockRejectedValueOnce(Error("stale base"));
+    click(select(newID));expect(await screen.findByRole("alert")).toHaveTextContent("取消日程预览无法核对");
+    expect(desktop.previewPersonalCalendarCancelNative).toHaveBeenCalledWith({base_digest:newBase,record_id:newID});
+    expect(screen.queryByLabelText("日程内容")).toBeNull();expect(screen.queryByRole("button",{name:select(aID)})).toBeNull();
+    expect(desktop.listPersonalCalendarNative).toHaveBeenCalledTimes(1);expect(desktop.confirmPersonalCalendarCancelNative).not.toHaveBeenCalled();expect(desktop.readPersonalCalendarStatusNative).not.toHaveBeenCalled();
+  });
+  it("错误应用回执的同ID或冲突图不归约、不自动刷新、保留pending",async()=>{
+    const attempts=new Map<string,NativeCalendarAttempt>();
+    vi.mocked(desktop.confirmPersonalCalendarAddNative).mockResolvedValueOnce({...added(),record:{...add.candidate!,conflicts:[]}});
+    render(<NativeCalendarPanel calendarAttempts={attempts}/>);await prepare();confirmAdd();expect(await screen.findByRole("alert")).toHaveTextContent("结果无法核对");
+    expect(screen.queryByText("本机日程已新增")).toBeNull();expect(screen.queryByLabelText("日程内容")).toBeNull();
+    expect(attempts.get(newID)?.state).toBe("pending");expect(desktop.listPersonalCalendarNative).toHaveBeenCalledTimes(1);expect(desktop.readPersonalCalendarStatusNative).not.toHaveBeenCalled();
+  });
+  it("严格归约容量不足的已核应用仍保留回执，但不还原旧清单、不重新读取",async()=>{
+    const items=Array.from({length:256},(_,i):NativeCalendarItem=>({...open,id:"item_"+(1000+i)+"_"+"z".repeat(22),
+      start_at:iso(Date.UTC(2026,0,1)+i*120000),end_at:iso(Date.UTC(2026,0,1)+i*120000+60000),conflicts:[]}));
+    list={base_digest:base,status:"checked",items};add.candidate={...add.candidate!,conflicts:[]};
+    const attempts=new Map<string,NativeCalendarAttempt>();render(<NativeCalendarPanel calendarAttempts={attempts}/>);await prepare();confirmAdd();
+    await screen.findByText("本机日程已新增");expect(attempts.get(newID)?.state).toBe("closed");
+    expect(screen.queryByLabelText("日程内容")).toBeNull();expect(screen.getByText(/请手动重新读取/)).toBeVisible();expect(desktop.listPersonalCalendarNative).toHaveBeenCalledTimes(1);expect(desktop.readPersonalCalendarStatusNative).not.toHaveBeenCalled();
+  });
   it.each(["2027-02-03T09:00:00","2027-02-30T09:00:00+08:00","2027-02-03T24:00:00Z","2027-02-03T09:00:60Z","2027-02-03T09:00:00+24:00","2027-02-03T09:00:00-00:00","0001-01-01T00:00:00Z","2027-02-03T09:00+08:00"])( "拒绝非法起始时间 %s",async value=>{
     render(<NativeCalendarPanel/>);await read();substitute(value,rawEnd);expect(btn("预览新增日程")).toBeDisabled();expect(desktop.previewPersonalCalendarAddNative).not.toHaveBeenCalled();
   });
