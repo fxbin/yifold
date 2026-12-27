@@ -160,6 +160,63 @@ func (service Service) Resume(ctx context.Context, options ResumeOptions) (outco
 	return projectedRunOutcome(boot.Journal, options.StateDir, boot.WorkspaceHash, options.RunID, result.Response, err)
 }
 
+// pendingWorkflowVerificationCommand 识别排他锁内回放所得的精确原验证命令；
+// 普通工具即使也调用 exec_command，仍沿原模型回执和关闭轮次的合同。
+func pendingWorkflowVerificationCommand(events []domain.Event, turnID domain.TurnID, pending domain.PendingOperation) (bool, error) {
+	var activeSeq, proposedIn uint64
+	var activeID string
+	started := false
+	for _, event := range events {
+		if event.TurnID == nil || *event.TurnID != turnID {
+			if event.Type == domain.EventVerificationCommandProposed && event.OperationID != nil && *event.OperationID == pending.ID {
+				return false, fmt.Errorf("%w: pending verification command belongs to another turn", ErrStateCorrupt)
+			}
+			continue
+		}
+		switch event.Type {
+		case domain.EventVerificationStarted:
+			var payload struct {
+				ID string `json:"verification_id"`
+			}
+			if err := json.Unmarshal(event.Payload, &payload); err != nil {
+				return false, fmt.Errorf("%w: invalid verification start", ErrStateCorrupt)
+			}
+			activeSeq, activeID = event.Seq, payload.ID
+		case domain.EventVerificationFinished:
+			var payload domain.VerificationFinishedPayload
+			if err := json.Unmarshal(event.Payload, &payload); err != nil {
+				return false, fmt.Errorf("%w: invalid verification finish", ErrStateCorrupt)
+			}
+			if payload.VerificationID == "" || activeID == "" || payload.VerificationID == activeID {
+				activeSeq, activeID = 0, ""
+			}
+		case domain.EventVerificationCommandProposed:
+			if event.OperationID == nil || *event.OperationID != pending.ID {
+				continue
+			}
+			var payload struct {
+				ID string `json:"verification_id"`
+			}
+			if err := json.Unmarshal(event.Payload, &payload); err != nil || payload.ID == "" ||
+				activeSeq == 0 || (activeID != "" && activeID != payload.ID) {
+				return false, fmt.Errorf("%w: pending command has no matching verification", ErrStateCorrupt)
+			}
+			proposedIn = activeSeq
+		case domain.EventOperationStarted:
+			if event.OperationID != nil && *event.OperationID == pending.ID {
+				started = proposedIn != 0 && event.EventHash == pending.StartedEventHash
+			}
+		}
+	}
+	if proposedIn == 0 {
+		return false, nil
+	}
+	if activeSeq != proposedIn || !started || pending.SideEffectClass != "process" || pending.ToolName != "exec_command" {
+		return false, fmt.Errorf("%w: pending verification command identity changed", ErrStateCorrupt)
+	}
+	return true, nil
+}
+
 // Reconcile 为已开始但未持久化终态的外部操作写入人工判定；它绝不重新执行原命令或 patch。
 // 返回前关闭 Boot，关闭错误与执行错误一并合并上报，绝不静默丢弃。
 func (service Service) Reconcile(ctx context.Context, options ReconcileOptions) (outcome RunResult, err error) {
@@ -290,6 +347,13 @@ func (service Service) Reconcile(ctx context.Context, options ReconcileOptions) 
 	if turnID == nil {
 		return RunResult{}, errors.New("dangling operation has no open turn")
 	}
+	preserveVerificationTurn := false
+	if isWorkflowScript && options.Verdict != "abort_run" {
+		preserveVerificationTurn, err = pendingWorkflowVerificationCommand(events, *turnID, *projection.PendingOperation)
+		if err != nil {
+			return RunResult{}, err
+		}
+	}
 	// 对账事件的观察值与 resume 一致采用真实工作区摘要，而不是误导性的根路径。
 	observation, err := boot.Workspace.ObservationView(options.Config.Verification.VolatilePaths).Observation()
 	if err != nil {
@@ -333,12 +397,16 @@ func (service Service) Reconcile(ctx context.Context, options ReconcileOptions) 
 		}
 		return projectedRunOutcome(boot.Journal, options.StateDir, boot.WorkspaceHash, options.RunID, "", nil)
 	}
-	if err := appendEvent(domain.EventToolResultAppended, contract.ToolResult{OK: options.Verdict == "applied_success", Code: "reconciled_" + options.Verdict, Preview: options.Note}); err != nil {
-		return RunResult{}, err
+	if !preserveVerificationTurn {
+		if err := appendEvent(domain.EventToolResultAppended, contract.ToolResult{OK: options.Verdict == "applied_success", Code: "reconciled_" + options.Verdict, Preview: options.Note}); err != nil {
+			return RunResult{}, err
+		}
+		if err := appendEvent(domain.EventTurnClosed, domain.TurnClosedPayload{Outcome: "continue"}); err != nil {
+			return RunResult{}, err
+		}
 	}
-	if err := appendEvent(domain.EventTurnClosed, domain.TurnClosedPayload{Outcome: "continue"}); err != nil {
-		return RunResult{}, err
-	}
+	// 固定验证命令不是模型工具消息。保留原轮次，让恢复器只结算原冻结命令并
+	// 在核验工作区观察后继续剩余命令，而不是开启新验证重复已发生的外部操作。
 	// 对账本身不执行任何副作用，重算观察值以绑定恢复时刻的真实工作区状态。
 	observation, err = boot.Workspace.ObservationView(options.Config.Verification.VolatilePaths).Observation()
 	if err != nil {
