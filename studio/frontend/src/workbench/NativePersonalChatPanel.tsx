@@ -3,9 +3,10 @@ import {desktop} from "../desktop/client";
 import type {NativePersonalChatRequest,NativePersonalChatPreview,NativePersonalChatView} from "../desktop/types";
 import {digest,itemID,line,usePanelOperation} from "./nativeCaptureFields";
 import NativePersonalChatWithMemoryPanel from "./NativePersonalChatWithMemoryPanel";
+import {nativeChatTodoDraftCandidates,nativeChatTodoDraftTitle} from "./nativeChatTodoDraft";
 
 export type TodoChatDraftProposal={serial:number;question:string};
-type Props={onActiveChange:(active:boolean)=>void;todoDraftProposal?:TodoChatDraftProposal;onTodoDraftConsumed?:(serial:number)=>boolean;draftBlocked?:boolean};
+type Props={onActiveChange:(active:boolean)=>void;todoDraftProposal?:TodoChatDraftProposal;onTodoDraftConsumed?:(serial:number)=>boolean;draftBlocked?:boolean;onOfferChatTodoDraft?:(text:string)=>boolean;onChatTodoDraftInvalidated?:()=>void};
 type Role=NativePersonalChatRequest["role"];
 const roles:Record<Role,string>={organizer:"日程整理助手",explorer:"探索助手"};
 const chatID=/^chat_[0-9]{1,20}_[A-Za-z0-9_-]{22}$/,runID=/^run_[0-9]{1,20}_[A-Za-z0-9_-]{22}$/;
@@ -72,13 +73,16 @@ function ChatView({v}:{v:NativePersonalChatView}){
     {(v.status==="running"||v.status==="stopping")&&<p>当前是宿主调用状态，尚不能据此确认回答或计费。</p>}
   </div>;
 }
-export default function NativePersonalChatPanel({onActiveChange,todoDraftProposal,onTodoDraftConsumed,draftBlocked}:Props){
+export default function NativePersonalChatPanel({onActiveChange,todoDraftProposal,onTodoDraftConsumed,draftBlocked,onOfferChatTodoDraft,onChatTodoDraftInvalidated}:Props){
   const op=usePanelOperation(),alive=useRef(true),active=useRef(false),stopBusy=useRef(false),activeID=useRef("");
   const memoryBusyRef=useRef(false),memoryOwnerRef=useRef(false);
   const consumedTodoDraft=useRef(0),[consumedTodoSerial,setConsumedTodoSerial]=useState(0);
+  const chatTodoSourceEpoch=useRef(Symbol("chat-todo-source")),selectedChatTodoRef=useRef(""),[selectedChatTodo,setSelectedChatTodo]=useState("");
+  const clearChatTodoSelection=useCallback(()=>{selectedChatTodoRef.current="";setSelectedChatTodo("");},[]);
+  const invalidateChatTodoDraft=useCallback(()=>{chatTodoSourceEpoch.current=Symbol("chat-todo-source");clearChatTodoSelection();onChatTodoDraftInvalidated?.();},[clearChatTodoSelection,onChatTodoDraftInvalidated]);
   const [memoryMode,setMemoryMode]=useState(false),[memoryBusy,setMemoryBusy]=useState(false),[memoryOwner,setMemoryOwner]=useState(false);
-  const onMemoryBusyChange=useCallback((value:boolean)=>{memoryBusyRef.current=value;setMemoryBusy(value);},[]);
-  const onMemoryActiveChange=useCallback((value:boolean)=>{const changed=memoryOwnerRef.current!==value;memoryOwnerRef.current=value;setMemoryOwner(value);if(changed&&!active.current)onActiveChange(value);},[onActiveChange]);
+  const onMemoryBusyChange=useCallback((value:boolean)=>{if(value)invalidateChatTodoDraft();memoryBusyRef.current=value;setMemoryBusy(value);},[invalidateChatTodoDraft]);
+  const onMemoryActiveChange=useCallback((value:boolean)=>{if(value)invalidateChatTodoDraft();const changed=memoryOwnerRef.current!==value;memoryOwnerRef.current=value;setMemoryOwner(value);if(changed&&!active.current)onActiveChange(value);},[onActiveChange,invalidateChatTodoDraft]);
   const [role,setRole]=useState<Role|"">(""),[question,setQuestion]=useState(""),[plan,setPlan]=useState<NativePersonalChatPreview>(),[consent,setConsent]=useState(false),[sent,setSent]=useState(false),
     [current,setCurrent]=useState<NativePersonalChatPreview>(),[live,setLive]=useState<NativePersonalChatView>(),[result,setResult]=useState<NativePersonalChatView>(),[error,setError]=useState(""),[stopMessage,setStopMessage]=useState(""),
     [sending,setSending]=useState(false),[stopping,setStopping]=useState(false),[requested,setRequested]=useState(false),[manualID,setManualID]=useState(""),[clock,setClock]=useState(0);
@@ -87,7 +91,26 @@ export default function NativePersonalChatPanel({onActiveChange,todoDraftProposa
   useEffect(()=>{if(expiry>Date.now()){const timer=setTimeout(()=>setClock(v=>v+1),Math.min(2147483647,Math.max(1,expiry-Date.now()+1)));return()=>clearTimeout(timer);}},[expiry,clock]);
   const busy=op.busy||sending||stopping,locked=busy||!!live||memoryBusy||memoryOwner;
   const memoryAvailable=desktop.nativePersonalChatWithMemoryAvailable?.()===true;
-  function reset(){setPlan(undefined);setConsent(false);setSent(false);setError("");}
+  function reset(){invalidateChatTodoDraft();setPlan(undefined);setConsent(false);setSent(false);setError("");}
+  // 原回答须仍由本面板实际确认过的普通对话计划锚定；任意历史冷读不是这个入口。
+  const chatTodoAvailable=!!onOfferChatTodoDraft&&desktop.nativePersonalChatAvailable?.()===true&&desktop.nativePersonalTodosAvailable?.()===true;
+  const chatTodoSource=chatTodoAvailable&&!memoryMode&&current?.status==="reviewable"&&result?.status==="completed"&&
+    current.chat_id===result.chat_id&&result.chat_id===manualID&&result.memory_id===undefined&&result.memory_digest===undefined&&
+    validView(result,manualID,current)?result:undefined;
+  const chatTodoBlocked=draftBlocked===true||locked||memoryMode;
+  const chatTodoCandidates=chatTodoSource?nativeChatTodoDraftCandidates(chatTodoSource.answer):undefined,chatTodoOwner=chatTodoSourceEpoch.current;
+  useEffect(()=>{if(chatTodoBlocked||!chatTodoSource)clearChatTodoSelection();},[chatTodoBlocked,chatTodoSource,clearChatTodoSelection]);
+  function chooseChatTodo(text:string){
+    if(chatTodoBlocked||!chatTodoSource||chatTodoOwner!==chatTodoSourceEpoch.current)return;
+    if(text!==""&&(!nativeChatTodoDraftTitle(text)||!chatTodoCandidates?.lines.includes(text)))return;
+    selectedChatTodoRef.current=text;setSelectedChatTodo(text);
+  }
+  function offerChatTodo(){
+    if(chatTodoBlocked||!chatTodoSource||chatTodoOwner!==chatTodoSourceEpoch.current||!onOfferChatTodoDraft||active.current||stopBusy.current||memoryBusyRef.current||memoryOwnerRef.current)return;
+    const text=selectedChatTodoRef.current;
+    if(text!==selectedChatTodo||!nativeChatTodoDraftTitle(text)||!nativeChatTodoDraftCandidates(chatTodoSource.answer).lines.includes(text))return;
+    if(onOfferChatTodoDraft(text)===true)clearChatTodoSelection();
+  }
   // 仅显式采用本次本地草稿，不改变原对话回执或任何模型、记忆授权。
   const todoDraft=todoDraftProposal&&Object.keys(todoDraftProposal).length===2&&integer(todoDraftProposal.serial,1,Number.MAX_SAFE_INTEGER)&&
     todoDraftProposal.serial>consumedTodoSerial&&safeText(todoDraftProposal.question,8192)?todoDraftProposal:undefined;
@@ -104,7 +127,7 @@ export default function NativePersonalChatPanel({onActiveChange,todoDraftProposa
   const request=():NativePersonalChatRequest|undefined=>role&&safeText(question,8192)?{role,question}:undefined;
   async function preview(){
     const q=request();if(!q||locked||memoryMode||memoryBusyRef.current||memoryOwnerRef.current||sent)return;const t=op.start();if(t===undefined)return;
-    setPlan(undefined);setConsent(false);setError("");
+    invalidateChatTodoDraft();setPlan(undefined);setConsent(false);setError("");
     try{
       const p=await desktop.previewPersonalChatNative(q);if(!op.current(t))return;
       if(!validPlan(p,q))throw new Error();setPlan(p);
@@ -114,7 +137,7 @@ export default function NativePersonalChatPanel({onActiveChange,todoDraftProposa
   async function send(){
     const p=plan,q=request();if(!q||!p||p.status!=="reviewable"||!consent||sent||locked||memoryMode||memoryBusyRef.current||memoryOwnerRef.current||active.current||!validPlan(p,q))return;
     const t=op.start();if(t===undefined)return;
-    active.current=true;setSent(true);setPlan(undefined);setConsent(false);setCurrent(p);setManualID(p.chat_id!);activeID.current=p.chat_id!;
+    invalidateChatTodoDraft();active.current=true;setSent(true);setPlan(undefined);setConsent(false);setCurrent(p);setManualID(p.chat_id!);activeID.current=p.chat_id!;
     setError("");setStopMessage("");setRequested(false);setResult(undefined);setSending(true);onActiveChange(true);
     let terminal=false;
     try{
@@ -131,7 +154,7 @@ export default function NativePersonalChatPanel({onActiveChange,todoDraftProposa
   }
   async function cold(){
     if(memoryMode||memoryBusyRef.current||memoryOwnerRef.current||!chatID.test(manualID)||live&&manualID!==live.chat_id)return;const t=op.start();if(t===undefined)return;const original=manualID;activeID.current=original;
-    setResult(undefined);setError("");setStopMessage("");setRequested(false);setPlan(undefined);setConsent(false);
+    invalidateChatTodoDraft();setResult(undefined);setError("");setStopMessage("");setRequested(false);setPlan(undefined);setConsent(false);
     const bound=current?.chat_id===original?current:undefined;if(!bound)setCurrent(undefined);
     try{
       const v=await desktop.readPersonalChatStatusNative(original);if(!op.current(t))return;
@@ -146,7 +169,7 @@ export default function NativePersonalChatPanel({onActiveChange,todoDraftProposa
     (live?.status==="running"||live?.status==="unconfirmed")&&live.review_digest?{chat_id:live.chat_id,review_digest:live.review_digest}:undefined;
   async function stop(){
     const target=stopTarget;if(!target||stopBusy.current||requested)return;
-    stopBusy.current=true;setStopping(true);setStopMessage("");
+    invalidateChatTodoDraft();stopBusy.current=true;setStopping(true);setStopMessage("");
     try{
       const v=await desktop.requestPersonalChatStopNative(target);if(!alive.current||activeID.current!==target.chat_id)return;
       if(!v||v.chat_id!==target.chat_id||v.review_digest!==target.review_digest||v.status!=="stopping")throw new Error();
@@ -187,7 +210,15 @@ export default function NativePersonalChatPanel({onActiveChange,todoDraftProposa
     {live&&<p>{live.status==="unconfirmed"?"无法确认原调用是否已结束。":"最近核对到当前宿主仍有前台调用。"} 原对话 {live.chat_id}；请只读核对此编号或明确请求停止。核对终态前不能离开。</p>}
     {stopTarget&&<button type="button" disabled={stopping||requested} onClick={()=>void stop()}>请求停止原对话</button>}
     {stopMessage&&<p role="status">{stopMessage}</p>}{error&&<p role="alert">{error}</p>}{result&&<ChatView v={result}/>}
-    <label className="ah-signal-field">原对话编号（只读核对）<input value={manualID} disabled={locked} onChange={e=>{if(locked)return;setManualID(e.target.value);activeID.current=e.target.value;setCurrent(undefined);setResult(undefined);setStopMessage("");setRequested(false);}}/></label>
+    {chatTodoCandidates&&chatTodoCandidates.lines.length>0&&<section className="ah-signal-confirm" aria-label="从本次回答选择待办草稿">
+      <h4>从本次回答选择待办草稿</h4><p>只选本次回答中一条符合单行格式的可见原文，不自动提取行动、安排截止、执行或新增待办。答案未必正确，请自行核对。</p>
+      <label className="ah-signal-field">选择回答中的一行<select value={selectedChatTodo} disabled={chatTodoBlocked} onChange={e=>chooseChatTodo(e.target.value)}>
+        <option value="">请明确选择一行原文</option>{chatTodoCandidates.lines.map(text=><option key={text} value={text}>{text}</option>)}
+      </select></label>
+      {chatTodoCandidates.limited&&<p>最多列出前12条不同且符合格式的原文；其余可自行手工填写。</p>}
+      <button type="button" disabled={chatTodoBlocked||!chatTodoCandidates.lines.includes(selectedChatTodo)} onClick={offerChatTodo}>将所选原文作为待办草稿</button>
+    </section>}
+    <label className="ah-signal-field">原对话编号（只读核对）<input value={manualID} disabled={locked} onChange={e=>{if(locked)return;invalidateChatTodoDraft();setManualID(e.target.value);activeID.current=e.target.value;setCurrent(undefined);setResult(undefined);setStopMessage("");setRequested(false);}}/></label>
     <button type="button" disabled={busy||!chatID.test(manualID)||!!live&&manualID!==live.chat_id} onClick={()=>void cold()}>只读核对原对话状态</button><p>只能查询这个明确编号，不重启、重发或续聊。</p>
     </>}
   </section>;

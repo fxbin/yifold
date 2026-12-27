@@ -5,10 +5,12 @@ import {digest,itemID,line,usePanelOperation} from "./nativeCaptureFields";
 import NativeTodoReminderPanel,{type TodoReminderLocator} from "./NativeTodoReminderPanel";
 import {projectTodoReceipt} from "./nativeReceiptProjection";
 import {nativeTodoOrganizerDraft} from "./nativeTodoOrganizerDraft";
+import {nativeChatTodoDraftTitle} from "./nativeChatTodoDraft";
 
 const at=(v:unknown)=>typeof v==="string"?Date.parse(v):NaN;
 type TodoIdentity=Pick<NativeTodoItem,"id"|"text"|"created_at"|"due_at"|"displayable"|"identity_digest">;
 export type NativeTodoAttempt={action:"add"|"complete";state:"pending"|"closed";identity:TodoIdentity};
+export type ChatTodoDraftProposal={serial:number;title:string};
 const NS=1000000n,nsNow=()=>BigInt(Date.now())*NS;
 // 原历史资料可能带时区偏移和纳秒，不能以浏览器毫秒精度核对身份。
 function instant(v:unknown):bigint|undefined{
@@ -77,7 +79,7 @@ function TodoRecord({v}:{v:NativeTodoItem}){
     {v.state==="open"&&v.due_at&&at(v.due_at)<Date.now()&&<><dt>截止状态</dt><dd>已过截止时间（尚未完成）</dd></>}
   </dl>;
 }
-export default function NativeTodoPanel({onTodoReminderWaitActiveChange,ackAttempts,todoAttempts,onApplied,reminderLocator,onReminderLocatorConsumed,onReminderLocatorBusyChange,onOfferTodoChatDraft,draftBlocked=false}:{onTodoReminderWaitActiveChange?:(active:boolean)=>void;ackAttempts?:Map<string,"pending"|"closed">;todoAttempts?:Map<string,NativeTodoAttempt>;onApplied?:(source?:"wait")=>void;reminderLocator?:TodoReminderLocator;onReminderLocatorConsumed?:(serial:number)=>void;onReminderLocatorBusyChange?:(busy:boolean)=>void;onOfferTodoChatDraft?:(question:string)=>boolean;draftBlocked?:boolean}={}){
+export default function NativeTodoPanel({onTodoReminderWaitActiveChange,ackAttempts,todoAttempts,onApplied,reminderLocator,onReminderLocatorConsumed,onReminderLocatorBusyChange,onOfferTodoChatDraft,draftBlocked=false,chatTodoDraftProposal,onChatTodoDraftConsumed}:{onTodoReminderWaitActiveChange?:(active:boolean)=>void;ackAttempts?:Map<string,"pending"|"closed">;todoAttempts?:Map<string,NativeTodoAttempt>;onApplied?:(source?:"wait")=>void;reminderLocator?:TodoReminderLocator;onReminderLocatorConsumed?:(serial:number)=>void;onReminderLocatorBusyChange?:(busy:boolean)=>void;onOfferTodoChatDraft?:(question:string)=>boolean;draftBlocked?:boolean;chatTodoDraftProposal?:ChatTodoDraftProposal;onChatTodoDraftConsumed?:(serial:number)=>boolean}={}){
   const op=usePanelOperation(),ownAttempts=useRef<Map<string,NativeTodoAttempt>>(new Map()),attempts=todoAttempts??ownAttempts.current;
   const [reminderRow,setReminderRow]=useState<string>(),[reminderBusy,setReminderBusy]=useState(false);
   const reminderBusyRef=useRef(false),ownBusyRef=useRef(false),locatorHistoryBusyRef=useRef(false);
@@ -104,6 +106,7 @@ export default function NativeTodoPanel({onTodoReminderWaitActiveChange,ackAttem
   const blocked=op.busy||reminderBusy||waitActive;
   const [list,setList]=useState<NativeTodoList>(),[listProjected,setListProjected]=useState(false),[text,setText]=useState(""),[due,setDue]=useState(""),[review,setReview]=useState<Review>(),[existing,setExisting]=useState<NativeTodoItem>(),
     [receipt,setReceipt]=useState<NativeTodoChangeReceipt>(),[error,setError]=useState(""),[coldID,setColdID]=useState(""),[coldResult,setColdResult]=useState<NativeTodoStatusView>(),[clock,setClock]=useState(0),[pendingPage,setPendingPage]=useState(0);
+  const consumedChatTodoDraft=useRef(0),[consumedChatTodoSerial,setConsumedChatTodoSerial]=useState(0),[adoptedChatTodo,setAdoptedChatTodo]=useState(false);
   const deadline=at(review?.p.valid_until);
   useEffect(()=>{if(deadline>Date.now()){const timer=setTimeout(()=>setClock(c=>c+1),Math.min(2147483647,Math.max(1,deadline-Date.now()+1)));return()=>clearTimeout(timer);}},[deadline,clock]);
   function reset(){setReminderRow(undefined);setReview(undefined);setExisting(undefined);setReceipt(undefined);setError("");}
@@ -117,6 +120,24 @@ export default function NativeTodoPanel({onTodoReminderWaitActiveChange,ackAttem
   }
   const pendingAdd=()=>Array.from(attempts.values()).some(a=>a.action==="add"&&a.state==="pending");
   const availableCapacity=(id?:string)=>id!==undefined&&attempts.has(id)||attempts.size<1024;
+  const chatTodoAvailable=desktop.nativePersonalTodosAvailable?.()===true&&desktop.nativePersonalChatAvailable?.()===true;
+  const incomingChatTodo=chatTodoAvailable&&chatTodoDraftProposal&&Object.keys(chatTodoDraftProposal).length===2&&
+    Object.prototype.hasOwnProperty.call(chatTodoDraftProposal,"serial")&&Object.prototype.hasOwnProperty.call(chatTodoDraftProposal,"title")&&
+    Number.isSafeInteger(chatTodoDraftProposal.serial)&&chatTodoDraftProposal.serial>consumedChatTodoSerial&&nativeChatTodoDraftTitle(chatTodoDraftProposal.title)?chatTodoDraftProposal:undefined;
+  const chatTodoLocked=draftBlocked||blocked||locatorBusy()||pendingAdd()||!availableCapacity();
+  const chatTodoReplaces=!!text||!!due||!!review;
+  function consumeChatTodoDraft(serial:number,use:boolean){
+    if(!incomingChatTodo||incomingChatTodo.serial!==serial||serial<=consumedChatTodoDraft.current||
+      desktop.nativePersonalTodosAvailable?.()!==true||desktop.nativePersonalChatAvailable?.()!==true)return;
+    if(use&&(chatTodoLocked||locatorBusy()||pendingAdd()||!availableCapacity()||!nativeChatTodoDraftTitle(incomingChatTodo.title)))return;
+    if(onChatTodoDraftConsumed?.(serial)!==true)return;
+    consumedChatTodoDraft.current=serial;setConsumedChatTodoSerial(serial);
+    if(use){
+      // This is only the new local form draft. Preserve prior receipts, history,
+      // unknown ledgers and independent reminder state; no list or mutation RPC.
+      setReview(undefined);setText(incomingChatTodo.title);setDue("");setAdoptedChatTodo(true);
+    }
+  }
   function rowAllowed(row:NativeTodoItem){
     const old=attempts.get(row.id);
     return row.state==="open"&&row.can_complete&&(!old||old.state!=="pending"&&old.action!=="complete"&&sameOriginal(row,old.identity));
@@ -204,6 +225,16 @@ export default function NativeTodoPanel({onTodoReminderWaitActiveChange,ackAttem
   const unresolved=Array.from(attempts.entries()).filter(([,a])=>a.state==="pending"),pageCount=Math.max(1,Math.ceil(unresolved.length/24)),page=Math.min(pendingPage,pageCount-1);
   return <section className="ah-signal-evidence" aria-label="本机手工待办" style={{overflowWrap:"anywhere",minWidth:0}}>
     <h3>本机手工待办</h3><p>固定本机日程整理助手的待办清单；明确新增或标记完成。完成只记录本机完成时间，不执行工作任务、不创建提醒或删除历史。</p>
+    {incomingChatTodo&&<section className="ah-signal-confirm" aria-label="对话待办草稿">
+      <h4>对话待办草稿</h4><p>你从原对话明确选择的一行文字。采用只填写本机待办草稿，不创建、不执行事项，也不推断截止时间。</p>
+      <p style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{incomingChatTodo.title}</p>
+      {chatTodoReplaces&&<p>替换会改写当前待办标题、清空原截止时间，并取消尚未确认的旧待办预览；保留则不改变原草稿。</p>}
+      {pendingAdd()&&<p>原新增待办写入尚待核对；不能采用新草稿替代原未知确认。</p>}
+      {!availableCapacity()&&<p>本进程待办回执容量已满，暂不能采用新草稿。</p>}
+      <button type="button" disabled={chatTodoLocked||!onChatTodoDraftConsumed} onClick={()=>consumeChatTodoDraft(incomingChatTodo.serial,true)}>{chatTodoReplaces?"替换当前待办草稿":"采用为待办标题"}</button>
+      <button type="button" disabled={!onChatTodoDraftConsumed} onClick={()=>consumeChatTodoDraft(incomingChatTodo.serial,false)}>保留当前待办草稿</button>
+    </section>}
+    {!list&&adoptedChatTodo&&text&&!pendingAdd()&&<p role="status">当前待办草稿：{text}。尚未核对本机待办清单，请另行手动读取，再编辑或预览；不会自动新增。</p>}
     <button type="button" disabled={blocked} onClick={()=>void read()}>{list?"重新读取本机待办":"读取本机待办"}</button>
     {op.busy&&<p role="status">正在核对本机待办…</p>}{error&&<p role="alert">{error}</p>}
     {list&&<>{listProjected&&<p>依上次完整读取与本次成功回执显示的本机快照，并非实时；可手动重新读取。</p>}<p>{listProjected?"已核对成功回执后的本机快照。":list.status==="missing"?"待办清单尚未创建。":"本机待办清单已核对。"} 未完成 {available.length} 条；已标记完成 {closed.length} 条。</p>

@@ -275,3 +275,86 @@ describe("明确把已核对待办内容交给普通个人对话草稿",()=>{
     expect(desktop.confirmPersonalTodoCompleteNative).not.toHaveBeenCalled();expect(desktop.readPersonalTodoStatusNative).not.toHaveBeenCalled();
   });
 });
+
+describe("明确采用原对话一行作为本机待办草稿",()=>{
+  const title="联系二手书店",prop={serial:1,title};
+  const offer=()=>screen.getByRole("region",{name:"对话待办草稿"});
+  const absent=()=>screen.queryByRole("region",{name:"对话待办草稿"});
+  const adopt=()=>within(offer()).getByRole("button",{name:"采用为待办标题"});
+  const replace=()=>within(offer()).getByRole("button",{name:"替换当前待办草稿"});
+  const keep=()=>within(offer()).getByRole("button",{name:"保留当前待办草稿"});
+  beforeEach(()=>{
+    vi.mocked(desktop.nativePersonalTodosAvailable).mockReturnValue(true);
+    vi.mocked(desktop.nativePersonalChatAvailable).mockReturnValue(true);
+  });
+  function noWrite(){
+    expect(desktop.confirmPersonalTodoAddNative).not.toHaveBeenCalled();
+    expect(desktop.previewPersonalTodoCompleteNative).not.toHaveBeenCalled();
+    expect(desktop.confirmPersonalTodoCompleteNative).not.toHaveBeenCalled();
+    expect(desktop.readPersonalTodoStatusNative).not.toHaveBeenCalled();
+  }
+  it("未读列表先明确采用，草稿可见且绝不自动读取/预览/新增；手动读取后才编辑",async()=>{
+    const consume=vi.fn((_serial:number)=>true);render(<NativeTodoPanel chatTodoDraftProposal={prop} onChatTodoDraftConsumed={consume}/>);
+    expect(offer()).toHaveTextContent(title);expect(desktop.listPersonalTodosNative).not.toHaveBeenCalled();expect(consume).not.toHaveBeenCalled();
+    fireEvent.click(adopt());expect(consume).toHaveBeenCalledWith(1);expect(absent()).toBeNull();
+    expect(screen.getByText(/当前待办草稿：联系二手书店/)).toBeVisible();expect(screen.queryByLabelText("待办内容")).toBeNull();
+    expect(desktop.listPersonalTodosNative).not.toHaveBeenCalled();expect(desktop.previewPersonalTodoAddNative).not.toHaveBeenCalled();noWrite();
+    await read();expect(screen.getByLabelText("待办内容")).toHaveValue(title);expect(screen.getByLabelText("截止时间（可选，带时区）")).toHaveValue("");
+    expect(desktop.previewPersonalTodoAddNative).not.toHaveBeenCalled();
+    const edited=title+"，明天电话";input("待办内容",edited);add.candidate={...add.candidate!,text:edited,due_at:undefined};await prep();
+    expect(desktop.previewPersonalTodoAddNative).toHaveBeenCalledWith({base_digest:base,text:edited});noWrite();
+    fireEvent.click(btn("确认新增待办"));await screen.findByText("本机待办已新增");
+    expect(desktop.confirmPersonalTodoAddNative).toHaveBeenCalledTimes(1);
+    expect(desktop.listPersonalTodosNative).toHaveBeenCalledTimes(1);
+  });
+  it.each(["保留","替换"] as const)("已有标题/日期/原待办预览：明确%s，不自动写",async action=>{
+    const consume=vi.fn((_serial:number)=>true),v=render(<NativeTodoPanel onChatTodoDraftConsumed={consume}/>);await read();fill();await prep();
+    v.rerender(<NativeTodoPanel chatTodoDraftProposal={prop} onChatTodoDraftConsumed={consume}/>);
+    expect(offer()).toHaveTextContent("清空原截止时间");expect(screen.getByLabelText("待办内容")).toHaveValue(text);expect(screen.getByLabelText("截止时间（可选，带时区）")).toHaveValue(due);
+    expect(btn("确认新增待办")).toBeEnabled();expect(consume).not.toHaveBeenCalled();fireEvent.click(action==="保留"?keep():replace());
+    expect(consume).toHaveBeenCalledTimes(1);expect(absent()).toBeNull();
+    if(action==="保留"){expect(screen.getByLabelText("待办内容")).toHaveValue(text);expect(screen.getByLabelText("截止时间（可选，带时区）")).toHaveValue(due);expect(btn("确认新增待办")).toBeEnabled();}
+    else{expect(screen.getByLabelText("待办内容")).toHaveValue(title);expect(screen.getByLabelText("截止时间（可选，带时区）")).toHaveValue("");expect(screen.queryByRole("button",{name:"确认新增待办"})).toBeNull();}
+    expect(desktop.previewPersonalTodoAddNative).toHaveBeenCalledTimes(1);expect(desktop.listPersonalTodosNative).toHaveBeenCalledTimes(1);noWrite();
+  });
+  it("已确认原新增回执不被草稿采用抹掉，仍有原历史和清单",async()=>{
+    const consume=vi.fn((_serial:number)=>true),v=render(<NativeTodoPanel onChatTodoDraftConsumed={consume}/>);await read();fill();await prep();fireEvent.click(btn("确认新增待办"));await screen.findByText("本机待办已新增");
+    v.rerender(<NativeTodoPanel chatTodoDraftProposal={prop} onChatTodoDraftConsumed={consume}/>);fireEvent.click(adopt());
+    expect(screen.getByLabelText("本机待办成功回执")).toBeVisible();expect(screen.getByRole("button",{name:"预览完成待办："+newID})).toBeVisible();
+    expect(screen.getByLabelText("待办内容")).toHaveValue(title);expect(desktop.confirmPersonalTodoAddNative).toHaveBeenCalledTimes(1);
+  });
+  it("父拒绝陈旧原serial时不改输入，已消费原serial不复活",async()=>{
+    const consume=vi.fn((_serial:number)=>false),v=render(<NativeTodoPanel onChatTodoDraftConsumed={consume}/>);await read();fill();
+    v.rerender(<NativeTodoPanel chatTodoDraftProposal={prop} onChatTodoDraftConsumed={consume}/>);fireEvent.click(replace());
+    expect(screen.getByLabelText("待办内容")).toHaveValue(text);expect(screen.getByLabelText("截止时间（可选，带时区）")).toHaveValue(due);expect(offer()).toBeVisible();
+    consume.mockReturnValue(true);fireEvent.click(replace());expect(absent()).toBeNull();
+    const newer={serial:2,title:"另一明确行"};v.rerender(<NativeTodoPanel chatTodoDraftProposal={newer} onChatTodoDraftConsumed={consume}/>);fireEvent.click(keep());expect(absent()).toBeNull();
+    v.rerender(<NativeTodoPanel chatTodoDraftProposal={prop} onChatTodoDraftConsumed={consume}/>);expect(absent()).toBeNull();expect(screen.getByLabelText("待办内容")).toHaveValue(title);
+    expect(desktop.previewPersonalTodoAddNative).not.toHaveBeenCalled();noWrite();
+  });
+  it.each(["pending","capacity","parent"] as const)("原%s锁保留；不采用，不排队",async kind=>{
+    const attempts=new Map<string,NativeTodoAttempt>();
+    if(kind==="pending")attempts.set(newID,{action:"add",state:"pending",identity:{...open,id:newID}});
+    if(kind==="capacity")for(let n=0;n<1024;n++){const id="item_"+(n+1)+"_"+"j".repeat(22);attempts.set(id,{action:"complete",state:"closed",identity:{...open,id}});}
+    const count=attempts.size,consume=vi.fn((_serial:number)=>true),v=render(<NativeTodoPanel todoAttempts={attempts} draftBlocked={kind==="parent"} chatTodoDraftProposal={prop} onChatTodoDraftConsumed={consume}/>);
+    expect(adopt()).toBeDisabled();fireEvent.click(adopt());expect(consume).not.toHaveBeenCalled();expect(attempts.size).toBe(count);
+    expect(desktop.listPersonalTodosNative).not.toHaveBeenCalled();expect(desktop.previewPersonalTodoAddNative).not.toHaveBeenCalled();noWrite();
+    if(kind==="parent"){v.rerender(<NativeTodoPanel todoAttempts={attempts} chatTodoDraftProposal={prop} onChatTodoDraftConsumed={consume}/>);expect(adopt()).toBeEnabled();expect(consume).not.toHaveBeenCalled();}
+  });
+  it("手动清单读取在途不采用，结算仍不自动填",async()=>{
+    let done!:(v:NativeTodoList)=>void;vi.mocked(desktop.listPersonalTodosNative).mockImplementationOnce(()=>new Promise(r=>{done=r;}));
+    const consume=vi.fn((_serial:number)=>true);render(<NativeTodoPanel chatTodoDraftProposal={prop} onChatTodoDraftConsumed={consume}/>);
+    fireEvent.click(btn("读取本机待办"));expect(adopt()).toBeDisabled();fireEvent.click(adopt());expect(consume).not.toHaveBeenCalled();
+    await act(async()=>done(list));expect(adopt()).toBeEnabled();expect(screen.getByLabelText("待办内容")).toHaveValue("");expect(consume).not.toHaveBeenCalled();noWrite();
+  });
+  it.each(["control","unsafe multiline","invalid serial","extra field","missing native"] as const)("畸形原%s不展示或采用",kind=>{
+    let input:unknown=prop;
+    if(kind==="control")input={...prop,title:title+"\u202e"};
+    if(kind==="unsafe multiline")input={...prop,title:title+"\n其他"};
+    if(kind==="invalid serial")input={...prop,serial:0};
+    if(kind==="extra field")input={...prop,reference:openID};
+    if(kind==="missing native")vi.mocked(desktop.nativePersonalChatAvailable).mockReturnValue(false);
+    const consume=vi.fn((_serial:number)=>true);render(<NativeTodoPanel chatTodoDraftProposal={input as typeof prop} onChatTodoDraftConsumed={consume}/>);
+    expect(absent()).toBeNull();expect(consume).not.toHaveBeenCalled();expect(desktop.listPersonalTodosNative).not.toHaveBeenCalled();noWrite();
+  });
+});
