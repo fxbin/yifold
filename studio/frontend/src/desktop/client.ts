@@ -3,9 +3,102 @@
  * [OUTPUT]: 仅在原生端读取个人清单。统一调用工作台宿主方法，包括显式目标交接查询与持久任务创建。
  * [POS]: 组件通过此处连接 App 和事件出口。
  */
-import { Bindings as DesktopAPI, bridgeMode } from "./wails-api";
+import { Bindings as DesktopAPI, bridgeMode, nativeBindingsAvailable } from "./wails-api";
 import type {
   AttentionView,
+  NativeSignalReviewChoices,
+  NativeSignalReviewRequest,
+  NativeSignalReview,
+  NativeSignalDecisionRequest,
+  NativeSignalDecisionStatus,
+  NativeSignalDecisionPreview,
+  NativeSignalSourceHint,
+  NativeBoundSignalSourceRequest,
+  NativeBoundSignalSourceExcerpt,
+  NativeSignalFollowupRequest,
+  NativeSignalFollowupView,
+  DiscoveryReviewView,
+  NativeDiscoveryChoiceRequest,
+  NativeDiscoveryAdoptionRequest,
+  NativeDiscoveryAdoptionConfirmRequest,
+  NativeDiscoveryAdoptionStatusRequest,
+  DiscoveryAdoptionPreview,
+  DiscoveryAdoptionView,
+  NativeDiscoveryOutcomeStatusRequest,
+  NativeDiscoveryOutcomeReviewRequest,
+  NativeDiscoveryOutcomeConfirmRequest,
+  ExperimentOutcomeNativeView,
+  ExperimentOutcomeReviewPreview,
+  NativeDiscoverySelectionChoicesRequest,
+  NativeSelectedDiscoveryPreviewRequest,
+  DiscoveryEvidenceChoices,
+  DiscoveryOfflinePreview,
+  NativeDiscoverySendPlanRequest,
+  DiscoverySendPlan,
+  NativeSelectedDiscoveryRunRequest,
+  DiscoveryNativeRunView,
+  NativeSelectedDiscoveryStopRequest,
+  DiscoveryNativeStopView,
+  AssistantProbePlan,
+  AssistantProbeReceipt,
+  NativeAssistantProbeConfirmRequest,
+  AssistantAdmissionPreview,
+  AssistantAdmissionView,
+  NativeAssistantAdmissionConfirmRequest,
+  NativePublicSourceRequest,
+  NativePublicSourceConfirmRequest,
+  NativePublicSourcePreview,
+  NativePublicSourceReceipt,
+  NativeSignalTrackRequest,
+  NativeSignalTrackConfirmRequest,
+  NativeSignalTrackPreview,
+  NativeSignalTrackView,
+  NativePersonalChatRequest,
+  NativePersonalChatConfirmRequest,
+  NativePersonalChatStopRequest,
+  NativePersonalChatPreview,
+  NativePersonalChatView,
+  NativePersonalChatConversationView,
+  NativePersonalChatContinuationRequest,
+  NativePersonalChatContinuationConfirmRequest,
+  NativePersonalChatContinuationPreview,
+  NativePersonalChatTurnReadRequest,
+  NativePersonalChatTurnStopRequest,
+  NativePersonalChatTurnView,
+  NativeTodoList,
+  NativeTodoAddRequest,
+  NativeTodoAddConfirmRequest,
+  NativeTodoAddPreview,
+  NativeTodoCompleteRequest,
+  NativeTodoCompleteConfirmRequest,
+  NativeTodoCompletePreview,
+  NativeTodoChangeReceipt,
+  NativeTodoStatusView,
+  NativeSignalWatchRequest,
+  NativeSignalWatchStartRequest,
+  NativeSignalWatchStopRequest,
+  NativeSignalWatchPreview,
+  NativeSignalWatchView,
+  NativeSignalWatchHistory,
+  NativeSignalBaselineRequest,
+  NativeSignalBaselineConfirmRequest,
+  NativeSignalBaselinePreview,
+  NativeSignalBaselineReceipt,
+  NativeSignalChangeSourceRequest,
+  NativeSignalChangeSourceConfirmRequest,
+  NativeSignalChangeSourcePreview,
+  NativeSignalChangeSourceReceipt,
+  NativeSignalTrackCheckRequest,
+  NativeSignalTrackControlRequest,
+  NativeSignalTrackActionReceipt,
+  PersonalMemoryRole,
+  PersonalMemoryList,
+  PersonalMemoryDetailRequest,
+  PersonalMemoryDetail,
+  PersonalMemoryChangeRequest,
+  PersonalMemoryChangePreview,
+  NativePersonalMemoryConfirmRequest,
+  PersonalMemoryChangeReceipt,
   ModelCatalogRequest,
   ModelCatalogView,
   ProviderPresetView,
@@ -207,10 +300,182 @@ async function call<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
+function nativeSignalReviewCall<T>(fn: () => Promise<T>): Promise<T> {
+  return bridgeMode() === "wails" ? call(fn)
+    : Promise.reject(new Error("个人信号审阅与决定仅在原生桌面端提供。"));
+}
+
+function nativeDiscoveryReviewCall<T>(fn: () => Promise<T>): Promise<T> {
+  return bridgeMode() === "wails" ? call(fn)
+    : Promise.reject(new Error("个人探索报告仅在原生桌面端提供。"));
+}
+
+function nativeAssistantProbeCall<T>(fn: () => Promise<T>): Promise<T> {
+  return bridgeMode() === "wails" ? call(fn)
+    : Promise.reject(new Error("助手准入探测仅在原生桌面端提供。"));
+}
+
+function nativeAssistantAdmissionCall<T>(fn: () => Promise<T>): Promise<T> {
+  return bridgeMode() === "wails" ? call(fn)
+    : Promise.reject(new Error("助手人工准入仅在原生桌面端提供。"));
+}
+
+function nativePersonalChatCall<T>(fn: () => Promise<T>): Promise<T> {
+  return bridgeMode() === "wails" ? call(fn)
+    : Promise.reject(new Error("个人首轮对话仅在原生桌面端提供。"));
+}
+
+function nativePersonalRecordsCall<T>(fn: () => Promise<T>): Promise<T> {
+  return bridgeMode() === "wails" ? call(fn)
+    : Promise.reject(new Error("个人资料管理仅在原生桌面端提供。"));
+}
+
 export const desktop = {
   readAttention: (): Promise<AttentionView> =>
     bridgeMode() === "wails" ? call(() => DesktopAPI.ReadAttention())
       : Promise.reject(new Error("个人关注清单仅在原生桌面端提供。")),
+  nativeSignalReviewAvailable: (): boolean => bridgeMode() === "wails",
+  readSignalReviewChoices: (id: string): Promise<NativeSignalReviewChoices> =>
+    nativeSignalReviewCall(() => DesktopAPI.ReadSignalReviewChoices(id)),
+  reviewSignalNative: (request: NativeSignalReviewRequest): Promise<NativeSignalReview> =>
+    nativeSignalReviewCall(() => DesktopAPI.ReviewSignalNative(request)),
+  signalDecisionStatusNative: (request: NativeSignalReviewRequest): Promise<NativeSignalDecisionStatus> =>
+    nativeSignalReviewCall(() => DesktopAPI.SignalDecisionStatusNative(request)),
+  decideSignalNative: (request: NativeSignalDecisionRequest): Promise<NativeSignalDecisionPreview> =>
+    nativeSignalReviewCall(() => DesktopAPI.DecideSignalNative(request)),
+  readSignalSourceHintNative: (id: string, revision: number): Promise<NativeSignalSourceHint> =>
+    nativeSignalReviewCall(() => DesktopAPI.ReadSignalSourceHintNative(id, revision)),
+  readBoundSignalSourceNative: (request: NativeBoundSignalSourceRequest): Promise<NativeBoundSignalSourceExcerpt> =>
+    nativeSignalReviewCall(() => DesktopAPI.ReadBoundSignalSourceNative(request)),
+  prepareSignalFollowupNative: (request: NativeSignalFollowupRequest): Promise<NativeSignalFollowupView> =>
+    nativeSignalReviewCall(() => DesktopAPI.PrepareSignalFollowupNative(request)),
+  readSignalFollowupStatusNative: (id: string): Promise<NativeSignalFollowupView> =>
+    nativeSignalReviewCall(() => DesktopAPI.ReadSignalFollowupStatusNative(id)),
+  nativeDiscoveryReviewAvailable: (): boolean => bridgeMode() === "wails",
+  readDiscoveryReportNative: (id: string): Promise<DiscoveryReviewView> =>
+    nativeDiscoveryReviewCall(() => DesktopAPI.ReadDiscoveryReportNative(id)),
+  chooseDiscoveryNative: (request: NativeDiscoveryChoiceRequest): Promise<DiscoveryReviewView> =>
+    nativeDiscoveryReviewCall(() => DesktopAPI.ChooseDiscoveryNative(request)),
+  previewDiscoveryAdoptionNative: (request: NativeDiscoveryAdoptionRequest): Promise<DiscoveryAdoptionPreview> =>
+    nativeDiscoveryReviewCall(() => DesktopAPI.PreviewDiscoveryAdoptionNative(request)),
+  confirmDiscoveryAdoptionNative: (request: NativeDiscoveryAdoptionConfirmRequest): Promise<DiscoveryAdoptionView> =>
+    nativeDiscoveryReviewCall(() => DesktopAPI.ConfirmDiscoveryAdoptionNative(request)),
+  readDiscoveryAdoptionStatusNative: (request: NativeDiscoveryAdoptionStatusRequest): Promise<DiscoveryAdoptionView> =>
+    nativeDiscoveryReviewCall(() => DesktopAPI.ReadDiscoveryAdoptionStatusNative(request)),
+  readDiscoveryOutcomeNative: (request: NativeDiscoveryOutcomeStatusRequest): Promise<ExperimentOutcomeNativeView> =>
+    nativeDiscoveryReviewCall(() => DesktopAPI.ReadDiscoveryOutcomeNative(request)),
+  previewDiscoveryOutcomeNative: (request: NativeDiscoveryOutcomeReviewRequest): Promise<ExperimentOutcomeReviewPreview> =>
+    nativeDiscoveryReviewCall(() => DesktopAPI.PreviewDiscoveryOutcomeNative(request)),
+  confirmDiscoveryOutcomeNative: (request: NativeDiscoveryOutcomeConfirmRequest): Promise<ExperimentOutcomeNativeView> =>
+    nativeDiscoveryReviewCall(() => DesktopAPI.ConfirmDiscoveryOutcomeNative(request)),
+  readSelectedDiscoveryChoicesNative: (request: NativeDiscoverySelectionChoicesRequest): Promise<DiscoveryEvidenceChoices> =>
+    nativeDiscoveryReviewCall(() => DesktopAPI.ReadSelectedDiscoveryChoicesNative(request)),
+  previewSelectedDiscoveryNative: (request: NativeSelectedDiscoveryPreviewRequest): Promise<DiscoveryOfflinePreview> =>
+    nativeDiscoveryReviewCall(() => DesktopAPI.PreviewSelectedDiscoveryNative(request)),
+  reviewSelectedDiscoverySendPlanNative: (request: NativeDiscoverySendPlanRequest): Promise<DiscoverySendPlan> =>
+    nativeDiscoveryReviewCall(() => DesktopAPI.ReviewSelectedDiscoverySendPlanNative(request)),
+  nativeSelectedDiscoveryRunAvailable: (): boolean => bridgeMode() === "wails",
+  confirmSelectedDiscoveryRunNative: (...args: [NativeSelectedDiscoveryRunRequest]): Promise<DiscoveryNativeRunView> =>
+    nativeDiscoveryReviewCall(() => DesktopAPI.ConfirmSelectedDiscoveryRunNative(...args)),
+  readSelectedDiscoveryRunStatusNative: (...args: [string]): Promise<DiscoveryNativeRunView> =>
+    nativeDiscoveryReviewCall(() => DesktopAPI.ReadSelectedDiscoveryRunStatusNative(...args)),
+  requestSelectedDiscoveryRunStopNative: (...args: [NativeSelectedDiscoveryStopRequest]): Promise<DiscoveryNativeStopView> =>
+    nativeDiscoveryReviewCall(() => DesktopAPI.RequestSelectedDiscoveryRunStopNative(...args)),
+  nativeAssistantProbeAvailable: (): boolean => bridgeMode() === "wails",
+  previewAssistantProbeNative: (...args: []): Promise<AssistantProbePlan> =>
+    nativeAssistantProbeCall(() => DesktopAPI.PreviewAssistantProbeNative(...args)),
+  confirmAssistantProbeNative: (...args: [NativeAssistantProbeConfirmRequest]): Promise<AssistantProbeReceipt> =>
+    nativeAssistantProbeCall(() => DesktopAPI.ConfirmAssistantProbeNative(...args)),
+  readAssistantProbeStatusNative: (...args: [string]): Promise<AssistantProbeReceipt> =>
+    nativeAssistantProbeCall(() => DesktopAPI.ReadAssistantProbeStatusNative(...args)),
+  nativeAssistantAdmissionAvailable: (): boolean => bridgeMode() === "wails",
+  previewAssistantAdmissionNative: (...args: [string]): Promise<AssistantAdmissionPreview> =>
+    nativeAssistantAdmissionCall(() => DesktopAPI.PreviewAssistantAdmissionNative(...args)),
+  confirmAssistantAdmissionNative: (...args: [NativeAssistantAdmissionConfirmRequest]): Promise<AssistantAdmissionView> =>
+    nativeAssistantAdmissionCall(() => DesktopAPI.ConfirmAssistantAdmissionNative(...args)),
+  readAssistantAdmissionStatusNative: (...args: [string]): Promise<AssistantAdmissionView> =>
+    nativeAssistantAdmissionCall(() => DesktopAPI.ReadAssistantAdmissionStatusNative(...args)),
+  nativePublicSourceAvailable: (): boolean => nativeBindingsAvailable("PreviewPublicSourceNative", "ConfirmPublicSourceNative"),
+  nativeSignalMandateAvailable: (): boolean => nativeBindingsAvailable("PreviewSignalMandateNative", "ConfirmSignalMandateNative", "ReadSignalMandateStatusNative"),
+  nativePersonalChatContinuationAvailable: (): boolean => nativeBindingsAvailable("ReadPersonalChatConversationNative", "PreviewPersonalChatContinuationNative", "ConfirmPersonalChatContinuationNative", "ReadPersonalChatTurnStatusNative", "RequestPersonalChatTurnStopNative"),
+  readPersonalChatConversationNative: (...args: [string]): Promise<NativePersonalChatConversationView> =>
+    nativePersonalChatCall(() => DesktopAPI.ReadPersonalChatConversationNative(...args)),
+  previewPersonalChatContinuationNative: (...args: [NativePersonalChatContinuationRequest]): Promise<NativePersonalChatContinuationPreview> =>
+    nativePersonalChatCall(() => DesktopAPI.PreviewPersonalChatContinuationNative(...args)),
+  confirmPersonalChatContinuationNative: (...args: [NativePersonalChatContinuationConfirmRequest]): Promise<NativePersonalChatTurnView> =>
+    nativePersonalChatCall(() => DesktopAPI.ConfirmPersonalChatContinuationNative(...args)),
+  readPersonalChatTurnStatusNative: (...args: [NativePersonalChatTurnReadRequest]): Promise<NativePersonalChatTurnView> =>
+    nativePersonalChatCall(() => DesktopAPI.ReadPersonalChatTurnStatusNative(...args)),
+  requestPersonalChatTurnStopNative: (...args: [NativePersonalChatTurnStopRequest]): Promise<NativePersonalChatTurnView> =>
+    nativePersonalChatCall(() => DesktopAPI.RequestPersonalChatTurnStopNative(...args)),
+  nativePersonalChatAvailable: (): boolean => nativeBindingsAvailable("PreviewPersonalChatNative", "ConfirmPersonalChatNative", "ReadPersonalChatStatusNative", "RequestPersonalChatStopNative"),
+  previewPersonalChatNative: (...args: [NativePersonalChatRequest]): Promise<NativePersonalChatPreview> =>
+    nativePersonalChatCall(() => DesktopAPI.PreviewPersonalChatNative(...args)),
+  confirmPersonalChatNative: (...args: [NativePersonalChatConfirmRequest]): Promise<NativePersonalChatView> =>
+    nativePersonalChatCall(() => DesktopAPI.ConfirmPersonalChatNative(...args)),
+  readPersonalChatStatusNative: (...args: [string]): Promise<NativePersonalChatView> =>
+    nativePersonalChatCall(() => DesktopAPI.ReadPersonalChatStatusNative(...args)),
+  requestPersonalChatStopNative: (...args: [NativePersonalChatStopRequest]): Promise<NativePersonalChatView> =>
+    nativePersonalChatCall(() => DesktopAPI.RequestPersonalChatStopNative(...args)),
+  nativePersonalTodosAvailable: (): boolean => nativeBindingsAvailable("ListPersonalTodosNative", "PreviewPersonalTodoAddNative", "ConfirmPersonalTodoAddNative", "PreviewPersonalTodoCompleteNative", "ConfirmPersonalTodoCompleteNative", "ReadPersonalTodoStatusNative"),
+  listPersonalTodosNative: (...args: []): Promise<NativeTodoList> =>
+    nativePersonalRecordsCall(() => DesktopAPI.ListPersonalTodosNative(...args)),
+  previewPersonalTodoAddNative: (...args: [NativeTodoAddRequest]): Promise<NativeTodoAddPreview> =>
+    nativePersonalRecordsCall(() => DesktopAPI.PreviewPersonalTodoAddNative(...args)),
+  confirmPersonalTodoAddNative: (...args: [NativeTodoAddConfirmRequest]): Promise<NativeTodoChangeReceipt> =>
+    nativePersonalRecordsCall(() => DesktopAPI.ConfirmPersonalTodoAddNative(...args)),
+  previewPersonalTodoCompleteNative: (...args: [NativeTodoCompleteRequest]): Promise<NativeTodoCompletePreview> =>
+    nativePersonalRecordsCall(() => DesktopAPI.PreviewPersonalTodoCompleteNative(...args)),
+  confirmPersonalTodoCompleteNative: (...args: [NativeTodoCompleteConfirmRequest]): Promise<NativeTodoChangeReceipt> =>
+    nativePersonalRecordsCall(() => DesktopAPI.ConfirmPersonalTodoCompleteNative(...args)),
+  readPersonalTodoStatusNative: (...args: [string]): Promise<NativeTodoStatusView> =>
+    nativePersonalRecordsCall(() => DesktopAPI.ReadPersonalTodoStatusNative(...args)),
+  nativeSignalWatchHistoryAvailable: (): boolean => nativeBindingsAvailable("ListSignalWatchHistoryNative", "ReadSignalWatchStatusNative"),
+  listSignalWatchHistoryNative: (...args: []): Promise<NativeSignalWatchHistory> =>
+    nativeSignalReviewCall(() => DesktopAPI.ListSignalWatchHistoryNative(...args)),
+  nativeSignalWatchAvailable: (): boolean => nativeBindingsAvailable("PreviewSignalWatchNative", "StartSignalWatchNative", "RequestSignalWatchStopNative", "ReadSignalWatchStatusNative", "ReadSignalMandateStatusNative"),
+  previewSignalWatchNative: (...args: [NativeSignalWatchRequest]): Promise<NativeSignalWatchPreview> =>
+    nativeSignalReviewCall(() => DesktopAPI.PreviewSignalWatchNative(...args)),
+  startSignalWatchNative: (...args: [NativeSignalWatchStartRequest]): Promise<NativeSignalWatchView> =>
+    nativeSignalReviewCall(() => DesktopAPI.StartSignalWatchNative(...args)),
+  requestSignalWatchStopNative: (...args: [NativeSignalWatchStopRequest]): Promise<NativeSignalWatchView> =>
+    nativeSignalReviewCall(() => DesktopAPI.RequestSignalWatchStopNative(...args)),
+  readSignalWatchStatusNative: (...args: [string]): Promise<NativeSignalWatchView> =>
+    nativeSignalReviewCall(() => DesktopAPI.ReadSignalWatchStatusNative(...args)),
+  nativeSignalBaselineAvailable: (): boolean => nativeBindingsAvailable("ReadSignalSourceHintNative", "ReadSignalMandateStatusNative", "PreviewSignalBaselineNative", "ConfirmSignalBaselineNative"),
+  previewSignalBaselineNative: (...args: [NativeSignalBaselineRequest]): Promise<NativeSignalBaselinePreview> =>
+    nativeSignalReviewCall(() => DesktopAPI.PreviewSignalBaselineNative(...args)),
+  confirmSignalBaselineNative: (...args: [NativeSignalBaselineConfirmRequest]): Promise<NativeSignalBaselineReceipt> =>
+    nativeSignalReviewCall(() => DesktopAPI.ConfirmSignalBaselineNative(...args)),
+  nativeSignalChangeSourceAvailable: (): boolean => nativeBindingsAvailable("ReadSignalSourceHintNative", "PreviewSignalChangeSourceNative", "ConfirmSignalChangeSourceNative"),
+  previewSignalChangeSourceNative: (...args: [NativeSignalChangeSourceRequest]): Promise<NativeSignalChangeSourcePreview> =>
+    nativeSignalReviewCall(() => DesktopAPI.PreviewSignalChangeSourceNative(...args)),
+  confirmSignalChangeSourceNative: (...args: [NativeSignalChangeSourceConfirmRequest]): Promise<NativeSignalChangeSourceReceipt> =>
+    nativeSignalReviewCall(() => DesktopAPI.ConfirmSignalChangeSourceNative(...args)),
+  nativeSignalMandateControlAvailable: (): boolean => nativeBindingsAvailable("TickSignalMandateNative", "ControlSignalMandateNative", "ReadSignalMandateStatusNative"),
+  tickSignalMandateNative: (...args: [NativeSignalTrackCheckRequest]): Promise<NativeSignalTrackActionReceipt> =>
+    nativePersonalRecordsCall(() => DesktopAPI.TickSignalMandateNative(...args)),
+  controlSignalMandateNative: (...args: [NativeSignalTrackControlRequest]): Promise<NativeSignalTrackActionReceipt> =>
+    nativePersonalRecordsCall(() => DesktopAPI.ControlSignalMandateNative(...args)),
+  previewPublicSourceNative: (...args: [NativePublicSourceRequest]): Promise<NativePublicSourcePreview> =>
+    nativePersonalRecordsCall(() => DesktopAPI.PreviewPublicSourceNative(...args)),
+  confirmPublicSourceNative: (...args: [NativePublicSourceConfirmRequest]): Promise<NativePublicSourceReceipt> =>
+    nativePersonalRecordsCall(() => DesktopAPI.ConfirmPublicSourceNative(...args)),
+  previewSignalMandateNative: (...args: [NativeSignalTrackRequest]): Promise<NativeSignalTrackPreview> =>
+    nativePersonalRecordsCall(() => DesktopAPI.PreviewSignalMandateNative(...args)),
+  confirmSignalMandateNative: (...args: [NativeSignalTrackConfirmRequest]): Promise<NativeSignalTrackView> =>
+    nativePersonalRecordsCall(() => DesktopAPI.ConfirmSignalMandateNative(...args)),
+  readSignalMandateStatusNative: (...args: [string]): Promise<NativeSignalTrackView> =>
+    nativePersonalRecordsCall(() => DesktopAPI.ReadSignalMandateStatusNative(...args)),
+  nativePersonalRecordsAvailable: (): boolean => bridgeMode() === "wails",
+  readPersonalMemoryListNative: (...args: [PersonalMemoryRole]): Promise<PersonalMemoryList> =>
+    nativePersonalRecordsCall(() => DesktopAPI.ReadPersonalMemoryListNative(...args)),
+  readPersonalMemoryDetailNative: (...args: [PersonalMemoryDetailRequest]): Promise<PersonalMemoryDetail> =>
+    nativePersonalRecordsCall(() => DesktopAPI.ReadPersonalMemoryDetailNative(...args)),
+  previewPersonalMemoryChangeNative: (...args: [PersonalMemoryChangeRequest]): Promise<PersonalMemoryChangePreview> =>
+    nativePersonalRecordsCall(() => DesktopAPI.PreviewPersonalMemoryChangeNative(...args)),
+  confirmPersonalMemoryChangeNative: (...args: [NativePersonalMemoryConfirmRequest]): Promise<PersonalMemoryChangeReceipt> =>
+    nativePersonalRecordsCall(() => DesktopAPI.ConfirmPersonalMemoryChangeNative(...args)),
   listSideDiscussions: (request: SideDiscussionRequest): Promise<string[]> =>
     call(() => DesktopAPI.ListSideDiscussions(request)),
   sideDiscussionHistory: (request: SideDiscussionRequest): Promise<RunHistoryView[]> =>

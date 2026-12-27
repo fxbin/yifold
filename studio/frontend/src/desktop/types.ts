@@ -9,6 +9,8 @@ export interface AttentionItem {
   title: string;
   detail: string;
   status: string;
+  priority?: string;
+  review_revision?: number;
 }
 
 export interface AttentionView {
@@ -18,6 +20,1016 @@ export interface AttentionView {
   opportunities: AttentionItem[];
   issues: AttentionItem[];
   gaps: string[];
+}
+
+/** 仅原生桌面可见的已核对候选摘要，不带路径或其他角色材料。 */
+export interface NativeSignalReviewChoice {
+  id: string;
+  text: string;
+  created_at: string;
+  expires_at: string;
+  truncated?: boolean;
+}
+
+export interface NativeSignalReviewChoices {
+  id: string;
+  revision: number;
+  until: string;
+  intents: NativeSignalReviewChoice[];
+  constraints: NativeSignalReviewChoice[];
+  signals: NativeSignalReviewChoice[];
+}
+
+export interface NativeSignalReviewRequest {
+  id: string;
+  revision: number;
+  intent_id: string;
+  signal_id: string;
+  constraint_id?: string;
+}
+
+export interface NativeSignalReviewRecord {
+  id: string;
+  kind: string;
+  text: string;
+  source?: string;
+  category?: string;
+  created_at: string;
+  expires_at: string;
+}
+
+export interface NativeSignalReview {
+  id: string;
+  revision: number;
+  agent_digest: string;
+  at: string;
+  intent: NativeSignalReviewRecord;
+  constraint?: NativeSignalReviewRecord;
+  original: NativeSignalReviewRecord;
+  signal: NativeSignalReviewRecord;
+  change: {
+    signal?: string;
+    at: string;
+    status: string;
+    digest: string;
+    count: number;
+    changed: boolean;
+  };
+  baseline_digest: string;
+  assessment: string;
+  evidence: string;
+  next_check: string;
+  gaps: string[];
+}
+
+export type NativeSignalDecisionChoice = "follow_up" | "defer" | "irrelevant" | "mistaken" | "withdraw";
+
+export interface NativeSignalDecisionRequest extends NativeSignalReviewRequest {
+  choice: NativeSignalDecisionChoice;
+  until?: string;
+  expected_version: number;
+  confirm?: string;
+}
+
+export interface NativeSignalDecisionStatus {
+  state: string;
+  version: number;
+  choice?: NativeSignalDecisionChoice;
+  until: string;
+}
+
+export interface NativeSignalDecisionPreview extends NativeSignalReviewRequest {
+  choice: NativeSignalDecisionChoice;
+  until: string;
+  version: number;
+  digest: string;
+  saved: boolean;
+}
+
+/** 仅报告当前待审变化已绑定的公开来源；不从前端接收地址。 */
+export interface NativeSignalSourceHint {
+  id: string;
+  revision: number;
+  url: string;
+  match: string;
+  check_started_at: string;
+  digest: string;
+  until: string;
+}
+
+export interface NativeBoundSignalSourceRequest {
+  id: string;
+  revision: number;
+  confirm?: string;
+}
+
+export interface NativeBoundSignalSourceExcerpt {
+  observed_at: string;
+  entry: { kind: string; text: string; source: string };
+  digest: string;
+  record_id?: string;
+}
+
+export interface NativeSignalFollowupRequest extends NativeSignalReviewRequest {
+  decision_version: number;
+  text: string;
+  due: string;
+  confirm?: string;
+}
+
+export interface NativeSignalFollowupView {
+  id: string;
+  digest: string;
+  decision_version: number;
+  due: string;
+  text?: string;
+  state: string;
+  todo_id?: string;
+  todo_status?: string;
+}
+
+export type DiscoveryChoiceReason = "irrelevant" | "not_now" | "mistaken";
+
+/** 原生报告的窄核对视图：不返回运行会话、选择内部摘要或本地路径。 */
+export interface DiscoveryReviewView {
+  id: string;
+  phase: string;
+  choice_revision: number;
+  choice_reason?: DiscoveryChoiceReason;
+  report_digest?: string;
+  input: {
+    trial: string;
+    evidence: {
+      id: string;
+      kind: string;
+      text: string;
+      source?: string;
+      recorded_at: string;
+    }[] | null;
+  };
+  options: {
+    title: string;
+    customer: string;
+    claim: string;
+    experiment: string;
+    success: string;
+    stop: string;
+    case_id: string;
+    signal_id: string;
+  }[] | null;
+  reviews: {
+    title: string;
+    verdict: string;
+    objection: string;
+    gap: string;
+    counterexample_id: string;
+  }[] | null;
+  eligibility: "current" | "stale" | "historical" | "incomplete";
+  can_dismiss: boolean;
+  can_reopen: boolean;
+}
+
+export interface NativeDiscoveryChoiceRequest {
+  id: string;
+  action: "dismiss" | "reopen";
+  reason?: DiscoveryChoiceReason;
+  expected_revision: number;
+  confirm: string;
+}
+
+/** 独立立项确认与原回执查询，仅明确选中的工作区和候选。 */
+export interface NativeDiscoveryAdoptionRequest {
+  id: string;
+  workspace: string;
+  pick: 1 | 2;
+  expected_revision: number;
+  report_digest: string;
+}
+
+export interface NativeDiscoveryAdoptionConfirmRequest extends NativeDiscoveryAdoptionRequest {
+  confirm: string;
+}
+
+export interface NativeDiscoveryAdoptionStatusRequest {
+  id: string;
+  workspace: string;
+}
+
+export interface DiscoveryAdoptionPreview {
+  id: string;
+  pick: number;
+  choice_revision: number;
+  report_digest: string;
+  workspace: string;
+  workspace_hash: string;
+  goal: string;
+  acceptance: string[];
+  confirm_digest: string;
+}
+
+export interface DiscoveryAdoptionView {
+  id: string;
+  workspace: string;
+  workspace_hash: string;
+  report_digest: string;
+  state: "not_applied" | "pending" | "created" | "changed";
+  pick: number;
+  choice_revision: number;
+  task_id?: string;
+  task_revision?: number;
+  task_state?: string;
+  plan_digest?: string;
+}
+
+export type ExperimentOutcomeDecision = "continue" | "hold" | "stop";
+
+export interface NativeDiscoveryOutcomeStatusRequest {
+  id: string;
+  workspace: string;
+}
+
+/** 明确绑定原任务修订与当前复盘身份，空字符串表示用户看到没有当前复盘。 */
+export interface NativeDiscoveryOutcomeReviewRequest extends NativeDiscoveryOutcomeStatusRequest {
+  report_digest: string;
+  task_id: string;
+  expected_task_revision: number;
+  expected_report_id: string;
+  decision: ExperimentOutcomeDecision;
+  minutes: number;
+  text: string;
+  source: string;
+}
+
+export interface NativeDiscoveryOutcomeConfirmRequest extends NativeDiscoveryOutcomeReviewRequest {
+  confirm: string;
+}
+
+export interface ExperimentOutcomeNativeView {
+  study_id: string;
+  pick: number;
+  report_digest: string;
+  workspace: string;
+  workspace_hash: string;
+  task_id: string;
+  task_revision: number;
+  task_state: string;
+  report_state: "no_current_report" | "reported";
+  report_authority: "user_reported_unverified";
+  report?: {
+    id: string;
+    kind: string;
+    text: string;
+    created_at: string;
+    expires_at: string;
+  };
+  saved_record_id?: string;
+}
+
+export interface ExperimentOutcomeReviewPreview extends ExperimentOutcomeNativeView {
+  expected_report_id: string;
+  decision: ExperimentOutcomeDecision;
+  minutes: number;
+  entry_kind: "signal" | "counterexample";
+  entry_text: string;
+  confirm_digest: string;
+}
+
+/** 已人工核对的 follow_up 决定与三项资料身份；不能授予模型使用权限。 */
+export interface NativeDiscoverySelectionChoicesRequest {
+  id: string;
+  revision: number;
+  intent_id: string;
+  signal_id: string;
+  constraint_id: string;
+  decision_version: number;
+}
+
+export interface NativeSelectedDiscoveryPreviewRequest extends NativeDiscoverySelectionChoicesRequest {
+  trial: string;
+  case_id: string;
+  counterexample_id: string;
+}
+
+export interface DiscoveryEvidenceChoices extends NativeDiscoverySelectionChoicesRequest {
+  until: string;
+  cases: NativeSignalReviewChoice[];
+  counterexamples: NativeSignalReviewChoice[];
+}
+
+/** 离线选材视图只包含明确五条证据，不提供模型执行确认摘要。 */
+export interface DiscoveryOfflinePreview {
+  id: string;
+  mandate_id: string;
+  revision: number;
+  decision_version: number;
+  input: {
+    trial: string;
+    evidence: NonNullable<DiscoveryReviewView["input"]["evidence"]>;
+  };
+  input_digest: string;
+  review_digest: string;
+}
+
+/** 两份离线摘要绑定发送计划的核对，不构成发送授权。 */
+export interface NativeDiscoverySendPlanRequest extends NativeSelectedDiscoveryPreviewRequest {
+  input_digest: string;
+  review_digest: string;
+}
+
+export interface DiscoverySendPlanStage {
+  role_id: string;
+  max_turns: number;
+  input_token_budget: number;
+  output_token_budget: number;
+  generation_max_output_tokens?: number;
+  effective_output_cap: number;
+  max_wall_time: string;
+  max_cost_usd: number;
+  tools: 0;
+}
+
+export interface DiscoverySendPlan {
+  id: string;
+  mandate_id: string;
+  revision: number;
+  decision_version: number;
+  input_digest: string;
+  review_digest: string;
+  status: "blocked" | "reviewable";
+  reason?: "missing_connector" | "invalid_connector" | "invalid_budget" | "admission_required" | "admission_invalid";
+  connector_configured: boolean;
+  provider_id?: string;
+  model?: string;
+  protocol?: string;
+  endpoint_origin?: string;
+  endpoint_digest?: string;
+  credential_status: "not_checked";
+  admission_mode?: "optional" | "required";
+  admission_state?: "admitted" | "missing" | "rejected" | "invalid";
+  stages: DiscoverySendPlanStage[];
+  total_input_token_budget?: number;
+  total_output_token_budget?: number;
+  total_effective_output_cap?: number;
+  outer_max_wall_time?: string;
+  total_max_cost_usd: number;
+  plan_review_digest?: string;
+}
+
+/** 明确五类资料发送同意及独立发送计划摘要，不复用旧 CLI 确认。 */
+export interface NativeSelectedDiscoveryRunRequest extends NativeDiscoverySendPlanRequest {
+  plan_review_digest: string;
+  allow_selected_memory: true;
+}
+
+/** 只请求停止匹配的本机发送上下文；确认回应不证明远程终止。 */
+export interface NativeSelectedDiscoveryStopRequest {
+  study_id: string;
+  plan_review_digest: string;
+}
+
+export interface DiscoveryNativeStopView extends NativeSelectedDiscoveryStopRequest {
+  state: "stop_requested" | "not_running";
+}
+
+export interface DiscoveryNativeResourceStage {
+  role_id: string;
+  ordinal: number;
+  input_token_cap: number;
+  output_token_cap: number;
+  usage_status: "verified" | "unknown";
+  actual_input_tokens?: number;
+  actual_output_tokens?: number;
+  actual_total_tokens?: number;
+  request_elapsed_ms?: number;
+}
+
+/** 仅投影原阶段已核实的观察；没有两程证据就不返回合计，费用未知。 */
+export interface DiscoveryNativeResources {
+  stages: DiscoveryNativeResourceStage[];
+  verified_stage_count: number;
+  total_input_tokens?: number;
+  total_output_tokens?: number;
+  total_tokens?: number;
+  cost_status: "unknown";
+}
+
+/** 只投影原生发送凭据和原领取状态；手动冷读报告是独立入口。 */
+export interface DiscoveryNativeRunView {
+  study_id: string;
+  input_digest: string;
+  review_digest?: string;
+  plan_review_digest?: string;
+  state: "not_started" | "unconfirmed" | "awaiting_choice" | "stopped" | "historical" | "foreign_receipt";
+  phase?: string;
+  report_digest?: string;
+  resources?: DiscoveryNativeResources;
+}
+
+/** 用户级合成探测的独立预览；不读取个人材料或隐式准入。 */
+export interface AssistantProbePlan {
+  probe_id: string;
+  status: "blocked" | "reviewable";
+  reason?: "missing_connector" | "invalid_connector" | "invalid_budget" | "pricing_unavailable" | "insufficient_budget";
+  preview_digest?: string;
+  provider_id?: string;
+  model?: string;
+  protocol?: string;
+  endpoint_origin?: string;
+  endpoint_identity?: string;
+  credential_status: "not_checked";
+  max_requests: 0 | 2;
+  per_request_max_output_tokens: number;
+  total_max_output_tokens: number;
+  per_request_max_input_tokens: number;
+  total_max_input_tokens: number;
+  max_wall_seconds: number;
+  total_max_cost_usd: number;
+}
+
+export interface NativeAssistantProbeConfirmRequest {
+  probe_id: string;
+  preview_digest: string;
+}
+
+export interface AssistantProbeLeg {
+  request: number;
+  input_tokens: number;
+  output_tokens: number;
+  total_tokens: number;
+  usage_known: boolean;
+}
+
+export interface AssistantProbeObservation {
+  result: "pass" | "fail" | "inconclusive";
+  request_count: number;
+  legs: AssistantProbeLeg[];
+  evidence_fingerprint?: string;
+}
+
+export interface AssistantProbeReceipt {
+  probe_id: string;
+  preview_digest: string;
+  state: "not_started" | "unconfirmed" | "completed" | "failed";
+  /** 持久领取次数，不代表已发送或已计费。 */
+  reserved_legs: number;
+  observation?: AssistantProbeObservation;
+}
+
+/** 对明确原探测的独立人工准入核对；不代表探测或任务执行授权。 */
+export interface AssistantAdmissionPreview {
+  probe_id: string;
+  probe_preview_digest?: string;
+  evidence_fingerprint?: string;
+  status: "blocked" | "reviewable" | "already_admitted";
+  reason?: "missing_connector" | "invalid_connector" | "probe_not_completed" | "probe_changed" | "admission_invalid" | "admission_consumed";
+  provider_id?: string;
+  model?: string;
+  protocol?: string;
+  endpoint_origin?: string;
+  endpoint_identity?: string;
+  admission_mode?: "optional" | "required";
+  current_decision?: "none" | "admitted" | "rejected";
+  supersedes?: string;
+  review_digest?: string;
+}
+
+export interface NativeAssistantAdmissionConfirmRequest {
+  probe_id: string;
+  review_digest: string;
+}
+
+/** 指定原探测的决定冷读，不依赖当前连接配置。 */
+export interface AssistantAdmissionView {
+  probe_id: string;
+  review_digest?: string;
+  state: "not_applied" | "admitted" | "superseded" | "unconfirmed";
+  decision_fingerprint?: string;
+  head_fingerprint?: string;
+  head_decision?: "none" | "admitted" | "rejected";
+}
+
+export type NativePublicSourceKind = "case" | "signal" | "counterexample";
+
+export interface NativePublicSourceRequest {
+  url: string;
+  match: string;
+  kind: NativePublicSourceKind;
+  allow_public_read: true;
+}
+export interface NativePublicSourceConfirmRequest extends NativePublicSourceRequest {
+  base_digest: string;
+  source_digest: string;
+  review_digest: string;
+}
+export interface NativePublicSourcePreview {
+  url: string;
+  match: string;
+  kind: NativePublicSourceKind;
+  base_digest: string;
+  source_digest: string;
+  observed_at: string;
+  excerpt: string;
+  status: "reviewable" | "existing";
+  review_digest?: string;
+  record_id?: string;
+  expires_at?: string;
+}
+export interface NativePublicSourceReceipt {
+  record_id: string;
+  kind: NativePublicSourceKind;
+  url: string;
+  base_digest: string;
+  new_digest: string;
+  source_digest: string;
+  review_digest: string;
+  observed_at: string;
+  expires_at: string;
+  state: "applied";
+}
+export interface NativeSignalTrackRequest {
+  base_digest: string;
+  record_id: string;
+  title: string;
+  match: string;
+  every_minutes: number;
+  duration_hours: number;
+  checks: number;
+}
+export interface NativeSignalTrackConfirmRequest extends NativeSignalTrackRequest {
+  mandate_id: string;
+  created_at: string;
+  until: string;
+  valid_until: string;
+  review_digest: string;
+}
+export interface NativeSignalTrackPreview {
+  status: "existing" | "reviewable";
+  base_digest: string;
+  record_id?: string;
+  title?: string;
+  url?: string;
+  match?: string;
+  every_minutes?: number;
+  duration_hours?: number;
+  checks?: number;
+  mandate_id?: string;
+  created_at?: string;
+  until?: string;
+  valid_until?: string;
+  review_digest?: string;
+  existing?: NativeSignalTrackView;
+}
+export interface NativePersonalChatRequest {
+  role: "organizer" | "explorer";
+  question: string;
+}
+export interface NativePersonalChatConfirmRequest extends NativePersonalChatRequest {
+  chat_id: string;
+  run_id: string;
+  created_at: string;
+  valid_until: string;
+  review_digest: string;
+  allow_model_send: true;
+}
+export interface NativePersonalChatStopRequest {
+  chat_id: string;
+  review_digest: string;
+}
+export interface NativePersonalChatPreview extends NativePersonalChatRequest {
+  chat_id?: string;
+  run_id?: string;
+  status: "reviewable" | "blocked";
+  reason?: string;
+  provider_id?: string;
+  model?: string;
+  protocol?: string;
+  endpoint_origin?: string;
+  endpoint_digest?: string;
+  admission_mode?: string;
+  admission_state?: string;
+  credential_status: "not_checked";
+  max_requests?: number;
+  max_input_tokens?: number;
+  max_prompt_tokens?: number;
+  max_output_tokens?: number;
+  max_wall_seconds?: number;
+  max_cost_usd: number;
+  created_at?: string;
+  valid_until?: string;
+  review_digest?: string;
+}
+export interface NativePersonalChatView {
+  chat_id: string;
+  status: "not_found" | "unconfirmed" | "completed" | "running" | "stopping";
+  role?: NativePersonalChatRequest["role"];
+  review_digest?: string;
+  run_id?: string;
+  question?: string;
+  answer?: string;
+  provider_id?: string;
+  model?: string;
+  protocol?: string;
+  verification?: "synthetic" | "physical";
+  usage?: {
+    prompt_tokens: number;
+    completion_tokens: number;
+    total_tokens: number;
+  };
+}
+
+export interface NativePersonalChatConversationView {
+  chat_id: string;
+  status: "verified" | "not_found" | "unconfirmed" | "blocked";
+  role?: NativePersonalChatRequest["role"];
+  tail_run_id?: string;
+  history_digest?: string;
+  reason?: string;
+  turns: NativePersonalChatTurnView[];
+}
+export interface NativePersonalChatContinuationRequest {
+  chat_id: string;
+  tail_run_id: string;
+  question: string;
+}
+export interface NativePersonalChatContinuationConfirmRequest extends NativePersonalChatContinuationRequest {
+  run_id: string;
+  history_digest: string;
+  review_digest: string;
+  created_at: string;
+  valid_until: string;
+  allow_model_send: true;
+  allow_history_send: true;
+}
+export interface NativePersonalChatContinuationPreview extends NativePersonalChatPreview {
+  tail_run_id?: string;
+  history_digest?: string;
+  history_text?: string;
+  history_turns?: number;
+}
+export interface NativePersonalChatTurnReadRequest {
+  chat_id: string;
+  run_id: string;
+}
+export interface NativePersonalChatTurnStopRequest extends NativePersonalChatTurnReadRequest {
+  review_digest: string;
+}
+export interface NativePersonalChatTurnView extends NativePersonalChatView {
+  previous_run_id?: string;
+  history_digest?: string;
+}
+
+export interface NativeTodoItem {
+  id: string;
+  text?: string;
+  created_at: string;
+  due_at?: string;
+  closed_at?: string;
+  state: "open" | "closed";
+  displayable: boolean;
+  can_complete: boolean;
+}
+export interface NativeTodoList {
+  base_digest: string;
+  status: "missing" | "checked";
+  items: NativeTodoItem[];
+}
+export interface NativeTodoAddRequest {
+  base_digest: string;
+  text: string;
+  due_at?: string;
+}
+export interface NativeTodoAddConfirmRequest extends NativeTodoAddRequest {
+  record_id: string;
+  created_at: string;
+  valid_until: string;
+  review_digest: string;
+}
+export interface NativeTodoAddPreview {
+  base_digest: string;
+  status: "reviewable" | "existing";
+  record_id: string;
+  created_at?: string;
+  valid_until?: string;
+  review_digest?: string;
+  candidate?: NativeTodoItem;
+  existing?: NativeTodoItem;
+}
+export interface NativeTodoCompleteRequest {
+  base_digest: string;
+  record_id: string;
+}
+export interface NativeTodoCompleteConfirmRequest extends NativeTodoCompleteRequest {
+  reviewed_at: string;
+  valid_until: string;
+  review_digest: string;
+}
+export interface NativeTodoCompletePreview {
+  base_digest: string;
+  status: "reviewable" | "existing";
+  record: NativeTodoItem;
+  reviewed_at?: string;
+  valid_until?: string;
+  review_digest?: string;
+}
+export interface NativeTodoChangeReceipt {
+  action: "add" | "complete";
+  record_id: string;
+  base_digest: string;
+  review_digest: string;
+  status: "applied" | "unconfirmed";
+  new_digest?: string;
+  record?: NativeTodoItem;
+}
+export interface NativeTodoStatusView {
+  record_id: string;
+  status: "found" | "not_found" | "unconfirmed";
+  base_digest?: string;
+  record?: NativeTodoItem;
+}
+
+export interface NativeSignalWatchRequest {
+  mandate_id: string;
+  revision: number;
+  duration_minutes: number;
+  max_checks: number;
+}
+export interface NativeSignalWatchStartRequest extends NativeSignalWatchRequest {
+  watch_id: string;
+  created_at: string;
+  until: string;
+  valid_until: string;
+  review_digest: string;
+  allow_public_read: true;
+}
+export interface NativeSignalWatchStopRequest {
+  watch_id: string;
+  review_digest: string;
+}
+export interface NativeSignalWatchPreview extends NativeSignalWatchRequest {
+  watch_id: string;
+  record_id: string;
+  source_url: string;
+  match: string;
+  created_at: string;
+  until: string;
+  valid_until: string;
+  review_digest: string;
+  status: "reviewable";
+  checks: number;
+  checks_performed: number;
+  next_at: string;
+  interval_ns: number;
+  mandate_until: string;
+}
+export interface NativeSignalWatchView {
+  watch_id: string;
+  status: "not_found" | "ended" | "unconfirmed" | "running" | "stopping";
+  mandate_id?: string;
+  review_digest?: string;
+  base_revision?: number;
+  last_revision?: number;
+  started_at?: string;
+  until?: string;
+  max_checks?: number;
+  checks_attempted?: number;
+  checks_confirmed?: number;
+  reason?: "elapsed" | "budget" | "changed" | "source_lost" | "unavailable" | "control_changed" | "pending" | "cancelled" | "unknown";
+  last_result?: "same" | "changed" | "source_lost" | "unavailable";
+}
+
+/** 值守历史仅回显窄回执，不带原证明或公开地址。 */
+export interface NativeSignalWatchHistoryItem {
+  watch_id: string;
+  status: "unconfirmed" | "ended";
+  mandate_id?: string;
+  base_revision?: number;
+  last_revision?: number;
+  started_at?: string;
+  until?: string;
+  max_checks?: number;
+  checks_attempted?: number;
+  checks_confirmed?: number;
+  reason?: NativeSignalWatchView["reason"];
+  last_result?: NativeSignalWatchView["last_result"];
+}
+export interface NativeSignalWatchHistory {
+  coverage: "complete" | "partial" | "unavailable";
+  observed_count?: number;
+  scanned_count?: number;
+  unconfirmed_count?: number;
+  ended_count?: number;
+  unconfirmed: NativeSignalWatchHistoryItem[];
+  ended: NativeSignalWatchHistoryItem[];
+  gaps: string[];
+}
+
+export interface NativeSignalBaselineRequest {
+  mandate_id: string;
+  revision: number;
+  change_digest: string;
+  signal_id: string;
+}
+export interface NativeSignalBaselineConfirmRequest extends NativeSignalBaselineRequest {
+  base_digest: string;
+  review_digest: string;
+}
+export interface NativeSignalBaselinePreview extends NativeSignalBaselineConfirmRequest {
+  status: "reviewable";
+  check_started_at: string;
+  until: string;
+  signal_created_at: string;
+  signal_expires_at: string;
+  previous_baseline_digest: string;
+  original_record_id: string;
+  source_url: string;
+  match: string;
+  excerpt: string;
+  checks: number;
+  checks_performed: number;
+  next_at: string;
+  mandate_until: string;
+}
+export interface NativeSignalBaselineReceipt {
+  mandate_id: string;
+  signal_id: string;
+  change_digest: string;
+  base_revision: number;
+  new_revision?: number;
+  base_digest: string;
+  review_digest: string;
+  status: "applied" | "unconfirmed";
+  view?: NativeSignalTrackView;
+}
+
+export interface NativeSignalChangeSourceRequest {
+  mandate_id: string;
+  revision: number;
+  change_digest: string;
+  allow_public_read: true;
+}
+export interface NativeSignalChangeSourceConfirmRequest extends NativeSignalChangeSourceRequest {
+  base_digest: string;
+  review_digest: string;
+}
+export interface NativeSignalChangeSourcePreview {
+  mandate_id: string;
+  revision: number;
+  change_digest: string;
+  base_digest: string;
+  url: string;
+  match: string;
+  excerpt: string;
+  check_started_at: string;
+  until: string;
+  status: "reviewable" | "existing";
+  observed_at?: string;
+  created_at?: string;
+  review_digest?: string;
+  record_id?: string;
+  expires_at?: string;
+}
+export interface NativeSignalChangeSourceReceipt {
+  mandate_id: string;
+  revision: number;
+  change_digest: string;
+  base_digest: string;
+  new_digest: string;
+  review_digest: string;
+  record_id: string;
+  observed_at: string;
+  expires_at: string;
+  state: "applied";
+}
+
+export interface NativeSignalTrackCheckRequest {
+  mandate_id: string;
+  revision: number;
+  allow_public_read: true;
+}
+export type NativeSignalTrackControlAction = "pause" | "resume" | "revoke";
+export interface NativeSignalTrackControlRequest {
+  mandate_id: string;
+  revision: number;
+  action: NativeSignalTrackControlAction;
+}
+export interface NativeSignalTrackLastCheck {
+  at: string;
+  result: "pending" | "unavailable" | "source_lost" | "same" | "changed" | "acknowledged";
+  digest: string;
+}
+export interface NativeSignalTrackActionReceipt {
+  mandate_id: string;
+  action: "tick" | NativeSignalTrackControlAction;
+  base_revision: number;
+  new_revision?: number;
+  status: "applied" | "unconfirmed";
+  view?: NativeSignalTrackView;
+}
+export interface NativeSignalTrackView {
+  mandate_id: string;
+  status: "created" | "not_found" | "unconfirmed";
+  state?: string;
+  phase?: string;
+  revision?: number;
+  title?: string;
+  record_id?: string;
+  interval_ns?: number;
+  checks?: number;
+  checks_performed?: number;
+  created_at?: string;
+  until?: string;
+  next_at?: string;
+  last_check?: NativeSignalTrackLastCheck;
+  source_url?: string;
+  match?: string;
+  tick_allowed?: boolean;
+}
+
+export type PersonalMemoryRole = "explorer" | "organizer";
+export type PersonalMemoryState = "active" | "expired" | "future";
+export type PersonalMemoryAction = "add" | "correct" | "withdraw";
+export type PersonalMemoryKind = "intent" | "constraint" | "preference" | "background" | "case" | "signal" | "counterexample";
+export type PersonalMemoryManualKind = Exclude<PersonalMemoryKind, "signal">;
+
+/** 列表仅含明确角色中的有限摘要，而非完整原文或来源。 */
+export interface PersonalMemoryListItem {
+  id: string;
+  kind: PersonalMemoryKind;
+  text_preview: string;
+  truncated: boolean;
+  created_at: string;
+  expires_at: string;
+  state: PersonalMemoryState;
+  displayable: boolean;
+}
+
+export interface PersonalMemoryList {
+  role: PersonalMemoryRole;
+  base_digest: string;
+  add_kinds: PersonalMemoryManualKind[];
+  items: PersonalMemoryListItem[];
+}
+
+export interface PersonalMemoryDetailRequest {
+  role: PersonalMemoryRole;
+  base_digest: string;
+  id: string;
+}
+
+export interface PersonalMemoryRecordView {
+  id: string;
+  kind: PersonalMemoryKind;
+  text?: string;
+  source?: string;
+  created_at: string;
+  expires_at: string;
+  state: PersonalMemoryState;
+  displayable: boolean;
+  can_correct: boolean;
+}
+
+export interface PersonalMemoryDetail {
+  role: PersonalMemoryRole;
+  base_digest: string;
+  record: PersonalMemoryRecordView;
+}
+
+/** 每个动作只允许自身所需字段。更正不接受出处或 TTL，撤回仅接受原 ID。 */
+export type PersonalMemoryChangeRequest = {role: PersonalMemoryRole; base_digest: string} & (
+  | {action: "add"; kind: PersonalMemoryManualKind; text: string; source?: string; ttl_hours: number}
+  | {action: "correct"; id: string; text: string}
+  | {action: "withdraw"; id: string}
+);
+export type NativePersonalMemoryConfirmRequest = PersonalMemoryChangeRequest & {review_digest: string};
+
+export interface PersonalMemoryCandidate {
+  kind: PersonalMemoryManualKind;
+  text: string;
+  source?: string;
+  ttl_hours?: number;
+  expires_at?: string;
+}
+
+export interface PersonalMemoryChangePreview {
+  role: PersonalMemoryRole;
+  base_digest: string;
+  action: PersonalMemoryAction;
+  status: "reviewable" | "existing";
+  review_digest?: string;
+  previous?: PersonalMemoryRecordView;
+  candidate?: PersonalMemoryCandidate;
+  existing_id?: string;
+}
+
+export interface PersonalMemoryChangeReceipt {
+  role: PersonalMemoryRole;
+  action: PersonalMemoryAction;
+  record_id: string;
+  replaced_id?: string;
+  base_digest: string;
+  new_digest: string;
+  review_digest: string;
+  state: "applied";
 }
 
 export interface ErrorBody {

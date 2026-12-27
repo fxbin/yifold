@@ -7,6 +7,99 @@
 import * as RawAPI from "../../bindings/github.com/fxbin/yifold/studio/backend/service.js";
 import type {
   AttentionView,
+  NativeSignalReviewChoices,
+  NativeSignalReviewRequest,
+  NativeSignalReview,
+  NativeSignalDecisionRequest,
+  NativeSignalDecisionStatus,
+  NativeSignalDecisionPreview,
+  NativeSignalSourceHint,
+  NativeBoundSignalSourceRequest,
+  NativeBoundSignalSourceExcerpt,
+  NativeSignalFollowupRequest,
+  NativeSignalFollowupView,
+  DiscoveryReviewView,
+  NativeDiscoveryChoiceRequest,
+  NativeDiscoveryAdoptionRequest,
+  NativeDiscoveryAdoptionConfirmRequest,
+  NativeDiscoveryAdoptionStatusRequest,
+  DiscoveryAdoptionPreview,
+  DiscoveryAdoptionView,
+  NativeDiscoveryOutcomeStatusRequest,
+  NativeDiscoveryOutcomeReviewRequest,
+  NativeDiscoveryOutcomeConfirmRequest,
+  ExperimentOutcomeNativeView,
+  ExperimentOutcomeReviewPreview,
+  NativeDiscoverySelectionChoicesRequest,
+  NativeSelectedDiscoveryPreviewRequest,
+  DiscoveryEvidenceChoices,
+  DiscoveryOfflinePreview,
+  NativeDiscoverySendPlanRequest,
+  DiscoverySendPlan,
+  NativeSelectedDiscoveryRunRequest,
+  DiscoveryNativeRunView,
+  NativeSelectedDiscoveryStopRequest,
+  DiscoveryNativeStopView,
+  AssistantProbePlan,
+  AssistantProbeReceipt,
+  NativeAssistantProbeConfirmRequest,
+  AssistantAdmissionPreview,
+  AssistantAdmissionView,
+  NativeAssistantAdmissionConfirmRequest,
+  NativePublicSourceRequest,
+  NativePublicSourceConfirmRequest,
+  NativePublicSourcePreview,
+  NativePublicSourceReceipt,
+  NativeSignalTrackRequest,
+  NativeSignalTrackConfirmRequest,
+  NativeSignalTrackPreview,
+  NativeSignalTrackView,
+  NativePersonalChatRequest,
+  NativePersonalChatConfirmRequest,
+  NativePersonalChatStopRequest,
+  NativePersonalChatPreview,
+  NativePersonalChatView,
+  NativePersonalChatConversationView,
+  NativePersonalChatContinuationRequest,
+  NativePersonalChatContinuationConfirmRequest,
+  NativePersonalChatContinuationPreview,
+  NativePersonalChatTurnReadRequest,
+  NativePersonalChatTurnStopRequest,
+  NativePersonalChatTurnView,
+  NativeTodoList,
+  NativeTodoAddRequest,
+  NativeTodoAddConfirmRequest,
+  NativeTodoAddPreview,
+  NativeTodoCompleteRequest,
+  NativeTodoCompleteConfirmRequest,
+  NativeTodoCompletePreview,
+  NativeTodoChangeReceipt,
+  NativeTodoStatusView,
+  NativeSignalWatchRequest,
+  NativeSignalWatchStartRequest,
+  NativeSignalWatchStopRequest,
+  NativeSignalWatchPreview,
+  NativeSignalWatchView,
+  NativeSignalWatchHistory,
+  NativeSignalBaselineRequest,
+  NativeSignalBaselineConfirmRequest,
+  NativeSignalBaselinePreview,
+  NativeSignalBaselineReceipt,
+  NativeSignalChangeSourceRequest,
+  NativeSignalChangeSourceConfirmRequest,
+  NativeSignalChangeSourcePreview,
+  NativeSignalChangeSourceReceipt,
+  NativeSignalTrackCheckRequest,
+  NativeSignalTrackControlRequest,
+  NativeSignalTrackActionReceipt,
+  PersonalMemoryRole,
+  PersonalMemoryList,
+  PersonalMemoryDetailRequest,
+  PersonalMemoryDetail,
+  PersonalMemoryChangeRequest,
+  PersonalMemoryChangePreview,
+  NativePersonalMemoryConfirmRequest,
+  PersonalMemoryChangeReceipt,
   ModelCatalogRequest,
   ModelCatalogView,
   ProviderPresetView,
@@ -176,6 +269,69 @@ import { bindBrowserBridge, isDemoBridgeActive } from "./browserBridge";
 
 interface DesktopBindings {
   ReadAttention(): Promise<AttentionView>;
+  ReadSignalReviewChoices(id: string): Promise<NativeSignalReviewChoices>;
+  ReviewSignalNative(request: NativeSignalReviewRequest): Promise<NativeSignalReview>;
+  SignalDecisionStatusNative(request: NativeSignalReviewRequest): Promise<NativeSignalDecisionStatus>;
+  DecideSignalNative(request: NativeSignalDecisionRequest): Promise<NativeSignalDecisionPreview>;
+  ReadSignalSourceHintNative(id: string, revision: number): Promise<NativeSignalSourceHint>;
+  ReadBoundSignalSourceNative(request: NativeBoundSignalSourceRequest): Promise<NativeBoundSignalSourceExcerpt>;
+  PrepareSignalFollowupNative(request: NativeSignalFollowupRequest): Promise<NativeSignalFollowupView>;
+  ReadSignalFollowupStatusNative(id: string): Promise<NativeSignalFollowupView>;
+  ReadDiscoveryReportNative(id: string): Promise<DiscoveryReviewView>;
+  ChooseDiscoveryNative(request: NativeDiscoveryChoiceRequest): Promise<DiscoveryReviewView>;
+  PreviewDiscoveryAdoptionNative(request: NativeDiscoveryAdoptionRequest): Promise<DiscoveryAdoptionPreview>;
+  ConfirmDiscoveryAdoptionNative(request: NativeDiscoveryAdoptionConfirmRequest): Promise<DiscoveryAdoptionView>;
+  ReadDiscoveryAdoptionStatusNative(request: NativeDiscoveryAdoptionStatusRequest): Promise<DiscoveryAdoptionView>;
+  ReadDiscoveryOutcomeNative(request: NativeDiscoveryOutcomeStatusRequest): Promise<ExperimentOutcomeNativeView>;
+  PreviewDiscoveryOutcomeNative(request: NativeDiscoveryOutcomeReviewRequest): Promise<ExperimentOutcomeReviewPreview>;
+  ConfirmDiscoveryOutcomeNative(request: NativeDiscoveryOutcomeConfirmRequest): Promise<ExperimentOutcomeNativeView>;
+  ReadSelectedDiscoveryChoicesNative(request: NativeDiscoverySelectionChoicesRequest): Promise<DiscoveryEvidenceChoices>;
+  PreviewSelectedDiscoveryNative(request: NativeSelectedDiscoveryPreviewRequest): Promise<DiscoveryOfflinePreview>;
+  ReviewSelectedDiscoverySendPlanNative(request: NativeDiscoverySendPlanRequest): Promise<DiscoverySendPlan>;
+  ConfirmSelectedDiscoveryRunNative(request: NativeSelectedDiscoveryRunRequest): Promise<DiscoveryNativeRunView>;
+  ReadSelectedDiscoveryRunStatusNative(studyID: string): Promise<DiscoveryNativeRunView>;
+  RequestSelectedDiscoveryRunStopNative(request: NativeSelectedDiscoveryStopRequest): Promise<DiscoveryNativeStopView>;
+  PreviewAssistantProbeNative(): Promise<AssistantProbePlan>;
+  ConfirmAssistantProbeNative(request: NativeAssistantProbeConfirmRequest): Promise<AssistantProbeReceipt>;
+  ReadAssistantProbeStatusNative(probeID: string): Promise<AssistantProbeReceipt>;
+  PreviewAssistantAdmissionNative(probeID: string): Promise<AssistantAdmissionPreview>;
+  ConfirmAssistantAdmissionNative(request: NativeAssistantAdmissionConfirmRequest): Promise<AssistantAdmissionView>;
+  ReadAssistantAdmissionStatusNative(probeID: string): Promise<AssistantAdmissionView>;
+  PreviewPublicSourceNative(request: NativePublicSourceRequest): Promise<NativePublicSourcePreview>;
+  ConfirmPublicSourceNative(request: NativePublicSourceConfirmRequest): Promise<NativePublicSourceReceipt>;
+  PreviewSignalMandateNative(request: NativeSignalTrackRequest): Promise<NativeSignalTrackPreview>;
+  ConfirmSignalMandateNative(request: NativeSignalTrackConfirmRequest): Promise<NativeSignalTrackView>;
+  ReadSignalMandateStatusNative(id: string): Promise<NativeSignalTrackView>;
+  ReadPersonalChatConversationNative(id: string): Promise<NativePersonalChatConversationView>;
+  PreviewPersonalChatContinuationNative(request: NativePersonalChatContinuationRequest): Promise<NativePersonalChatContinuationPreview>;
+  ConfirmPersonalChatContinuationNative(request: NativePersonalChatContinuationConfirmRequest): Promise<NativePersonalChatTurnView>;
+  ReadPersonalChatTurnStatusNative(request: NativePersonalChatTurnReadRequest): Promise<NativePersonalChatTurnView>;
+  RequestPersonalChatTurnStopNative(request: NativePersonalChatTurnStopRequest): Promise<NativePersonalChatTurnView>;
+  PreviewPersonalChatNative(request: NativePersonalChatRequest): Promise<NativePersonalChatPreview>;
+  ConfirmPersonalChatNative(request: NativePersonalChatConfirmRequest): Promise<NativePersonalChatView>;
+  ReadPersonalChatStatusNative(id: string): Promise<NativePersonalChatView>;
+  RequestPersonalChatStopNative(request: NativePersonalChatStopRequest): Promise<NativePersonalChatView>;
+  ListPersonalTodosNative(): Promise<NativeTodoList>;
+  PreviewPersonalTodoAddNative(request: NativeTodoAddRequest): Promise<NativeTodoAddPreview>;
+  ConfirmPersonalTodoAddNative(request: NativeTodoAddConfirmRequest): Promise<NativeTodoChangeReceipt>;
+  PreviewPersonalTodoCompleteNative(request: NativeTodoCompleteRequest): Promise<NativeTodoCompletePreview>;
+  ConfirmPersonalTodoCompleteNative(request: NativeTodoCompleteConfirmRequest): Promise<NativeTodoChangeReceipt>;
+  ReadPersonalTodoStatusNative(id: string): Promise<NativeTodoStatusView>;
+  ListSignalWatchHistoryNative(): Promise<NativeSignalWatchHistory>;
+  PreviewSignalWatchNative(request: NativeSignalWatchRequest): Promise<NativeSignalWatchPreview>;
+  StartSignalWatchNative(request: NativeSignalWatchStartRequest): Promise<NativeSignalWatchView>;
+  RequestSignalWatchStopNative(request: NativeSignalWatchStopRequest): Promise<NativeSignalWatchView>;
+  ReadSignalWatchStatusNative(watchID: string): Promise<NativeSignalWatchView>;
+  PreviewSignalBaselineNative(request: NativeSignalBaselineRequest): Promise<NativeSignalBaselinePreview>;
+  ConfirmSignalBaselineNative(request: NativeSignalBaselineConfirmRequest): Promise<NativeSignalBaselineReceipt>;
+  PreviewSignalChangeSourceNative(request: NativeSignalChangeSourceRequest): Promise<NativeSignalChangeSourcePreview>;
+  ConfirmSignalChangeSourceNative(request: NativeSignalChangeSourceConfirmRequest): Promise<NativeSignalChangeSourceReceipt>;
+  TickSignalMandateNative(request: NativeSignalTrackCheckRequest): Promise<NativeSignalTrackActionReceipt>;
+  ControlSignalMandateNative(request: NativeSignalTrackControlRequest): Promise<NativeSignalTrackActionReceipt>;
+  ReadPersonalMemoryListNative(role: PersonalMemoryRole): Promise<PersonalMemoryList>;
+  ReadPersonalMemoryDetailNative(request: PersonalMemoryDetailRequest): Promise<PersonalMemoryDetail>;
+  PreviewPersonalMemoryChangeNative(request: PersonalMemoryChangeRequest): Promise<PersonalMemoryChangePreview>;
+  ConfirmPersonalMemoryChangeNative(request: NativePersonalMemoryConfirmRequest): Promise<PersonalMemoryChangeReceipt>;
   Health(): Promise<HealthResult>;
   ObserveWorkspace(workspace: string): Promise<WorkspaceStatus>;
   PickDirectory(title: string, defaultPath: string): Promise<string>;
@@ -433,6 +589,12 @@ export function bridgeMode(): BridgeMode {
   return "unavailable";
 }
 
+/** 对应旧版原生绑定可能尚无新能力，不把通用 HTTP/demo 通道视为可用。 */
+export function nativeBindingsAvailable(...methods: Array<keyof DesktopBindings>): boolean {
+  const raw = RawAPI as unknown as Record<string, unknown>;
+  return bridgeMode() === "wails" && hasRawBindings() && methods.every(method => typeof raw[method] === "function");
+}
+
 /** BridgeUnavailableError 表示缺少真实桌面后端且未显式启用演示桥。 */
 export class BridgeUnavailableError extends Error {
   readonly code = "bridge_unavailable";
@@ -528,8 +690,545 @@ function resolveBindings(): DesktopBindings {
   });
 }
 
+// 这些新入口不能由 HTTP 或演示解析器获取，且每次调用都重新核对宿主。
+const nativeSignalReviewMethods = new Set([
+  "ReadSignalReviewChoices",
+  "ReviewSignalNative",
+  "SignalDecisionStatusNative",
+  "DecideSignalNative",
+  "ReadSignalSourceHintNative",
+  "ReadBoundSignalSourceNative",
+  "PrepareSignalFollowupNative",
+  "ReadSignalFollowupStatusNative",
+  "ReadDiscoveryReportNative",
+  "ChooseDiscoveryNative",
+  "PreviewDiscoveryAdoptionNative",
+  "ConfirmDiscoveryAdoptionNative",
+  "ReadDiscoveryAdoptionStatusNative",
+  "ReadDiscoveryOutcomeNative",
+  "PreviewDiscoveryOutcomeNative",
+  "ConfirmDiscoveryOutcomeNative",
+  "ReadSelectedDiscoveryChoicesNative",
+  "PreviewSelectedDiscoveryNative",
+  "ReviewSelectedDiscoverySendPlanNative",
+  "ConfirmSelectedDiscoveryRunNative",
+  "ReadSelectedDiscoveryRunStatusNative",
+  "RequestSelectedDiscoveryRunStopNative",
+  "PreviewAssistantProbeNative",
+  "ConfirmAssistantProbeNative",
+  "ReadAssistantProbeStatusNative",
+  "PreviewAssistantAdmissionNative",
+  "ConfirmAssistantAdmissionNative",
+  "ReadAssistantAdmissionStatusNative",
+  "PreviewPublicSourceNative",
+  "ConfirmPublicSourceNative",
+  "PreviewSignalMandateNative",
+  "ConfirmSignalMandateNative",
+  "ReadSignalMandateStatusNative",
+  "ReadPersonalChatConversationNative",
+  "PreviewPersonalChatContinuationNative",
+  "ConfirmPersonalChatContinuationNative",
+  "ReadPersonalChatTurnStatusNative",
+  "RequestPersonalChatTurnStopNative",
+  "PreviewPersonalChatNative",
+  "ConfirmPersonalChatNative",
+  "ReadPersonalChatStatusNative",
+  "RequestPersonalChatStopNative",
+  "ListPersonalTodosNative",
+  "PreviewPersonalTodoAddNative",
+  "ConfirmPersonalTodoAddNative",
+  "PreviewPersonalTodoCompleteNative",
+  "ConfirmPersonalTodoCompleteNative",
+  "ReadPersonalTodoStatusNative",
+  "ListSignalWatchHistoryNative",
+  "PreviewSignalWatchNative",
+  "StartSignalWatchNative",
+  "RequestSignalWatchStopNative",
+  "ReadSignalWatchStatusNative",
+  "PreviewSignalBaselineNative",
+  "ConfirmSignalBaselineNative",
+  "PreviewSignalChangeSourceNative",
+  "ConfirmSignalChangeSourceNative",
+  "TickSignalMandateNative",
+  "ControlSignalMandateNative",
+  "ReadPersonalMemoryListNative",
+  "ReadPersonalMemoryDetailNative",
+  "PreviewPersonalMemoryChangeNative",
+  "ConfirmPersonalMemoryChangeNative",
+]);
+
+const nativeSourceFields = new Set(["id", "revision", "confirm"]);
+const nativeFollowupFields = new Set(["id", "revision", "intent_id", "signal_id", "constraint_id", "decision_version", "text", "due", "confirm"]);
+const nativeDiscoveryChoiceFields = new Set(["id", "action", "reason", "expected_revision", "confirm"]);
+const nativeAdoptionMethods = new Set(["PreviewDiscoveryAdoptionNative", "ConfirmDiscoveryAdoptionNative", "ReadDiscoveryAdoptionStatusNative"]);
+const nativeAdoptionFields = new Set(["id", "workspace", "pick", "expected_revision", "report_digest"]);
+const nativeAdoptionConfirmFields = new Set([...nativeAdoptionFields, "confirm"]);
+const nativeAdoptionStatusFields = new Set(["id", "workspace"]);
+const nativeOutcomeMethods = new Set(["ReadDiscoveryOutcomeNative", "PreviewDiscoveryOutcomeNative", "ConfirmDiscoveryOutcomeNative"]);
+const nativeOutcomeFields = new Set(["id", "workspace", "report_digest", "task_id", "expected_task_revision", "expected_report_id", "decision", "minutes", "text", "source"]);
+const nativeOutcomeConfirmFields = new Set([...nativeOutcomeFields, "confirm"]);
+const nativeSelectionMethods = new Set(["ReadSelectedDiscoveryChoicesNative", "PreviewSelectedDiscoveryNative", "ReviewSelectedDiscoverySendPlanNative", "ConfirmSelectedDiscoveryRunNative", "ReadSelectedDiscoveryRunStatusNative", "RequestSelectedDiscoveryRunStopNative"]);
+const nativeSelectionFields = new Set(["id", "revision", "intent_id", "signal_id", "constraint_id", "decision_version"]);
+const nativeSelectionPreviewFields = new Set([...nativeSelectionFields, "trial", "case_id", "counterexample_id"]);
+const nativeSendPlanFields = new Set([...nativeSelectionPreviewFields, "input_digest", "review_digest"]);
+const nativeRunFields = new Set([...nativeSendPlanFields, "plan_review_digest", "allow_selected_memory"]);
+const nativeStopFields = new Set(["study_id", "plan_review_digest"]);
+const nativeProbeMethods = new Set(["PreviewAssistantProbeNative", "ConfirmAssistantProbeNative", "ReadAssistantProbeStatusNative"]);
+const nativeProbeConfirmFields = new Set(["probe_id", "preview_digest"]);
+const nativeAdmissionMethods = new Set(["PreviewAssistantAdmissionNative", "ConfirmAssistantAdmissionNative", "ReadAssistantAdmissionStatusNative"]);
+const nativeAdmissionConfirmFields = new Set(["probe_id", "review_digest"]);
+const nativePersonalMethods = new Set(["ReadPersonalMemoryListNative", "ReadPersonalMemoryDetailNative", "PreviewPersonalMemoryChangeNative", "ConfirmPersonalMemoryChangeNative"]);
+const nativePersonalDetailFields = new Set(["role", "base_digest", "id"]);
+const nativePersonalChangeFields = new Set(["role", "base_digest", "action", "id", "kind", "text", "source", "ttl_hours"]);
+const nativePersonalConfirmFields = new Set([...nativePersonalChangeFields, "review_digest"]);
+const nativePersonalAddKinds = new Set(["intent", "constraint", "preference", "background", "case", "counterexample"]);
+const publicCaptureFields = new Set(["url", "match", "kind", "allow_public_read"]);
+const trackFields = new Set(["base_digest", "record_id", "title", "match", "every_minutes", "duration_hours", "checks"]);
+const changeSourceFields = new Set(["mandate_id", "revision", "change_digest", "allow_public_read"]);
+const baselineFields = new Set(["mandate_id", "revision", "change_digest", "signal_id"]);
+const watchFields = new Set(["mandate_id", "revision", "duration_minutes", "max_checks"]);
+const todoAddFields = new Set(["base_digest", "text", "due_at"]);
+const todoCompleteFields = new Set(["base_digest", "record_id"]);
+const todoFields = new Map<string, Set<string>>([
+  ["PreviewPersonalTodoAddNative", todoAddFields],
+  ["ConfirmPersonalTodoAddNative", new Set([...todoAddFields, "record_id", "created_at", "valid_until", "review_digest"])],
+  ["PreviewPersonalTodoCompleteNative", todoCompleteFields],
+  ["ConfirmPersonalTodoCompleteNative", new Set([...todoCompleteFields, "reviewed_at", "valid_until", "review_digest"])],
+]);
+const personalChatFields = new Set(["role", "question"]);
+const continuationFields = new Set(["chat_id", "tail_run_id", "question"]);
+const chatFields = new Map<string, Set<string>>([
+  ["PreviewPersonalChatContinuationNative", continuationFields],
+  ["ConfirmPersonalChatContinuationNative", new Set([...continuationFields, "run_id", "history_digest", "review_digest", "created_at", "valid_until", "allow_model_send", "allow_history_send"])],
+  ["ReadPersonalChatTurnStatusNative", new Set(["chat_id", "run_id"])],
+  ["RequestPersonalChatTurnStopNative", new Set(["chat_id", "run_id", "review_digest"])],
+  ["PreviewPersonalChatNative", personalChatFields],
+  ["ConfirmPersonalChatNative", new Set([...personalChatFields, "chat_id", "run_id", "created_at", "valid_until", "review_digest", "allow_model_send"])],
+  ["RequestPersonalChatStopNative", new Set(["chat_id", "review_digest"])],
+]);
+const captureTrackFields = new Map<string, Set<string>>([
+  ["PreviewSignalWatchNative", watchFields],
+  ["StartSignalWatchNative", new Set([...watchFields, "watch_id", "created_at", "until", "valid_until", "review_digest", "allow_public_read"])],
+  ["RequestSignalWatchStopNative", new Set(["watch_id", "review_digest"])],
+  ["PreviewSignalBaselineNative", baselineFields],
+  ["ConfirmSignalBaselineNative", new Set([...baselineFields, "base_digest", "review_digest"])],
+  ["PreviewSignalChangeSourceNative", changeSourceFields],
+  ["ConfirmSignalChangeSourceNative", new Set([...changeSourceFields, "base_digest", "review_digest"])],
+  ["PreviewPublicSourceNative", publicCaptureFields],
+  ["ConfirmPublicSourceNative", new Set([...publicCaptureFields, "base_digest", "source_digest", "review_digest"])],
+  ["PreviewSignalMandateNative", trackFields],
+  ["ConfirmSignalMandateNative", new Set([...trackFields, "mandate_id", "created_at", "until", "valid_until", "review_digest"])],
+  ["TickSignalMandateNative", new Set(["mandate_id", "revision", "allow_public_read"])],
+  ["ControlSignalMandateNative", new Set(["mandate_id", "revision", "action"])],
+]);
+const nativeProbeID = /^probe_[0-9a-f]{32}$/u;
+const nativePersonalChatID = /^chat_[0-9]{1,20}_[A-Za-z0-9_-]{22}$/u;
+const nativePersonalChatRunID = /^run_[0-9]{1,20}_[A-Za-z0-9_-]{22}$/u;
+const nativeSignalWatchID = /^watch_[0-9a-f]{64}$/u;
+const nativeMandateID = /^mandate_[0-9]{1,20}_[A-Za-z0-9_-]{22}$/u;
+const nativeTrialName = /^[A-Za-z0-9_-]{1,48}$/u;
+const nativeTaskID = /^task_[0-9]{1,20}_[A-Za-z0-9_-]{22}$/u;
+const nativeMemoryID = /^item_[0-9]{1,20}_[A-Za-z0-9_-]{22}$/u;
+const nativeStudyID = /^study_[0-9a-f]{64}$/;
+const nativeReportDigest = /^sha256:[0-9a-f]{64}$/;
+
+function validNativeStudyID(value: unknown): value is string {
+  return typeof value === "string" && value.length === 70 && nativeStudyID.test(value);
+}
+
+function validNativeReportDigest(value: unknown): value is string {
+  return typeof value === "string" && value.length === 71 && nativeReportDigest.test(value);
+}
+
+function nonemptyNativeString(value: unknown): value is string {
+  return typeof value === "string" && value.trim() !== "";
+}
+
+function positiveNativeRevision(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
+}
+
+// 只做本机路径形状核对，不归一化、不读取目录。真实规范路径/隔离由 App 验证。
+function validNativeAdoptionWorkspace(value: unknown): value is string {
+  if (typeof value !== "string" || value.trim() !== value
+      || /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]/u.test(value)) return false;
+  const posix = value.startsWith("/") && !value.startsWith("//") && !value.startsWith("/\\");
+  const drive = /^[A-Za-z]:[\\/]/u.test(value);
+  if (!posix && !drive) return false;
+  const parts = (posix ? value.slice(1) : value.slice(3)).split(/[\\/]/u).filter(Boolean);
+  if (!parts.length || parts.some(part => part === "." || part === "..")) return false;
+  if (posix && parts[0] === "dev") return false;
+  if (drive && parts.some(part => /[ .]$/u.test(part) || part.includes(":")
+      || /^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\..*)?$/iu.test(part))) return false;
+  return true;
+}
+
+function validNativeOutcomeText(value: unknown): value is string {
+  if (!nonemptyNativeString(value) || /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]/u.test(value)) return false;
+  // 未配对代理码点在 JSON/UTF-8 转换时会失真；合法 Unicode 文字和原始空格原样保留。
+  for (const character of value) {
+    const unit = character.charCodeAt(0);
+    if (character.length === 1 && unit >= 0xd800 && unit <= 0xdfff) return false;
+  }
+  return true;
+}
+
+function validNativePersonalRole(value: unknown): value is PersonalMemoryRole {
+  return value === "explorer" || value === "organizer";
+}
+
+function validNativePersonalText(value: unknown, maxBytes: number, allowEmpty = false): value is string {
+  // 不替用户改写文字或出处；与 App 的单行 UTF-8 / 字节上限保持一致。
+  if (allowEmpty && value === "") return true;
+  return validNativeOutcomeText(value) && value.trim() === value && new TextEncoder().encode(value).length <= maxBytes;
+}
+
+function matchesNativePattern(value: unknown, pattern: RegExp): value is string {
+  return typeof value === "string" && pattern.exec(value)?.[0] === value;
+}
+
+// URL 解析器会移除 :443、空查询和部分空白；先对原串做检查，不改写用户输入。
+// 域名解析、地址范围及最终网络授权只由 App/运行时判定。
+function validNativePublicURL(value: unknown): boolean {
+  if (!validNativePersonalText(value, 512) || !value.startsWith("https://") || /[\s\\?#]/u.test(value)) return false;
+  const authority = value.slice(8).split("/", 1)[0];
+  if (!authority.includes(".") || /[:@%]/u.test(authority)) return false;
+  try { return new URL(value).hostname.includes("."); } catch { return false; }
+}
+
+function inNativeRange(value: unknown, min: number, max: number): boolean {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= min && value <= max;
+}
+
+// 保留 App 的 RFC3339 时间原串和纳秒精度，不从浏览器时钟重算授权。
+function validNativeReviewTime(value: unknown): boolean {
+  return matchesNativePattern(value, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,9})?(?:Z|[+-]\d\d:\d\d)$/u)
+    && Number.isFinite(Date.parse(value));
+}
+
+// 对话允许用户原始 LF 和 tab，但不接受其他控制码、双向控制或失真的 UTF-16 代理码点。
+function validNativePersonalChatQuestion(value: unknown): boolean {
+  if (!nonemptyNativeString(value) || /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/u.test(value)) return false;
+  for (const character of value) {
+    const unit = character.charCodeAt(0);
+    if (character.length === 1 && unit >= 0xd800 && unit <= 0xdfff) return false;
+  }
+  return new TextEncoder().encode(value).length <= 8192;
+}
+
+function validNativeTodoTime(value: unknown): boolean {
+  if (!validNativeReviewTime(value) || typeof value !== "string") return false;
+  const date = new Date(value);
+  if (date.getUTCFullYear() < 1 || date.getUTCFullYear() > 9999) return false;
+  // Go 零时刻无效，但保留真实的亚毫秒精度，不用 Date 的毫秒精度替代用户的原串。
+  return date.getTime() !== Date.parse("0001-01-01T00:00:00Z") || /\.\d*[1-9]\d*(?:Z|[+-]\d\d:\d\d)$/u.test(value);
+}
+
+/** 新个人资料入口只接收精确 DTO，不转交未知属性、访问器或未经选择的路径。 */
+function nativePrivateArgs(method: string, args: unknown[]): unknown[] {
+  const adoption = nativeAdoptionMethods.has(method);
+  const outcome = nativeOutcomeMethods.has(method);
+  const selection = nativeSelectionMethods.has(method);
+  const probe = nativeProbeMethods.has(method);
+  const admission = nativeAdmissionMethods.has(method);
+  const personal = nativePersonalMethods.has(method);
+  const captureTrack = captureTrackFields.get(method);
+  const todo = todoFields.get(method);
+  const chat = chatFields.get(method);
+  const reject = () => {
+    const detail = personal ? "原生个人资料请求字段或编号不合法"
+      : admission ? "原生助手人工准入请求字段或编号不合法"
+      : probe ? "原生助手探测请求字段或编号不合法"
+      : adoption || outcome || selection || method === "ReadDiscoveryReportNative" || method === "ChooseDiscoveryNative"
+        ? "原生探索报告请求字段或编号不合法" : "原生信号请求字段或编号不合法";
+    throw new BridgeUnavailableError(method, detail);
+  };
+  if (method === "ReadPersonalChatStatusNative" || method === "ReadPersonalChatConversationNative") {
+    if (args.length !== 1 || !matchesNativePattern(args[0], nativePersonalChatID)) reject();
+    return args;
+  }
+  if (method === "ListPersonalTodosNative") {
+    if (args.length !== 0) reject();
+    return args;
+  }
+  if (method === "ReadPersonalTodoStatusNative") {
+    if (args.length !== 1 || !matchesNativePattern(args[0], nativeMemoryID)) reject();
+    return args;
+  }
+  if (method === "ListSignalWatchHistoryNative") {
+    if (args.length !== 0) reject();
+    return args;
+  }
+  if (method === "ReadSignalWatchStatusNative") {
+    if (args.length !== 1 || !matchesNativePattern(args[0], nativeSignalWatchID)) reject();
+    return args;
+  }
+  if (method === "ReadSignalMandateStatusNative") {
+    if (args.length !== 1 || !matchesNativePattern(args[0], nativeMandateID)) reject();
+    return args;
+  }
+  if (method === "ReadPersonalMemoryListNative") {
+    if (args.length !== 1 || !validNativePersonalRole(args[0])) reject();
+    return args;
+  }
+  if (method === "PreviewAssistantProbeNative") {
+    if (args.length !== 0) reject();
+    return args;
+  }
+  if (method === "ReadAssistantProbeStatusNative" || method === "PreviewAssistantAdmissionNative" || method === "ReadAssistantAdmissionStatusNative") {
+    if (args.length !== 1 || !matchesNativePattern(args[0], nativeProbeID)) reject();
+    return args;
+  }
+  if (method === "ReadDiscoveryReportNative" || method === "ReadSelectedDiscoveryRunStatusNative") {
+    if (args.length !== 1 || !validNativeStudyID(args[0])) reject();
+    return args;
+  }
+  if (method === "ReadSignalSourceHintNative") {
+    if (args.length !== 2 || !nonemptyNativeString(args[0]) || !positiveNativeRevision(args[1])) reject();
+    return args;
+  }
+  if (method === "ReadSignalFollowupStatusNative") {
+    if (args.length !== 1 || !nonemptyNativeString(args[0])) reject();
+    return args;
+  }
+  if (!adoption && !outcome && !selection && !probe && !admission && !personal && !captureTrack && !todo && !chat && method !== "ReadBoundSignalSourceNative" && method !== "PrepareSignalFollowupNative" && method !== "ChooseDiscoveryNative") return args;
+  const input = args[0];
+  if (args.length !== 1 || !input || typeof input !== "object") return reject();
+  const prototype = Object.getPrototypeOf(input);
+  if (prototype !== Object.prototype && prototype !== null) return reject();
+  const allowed = chat ? chat : todo ? todo : captureTrack ? captureTrack : method === "ReadBoundSignalSourceNative" ? nativeSourceFields
+    : method === "PrepareSignalFollowupNative" ? nativeFollowupFields
+    : method === "ChooseDiscoveryNative" ? nativeDiscoveryChoiceFields
+    : method === "PreviewDiscoveryAdoptionNative" ? nativeAdoptionFields
+    : method === "ConfirmDiscoveryAdoptionNative" ? nativeAdoptionConfirmFields
+    : method === "PreviewDiscoveryOutcomeNative" ? nativeOutcomeFields
+    : method === "ConfirmDiscoveryOutcomeNative" ? nativeOutcomeConfirmFields
+    : method === "ReadSelectedDiscoveryChoicesNative" ? nativeSelectionFields
+    : method === "PreviewSelectedDiscoveryNative" ? nativeSelectionPreviewFields
+    : method === "ReviewSelectedDiscoverySendPlanNative" ? nativeSendPlanFields
+    : method === "ConfirmSelectedDiscoveryRunNative" ? nativeRunFields
+    : method === "RequestSelectedDiscoveryRunStopNative" ? nativeStopFields
+    : method === "ConfirmAssistantProbeNative" ? nativeProbeConfirmFields
+    : method === "ConfirmAssistantAdmissionNative" ? nativeAdmissionConfirmFields
+    : method === "ReadPersonalMemoryDetailNative" ? nativePersonalDetailFields
+    : method === "PreviewPersonalMemoryChangeNative" ? nativePersonalChangeFields
+    : method === "ConfirmPersonalMemoryChangeNative" ? nativePersonalConfirmFields : nativeAdoptionStatusFields;
+  const request: Record<string, unknown> = {};
+  for (const key of Reflect.ownKeys(input)) {
+    if (typeof key !== "string" || !allowed.has(key)) return reject();
+    const property = Object.getOwnPropertyDescriptor(input, key);
+    if (!property?.enumerable || !("value" in property)) return reject();
+    request[key] = property.value;
+  }
+  if (chat) {
+    if ([...chat].some(key => !Object.prototype.hasOwnProperty.call(request, key))) return reject();
+    if (method === "ReadPersonalChatTurnStatusNative" || method === "RequestPersonalChatTurnStopNative") {
+      if (!matchesNativePattern(request.chat_id, nativePersonalChatID) || !matchesNativePattern(request.run_id, nativePersonalChatRunID)
+          || (method === "RequestPersonalChatTurnStopNative" && !validNativeReportDigest(request.review_digest))) return reject();
+      return [request];
+    }
+    if (method === "PreviewPersonalChatContinuationNative" || method === "ConfirmPersonalChatContinuationNative") {
+      if (!matchesNativePattern(request.chat_id, nativePersonalChatID) || !matchesNativePattern(request.tail_run_id, nativePersonalChatRunID)
+          || !validNativePersonalChatQuestion(request.question)) return reject();
+      if (method === "ConfirmPersonalChatContinuationNative" && (!matchesNativePattern(request.run_id, nativePersonalChatRunID)
+          || request.run_id === request.tail_run_id || !validNativeReportDigest(request.review_digest)
+          || !validNativeReportDigest(request.history_digest) || request.history_digest === request.review_digest
+          || !validNativeReviewTime(request.created_at) || !validNativeReviewTime(request.valid_until)
+          || request.allow_model_send !== true || request.allow_history_send !== true)) return reject();
+      return [request];
+    }
+    if (method === "RequestPersonalChatStopNative") {
+      if (!matchesNativePattern(request.chat_id, nativePersonalChatID) || !validNativeReportDigest(request.review_digest)) return reject();
+      return [request];
+    }
+    if (!validNativePersonalRole(request.role) || !validNativePersonalChatQuestion(request.question)) return reject();
+    if (method === "ConfirmPersonalChatNative" && (!matchesNativePattern(request.chat_id, nativePersonalChatID)
+        || !matchesNativePattern(request.run_id, nativePersonalChatRunID) || !validNativeReviewTime(request.created_at)
+        || !validNativeReviewTime(request.valid_until) || !validNativeReportDigest(request.review_digest)
+        || request.allow_model_send !== true)) return reject();
+    return [request];
+  }
+  if (todo) {
+    const owns = (key: string) => Object.prototype.hasOwnProperty.call(request, key);
+    if ([...todo].some(key => key !== "due_at" && !owns(key)) || !validNativeReportDigest(request.base_digest)) return reject();
+    if (todo.has("text") && (!validNativePersonalText(request.text, 1024)
+        || owns("due_at") && !validNativeTodoTime(request.due_at))) return reject();
+    if (todo.has("record_id") && !matchesNativePattern(request.record_id, nativeMemoryID)) return reject();
+    if (todo.has("review_digest") && (!validNativeReportDigest(request.review_digest) || request.review_digest === request.base_digest
+        || !validNativeTodoTime(request.valid_until)
+        || !validNativeTodoTime(todo.has("created_at") ? request.created_at : request.reviewed_at))) return reject();
+    return [request];
+  }
+  if (captureTrack) {
+    if ([...captureTrack].some(key => !Object.prototype.hasOwnProperty.call(request, key))) return reject();
+    if (method === "TickSignalMandateNative" || method === "ControlSignalMandateNative") {
+      if (!matchesNativePattern(request.mandate_id, nativeMandateID) || !positiveNativeRevision(request.revision)) return reject();
+      if (method === "TickSignalMandateNative") {
+        if (request.allow_public_read !== true) return reject();
+      } else if (!["pause", "resume", "revoke"].some(action => action === request.action)) return reject();
+      return [request];
+    }
+    if (method === "RequestSignalWatchStopNative") {
+      if (!matchesNativePattern(request.watch_id, nativeSignalWatchID) || !validNativeReportDigest(request.review_digest)) return reject();
+      return [request];
+    }
+    if (method === "PreviewSignalWatchNative" || method === "StartSignalWatchNative") {
+      if (!matchesNativePattern(request.mandate_id, nativeMandateID) || !positiveNativeRevision(request.revision)
+          || !inNativeRange(request.duration_minutes, 1, 1440) || !inNativeRange(request.max_checks, 1, 8)
+          || Number(request.revision) > Number.MAX_SAFE_INTEGER - Number(request.max_checks)) return reject();
+      if (method === "StartSignalWatchNative" && (!matchesNativePattern(request.watch_id, nativeSignalWatchID)
+          || !validNativeReviewTime(request.created_at) || !validNativeReviewTime(request.until)
+          || !validNativeReviewTime(request.valid_until) || !validNativeReportDigest(request.review_digest)
+          || request.allow_public_read !== true)) return reject();
+      return [request];
+    }
+    if (method === "PreviewSignalBaselineNative" || method === "ConfirmSignalBaselineNative") {
+      if (!matchesNativePattern(request.mandate_id, nativeMandateID) || !positiveNativeRevision(request.revision)
+          || !validNativeReportDigest(request.change_digest) || !matchesNativePattern(request.signal_id, nativeMemoryID)) return reject();
+      if (method === "ConfirmSignalBaselineNative" && (!validNativeReportDigest(request.base_digest)
+          || !validNativeReportDigest(request.review_digest) || new Set([request.base_digest, request.review_digest, request.change_digest]).size !== 3)) return reject();
+      return [request];
+    }
+    if (method === "PreviewSignalChangeSourceNative" || method === "ConfirmSignalChangeSourceNative") {
+      if (!matchesNativePattern(request.mandate_id, nativeMandateID) || !positiveNativeRevision(request.revision)
+          || !validNativeReportDigest(request.change_digest) || request.allow_public_read !== true) return reject();
+      if (method === "ConfirmSignalChangeSourceNative" && (!validNativeReportDigest(request.base_digest)
+          || !validNativeReportDigest(request.review_digest) || request.review_digest === request.change_digest
+          || request.review_digest === request.base_digest || request.base_digest === request.change_digest)) return reject();
+      return [request];
+    }
+    if (captureTrack.has("allow_public_read")) {
+      if (request.allow_public_read !== true || !validNativePublicURL(request.url) || !validNativePersonalText(request.match, 512)
+          || !["case", "signal", "counterexample"].some(kind => kind === request.kind)) return reject();
+      if (captureTrack.has("review_digest") && (!validNativeReportDigest(request.base_digest)
+          || !validNativeReportDigest(request.source_digest) || !validNativeReportDigest(request.review_digest)
+          || request.review_digest === request.base_digest || request.review_digest === request.source_digest)) return reject();
+    } else {
+      if (!validNativeReportDigest(request.base_digest) || !matchesNativePattern(request.record_id, nativeMemoryID)
+          || !validNativePersonalText(request.title, 256) || !validNativePersonalText(request.match, 512)
+          || !inNativeRange(request.every_minutes, 15, 43200) || !inNativeRange(request.duration_hours, 1, 2160)
+          || !inNativeRange(request.checks, 1, 512)) return reject();
+      if (captureTrack.has("mandate_id") && (!matchesNativePattern(request.mandate_id, nativeMandateID)
+          || !validNativeReviewTime(request.created_at) || !validNativeReviewTime(request.until)
+          || !validNativeReviewTime(request.valid_until) || !validNativeReportDigest(request.review_digest)
+          || request.review_digest === request.base_digest)) return reject();
+    }
+    return [request];
+  }
+  if (personal) {
+    const own = (key: string) => Object.prototype.hasOwnProperty.call(request, key);
+    if (!own("role") || !own("base_digest") || !validNativePersonalRole(request.role) || !validNativeReportDigest(request.base_digest)) return reject();
+    if (method === "ReadPersonalMemoryDetailNative") {
+      if (!own("id") || !matchesNativePattern(request.id, nativeMemoryID)) return reject();
+      return [request];
+    }
+    if (!own("action") || (method === "ConfirmPersonalMemoryChangeNative" && (!own("review_digest") || !validNativeReportDigest(request.review_digest)))) return reject();
+    if (request.action === "add") {
+      if (own("id") || !own("kind") || !own("text") || !own("ttl_hours")
+          || typeof request.kind !== "string" || !nativePersonalAddKinds.has(request.kind)
+          || (request.role === "explorer" && request.kind === "background")
+          || !validNativePersonalText(request.text, 1024) || !positiveNativeRevision(request.ttl_hours) || request.ttl_hours > 2160
+          || (own("source") && !validNativePersonalText(request.source, 512, true))
+          || ((request.kind === "case" || request.kind === "counterexample") && (!own("source") || request.source === ""))) return reject();
+    } else if (request.action === "correct") {
+      if (!own("id") || !matchesNativePattern(request.id, nativeMemoryID) || !own("text") || !validNativePersonalText(request.text, 1024)
+          || own("kind") || own("source") || own("ttl_hours")) return reject();
+    } else if (request.action === "withdraw") {
+      if (!own("id") || !matchesNativePattern(request.id, nativeMemoryID) || own("kind") || own("source") || own("ttl_hours") || own("text")) return reject();
+    } else return reject();
+    return [request];
+  }
+  if (admission) {
+    if ([...allowed].some(key => !Object.prototype.hasOwnProperty.call(request, key))
+        || !matchesNativePattern(request.probe_id, nativeProbeID) || !validNativeReportDigest(request.review_digest)) return reject();
+    return [request];
+  }
+  if (probe) {
+    if ([...allowed].some(key => !Object.prototype.hasOwnProperty.call(request, key))
+        || !matchesNativePattern(request.probe_id, nativeProbeID) || !validNativeReportDigest(request.preview_digest)) return reject();
+    return [request];
+  }
+  if (method === "RequestSelectedDiscoveryRunStopNative") {
+    if ([...allowed].some(key => !Object.prototype.hasOwnProperty.call(request, key))
+        || !validNativeStudyID(request.study_id) || !validNativeReportDigest(request.plan_review_digest)) return reject();
+    return [request];
+  }
+  if (selection) {
+    if ([...allowed].some(key => !Object.prototype.hasOwnProperty.call(request, key))
+        || !matchesNativePattern(request.id, nativeMandateID)
+        || !positiveNativeRevision(request.revision) || !positiveNativeRevision(request.decision_version)) return reject();
+    const ids = [request.intent_id, request.signal_id, request.constraint_id];
+    if (method !== "ReadSelectedDiscoveryChoicesNative") {
+      if (!matchesNativePattern(request.trial, nativeTrialName)) return reject();
+      ids.push(request.case_id, request.counterexample_id);
+    }
+    if (!ids.every(id => matchesNativePattern(id, nativeMemoryID)) || new Set(ids).size !== ids.length) return reject();
+    if ((method === "ReviewSelectedDiscoverySendPlanNative" || method === "ConfirmSelectedDiscoveryRunNative")
+        && (!validNativeReportDigest(request.input_digest) || !validNativeReportDigest(request.review_digest))) return reject();
+    if (method === "ConfirmSelectedDiscoveryRunNative"
+        && (request.allow_selected_memory !== true || !validNativeReportDigest(request.plan_review_digest)
+          || new Set([request.input_digest, request.review_digest, request.plan_review_digest]).size !== 3)) return reject();
+    return [request];
+  }
+  if (outcome) {
+    // 所有该入口允许的字段均为必填，尤其是明确的空 expected_report_id。
+    if ([...allowed].some(key => !Object.prototype.hasOwnProperty.call(request, key))
+        || !validNativeStudyID(request.id) || !validNativeAdoptionWorkspace(request.workspace)) return reject();
+    if (method === "ReadDiscoveryOutcomeNative") return [request];
+    if (!validNativeReportDigest(request.report_digest) || !matchesNativePattern(request.task_id, nativeTaskID)
+        || !positiveNativeRevision(request.expected_task_revision)
+        || (request.expected_report_id !== "" && !matchesNativePattern(request.expected_report_id, nativeMemoryID))
+        || (request.decision !== "continue" && request.decision !== "hold" && request.decision !== "stop")
+        || !positiveNativeRevision(request.minutes) || !validNativeOutcomeText(request.text) || !validNativeOutcomeText(request.source)
+        || (method === "ConfirmDiscoveryOutcomeNative" && !validNativeReportDigest(request.confirm))) return reject();
+    return [request];
+  }
+  if (adoption) {
+    if (!validNativeStudyID(request.id) || !validNativeAdoptionWorkspace(request.workspace)) return reject();
+    if (method === "ReadDiscoveryAdoptionStatusNative") return [request];
+    const revision = request.expected_revision;
+    if ((request.pick !== 1 && request.pick !== 2) || !validNativeReportDigest(request.report_digest)
+        || typeof revision !== "number" || !Number.isSafeInteger(revision) || revision < 0
+        || (method === "ConfirmDiscoveryAdoptionNative" && !validNativeReportDigest(request.confirm))) return reject();
+    return [request];
+  }
+  if (method === "ChooseDiscoveryNative") {
+    const revision = request.expected_revision;
+    const reason = request.reason;
+    if (!validNativeStudyID(request.id) || !validNativeReportDigest(request.confirm)
+        || typeof revision !== "number" || !Number.isSafeInteger(revision) || revision < 0 || revision === Number.MAX_SAFE_INTEGER
+        || (request.action !== "dismiss" && request.action !== "reopen")
+        || (request.action === "dismiss" && reason !== "irrelevant" && reason !== "not_now" && reason !== "mistaken")
+        || (request.action === "reopen" && reason !== undefined)) return reject();
+    return [request];
+  }
+  if (!nonemptyNativeString(request.id) || !positiveNativeRevision(request.revision)
+      || (request.confirm !== undefined && typeof request.confirm !== "string")) return reject();
+  if (method === "PrepareSignalFollowupNative"
+      && (!nonemptyNativeString(request.intent_id) || !nonemptyNativeString(request.signal_id)
+        || (request.constraint_id !== undefined && typeof request.constraint_id !== "string")
+        || !positiveNativeRevision(request.decision_version) || !nonemptyNativeString(request.text) || !nonemptyNativeString(request.due))) return reject();
+  return [request];
+}
+
 const impl: DesktopBindings = new Proxy({} as DesktopBindings, {
   get(_target, prop: string) {
+    if (nativeSignalReviewMethods.has(prop)) {
+      return async (...args: unknown[]) => {
+        if (bridgeMode() !== "wails" || !hasRawBindings()) {
+          const detail = nativePersonalMethods.has(prop) ? "仅原生桌面可管理个人资料"
+            : nativeAdmissionMethods.has(prop) ? "仅原生桌面可核对助手人工准入"
+            : nativeProbeMethods.has(prop) ? "仅原生桌面可核对助手准入探测"
+            : nativeAdoptionMethods.has(prop) || nativeOutcomeMethods.has(prop) || nativeSelectionMethods.has(prop) || prop === "ReadDiscoveryReportNative" || prop === "ChooseDiscoveryNative"
+              ? "仅原生桌面可核对个人探索报告" : "仅原生桌面可核对个人信号和决定";
+          throw new BridgeUnavailableError(prop, detail);
+        }
+        const raw = RawAPI as unknown as Record<string, unknown>;
+        const method = raw[prop];
+        if (typeof method !== "function") return failClosed(prop);
+        return await method.apply(raw, nativePrivateArgs(prop, args));
+      };
+    }
     const bindings = resolveBindings() as unknown as Record<string, unknown>;
     const fn = bindings[prop];
     if (typeof fn === "function") {
