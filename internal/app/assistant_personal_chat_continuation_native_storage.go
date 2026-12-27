@@ -49,7 +49,7 @@ func nativeContinuationNameID(name string) (domain.RunID, bool) {
 	return domain.RunID(id), ok && nativePersonalChatClaimRunID.MatchString(id)
 }
 func nativeContinuationClaimValid(c nativePersonalChatContinuationClaim, first nativePersonalChatClaim, canonical string) bool {
-	return nativePersonalChatClaimValid(c.nativePersonalChatClaim, canonical) && nativePersonalChatClaimRunID.MatchString(string(c.PreviousRunID)) && c.PreviousRunID != c.RunID && c.RunID != first.RunID &&
+	return c.Memory == nil && nativePersonalChatClaimValid(c.nativePersonalChatClaim, canonical) && nativePersonalChatClaimRunID.MatchString(string(c.PreviousRunID)) && c.PreviousRunID != c.RunID && c.RunID != first.RunID &&
 		c.ChatID == first.ChatID && c.RootDigest == first.RootDigest && c.FirstReviewDigest == first.ReviewDigest && !c.CreatedAt.Before(first.CreatedAt) &&
 		c.Role == first.Role && c.ConfigFingerprint == first.ConfigFingerprint && c.AgentDigest == first.AgentDigest && c.ProfileFingerprint == first.ProfileFingerprint && c.EndpointDigest == first.EndpointDigest &&
 		c.ProviderID == first.ProviderID && c.Model == first.Model && c.Protocol == first.Protocol && c.AdmissionMode == first.AdmissionMode && c.Synthetic == first.Synthetic &&

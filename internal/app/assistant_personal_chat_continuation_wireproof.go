@@ -81,6 +81,13 @@ func verifyNativePersonalChatWireForRun(dir string, c nativePersonalChatClaim, j
 	if count != 1 || !found || !observed || i.Attempt != j.attempt || i.Run != c.RunID || i.Protocol != c.Protocol || i.Remaining != c.MaxOutputTokens || o.Status < 200 || o.Status >= 300 || i.At.Before(j.started.OccurredAt) || o.At.After(j.finished.OccurredAt) {
 		return ErrStateCorrupt
 	}
+	if c.Memory != nil {
+		if i.PersonalContextDigest != c.Memory.ContextDigest || !i.At.Before(c.Memory.ExpiresAt) || !i.At.Before(c.ValidUntil) {
+			return ErrStateCorrupt
+		}
+	} else if i.PersonalContextDigest != "" {
+		return ErrStateCorrupt
+	}
 	again, e := list()
 	if e != nil || !slices.Equal(names, again) || !probeRootCurrent(root, dir, ri) || !probeChildCurrent(root, sends, modelSendsDir, si) {
 		return ErrStateCorrupt

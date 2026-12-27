@@ -78,6 +78,9 @@ type RunOptions struct {
 	PrevRunID       domain.RunID
 	PriorContext    string
 	PriorContextRef *contract.Ref
+	// personalMemoryContext is private to the explicitly reviewed native
+	// one-record personal chat. Ordinary callers cannot request its media type.
+	personalMemoryContext bool
 	// ForkSource 指定从历史终态 run 创建新会话分支；与 PrevRunID 互斥。
 	// 设置时生成（或沿用未占用的）新 SessionID，根运行写入独立来源锚点。
 	ForkSource *domain.SessionForkSource

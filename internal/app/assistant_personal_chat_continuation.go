@@ -177,7 +177,18 @@ func (s Service) prepareNativePersonalChatContinuation(ctx context.Context, stat
 	// Reconstruct the old frozen preview at its original timestamp, solely
 	// to compare current full configuration and admission with that exact proof.
 	historical, e := prepareNativePersonalChat(ctx, state, NativePersonalChatRequest{Role: first.Role, Question: views[0].Question}, first.ChatID, string(first.RunID), first.CreatedAt, first.CreatedAt, base, status, first.Synthetic)
-	if e != nil || historical.view.Status != "reviewable" || historical.view.ReviewDigest != first.ReviewDigest || first.Synthetic != (s.NewProvider != nil) {
+	if e != nil || historical.view.Status != "reviewable" || first.Synthetic != (s.NewProvider != nil) {
+		return block("config_drift")
+	}
+	historicalProof := historical.view.ReviewDigest
+	if first.Memory != nil {
+		// 验证旧首轮的冻结选材摘要，不重新读取当前资料，也不附加原记忆。
+		historicalProof, e = nativePersonalChatWithMemoryReviewDigest(historicalProof, *first.Memory)
+		if e != nil {
+			return block("config_drift")
+		}
+	}
+	if historicalProof != first.ReviewDigest {
 		return block("config_drift")
 	}
 	proposed, e := prepareNativePersonalChat(ctx, state, NativePersonalChatRequest{Role: first.Role, Question: q.Question}, q.ChatID, runID, created, now, base, status, first.Synthetic)

@@ -68,7 +68,11 @@ func (service Service) providerWithCredentialPolicy(configuration config.Config,
 			}
 		}()
 		if service.NewProvider == nil {
-			transport = modelSendTransport{stateDir: service.modelStateDir, protocol: wire.claim.Protocol, guard: service.nativePersonalChatGuard, next: wire}
+			memoryDigest := ""
+			if wire.claim.Memory != nil {
+				memoryDigest = wire.claim.Memory.ContextDigest
+			}
+			transport = modelSendTransport{stateDir: service.modelStateDir, protocol: wire.claim.Protocol, guard: service.nativePersonalChatGuard, next: wire, personalContextDigest: memoryDigest}
 			resolveCredential = assistantProbeCredential
 			checkRedirect = refuseBuilderRedirect
 		}

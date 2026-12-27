@@ -23,6 +23,22 @@ import (
 // ErrReconcileBusy 表示对账所需的排他资源正被占用。
 var ErrReconcileBusy = errors.New("reconciliation cannot proceed while its execution lock is held")
 
+// 带明确记忆发送许可的首轮只能按原号冷读/停止；普通恢复不得重用该上下文授权。
+func rejectPersonalMemoryContextResume(events []domain.Event) error {
+	if len(events) == 0 || events[0].Type != domain.EventRunCreated {
+		return nil
+	}
+	var created domain.RunCreatedPayload
+	if json.Unmarshal(events[0].Payload, &created) != nil || len(created.PriorContextRef) == 0 {
+		return nil
+	}
+	var ref contract.Ref
+	if json.Unmarshal(created.PriorContextRef, &ref) == nil && ref.MediaType == contract.PersonalMemoryContextMediaType {
+		return errors.New("explicit personal memory send is one-shot; read the original run instead")
+	}
+	return nil
+}
+
 // Resume 按冻结合同恢复既有运行，沿用同一 Boot 装配并合并资源关闭错误。
 // 最小组合先校验能力冲突，不在校验前创建可选观测资源。
 func (service Service) Resume(ctx context.Context, options ResumeOptions) (outcome RunResult, err error) {
@@ -64,6 +80,9 @@ func (service Service) Resume(ctx context.Context, options ResumeOptions) (outco
 	}
 	if err := rejectTaskParallelControlEventsV2(options.StateDir, boot.WorkspaceHash, events); err != nil {
 		return RunResult{}, err
+	}
+	if err := rejectPersonalMemoryContextResume(events); err != nil {
+		return RunResult{ID: options.RunID}, err
 	}
 	projection, err := domain.Replay(events)
 	if err != nil {

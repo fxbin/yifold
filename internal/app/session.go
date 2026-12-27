@@ -155,11 +155,35 @@ func (service Service) resolveSessionContext(ctx context.Context, journal ports.
 	sessionID := options.SessionID
 	priorContext := options.PriorContext
 	priorContextRef := options.PriorContextRef
+	mediaType := "text/plain"
+	if priorContextRef != nil && priorContextRef.MediaType == contract.PersonalMemoryContextMediaType {
+		return "", "", nil, ErrSessionContinuation
+	}
+	if options.personalMemoryContext {
+		wire := service.nativePersonalChatWire
+		if wire == nil || wire.claim.Memory == nil || !nativePersonalChatMemoryBindingValid(*wire.claim.Memory) || service.nativePersonalChatGuard == nil ||
+			priorContext == "" || priorContextRef != nil || options.PrevRunID != "" || options.ForkSource != nil ||
+			options.ParentRunID != "" || options.RequireSessionTail || options.SessionID != wire.claim.ChatID ||
+			options.PreassignedRunID != wire.claim.RunID || options.Config.Preset != config.PresetAssistant ||
+			len(options.Config.AssistantAccess) != 0 || string(contract.Redact([]byte(priorContext))) != priorContext {
+			return "", "", nil, ErrSessionContinuation
+		}
+		digest, err := nativePersonalChatMemoryContextDigest(priorContext)
+		if err != nil || digest != wire.claim.Memory.ContextDigest {
+			return "", "", nil, ErrSessionContinuation
+		}
+		if err := service.nativePersonalChatGuard(ctx); err != nil {
+			return "", "", nil, err
+		}
+		mediaType = contract.PersonalMemoryContextMediaType
+	} else if service.nativePersonalChatWire != nil && service.nativePersonalChatWire.claim.Memory != nil {
+		return "", "", nil, ErrSessionContinuation
+	}
 	if priorContext != "" {
 		if artifacts == nil {
 			return "", "", nil, errors.New("artifact store unavailable for prior context")
 		}
-		ref, err := artifacts.Put([]byte(priorContext), "text/plain")
+		ref, err := artifacts.Put([]byte(priorContext), mediaType)
 		if err != nil {
 			return "", "", nil, fmt.Errorf("store explicit prior context: %w", err)
 		}
@@ -167,6 +191,9 @@ func (service Service) resolveSessionContext(ctx context.Context, journal ports.
 		content, err := artifacts.Open(ref)
 		if err != nil {
 			return "", "", nil, fmt.Errorf("open stored explicit prior context: %w", err)
+		}
+		if options.personalMemoryContext && (string(content) != priorContext || ref.MediaType != contract.PersonalMemoryContextMediaType) {
+			return "", "", nil, ErrSessionContinuation
 		}
 		priorContext = string(content)
 	} else if priorContextRef != nil {

@@ -313,7 +313,7 @@ func verifyNativeDiscoveryWire(dir string, ref DiscoveryRun, p discoveryNativeSt
 		readNativeDiscoveryWire(root, prefix+".intent.json", &intent) != nil ||
 		readNativeDiscoveryWire(root, prefix+".http.json", &observation) != nil ||
 		intent.Attempt != j.attempt || intent.Run != ref.ID || intent.Protocol != p.Protocol ||
-		intent.Remaining != p.OutputCap || !contract.ValidEvidenceDigest(intent.BodySHA256) ||
+		intent.Remaining != p.OutputCap || !contract.ValidEvidenceDigest(intent.BodySHA256) || intent.PersonalContextDigest != "" ||
 		observation.Attempt != j.attempt || observation.Status < 200 || observation.Status >= 300 ||
 		intent.At.IsZero() || observation.At.IsZero() ||
 		intent.At.Before(j.started.OccurredAt) || observation.At.Before(intent.At) ||

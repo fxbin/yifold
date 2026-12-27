@@ -30,6 +30,7 @@ type nativePersonalChatWire struct {
 	mu                      sync.Mutex
 	streamUsed, wireUsed    bool
 	attempt                 domain.AttemptID
+	dispatchGuard           func(context.Context) error
 }
 
 func newNativePersonalChatWire(c nativePersonalChatClaim, base, system, question string) *nativePersonalChatWire {
@@ -43,7 +44,21 @@ func (w *nativePersonalChatWire) valid(cfg config.Config) bool {
 	if e != nil || d.Fingerprint() != cfg.Agent.Fingerprint() {
 		return false
 	}
-	if w.priorBlock != "" {
+	if w.claim.Memory != nil {
+		if w.dispatchGuard == nil || w.priorBlock == "" || w.priorDigest != w.claim.Memory.ContextDigest {
+			return false
+		}
+		prefix := agent.PersonalMemoryContextBlock("")
+		if !strings.HasPrefix(w.priorBlock, prefix) {
+			return false
+		}
+		pd, e := nativePersonalChatMemoryContextDigest(strings.TrimPrefix(w.priorBlock, prefix))
+		if e != nil || pd != w.priorDigest {
+			return false
+		}
+	} else if w.dispatchGuard != nil {
+		return false
+	} else if w.priorBlock != "" {
 		prefix := agent.SessionContextBlock("")
 		if !strings.HasPrefix(w.priorBlock, prefix) {
 			return false
@@ -107,6 +122,18 @@ func (p nativePersonalChatStrictProvider) Stream(ctx context.Context, req ports.
 		return ErrTaskConflict
 	}
 	done, rejected := false, false
+	if w.claim.Memory != nil && w.claim.Synthetic {
+		if w.dispatchGuard == nil {
+			return ErrTaskConflict
+		}
+		if e := w.dispatchGuard(ctx); e != nil {
+			return e
+		}
+		now := time.Now().UTC()
+		if !now.Before(w.claim.ValidUntil) || !now.Before(w.claim.Memory.ExpiresAt) || ctx.Err() != nil {
+			return ErrTaskConflict
+		}
+	}
 	streamErr := p.next.Stream(ctx, req, func(e ports.ModelEvent) (err error) {
 		defer func() {
 			if err != nil {
@@ -298,6 +325,21 @@ func (w *nativePersonalChatWire) RoundTrip(req *http.Request) (*http.Response, e
 	checked := req.Clone(req.Context())
 	checked.Body = io.NopCloser(bytes.NewReader(raw))
 	checked.GetBody = nil
+	// 最终核对是本次明确选材许可的线性化点，不持资料锁跨HTTP响应。
+	if w.claim.Memory != nil {
+		if w.dispatchGuard == nil {
+			return nil, ErrTaskConflict
+		}
+		if e := w.dispatchGuard(checked.Context()); e != nil {
+			_ = checked.Body.Close()
+			return nil, e
+		}
+		now := time.Now().UTC()
+		if !now.Before(w.claim.ValidUntil) || !now.Before(w.claim.Memory.ExpiresAt) || checked.Context().Err() != nil {
+			_ = checked.Body.Close()
+			return nil, ErrTaskConflict
+		}
+	}
 	sent = true
 	return next.RoundTrip(checked)
 }

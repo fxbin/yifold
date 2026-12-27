@@ -630,11 +630,43 @@ export interface NativePersonalChatView {
   model?: string;
   protocol?: string;
   verification?: "synthetic" | "physical";
+  memory_id?: string;
+  memory_digest?: string;
   usage?: {
     prompt_tokens: number;
     completion_tokens: number;
     total_tokens: number;
   };
+}
+
+export interface NativePersonalChatWithMemoryRequest extends NativePersonalChatRequest {
+  memory_id: string;
+  base_digest: string;
+}
+export interface NativePersonalChatWithMemoryConfirmRequest extends NativePersonalChatWithMemoryRequest {
+  chat_id: string;
+  run_id: string;
+  created_at: string;
+  valid_until: string;
+  review_digest: string;
+  memory_digest: string;
+  allow_model_send: true;
+  allow_memory_send: true;
+}
+export interface NativePersonalChatSelectedMemory {
+  id: string;
+  kind: "preference" | "intent" | "constraint";
+  text: string;
+  source: string;
+  created_at: string;
+  expires_at: string;
+}
+export interface NativePersonalChatWithMemoryPreview extends NativePersonalChatPreview {
+  memory_id: string;
+  base_digest: string;
+  memory_digest?: string;
+  memory?: NativePersonalChatSelectedMemory;
+  memory_text?: string;
 }
 
 export interface NativePersonalChatMemoryRequest {

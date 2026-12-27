@@ -2,6 +2,10 @@
 // 同一字段顺序和 JSON 名称，保证迁移前后序列化字节不变。
 package contract
 
+// PersonalMemoryContextMediaType identifies a user-authorized personal-chat memory
+// context. The bytes are data, not system instructions or authority.
+const PersonalMemoryContextMediaType = "application/vnd.yifold.personal-chat-memory+json"
+
 // Ref 是可持久化的制品引用及供用户查看的截断预览。
 type Ref struct {
 	SHA256           string `json:"sha256"`

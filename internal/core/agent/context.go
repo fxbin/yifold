@@ -257,7 +257,11 @@ func (loop *Loop) contextMessages(task, priorContext, summary string) []ports.Me
 	messages := []ports.Message{{Role: "system", Content: loop.prompt()}}
 	messages = append(messages, loop.projectInstructionMessages()...)
 	if priorContext != "" {
-		messages = append(messages, ports.Message{Role: "user", Content: sessionContextBlock(priorContext)})
+		block := sessionContextBlock(priorContext)
+		if loop.PriorContextRef != nil && loop.PriorContextRef.MediaType == contract.PersonalMemoryContextMediaType {
+			block = PersonalMemoryContextBlock(priorContext)
+		}
+		messages = append(messages, ports.Message{Role: "user", Content: block})
 	}
 	for _, block := range loop.contextBlocks {
 		messages = append(messages, ports.Message{Role: "user", Content: block})

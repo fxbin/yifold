@@ -75,6 +75,8 @@ type NativePersonalChatView struct {
 	Protocol     string       `json:"protocol,omitempty"`
 	Verification string       `json:"verification,omitempty"`
 	Usage        *ports.Usage `json:"usage,omitempty"`
+	MemoryID     string       `json:"memory_id,omitempty"`
+	MemoryDigest string       `json:"memory_digest,omitempty"`
 }
 
 const nativePersonalChatAnswerLimit = 128 << 10
@@ -347,5 +349,9 @@ func (s Service) confirmNativePersonalChat(ctx context.Context, state string, q 
 }
 
 func nativePersonalChatUnknown(c nativePersonalChatClaim) NativePersonalChatView {
-	return NativePersonalChatView{ChatID: c.ChatID, Role: c.Role, ReviewDigest: c.ReviewDigest, RunID: string(c.RunID), Status: "unconfirmed", ProviderID: c.ProviderID, Model: c.Model, Protocol: c.Protocol}
+	v := NativePersonalChatView{ChatID: c.ChatID, Role: c.Role, ReviewDigest: c.ReviewDigest, RunID: string(c.RunID), Status: "unconfirmed", ProviderID: c.ProviderID, Model: c.Model, Protocol: c.Protocol}
+	if c.Memory != nil {
+		v.MemoryID, v.MemoryDigest = c.Memory.RecordID, c.Memory.ContextDigest
+	}
+	return v
 }

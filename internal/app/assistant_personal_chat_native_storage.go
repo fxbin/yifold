@@ -29,6 +29,7 @@ type nativePersonalChatClaim struct {
 	MaxRequests, MaxInputTokens, MaxPromptTokens, MaxOutputTokens, MaxWallSeconds                                                                                                                                   int
 	MaxCostUSD                                                                                                                                                                                                      float64
 	Synthetic                                                                                                                                                                                                       bool
+	Memory                                                                                                                                                                                                          *nativePersonalChatMemoryBinding `json:",omitempty"`
 }
 
 // The checkpoint's canonical JSON contract rejects Go floating-point kinds.
@@ -40,17 +41,18 @@ type nativePersonalChatClaimRecord struct {
 	MaxRequests, MaxInputTokens, MaxPromptTokens, MaxOutputTokens, MaxWallSeconds                                                                                                                                   int
 	MaxCostUSD                                                                                                                                                                                                      string
 	Synthetic                                                                                                                                                                                                       bool
+	Memory                                                                                                                                                                                                          *nativePersonalChatMemoryBinding `json:",omitempty"`
 }
 
 func nativePersonalChatRecord(c nativePersonalChatClaim) nativePersonalChatClaimRecord {
-	return nativePersonalChatClaimRecord{c.ChatID, c.Role, c.QuestionDigest, c.ReviewDigest, c.ConfigFingerprint, c.AgentDigest, c.ProfileFingerprint, c.EndpointDigest, c.AdmissionMode, c.AdmissionState, c.AdmissionDecisionDigest, c.ProviderID, c.Model, c.Protocol, c.RootDigest, c.RunID, c.CreatedAt, c.ValidUntil, c.MaxRequests, c.MaxInputTokens, c.MaxPromptTokens, c.MaxOutputTokens, c.MaxWallSeconds, strconv.FormatFloat(c.MaxCostUSD, 'g', -1, 64), c.Synthetic}
+	return nativePersonalChatClaimRecord{c.ChatID, c.Role, c.QuestionDigest, c.ReviewDigest, c.ConfigFingerprint, c.AgentDigest, c.ProfileFingerprint, c.EndpointDigest, c.AdmissionMode, c.AdmissionState, c.AdmissionDecisionDigest, c.ProviderID, c.Model, c.Protocol, c.RootDigest, c.RunID, c.CreatedAt, c.ValidUntil, c.MaxRequests, c.MaxInputTokens, c.MaxPromptTokens, c.MaxOutputTokens, c.MaxWallSeconds, strconv.FormatFloat(c.MaxCostUSD, 'g', -1, 64), c.Synthetic, cloneNativePersonalChatMemoryBinding(c.Memory)}
 }
 func (c nativePersonalChatClaimRecord) claim() (nativePersonalChatClaim, error) {
 	cost, e := strconv.ParseFloat(c.MaxCostUSD, 64)
 	if e != nil || math.IsNaN(cost) || math.IsInf(cost, 0) || cost < 0 || strconv.FormatFloat(cost, 'g', -1, 64) != c.MaxCostUSD {
 		return nativePersonalChatClaim{}, ErrStateCorrupt
 	}
-	return nativePersonalChatClaim{c.ChatID, c.Role, c.QuestionDigest, c.ReviewDigest, c.ConfigFingerprint, c.AgentDigest, c.ProfileFingerprint, c.EndpointDigest, c.AdmissionMode, c.AdmissionState, c.AdmissionDecisionDigest, c.ProviderID, c.Model, c.Protocol, c.RootDigest, c.RunID, c.CreatedAt, c.ValidUntil, c.MaxRequests, c.MaxInputTokens, c.MaxPromptTokens, c.MaxOutputTokens, c.MaxWallSeconds, cost, c.Synthetic}, nil
+	return nativePersonalChatClaim{c.ChatID, c.Role, c.QuestionDigest, c.ReviewDigest, c.ConfigFingerprint, c.AgentDigest, c.ProfileFingerprint, c.EndpointDigest, c.AdmissionMode, c.AdmissionState, c.AdmissionDecisionDigest, c.ProviderID, c.Model, c.Protocol, c.RootDigest, c.RunID, c.CreatedAt, c.ValidUntil, c.MaxRequests, c.MaxInputTokens, c.MaxPromptTokens, c.MaxOutputTokens, c.MaxWallSeconds, cost, c.Synthetic, cloneNativePersonalChatMemoryBinding(c.Memory)}, nil
 }
 
 type nativePersonalChatHandle struct {
@@ -75,6 +77,9 @@ func nativePersonalChatClaimValid(c nativePersonalChatClaim, canonical string) b
 		math.IsNaN(c.MaxCostUSD) || math.IsInf(c.MaxCostUSD, 0) || c.MaxCostUSD < 0 || !nativeSourceText(c.ProviderID, 128) || !nativeSourceText(c.Model, 256) {
 		return false
 	}
+	if c.Memory != nil && (!nativePersonalChatMemoryBindingValid(*c.Memory) || !c.CreatedAt.Before(c.Memory.ExpiresAt)) {
+		return false
+	}
 	switch c.Protocol {
 	case config.ProtocolOpenAIChatCompletions, config.ProtocolAnthropicMessages, config.ProtocolOpenAIResponses, config.ProtocolGeminiGenerate:
 	default:
@@ -95,7 +100,8 @@ func (h *nativePersonalChatHandle) Verify() error {
 		return ErrStateCorrupt
 	}
 	b, e := readAssistantProbeBytesPinned(h.child, nativePersonalChatClaimName, h.claimInfo)
-	if e != nil || !bytes.Equal(b, h.raw) || !h.current() {
+	canonical, ce := checkpointBytes(nativePersonalChatClaimName, nativePersonalChatRecord(h.claim))
+	if e != nil || ce != nil || !bytes.Equal(canonical, h.raw) || !bytes.Equal(b, h.raw) || !h.current() {
 		return ErrStateCorrupt
 	}
 	return nil
@@ -138,7 +144,11 @@ func claimNativePersonalChat(ctx context.Context, state string, c nativePersonal
 		return nil, ErrTaskConflict
 	}
 	c.RootDigest = digest
-	timely := func() bool { now := time.Now().UTC(); return !now.Before(c.CreatedAt) && now.Before(c.ValidUntil) }
+	c.Memory = cloneNativePersonalChatMemoryBinding(c.Memory)
+	timely := func() bool {
+		now := time.Now().UTC()
+		return !now.Before(c.CreatedAt) && now.Before(c.ValidUntil) && (c.Memory == nil || now.Before(c.Memory.ExpiresAt))
+	}
 	if !nativePersonalChatClaimValid(c, canonical) || !timely() {
 		return nil, ErrTaskConflict
 	}

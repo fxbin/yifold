@@ -16,6 +16,7 @@ import (
 	"runtime"
 	"time"
 
+	"github.com/fxbin/yifold/internal/contract"
 	"github.com/fxbin/yifold/internal/domain"
 	"github.com/fxbin/yifold/internal/ports"
 )
@@ -30,19 +31,21 @@ func (service Service) withModelState(dir string) Service {
 
 // modelSendTransport 每个 Journal 尝试仅允许占用一个持久槽。
 type modelSendTransport struct {
-	stateDir, protocol string
-	next               http.RoundTripper
-	guard              func(context.Context) error
+	stateDir, protocol    string
+	next                  http.RoundTripper
+	guard                 func(context.Context) error
+	personalContextDigest string
 }
 
 // modelSendIntent 用不可逆摘要关联实际序列化请求，不保存目的地址或请求头。
 type modelSendIntent struct {
-	Attempt    domain.AttemptID `json:"attempt_id"`
-	Run        domain.RunID     `json:"run_id,omitempty"`
-	Protocol   string           `json:"protocol"`
-	BodySHA256 string           `json:"body_sha256"`
-	Remaining  int              `json:"remaining_output,omitempty"`
-	At         time.Time        `json:"at"`
+	Attempt               domain.AttemptID `json:"attempt_id"`
+	Run                   domain.RunID     `json:"run_id,omitempty"`
+	Protocol              string           `json:"protocol"`
+	BodySHA256            string           `json:"body_sha256"`
+	Remaining             int              `json:"remaining_output,omitempty"`
+	At                    time.Time        `json:"at"`
+	PersonalContextDigest string           `json:"personal_context_digest,omitempty"`
 }
 
 // modelHTTPObservation 只证明传输层观察到响应头，缺失或零状态不能推断未计费。
@@ -137,7 +140,10 @@ func (t modelSendTransport) RoundTrip(req *http.Request) (*http.Response, error)
 		return nil, errors.New("model send directory unavailable")
 	}
 	defer root.Close()
-	intent := modelSendIntent{a.ID, a.RunID, t.protocol, fmt.Sprintf("sha256:%x", h.Sum(nil)), a.RemainingOutput, time.Now().UTC()}
+	if t.personalContextDigest != "" && !contract.ValidEvidenceDigest(t.personalContextDigest) {
+		return nil, ErrTaskConflict
+	}
+	intent := modelSendIntent{Attempt: a.ID, Run: a.RunID, Protocol: t.protocol, BodySHA256: fmt.Sprintf("sha256:%x", h.Sum(nil)), Remaining: a.RemainingOutput, At: time.Now().UTC(), PersonalContextDigest: t.personalContextDigest}
 	raw, err := json.Marshal(intent)
 	if err != nil || writeSendRecord(root, a.ID, "intent", raw) != nil {
 		return nil, errors.New("model send reservation unavailable or already taken")

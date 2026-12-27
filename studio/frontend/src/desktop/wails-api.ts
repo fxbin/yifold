@@ -59,6 +59,9 @@ import type {
   NativePersonalChatStopRequest,
   NativePersonalChatPreview,
   NativePersonalChatView,
+  NativePersonalChatWithMemoryRequest,
+  NativePersonalChatWithMemoryConfirmRequest,
+  NativePersonalChatWithMemoryPreview,
   NativePersonalChatMemoryRequest,
   NativePersonalChatMemoryPreview,
   NativePersonalChatMemoryConfirmRequest,
@@ -307,6 +310,8 @@ interface DesktopBindings {
   PreviewSignalMandateNative(request: NativeSignalTrackRequest): Promise<NativeSignalTrackPreview>;
   ConfirmSignalMandateNative(request: NativeSignalTrackConfirmRequest): Promise<NativeSignalTrackView>;
   ReadSignalMandateStatusNative(id: string): Promise<NativeSignalTrackView>;
+  PreviewPersonalChatWithMemoryNative(request: NativePersonalChatWithMemoryRequest): Promise<NativePersonalChatWithMemoryPreview>;
+  ConfirmPersonalChatWithMemoryNative(request: NativePersonalChatWithMemoryConfirmRequest): Promise<NativePersonalChatView>;
   PreviewPersonalChatMemoryNative(request: NativePersonalChatMemoryRequest): Promise<NativePersonalChatMemoryPreview>;
   ConfirmPersonalChatMemoryNative(request: NativePersonalChatMemoryConfirmRequest): Promise<NativePersonalChatMemoryReceipt>;
   ListPersonalChatHistoryNative(): Promise<NativePersonalChatHistory>;
@@ -733,6 +738,8 @@ const nativeSignalReviewMethods = new Set([
   "PreviewSignalMandateNative",
   "ConfirmSignalMandateNative",
   "ReadSignalMandateStatusNative",
+  "PreviewPersonalChatWithMemoryNative",
+  "ConfirmPersonalChatWithMemoryNative",
   "PreviewPersonalChatMemoryNative",
   "ConfirmPersonalChatMemoryNative",
   "ListPersonalChatHistoryNative",
@@ -809,7 +816,10 @@ const todoFields = new Map<string, Set<string>>([
 const personalChatFields = new Set(["role", "question"]);
 const continuationFields = new Set(["chat_id", "tail_run_id", "question"]);
 const chatMemoryFields = new Set(["chat_id", "run_id", "role", "history_digest"]);
+const chatWithMemoryFields = new Set(["role", "question", "memory_id", "base_digest"]);
 const chatFields = new Map<string, Set<string>>([
+  ["PreviewPersonalChatWithMemoryNative", chatWithMemoryFields],
+  ["ConfirmPersonalChatWithMemoryNative", new Set([...chatWithMemoryFields, "chat_id", "run_id", "created_at", "valid_until", "review_digest", "memory_digest", "allow_model_send", "allow_memory_send"])],
   ["PreviewPersonalChatMemoryNative", chatMemoryFields],
   ["ConfirmPersonalChatMemoryNative", new Set([...chatMemoryFields, "base_digest", "record_id", "review_digest", "reviewed_at", "valid_until", "allow_memory_save"])],
   ["PreviewPersonalChatContinuationNative", continuationFields],
@@ -1048,6 +1058,16 @@ function nativePrivateArgs(method: string, args: unknown[]): unknown[] {
   }
   if (chat) {
     if ([...chat].some(key => !Object.prototype.hasOwnProperty.call(request, key))) return reject();
+    if (method === "PreviewPersonalChatWithMemoryNative" || method === "ConfirmPersonalChatWithMemoryNative") {
+      if (!validNativePersonalRole(request.role) || !validNativePersonalChatQuestion(request.question)
+          || !matchesNativePattern(request.memory_id, nativeMemoryID) || !validNativeReportDigest(request.base_digest)) return reject();
+      if (method === "ConfirmPersonalChatWithMemoryNative" && (!matchesNativePattern(request.chat_id, nativePersonalChatID)
+          || !matchesNativePattern(request.run_id, nativePersonalChatRunID) || !validNativeReportDigest(request.review_digest)
+          || !validNativeReportDigest(request.memory_digest) || new Set([request.base_digest, request.memory_digest, request.review_digest]).size !== 3
+          || !validNativeChatMemoryWindow(request.created_at, request.valid_until)
+          || request.allow_model_send !== true || request.allow_memory_send !== true)) return reject();
+      return [request];
+    }
     if (method === "PreviewPersonalChatMemoryNative" || method === "ConfirmPersonalChatMemoryNative") {
       if (!matchesNativePattern(request.chat_id, nativePersonalChatID) || !matchesNativePattern(request.run_id, nativePersonalChatRunID)
           || !validNativePersonalRole(request.role) || !validNativeReportDigest(request.history_digest)) return reject();

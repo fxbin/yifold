@@ -102,12 +102,24 @@ func (s Service) verifyNativePersonalChatRun(ctx context.Context, state string, 
 		if json.Unmarshal(events[0].Payload, &contextRef) != nil {
 			return ErrStateCorrupt
 		}
-		if previous == "" {
+		if previous == "" && c.Memory != nil {
+			if priorDigest != "" || contextRef.PriorContextRef == nil || contextRef.PriorContextRef.MediaType != contract.PersonalMemoryContextMediaType || !p.CreatedAt.Before(c.Memory.ExpiresAt) {
+				return ErrStateCorrupt
+			}
+			raw, e := readArtifactContent(manifestArtifactRoot(dir, hash), *contextRef.PriorContextRef)
+			if e != nil || len(raw) > 8192 {
+				return ErrStateCorrupt
+			}
+			digest, e := nativePersonalChatMemoryContextDigest(string(raw))
+			if e != nil || digest != c.Memory.ContextDigest {
+				return ErrStateCorrupt
+			}
+		} else if previous == "" {
 			if contextRef.PriorContextRef != nil || priorDigest != "" {
 				return ErrStateCorrupt
 			}
 		} else {
-			if contextRef.PriorContextRef == nil || contextRef.PriorContextRef.MediaType != "text/plain" || !contract.ValidEvidenceDigest(priorDigest) {
+			if c.Memory != nil || contextRef.PriorContextRef == nil || contextRef.PriorContextRef.MediaType != "text/plain" || !contract.ValidEvidenceDigest(priorDigest) {
 				return ErrStateCorrupt
 			}
 			raw, e := readArtifactContent(manifestArtifactRoot(dir, hash), *contextRef.PriorContextRef)

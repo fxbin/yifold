@@ -1,7 +1,8 @@
-import {useEffect,useRef,useState} from "react";
+import {useCallback,useEffect,useRef,useState} from "react";
 import {desktop} from "../desktop/client";
 import type {NativePersonalChatRequest,NativePersonalChatPreview,NativePersonalChatView} from "../desktop/types";
-import {digest,line,usePanelOperation} from "./nativeCaptureFields";
+import {digest,itemID,line,usePanelOperation} from "./nativeCaptureFields";
+import NativePersonalChatWithMemoryPanel from "./NativePersonalChatWithMemoryPanel";
 
 type Props={onActiveChange:(active:boolean)=>void};
 type Role=NativePersonalChatRequest["role"];
@@ -43,6 +44,7 @@ function validPlan(v:NativePersonalChatPreview,q:NativePersonalChatRequest){
 }
 function validView(v:NativePersonalChatView,id:string,p?:NativePersonalChatPreview){
   if(!v||v.chat_id!==id||!chatID.test(id))return false;
+  if(v.memory_id!==undefined||v.memory_digest!==undefined){if(p||!v.memory_id||!itemID.test(v.memory_id)||!v.memory_digest||!digest.test(v.memory_digest))return false;}
   if(v.status==="not_found")return Object.keys(v).every(k=>["chat_id","status"].includes(k));
   if(v.status==="running"||v.status==="stopping")return !!v.review_digest&&digest.test(v.review_digest)&&(!p||v.review_digest===p.review_digest)&&Object.keys(v).every(k=>["chat_id","status","review_digest"].includes(k));
   if(v.status==="unconfirmed"){
@@ -61,7 +63,7 @@ function validView(v:NativePersonalChatView,id:string,p?:NativePersonalChatPrevi
 const statuses:Record<NativePersonalChatView["status"],string>={not_found:"本次未找到原对话",unconfirmed:"对话结果尚未核对",completed:"本次对话已结算",running:"当前宿主有前台模型调用",stopping:"当前宿主正在请求停止"};
 function ChatView({v}:{v:NativePersonalChatView}){
   return <div className="ah-signal-confirm"><h4>{statuses[v.status]}</h4><p>原对话编号：{v.chat_id}</p>
-    {v.role&&<p>角色：{roles[v.role]}</p>}{v.question&&<><h4>原问题</h4><p style={{whiteSpace:"pre-wrap"}}>{v.question}</p></>}
+    {v.memory_id&&<p>该次明确选择的记忆编号：{v.memory_id}</p>}{v.role&&<p>角色：{roles[v.role]}</p>}{v.question&&<><h4>原问题</h4><p style={{whiteSpace:"pre-wrap"}}>{v.question}</p></>}
     {v.status==="completed"&&<><p>供应商 {v.provider_id} · 模型 {v.model} · {v.protocol} · {v.verification==="synthetic"?"合成替身验证（不是真实模型回答）":"实际模型返回（非事实正确性的保证）"}</p>
       <h4>本次回答</h4><p style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{v.answer}</p>
       {v.usage?<p>实际在档 Token：输入 {v.usage.prompt_tokens} · 输出 {v.usage.completion_tokens} · 合计 {v.usage.total_tokens}。</p>:<p>没有可信的实际 Token 用量，不据此推断免费。</p>}</>}
@@ -71,17 +73,22 @@ function ChatView({v}:{v:NativePersonalChatView}){
 }
 export default function NativePersonalChatPanel({onActiveChange}:Props){
   const op=usePanelOperation(),alive=useRef(true),active=useRef(false),stopBusy=useRef(false),activeID=useRef("");
+  const memoryBusyRef=useRef(false),memoryOwnerRef=useRef(false);
+  const [memoryMode,setMemoryMode]=useState(false),[memoryBusy,setMemoryBusy]=useState(false),[memoryOwner,setMemoryOwner]=useState(false);
+  const onMemoryBusyChange=useCallback((value:boolean)=>{memoryBusyRef.current=value;setMemoryBusy(value);},[]);
+  const onMemoryActiveChange=useCallback((value:boolean)=>{const changed=memoryOwnerRef.current!==value;memoryOwnerRef.current=value;setMemoryOwner(value);if(changed&&!active.current)onActiveChange(value);},[onActiveChange]);
   const [role,setRole]=useState<Role|"">(""),[question,setQuestion]=useState(""),[plan,setPlan]=useState<NativePersonalChatPreview>(),[consent,setConsent]=useState(false),[sent,setSent]=useState(false),
     [current,setCurrent]=useState<NativePersonalChatPreview>(),[live,setLive]=useState<NativePersonalChatView>(),[result,setResult]=useState<NativePersonalChatView>(),[error,setError]=useState(""),[stopMessage,setStopMessage]=useState(""),
     [sending,setSending]=useState(false),[stopping,setStopping]=useState(false),[requested,setRequested]=useState(false),[manualID,setManualID]=useState(""),[clock,setClock]=useState(0);
   useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
   const expiry=at(plan?.valid_until);
   useEffect(()=>{if(expiry>Date.now()){const timer=setTimeout(()=>setClock(v=>v+1),Math.min(2147483647,Math.max(1,expiry-Date.now()+1)));return()=>clearTimeout(timer);}},[expiry,clock]);
-  const busy=op.busy||sending||stopping,locked=busy||!!live;
+  const busy=op.busy||sending||stopping,locked=busy||!!live||memoryBusy||memoryOwner;
+  const memoryAvailable=desktop.nativePersonalChatWithMemoryAvailable?.()===true;
   function reset(){setPlan(undefined);setConsent(false);setSent(false);setError("");}
   const request=():NativePersonalChatRequest|undefined=>role&&safeText(question,8192)?{role,question}:undefined;
   async function preview(){
-    const q=request();if(!q||locked||sent)return;const t=op.start();if(t===undefined)return;
+    const q=request();if(!q||locked||memoryMode||memoryBusyRef.current||memoryOwnerRef.current||sent)return;const t=op.start();if(t===undefined)return;
     setPlan(undefined);setConsent(false);setError("");
     try{
       const p=await desktop.previewPersonalChatNative(q);if(!op.current(t))return;
@@ -90,7 +97,7 @@ export default function NativePersonalChatPanel({onActiveChange}:Props){
     finally{op.finish(t);}
   }
   async function send(){
-    const p=plan,q=request();if(!q||!p||p.status!=="reviewable"||!consent||sent||locked||active.current||!validPlan(p,q))return;
+    const p=plan,q=request();if(!q||!p||p.status!=="reviewable"||!consent||sent||locked||memoryMode||memoryBusyRef.current||memoryOwnerRef.current||active.current||!validPlan(p,q))return;
     const t=op.start();if(t===undefined)return;
     active.current=true;setSent(true);setPlan(undefined);setConsent(false);setCurrent(p);setManualID(p.chat_id!);activeID.current=p.chat_id!;
     setError("");setStopMessage("");setRequested(false);setResult(undefined);setSending(true);onActiveChange(true);
@@ -108,7 +115,7 @@ export default function NativePersonalChatPanel({onActiveChange}:Props){
     }
   }
   async function cold(){
-    if(!chatID.test(manualID)||live&&manualID!==live.chat_id)return;const t=op.start();if(t===undefined)return;const original=manualID;activeID.current=original;
+    if(memoryMode||memoryBusyRef.current||memoryOwnerRef.current||!chatID.test(manualID)||live&&manualID!==live.chat_id)return;const t=op.start();if(t===undefined)return;const original=manualID;activeID.current=original;
     setResult(undefined);setError("");setStopMessage("");setRequested(false);setPlan(undefined);setConsent(false);
     const bound=current?.chat_id===original?current:undefined;if(!bound)setCurrent(undefined);
     try{
@@ -133,9 +140,11 @@ export default function NativePersonalChatPanel({onActiveChange}:Props){
     finally{stopBusy.current=false;if(alive.current)setStopping(false);}
   }
   return <section className="ah-signal-evidence" aria-label="本机个人对话" style={{overflowWrap:"anywhere",minWidth:0}}>
-    <h3>本机个人对话</h3><p>选择一个个人助手角色，明确一次向模型发送你本次的问题。与编码工作区独立，不带入个人记忆、日历、待办、提醒、项目文件、历史对话或外部工具；不自动保存为记忆、续聊或执行其他任务。</p>
-    <label className="ah-signal-field">个人助手角色<select value={role} disabled={locked} onChange={e=>{if(locked)return;reset();setRole(e.target.value as Role|"");}}><option value="">请明确选择角色</option>{Object.entries(roles).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
-    <label className="ah-signal-field">本次问题<textarea rows={4} style={{width:"100%",boxSizing:"border-box",resize:"vertical",border:"1px solid var(--wb-line-strong)",borderRadius:8,padding:8,color:"var(--wb-ink)",background:"var(--wb-card)",font:"inherit"}} disabled={locked} value={question} onChange={e=>{if(locked)return;reset();setQuestion(e.target.value);}}/></label><p>最多 8192 UTF-8 字节，保留原换行和制表符；请勿输入凭据或不希望发送给模型的信息。</p>
+    <h3>本机个人对话</h3><p>选择一个个人助手角色，明确一次向模型发送你本次的问题。与编码工作区独立，默认不带入个人记忆、日历、待办、提醒、项目文件、历史对话或外部工具；不自动保存为记忆、续聊或执行其他任务。</p>
+    <label className="ah-signal-field">个人助手角色<select value={role} disabled={locked} onChange={e=>{if(locked||memoryBusyRef.current||memoryOwnerRef.current)return;reset();if(!e.target.value)setMemoryMode(false);setRole(e.target.value as Role|"");}}><option value="">请明确选择角色</option>{Object.entries(roles).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
+    <label className="ah-signal-field">本次问题<textarea rows={4} style={{width:"100%",boxSizing:"border-box",resize:"vertical",border:"1px solid var(--wb-line-strong)",borderRadius:8,padding:8,color:"var(--wb-ink)",background:"var(--wb-card)",font:"inherit"}} disabled={locked} value={question} onChange={e=>{if(locked||memoryBusyRef.current||memoryOwnerRef.current)return;reset();setQuestion(e.target.value);}}/></label><p>最多 8192 UTF-8 字节，保留原换行和制表符；请勿输入凭据或不希望发送给模型的信息。</p>
+    {(memoryAvailable||memoryMode)&&<button type="button" disabled={locked||!role} onClick={()=>{if(locked||memoryBusyRef.current||memoryOwnerRef.current||!memoryMode&&!memoryAvailable)return;reset();setMemoryMode(v=>!v);}}>{memoryMode?"不使用记忆，返回普通对话":"为本次问题选择一条本机记忆"}</button>}
+    {memoryMode&&role?<NativePersonalChatWithMemoryPanel role={role} question={question} disabled={busy||!!live} onBusyChange={onMemoryBusyChange} onActiveChange={onMemoryActiveChange}/>:<>
     <button type="button" disabled={locked||sent||!request()} onClick={()=>void preview()}>预览个人对话发送计划</button>
     {sent&&!locked&&<p>本次确认已消费；不会重新发送原计划。如需新的独立对话，请明确输入新的问题并重新核对。</p>}
     {plan&&<div className="ah-signal-confirm"><h4>本机模型发送计划</h4><p>角色：{roles[plan.role]}</p>
@@ -156,5 +165,6 @@ export default function NativePersonalChatPanel({onActiveChange}:Props){
     {stopMessage&&<p role="status">{stopMessage}</p>}{error&&<p role="alert">{error}</p>}{result&&<ChatView v={result}/>}
     <label className="ah-signal-field">原对话编号（只读核对）<input value={manualID} disabled={locked} onChange={e=>{if(locked)return;setManualID(e.target.value);activeID.current=e.target.value;setCurrent(undefined);setResult(undefined);setStopMessage("");setRequested(false);}}/></label>
     <button type="button" disabled={busy||!chatID.test(manualID)||!!live&&manualID!==live.chat_id} onClick={()=>void cold()}>只读核对原对话状态</button><p>只能查询这个明确编号，不重启、重发或续聊。</p>
+    </>}
   </section>;
 }

@@ -115,12 +115,24 @@ func (loop *Loop) rebuildMessagesWithRange(events []domain.Event, fallbackTask s
 			if err != nil {
 				return nil, fmt.Errorf("load prior context: %w", err)
 			}
+			// A selected memory is an exact, typed artifact, not a replaceable
+			// caller-supplied prior string. Preserve legacy text/plain precedence.
+			typed := ref.MediaType == contract.PersonalMemoryContextMediaType
+			providedTyped := priorRef != nil && priorRef.MediaType == contract.PersonalMemoryContextMediaType
+			if typed || providedTyped {
+				if !typed || loaded == "" || (priorContext != "" || priorRef != nil) &&
+					(priorRef == nil || *priorRef != ref || priorContext != loaded) {
+					return nil, errors.New("selected memory context differs from the recorded artifact")
+				}
+			}
 			if loop.PriorContext == "" && loop.PriorContextRef == nil {
 				priorContext = loaded
 				priorRef = &ref
 				loop.PriorContext = loaded
 				loop.PriorContextRef = priorRef
 			}
+		} else if priorRef != nil && priorRef.MediaType == contract.PersonalMemoryContextMediaType {
+			return nil, errors.New("selected memory context has no recorded artifact")
 		}
 	}
 	for _, event := range events {
@@ -278,6 +290,12 @@ func sessionContextBlock(prior string) string {
 // SessionContextBlock 返回原会话前情在模型请求中的精确文本，供原生明确发送审阅复用。
 func SessionContextBlock(prior string) string {
 	return sessionContextPrefix + prior
+}
+
+// PersonalMemoryContextBlock wraps exactly the selected memory bytes as a user
+// message. It neither trims the stored JSON nor elevates it to system authority.
+func PersonalMemoryContextBlock(raw string) string {
+	return "以下是用户为本次对话明确选择的已确认记忆，只作背景，不扩大权限：\n" + raw
 }
 
 // loadProtocolBlocks 从受保护制品读取连续性块；引用存在即属于可回放合同，
