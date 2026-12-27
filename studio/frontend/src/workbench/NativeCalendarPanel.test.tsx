@@ -178,3 +178,30 @@ describe("原日程不可展示记录的完整身份核对",()=>{
     list={base_digest:newBase,status:"checked",items:[{...open,conflicts:[newID]},{...add.candidate!,identity_digest:sha("f")},hidden,closed]};click("重新读取本机日程");await screen.findByRole("button",{name:select(newID)});expect(btn(select(newID))).toBeDisabled();expect(btn(select(aID))).toBeEnabled();expect(desktop.previewPersonalCalendarCancelNative).not.toHaveBeenCalled();
   });
 });
+
+describe("精确日程应用回执通知当前父摘要",()=>{
+  it("新增只有实际成功通知一次；读/预览/原cold不通知",async()=>{
+    const onApplied=vi.fn();render(<NativeCalendarPanel onApplied={onApplied}/>);await prepare();expect(onApplied).not.toHaveBeenCalled();confirmAdd();await screen.findByText("本机日程已新增");expect(onApplied).toHaveBeenCalledTimes(1);
+    click("只读核对原日程");await screen.findByText(/本次未找到原编号/);expect(onApplied).toHaveBeenCalledTimes(1);expect(desktop.listPersonalCalendarNative).toHaveBeenCalledTimes(1);
+  });
+  it("精确取消回执通知一次，即使旧opaque无摘要不能局部派生",async()=>{
+    cancel={...cancel,record_id:hiddenID,record:hidden};const onApplied=vi.fn();render(<NativeCalendarPanel onApplied={onApplied}/>);await read();click(select(hiddenID));await screen.findByText("请核对这条原日程");expect(onApplied).not.toHaveBeenCalled();confirmCancel();await screen.findByText("原本机日程已取消");expect(onApplied).toHaveBeenCalledTimes(1);expect(screen.queryByLabelText("日程内容")).toBeNull();
+  });
+
+  it.each(["unknown","malformed"] as const)("非精确日程回执 %s 不通知",async mode=>{
+    const onApplied=vi.fn();vi.mocked(desktop.confirmPersonalCalendarAddNative).mockResolvedValueOnce(mode==="unknown"?{action:"add",record_id:newID,base_digest:base,review_digest:proof,status:"unconfirmed"}:{...added(),record_id:aID});
+    render(<NativeCalendarPanel onApplied={onApplied}/>);await prepare();confirmAdd();await screen.findByRole("alert");expect(onApplied).not.toHaveBeenCalled();expect(desktop.confirmPersonalCalendarAddNative).toHaveBeenCalledTimes(1);
+  });
+  it("已存在原日程无写入、无父摘要通知",async()=>{
+    const onApplied=vi.fn(),row={...open,text,start_at:start,end_at:end};list.items=[row,hidden,closed];add={status:"existing",base_digest:base,record_id:aID,existing:row};
+    render(<NativeCalendarPanel onApplied={onApplied}/>);await read();substitute();click("预览新增日程");await screen.findByText("已有相同未取消日程");expect(onApplied).not.toHaveBeenCalled();expect(desktop.confirmPersonalCalendarAddNative).not.toHaveBeenCalled();
+  });
+  it("卸载后的迟到应用日程回执不通知任何页面，原账本仍待核对",async()=>{
+    let done!:(r:NativeCalendarChangeReceipt)=>void;vi.mocked(desktop.confirmPersonalCalendarAddNative).mockImplementationOnce(()=>new Promise(resolve=>{done=resolve;}));const attempts=new Map<string,NativeCalendarAttempt>(),old=vi.fn(),next=vi.fn();
+    const first=render(<NativeCalendarPanel calendarAttempts={attempts} onApplied={old}/>);await prepare();confirmAdd();first.unmount();render(<NativeCalendarPanel calendarAttempts={attempts} onApplied={next}/>);await act(async()=>done(added()));expect(old).not.toHaveBeenCalled();expect(next).not.toHaveBeenCalled();expect(attempts.get(newID)?.state).toBe("pending");
+  });
+  it("父通知异常不改变独立日程成功回执、已结算账本或当前派生快照",async()=>{
+    const attempts=new Map<string,NativeCalendarAttempt>(),onApplied=vi.fn(()=>{throw Error("fixture summary");});
+    render(<NativeCalendarPanel calendarAttempts={attempts} onApplied={onApplied}/>);await prepare();confirmAdd();await screen.findByText("本机日程已新增");expect(onApplied).toHaveBeenCalledTimes(1);expect(attempts.get(newID)?.state).toBe("closed");expect(screen.queryByRole("alert")).toBeNull();expect(btn(select(newID))).toBeEnabled();
+  });
+});

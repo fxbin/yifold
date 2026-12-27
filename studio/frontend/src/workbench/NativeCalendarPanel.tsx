@@ -6,7 +6,7 @@ import {projectCalendarReceipt} from "./nativeReceiptProjection";
 
 type CalendarIdentity=Pick<NativeCalendarItem,"id"|"text"|"created_at"|"start_at"|"end_at"|"displayable"|"identity_digest">;
 export type NativeCalendarAttempt={action:"add"|"cancel";state:"pending"|"closed";identity:CalendarIdentity};
-type Props={calendarAttempts?:Map<string,NativeCalendarAttempt>;disabled?:boolean;onBusyChange?:(busy:boolean)=>void};
+type Props={calendarAttempts?:Map<string,NativeCalendarAttempt>;disabled?:boolean;onBusyChange?:(busy:boolean)=>void;onApplied?:()=>void};
 const NS=1000000n,now=()=>BigInt(Date.now())*NS;
 function exact(v:object,fields:string[]){return Object.keys(v).length===fields.length&&Object.keys(v).every(k=>fields.includes(k));}
 function parseTime(value:unknown){
@@ -111,7 +111,7 @@ function CalendarRecord({v}:{v:NativeCalendarItem}){
     {v.conflicts.length>0&&<><dt>时间重叠提示（不阻止手工登记）</dt><dd>{v.conflicts.map(id=><div key={id}>{id}</div>)}仅提示本机原日程时间重叠，不会修改其他记录或自动调度。</dd></>}
   </dl>;
 }
-export default function NativeCalendarPanel({calendarAttempts,disabled=false,onBusyChange}:Props={}){
+export default function NativeCalendarPanel({calendarAttempts,disabled=false,onBusyChange,onApplied}:Props={}){
   const ownAttempts=useRef<Map<string,NativeCalendarAttempt>>(new Map()),attempts=calendarAttempts??ownAttempts.current,op=usePanelOperation();
   const [list,setList]=useState<NativeCalendarList>(),[text,setText]=useState(""),[startAt,setStartAt]=useState(""),[endAt,setEndAt]=useState(""),[review,setReview]=useState<Review>(),[consent,setConsent]=useState(false),[existing,setExisting]=useState<NativeCalendarItem>(),[receipt,setReceipt]=useState<NativeCalendarChangeReceipt>(),[error,setError]=useState(""),[coldID,setColdID]=useState(""),[coldResult,setColdResult]=useState<NativeCalendarStatusView>(),[clock,setClock]=useState(0),[pendingPage,setPendingPage]=useState(0);
   const [projectedBase,setProjectedBase]=useState<string>();
@@ -166,6 +166,8 @@ export default function NativeCalendarPanel({calendarAttempts,disabled=false,onB
       // A verified applied receipt is settled even if the optional display projection is unsafe.
       try{const projected=projectCalendarReceipt(before,r);if(projected&&validList(projected)){setList(projected);setProjectedBase(projected.base_digest);}}catch{/* 保留已核对成功回执，仅手动重新读取完整清单。 */}
       if(f.kind==="add"){setText("");setStartAt("");setEndAt("");}
+      // The fixed local summary notification cannot change this settled receipt.
+      try{onApplied?.();}catch{/* 本次写入已确认；父摘要通知失败不改变回执。 */}
     }catch{if(op.current(t))setError("本次日程写入结果无法核对；保留原编号，只读核对，不会重复确认。");}
     finally{finish(t);}
   }

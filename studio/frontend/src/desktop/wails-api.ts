@@ -765,6 +765,7 @@ function resolveBindings(): DesktopBindings {
 
 // 这些新入口不能由 HTTP 或演示解析器获取，且每次调用都重新核对宿主。
 const nativeSignalReviewMethods = new Set([
+  "ReadAttention",
   "ReadSignalReviewChoices",
   "ReviewSignalNative",
   "SignalDecisionStatusNative",
@@ -1142,7 +1143,7 @@ function nativePrivateArgs(method: string, args: unknown[]): unknown[] {
     if (args.length !== 1 || !matchesNativePattern(args[0], nativePersonalChatID)) reject();
     return args;
   }
-  if (method === "ListPersonalTodosNative" || method === "ListPersonalCalendarNative") {
+  if (method === "ReadAttention" || method === "ListPersonalTodosNative" || method === "ListPersonalCalendarNative") {
     if (args.length !== 0) reject();
     return args;
   }
@@ -1820,7 +1821,8 @@ const impl: DesktopBindings = new Proxy({} as DesktopBindings, {
     if (nativeSignalReviewMethods.has(prop)) {
       return async (...args: unknown[]) => {
         if (bridgeMode() !== "wails" || !hasRawBindings()) {
-          const detail = nativePersonalMethods.has(prop) ? "仅原生桌面可管理个人资料"
+          const detail = prop === "ReadAttention" ? "仅原生桌面可读取个人关注清单"
+            : nativePersonalMethods.has(prop) ? "仅原生桌面可管理个人资料"
             : nativeAdmissionMethods.has(prop) ? "仅原生桌面可核对助手人工准入"
             : nativeProbeMethods.has(prop) ? "仅原生桌面可核对助手准入探测"
             : nativeAdoptionMethods.has(prop) || nativeOutcomeMethods.has(prop) || nativeSelectionMethods.has(prop) || prop === "ReadDiscoveryReportNative" || prop === "ChooseDiscoveryNative"

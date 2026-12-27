@@ -76,7 +76,7 @@ function TodoRecord({v}:{v:NativeTodoItem}){
     {v.state==="open"&&v.due_at&&at(v.due_at)<Date.now()&&<><dt>截止状态</dt><dd>已过截止时间（尚未完成）</dd></>}
   </dl>;
 }
-export default function NativeTodoPanel({onTodoReminderWaitActiveChange,ackAttempts,todoAttempts}:{onTodoReminderWaitActiveChange?:(active:boolean)=>void;ackAttempts?:Map<string,"pending"|"closed">;todoAttempts?:Map<string,NativeTodoAttempt>}={}){
+export default function NativeTodoPanel({onTodoReminderWaitActiveChange,ackAttempts,todoAttempts,onApplied}:{onTodoReminderWaitActiveChange?:(active:boolean)=>void;ackAttempts?:Map<string,"pending"|"closed">;todoAttempts?:Map<string,NativeTodoAttempt>;onApplied?:()=>void}={}){
   const op=usePanelOperation(),ownAttempts=useRef<Map<string,NativeTodoAttempt>>(new Map()),attempts=todoAttempts??ownAttempts.current;
   const [reminderRow,setReminderRow]=useState<string>(),[reminderBusy,setReminderBusy]=useState(false);
   const reminderBusyRef=useRef(false);
@@ -148,6 +148,8 @@ export default function NativeTodoPanel({onTodoReminderWaitActiveChange,ackAttem
       // 已核对成功回执独立于是否能安全恢复完整清单快照。
       try{const projected=projectTodoReceipt(before,r);if(projected&&validList(projected)){setList(projected);setListProjected(true);}}catch{/* 保留已成功回执，手动重新读取完整清单。 */}
       if(f.kind==="add"){setText("");setDue("");}
+      // The fixed local summary notification cannot change this settled receipt.
+      try{onApplied?.();}catch{/* 本次写入已确认；父摘要通知失败不改变回执。 */}
     }catch{if(op.current(token))setError("本次写入结果无法核对，不能判断是否已保存。请只读核对原待办编号，不会重试。");}
     finally{op.finish(token);}
   }

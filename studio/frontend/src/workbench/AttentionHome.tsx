@@ -78,6 +78,8 @@ type Props = {
 type Row = AttentionItem & { open?: () => void; actionLabel?: string; disabled?: boolean };
 type ReviewEntry = {id: string; revision: number; title: string};
 type ReportEntry = {id?: string; serial: number};
+type AttentionReadQueue = {version:number;running:boolean;reason:"manual"|"applied"};
+const newAttentionReadQueue=():AttentionReadQueue=>({version:0,running:false,reason:"manual"});
 
 const labels: Record<string, string> = {
   conflict: "时间冲突", overdue: "已逾期", scheduled: "已安排", today: "今天到期",
@@ -169,6 +171,9 @@ export default function AttentionHome(props: Props) {
   const [version, setVersion] = useState(0);
   const [view, setView] = useState<AttentionView>();
   const [error, setError] = useState(false);
+  const [appliedReadFailure,setAppliedReadFailure]=useState(false);
+  const attentionReadQueue=useRef(newAttentionReadQueue());
+  const canReadApplied=useRef<()=>boolean>(()=>false);
   const [workspaceError, setWorkspaceError] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [busy, setBusy] = useState(true);
@@ -191,8 +196,11 @@ export default function AttentionHome(props: Props) {
   const hasInFlight=()=>Array.from(attempts.values()).some(a=>a.pending);
   const isLocked=()=>calendarBusyRef.current||!!savingRef.current||hasInFlight()||(props.personalChatActive===true||props.todoReminderWaitActive===true);
   const savingReview=calendarBusy||personalSaving||hasInFlight()||props.personalChatActive===true||props.todoReminderWaitActive===true;
+  // The calendar operation itself may still be completing its UI callback.
+  // Other existing active/unknown operations do not grant a new read.
+  canReadApplied.current=()=>!savingRef.current&&!hasInFlight()&&props.personalChatActive!==true&&props.todoReminderWaitActive!==true;
   const changedAttempts=()=>{if(mounted.current)setAttemptRevision(n=>n+1);props.onDiscoveryAttemptsChanged?.();};
-  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
+  useEffect(()=>{mounted.current=true;attentionReadQueue.current=newAttentionReadQueue();return()=>{mounted.current=false;attentionReadQueue.current=newAttentionReadQueue();};},[]);
   const setPersonalSaving = (owner:symbol,value: boolean) => {
     if(value){if(!mounted.current||isLocked()||!Object.values(activeOwners.current).includes(owner))return false;savingRef.current=owner;if(mounted.current)setSavingReview(true);return true;}
     if(savingRef.current!==owner)return false;savingRef.current=undefined;if(mounted.current)setSavingReview(false);return true;
@@ -235,23 +243,47 @@ export default function AttentionHome(props: Props) {
     finally{if(checkingRef.current===id){checkingRef.current="";if(mounted.current)setCheckingReceipt("");}}
   };
   const [reviewNotice, setReviewNotice] = useState("");
-  useEffect(() => {
-    let current = true;
-    setBusy(true);
-    setError(false);
-    setView(undefined);
-    void desktop.readAttention().then((next) => {
-      if (current) {
-        setView(next);
-        setReviewEntry(entry => entry && next.issues.some(row => row.id === entry.id && row.status === "review" && row.review_revision === entry.revision) ? entry : undefined);
-      }
-    }).catch(() => {
-      if (current) { setError(true); setReviewEntry(undefined); }
-    }).finally(() => {
-      if (current) setBusy(false);
+  // One current local-only attention read. A later explicit successful
+  // write invalidates the earlier response; coalesce to one trailing read
+  // rather than issuing a parallel request. The mounted scope cannot follow
+  // a person to another page/workspace.
+  function pumpAttention(queue:AttentionReadQueue){
+    if(!mounted.current||attentionReadQueue.current!==queue||queue.running)return;
+    const token=queue.version,reason=queue.reason;
+    queue.running=true;
+    const latest=()=>mounted.current&&attentionReadQueue.current===queue&&queue.version===token;
+    const fail=()=>{
+      if(!latest())return;
+      setError(true);setAppliedReadFailure(reason==="applied");setView(undefined);setReviewEntry(undefined);
+    };
+    void Promise.resolve().then(async()=>{
+      if(!latest())return;
+      if(reason==="applied"&&!canReadApplied.current()){fail();return;}
+      try{
+        const next=await desktop.readAttention();
+        if(latest()){
+          setView(next);
+          setReviewEntry(entry => entry && next.issues.some(row => row.id === entry.id && row.status === "review" && row.review_revision === entry.revision) ? entry : undefined);
+        }
+      }catch{fail();}
+    }).finally(()=>{
+      queue.running=false;
+      if(!mounted.current||attentionReadQueue.current!==queue)return;
+      if(queue.version!==token)pumpAttention(queue);
+      else setBusy(false);
     });
-    return () => { current = false; };
-  }, [version]);
+  }
+  function requestAttention(reason:"manual"|"applied"){
+    if(!mounted.current)return;
+    const queue=attentionReadQueue.current;
+    queue.version++;queue.reason=reason;
+    setBusy(true);setError(false);setAppliedReadFailure(false);setView(undefined);
+    pumpAttention(queue);
+  }
+  // Called only after the child has verified the exact applied local
+  // receipt. It is not the global refresh and cannot execute anything.
+  const onLocalApplied=()=>requestAttention("applied");
+  useEffect(() => {requestAttention("manual");}, [version]);
 
   const { decisions, issues } = workspaceRows(props);
   const nativeReview = typeof desktop.nativeSignalReviewAvailable === "function" && desktop.nativeSignalReviewAvailable();
@@ -299,7 +331,7 @@ export default function AttentionHome(props: Props) {
             {busy || refreshing ? "核对中" : "刷新"}
           </button>
         </header>
-        {error && <p role="alert">个人清单读取失败。请核对本机资料后刷新。</p>}
+        {error && <p role="alert">{appliedReadFailure?"本机操作已确认，但今日关注尚未核对。请手动刷新。":"个人清单读取失败。请核对本机资料后刷新。"}</p>}
         {reviewNotice && <p role="status" className="ah-review-notice">{reviewNotice}</p>}
         {incomplete && <p role="alert">工作区记录未能全部更新。请在操作前核对原始状态。</p>}
         <div className="ah-grid">
@@ -361,9 +393,9 @@ export default function AttentionHome(props: Props) {
           </div>
           <div>
             {view && <Section title="今天的安排" rows={view.agenda} empty="本机暂无已录入的今日事项。" />}
-            {(calendarBusy||typeof desktop.nativePersonalCalendarAvailable==="function"&&desktop.nativePersonalCalendarAvailable())&&<NativeCalendarPanel calendarAttempts={props.calendarAttempts} disabled={props.todoReminderWaitActive===true||props.personalChatActive===true||personalSaving||hasInFlight()} onBusyChange={onCalendarBusyChange}/>}
+            {(calendarBusy||typeof desktop.nativePersonalCalendarAvailable==="function"&&desktop.nativePersonalCalendarAvailable())&&<NativeCalendarPanel calendarAttempts={props.calendarAttempts} disabled={props.todoReminderWaitActive===true||props.personalChatActive===true||personalSaving||hasInFlight()} onBusyChange={onCalendarBusyChange} onApplied={onLocalApplied}/>}
             {(nativePersonalTodos||props.todoReminderWaitActive) && <fieldset disabled={!props.todoReminderWaitActive&&(props.personalChatActive===true||personalSaving||hasInFlight()||calendarBusy)} style={{display:"contents"}}>
-              <NativeTodoPanel onTodoReminderWaitActiveChange={props.onTodoReminderWaitActiveChange} ackAttempts={props.todoReminderAckAttempts} todoAttempts={props.todoAttempts}/>
+              <NativeTodoPanel onTodoReminderWaitActiveChange={props.onTodoReminderWaitActiveChange} ackAttempts={props.todoReminderAckAttempts} todoAttempts={props.todoAttempts} onApplied={onLocalApplied}/>
             </fieldset>}
             {nativeWatchHistory && <fieldset disabled={calendarBusy||props.todoReminderWaitActive===true} style={{display:"contents"}}><SignalWatchHistoryPanel /></fieldset>}
             {view && <>

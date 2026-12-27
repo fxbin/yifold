@@ -175,3 +175,30 @@ describe("成功回执派生本机待办快照",()=>{
     expect(desktop.previewPersonalTodoAddNative).toHaveBeenCalledWith({base_digest:newBase,text,due_at:utc});expect(desktop.listPersonalTodosNative).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("精确待办应用回执通知当前父摘要",()=>{
+  it("新增从preview到实际成功才通知一次；普通读取/原冷读均不通知",async()=>{
+    const onApplied=vi.fn();render(<NativeTodoPanel onApplied={onApplied}/>);await read();fill();await prep();expect(onApplied).not.toHaveBeenCalled();fireEvent.click(btn("确认新增待办"));await screen.findByText("本机待办已新增");expect(onApplied).toHaveBeenCalledTimes(1);
+    fireEvent.click(btn("只读核对原待办"));await screen.findByText(/本次未找到原编号/);expect(onApplied).toHaveBeenCalledTimes(1);expect(desktop.listPersonalTodosNative).toHaveBeenCalledTimes(1);
+  });
+  it("精确完成回执一次通知，即使旧opaque缺摘要不能局部派生完整清单",async()=>{
+    complete={...complete,record:hidden};const onApplied=vi.fn();render(<NativeTodoPanel onApplied={onApplied}/>);await read();fireEvent.click(completeBtn(hiddenID));await screen.findByText("请核对这条原待办");expect(onApplied).not.toHaveBeenCalled();fireEvent.click(btn("确认标记完成"));await screen.findByText("原待办已标记完成");expect(onApplied).toHaveBeenCalledTimes(1);expect(screen.getByText(/未能安全形成完整清单/)).toBeVisible();
+  });
+
+  it.each(["unknown","malformed"] as const)("非精确回执 %s 不通知",async mode=>{
+    const onApplied=vi.fn();vi.mocked(desktop.confirmPersonalTodoAddNative).mockResolvedValueOnce(mode==="unknown"?{action:"add",record_id:newID,base_digest:base,review_digest:proof,status:"unconfirmed"}:{...added(),record_id:openID});
+    render(<NativeTodoPanel onApplied={onApplied}/>);await read();fill();await prep();fireEvent.click(btn("确认新增待办"));await screen.findByRole("alert");expect(onApplied).not.toHaveBeenCalled();expect(desktop.confirmPersonalTodoAddNative).toHaveBeenCalledTimes(1);
+  });
+  it("已有相同记录仅展示，无成功写入通知",async()=>{
+    const onApplied=vi.fn(),original={...open,text,due_at:utc};list.items=[original,closed];add={base_digest:base,status:"existing",record_id:openID,existing:original};
+    render(<NativeTodoPanel onApplied={onApplied}/>);await read();fill();fireEvent.click(btn("预览新增待办"));await screen.findByText("已有相同未完成待办");expect(onApplied).not.toHaveBeenCalled();expect(desktop.confirmPersonalTodoAddNative).not.toHaveBeenCalled();
+  });
+  it("旧页面卸载后迟到的已应用回执不通知新页面，原账本仍待核对",async()=>{
+    let done!:(r:NativeTodoChangeReceipt)=>void;vi.mocked(desktop.confirmPersonalTodoAddNative).mockImplementationOnce(()=>new Promise(resolve=>{done=resolve;}));const attempts=new Map<string,NativeTodoAttempt>(),old=vi.fn(),next=vi.fn();
+    const first=render(<NativeTodoPanel todoAttempts={attempts} onApplied={old}/>);await read();fill();await prep();fireEvent.click(btn("确认新增待办"));first.unmount();render(<NativeTodoPanel todoAttempts={attempts} onApplied={next}/>);await act(async()=>done(added()));expect(old).not.toHaveBeenCalled();expect(next).not.toHaveBeenCalled();expect(attempts.get(newID)?.state).toBe("pending");
+  });
+  it("通知抛错不改变成功收据及已结算账本，后续新行仍可操作",async()=>{
+    const attempts=new Map<string,NativeTodoAttempt>(),onApplied=vi.fn(()=>{throw Error("fixture summary");});
+    render(<NativeTodoPanel todoAttempts={attempts} onApplied={onApplied}/>);await read();fill();await prep();fireEvent.click(btn("确认新增待办"));await screen.findByText("本机待办已新增");expect(onApplied).toHaveBeenCalledTimes(1);expect(attempts.get(newID)?.state).toBe("closed");expect(screen.queryByRole("alert")).toBeNull();expect(completeBtn(newID)).toBeEnabled();
+  });
+});

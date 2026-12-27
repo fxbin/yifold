@@ -367,8 +367,8 @@ function nativePersonalRecordsCall<T>(fn: () => Promise<T>): Promise<T> {
 }
 
 export const desktop = {
-  readAttention: (): Promise<AttentionView> =>
-    bridgeMode() === "wails" ? call(() => DesktopAPI.ReadAttention())
+  readAttention: (...args: []): Promise<AttentionView> =>
+    nativeBindingsAvailable("ReadAttention") ? call(() => DesktopAPI.ReadAttention(...args))
       : Promise.reject(new Error("个人关注清单仅在原生桌面端提供。")),
   nativeSignalReviewAvailable: (): boolean => bridgeMode() === "wails",
   readSignalReviewChoices: (id: string): Promise<NativeSignalReviewChoices> =>
