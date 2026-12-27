@@ -2,6 +2,7 @@ import {useEffect,useRef,useState} from "react";
 import {desktop} from "../desktop/client";
 import type {NativePersonalChatConversationView,NativePersonalChatContinuationRequest,NativePersonalChatContinuationPreview,NativePersonalChatTurnView} from "../desktop/types";
 import {digest,line,usePanelOperation} from "./nativeCaptureFields";
+import NativePersonalChatHistoryPicker from "./NativePersonalChatHistoryPicker";
 
 type Props={onActiveChange:(active:boolean)=>void};
 const roles:Record<string,string>={organizer:"日程整理助手",explorer:"探索助手"};
@@ -93,6 +94,7 @@ export default function NativePersonalChatContinuePanel({onActiveChange}:Props){
   useEffect(()=>{if(expiry>Date.now()){const t=setTimeout(()=>setClock(c=>c+1),Math.min(2147483647,Math.max(1,expiry-Date.now()+1)));return()=>clearTimeout(t);}},[expiry,clock]);
   const busy=op.busy||sending||stopping,locked=busy||!!live;
   function reset(){setPlan(undefined);setHistoryConsent(false);setModelConsent(false);setError("");}
+  function selectChat(id:string){if(locked)return;reset();setConversation(undefined);setQuestion("");setChat(id);}
   function key(chat:string,run:string){return chat+":"+run;}
   async function read(){
     if(!chatID.test(chat)||locked||!!unresolved[chat])return;const t=op.start();if(t===undefined)return;
@@ -160,7 +162,8 @@ export default function NativePersonalChatContinuePanel({onActiveChange}:Props){
   }
   return <section className="ah-signal-evidence" aria-label="继续原个人对话" style={{overflowWrap:"anywhere",minWidth:0}}>
     <h3>继续原个人对话</h3><p>凭明确输入的原对话编号读取完整已核验链，使用同一角色和本次新问题。不会自动带入首轮、其他对话、记忆、日程、项目或工具。</p>
-    <label className="ah-signal-field">续问原对话编号<input value={chat} disabled={locked} onChange={e=>{if(locked)return;reset();setConversation(undefined);setQuestion("");setChat(e.target.value);}}/></label>
+    {desktop.nativePersonalChatHistoryAvailable?.()===true&&<NativePersonalChatHistoryPicker disabled={locked} onSelect={selectChat}/>}
+    <label className="ah-signal-field">续问原对话编号<input value={chat} disabled={locked} onChange={e=>selectChat(e.target.value)}/></label>
     <button type="button" disabled={locked||!chatID.test(chat)||!!unresolved[chat]} onClick={()=>void read()}>读取原个人对话历史</button>
     {!!unresolved[chat]&&<p>原对话有一次结果尚未核对的明确续问。请先按原对话及新运行编号只读核对，不重发。</p>}
     {conversation&&<><h4>已核验的原对话</h4><p>{conversation.role?roles[conversation.role]:"角色未核对"} · 已证实 {conversation.turns.length} 轮</p>

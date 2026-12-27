@@ -637,6 +637,20 @@ export interface NativePersonalChatView {
   };
 }
 
+/** 会话目录只证明原始领取元数据，不能据此判断任何一轮已完成。 */
+export interface NativePersonalChatHistoryItem {
+  chat_id: string;
+  role: "organizer" | "explorer";
+  first_run_id: string;
+  created_at: string;
+  status: "claimed";
+}
+export interface NativePersonalChatHistory {
+  coverage: "complete" | "partial" | "unavailable";
+  items: NativePersonalChatHistoryItem[];
+  gaps: string[];
+}
+
 export interface NativePersonalChatConversationView {
   chat_id: string;
   status: "verified" | "not_found" | "unconfirmed" | "blocked";

@@ -58,6 +58,7 @@ import type {
   NativePersonalChatStopRequest,
   NativePersonalChatPreview,
   NativePersonalChatView,
+  NativePersonalChatHistory,
   NativePersonalChatConversationView,
   NativePersonalChatContinuationRequest,
   NativePersonalChatContinuationConfirmRequest,
@@ -397,6 +398,9 @@ export const desktop = {
     nativeAssistantAdmissionCall(() => DesktopAPI.ReadAssistantAdmissionStatusNative(...args)),
   nativePublicSourceAvailable: (): boolean => nativeBindingsAvailable("PreviewPublicSourceNative", "ConfirmPublicSourceNative"),
   nativeSignalMandateAvailable: (): boolean => nativeBindingsAvailable("PreviewSignalMandateNative", "ConfirmSignalMandateNative", "ReadSignalMandateStatusNative"),
+  nativePersonalChatHistoryAvailable: (): boolean => nativeBindingsAvailable("ListPersonalChatHistoryNative"),
+  listPersonalChatHistoryNative: (...args: []): Promise<NativePersonalChatHistory> =>
+    nativePersonalChatCall(() => DesktopAPI.ListPersonalChatHistoryNative(...args)),
   nativePersonalChatContinuationAvailable: (): boolean => nativeBindingsAvailable("ReadPersonalChatConversationNative", "PreviewPersonalChatContinuationNative", "ConfirmPersonalChatContinuationNative", "ReadPersonalChatTurnStatusNative", "RequestPersonalChatTurnStopNative"),
   readPersonalChatConversationNative: (...args: [string]): Promise<NativePersonalChatConversationView> =>
     nativePersonalChatCall(() => DesktopAPI.ReadPersonalChatConversationNative(...args)),

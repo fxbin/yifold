@@ -59,6 +59,7 @@ import type {
   NativePersonalChatStopRequest,
   NativePersonalChatPreview,
   NativePersonalChatView,
+  NativePersonalChatHistory,
   NativePersonalChatConversationView,
   NativePersonalChatContinuationRequest,
   NativePersonalChatContinuationConfirmRequest,
@@ -302,6 +303,7 @@ interface DesktopBindings {
   PreviewSignalMandateNative(request: NativeSignalTrackRequest): Promise<NativeSignalTrackPreview>;
   ConfirmSignalMandateNative(request: NativeSignalTrackConfirmRequest): Promise<NativeSignalTrackView>;
   ReadSignalMandateStatusNative(id: string): Promise<NativeSignalTrackView>;
+  ListPersonalChatHistoryNative(): Promise<NativePersonalChatHistory>;
   ReadPersonalChatConversationNative(id: string): Promise<NativePersonalChatConversationView>;
   PreviewPersonalChatContinuationNative(request: NativePersonalChatContinuationRequest): Promise<NativePersonalChatContinuationPreview>;
   ConfirmPersonalChatContinuationNative(request: NativePersonalChatContinuationConfirmRequest): Promise<NativePersonalChatTurnView>;
@@ -725,6 +727,7 @@ const nativeSignalReviewMethods = new Set([
   "PreviewSignalMandateNative",
   "ConfirmSignalMandateNative",
   "ReadSignalMandateStatusNative",
+  "ListPersonalChatHistoryNative",
   "ReadPersonalChatConversationNative",
   "PreviewPersonalChatContinuationNative",
   "ConfirmPersonalChatContinuationNative",
@@ -955,7 +958,7 @@ function nativePrivateArgs(method: string, args: unknown[]): unknown[] {
     if (args.length !== 1 || !matchesNativePattern(args[0], nativeMemoryID)) reject();
     return args;
   }
-  if (method === "ListSignalWatchHistoryNative") {
+  if (method === "ListSignalWatchHistoryNative" || method === "ListPersonalChatHistoryNative") {
     if (args.length !== 0) reject();
     return args;
   }
