@@ -3,6 +3,7 @@
  * 参照 Codex/MiMo Desktop：用户气泡 + Agent 正文 + 工具卡片 + 知情审批卡片 + 实时生命体征。
  */
 import type { DomainEvent, StreamEvent } from "../desktop/types";
+import { reconciliationDisplay, type ReconciliationDisplay } from "./reconciliationDisplay";
 
 /** 审批卡片内联补丁差异预览行。 */
 export interface ApprovalPatchPreviewLine {
@@ -38,7 +39,8 @@ export type ChatBlock =
       name: string;
       summary: string;
       detail: string;
-      status: "running" | "ok" | "failed";
+      status: "running" | "ok" | "failed" | "reconciled";
+      reconciliation?: ReconciliationDisplay;
       at: string;
       targetPath?: string;
       isReadOnly?: boolean;
@@ -295,6 +297,14 @@ function mergeAndSortEvents(events: DomainEvent[], stream?: StreamEvent[]): Doma
   return all;
 }
 
+/** 对账必须绑定原运行和原操作，不从载荷推断标识或跨运行认领。 */
+function operationKey(event: DomainEvent): string | undefined {
+  const { run_id, operation_id } = event;
+  return typeof run_id === "string" && run_id.trim() && typeof operation_id === "string" && operation_id.trim()
+    ? JSON.stringify([run_id, operation_id])
+    : undefined;
+}
+
 /** 将领域事件流与实时流通知按序号折叠为可展示对话块序列。 */
 export function buildChatBlocks(
   events: DomainEvent[],
@@ -304,6 +314,7 @@ export function buildChatBlocks(
 
   const blocks: ChatBlock[] = [];
   const toolIndex = new Map<string, number>();
+  const startedOperations = new Set<string>();
   const proposalByOp = new Map<string, ApprovalProposalPreview>();
   let lastProposal: ApprovalProposalPreview | undefined;
 
@@ -352,14 +363,15 @@ export function buildChatBlocks(
         const targetPath = extractToolTargetPath(event.payload);
         const readOnlyFlag =
           event.type === "tool_call_proposed" && isReadOnlyTool(explicitTool);
-        const id = asStr(event.operation_id) || event.event_id;
+        const key = operationKey(event);
+        const id = key ?? event.event_id;
         const proposal = extractProposalPreview(event);
         if (event.operation_id) {
           proposalByOp.set(event.operation_id, proposal);
         }
         lastProposal = proposal;
 
-        toolIndex.set(id, blocks.length);
+        if (key) toolIndex.set(key, blocks.length);
         blocks.push({
           kind: "tool",
           id: `t-${id}`,
@@ -377,8 +389,9 @@ export function buildChatBlocks(
       case "operation_succeeded":
       case "operation_failed":
       case "operation_cancelled": {
-        const id = asStr(event.operation_id) || event.event_id;
-        const idx = toolIndex.get(id);
+        const key = operationKey(event);
+        const id = key ?? event.event_id;
+        const idx = key ? toolIndex.get(key) : undefined;
         const status =
           event.type === "operation_started"
             ? "running"
@@ -388,6 +401,7 @@ export function buildChatBlocks(
         const targetPath = extractToolTargetPath(event.payload);
         if (idx !== undefined && blocks[idx]?.kind === "tool") {
           const existing = blocks[idx] as Extract<ChatBlock, { kind: "tool" }>;
+          if (existing.status === "reconciled") break;
           existing.status = status;
           if (!existing.targetPath && targetPath) {
             existing.targetPath = targetPath;
@@ -396,6 +410,7 @@ export function buildChatBlocks(
           const name = toolNameOf(event);
           const explicitTool =
             payloadString(event.payload, ["tool_name", "tool", "name"]) || name;
+          if (key) toolIndex.set(key, blocks.length);
           blocks.push({
             kind: "tool",
             id: `t-${id}`,
@@ -407,6 +422,24 @@ export function buildChatBlocks(
             ...(targetPath ? { targetPath } : {}),
             ...(isReadOnlyTool(explicitTool) ? { isReadOnly: true } : {}),
           });
+        }
+        if (key) {
+          if (status === "running") startedOperations.add(key);
+          else startedOperations.delete(key);
+        }
+        break;
+      }
+      case "operation_reconciled": {
+        const key = operationKey(event);
+        const idx = key ? toolIndex.get(key) : undefined;
+        const tool = idx === undefined ? undefined : blocks[idx];
+        const display = reconciliationDisplay(event.payload);
+        if (key && startedOperations.delete(key) && tool?.kind === "tool" && tool.status === "running") {
+          tool.status = "reconciled";
+          tool.reconciliation = display;
+        } else {
+          // 原卡不可核对时只显示事件记录，不声明某一工具已完成。
+          blocks.push({ kind: "status", id: `s-${event.event_id}`, ...display, at });
         }
         break;
       }
@@ -452,7 +485,7 @@ export function buildChatBlocks(
         blocks.push({
           kind: "status",
           id: `s-${event.event_id}`,
-          label: "任务完成",
+          label: "运行完成",
           detail: payloadString(event.payload, ["final_response", "stop_reason"]),
           at,
         });
@@ -513,6 +546,8 @@ export function deriveLiveRunVital(
   let stageLabel = "等待运行事件";
   let detail = "";
   let activeTool = "";
+  let activeOperation: string | undefined;
+  const startedOperations = new Set<string>();
 
   for (const ev of all) {
     const record = asPayloadRecord(ev.payload);
@@ -545,21 +580,43 @@ export function deriveLiveRunVital(
       case "verification_command_proposed":
         toolCount += 1;
         activeTool = payloadString(record, ["tool_name", "tool", "name"]) || "tool";
+        activeOperation = operationKey(ev);
         stageLabel = "准备工具调用";
         detail = activeTool;
         break;
-      case "operation_started":
+      case "operation_started": {
+        const key = operationKey(ev);
+        if (key) startedOperations.add(key);
+        activeTool = payloadString(record, ["tool_name", "tool", "name"]) || (activeOperation === key ? activeTool : "");
+        activeOperation = key;
         stageLabel = "工具执行中";
-        detail =
-          payloadString(record, ["tool_name", "tool", "name"]) || activeTool || "";
+        detail = activeTool;
         break;
+      }
       case "operation_succeeded":
       case "operation_failed":
-      case "operation_cancelled":
+      case "operation_cancelled": {
+        const key = operationKey(ev);
+        if (key) startedOperations.delete(key);
+        // 一个运行的旧操作回执不能清除另一个操作的活跃阶段。
+        if (activeOperation && key && activeOperation !== key) break;
         stageLabel = "工具结果已持久化";
         detail = activeTool;
         activeTool = "";
+        activeOperation = undefined;
         break;
+      }
+      case "operation_reconciled": {
+        const key = operationKey(ev);
+        if (key && startedOperations.delete(key) && activeOperation === key) {
+          const display = reconciliationDisplay(ev.payload);
+          stageLabel = display.label;
+          detail = display.detail;
+          activeTool = "";
+          activeOperation = undefined;
+        }
+        break;
+      }
       case "approval_requested":
         stageLabel = "等待人工审批";
         detail = payloadString(record, ["summary"]);

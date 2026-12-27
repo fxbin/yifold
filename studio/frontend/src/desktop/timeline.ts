@@ -3,6 +3,8 @@
  * [OUTPUT]: 运行事件词表、时间线以及子运行的只读投影。
  * [POS]: 运行和任务时间线复用事件词表。
  */
+import { reconciliationDisplay } from "./reconciliationDisplay";
+
 /** 投影输入最小事件形状：完整 DomainEvent 与流式轻量事件均可传入。 */
 export interface ProjectionEvent {
   event_id?: string;
@@ -120,14 +122,21 @@ function payloadText(payload: unknown): string {
 }
 
 export function toTimeline(events: ProjectionEvent[]): TimelineItem[] {
-  return events.map((event) => ({
-    id: event.event_id || `${event.run_id}-${event.seq}`,
-    seq: event.seq,
-    type: event.type,
-    label: runTimelineLabel(event.type),
-    detail: event.type === "context_compacted" ? compactionTimelineDetail(event.payload) : payloadText(event.payload),
-    tone: toneOf(event.type),
-  }));
+  return events.map((event) => {
+    const reconciliation = event.type === "operation_reconciled" ? reconciliationDisplay(event.payload) : undefined;
+    // 保留原时间线已提供的脱敏核对说明，不展开 evidence/evidence_ref，
+    // 也不将对账记录映射为机器执行结果或任务验收。
+    const note = reconciliation ? asString(payloadRecord(event.payload).note).trim() : "";
+    return {
+      id: event.event_id || `${event.run_id}-${event.seq}`,
+      seq: event.seq,
+      type: event.type,
+      label: reconciliation?.label ?? runTimelineLabel(event.type),
+      detail: reconciliation ? [reconciliation.detail, note ? `note: ${note}` : ""].filter(Boolean).join(" · ")
+        : event.type === "context_compacted" ? compactionTimelineDetail(event.payload) : payloadText(event.payload),
+      tone: toneOf(event.type),
+    };
+  });
 }
 
 

@@ -3,7 +3,7 @@
  * [OUTPUT]: 从显式用户输入提交实例控制请求。
  * [POS]: 工作流目录使用同一请求和权威状态，界面不执行步骤。
  */
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import type { WorkflowAction, WorkflowControlRequest, WorkflowInstanceView } from "../desktop/types";
 import { workflowPhaseLabel } from "./workflowConversation";
 import { isParallelV2Workflow } from "./ParallelV2StatusPanel";
@@ -71,6 +71,7 @@ function WorkflowControlDraft({
   const [target, setTarget] = useState("");
   const [verdict, setVerdict] = useState("");
   const [evidence, setEvidence] = useState("");
+  const impactId = useId();
   if (isParallelBatchV1Workflow(instance)) return <p role="status">并行批次 V1 仅供查看；普通工作流操作不可用。</p>;
   if (isParallelV2Workflow(instance)) return <p role="status">并行 V2 仅供查看；普通工作流操作不可用。</p>;
   const node = instance.steps[instance.resume_index];
@@ -173,7 +174,14 @@ function WorkflowControlDraft({
                   </select>
                 </label>
                 <label>对账证据 <input value={evidence} onChange={(event) => setEvidence(event.target.value)} /></label>
-                <button type="button" disabled={!validReconciliation} onClick={() => void submit("reconcile")}>提交对账</button>
+                <p id={impactId} aria-live="polite" style={{ flexBasis: "100%" }}>
+                  {verdict === "abort_run"
+                    ? "提交将记录人工对账结论并终止当前运行，不恢复该运行，不撤销已发生的副作用，也不等于验收。工作流仍按原规则处理，不等于取消整个工作流。"
+                    : reconciliationVerdicts.has(verdict)
+                      ? "提交将记录人工对账结论并尝试恢复当前运行，可能继续执行命令或调用模型，工作流可能按原规则推进后续步骤。仍受原有权限、预算、审批和冻结工作区条件约束，可能停下，不保证完成。"
+                      : "选择对账结论后核对提交影响：非终止结论可能恢复当前运行，终止则只结束当前运行，不等于取消整个工作流。"}
+                </p>
+                <button type="button" aria-describedby={impactId} disabled={!validReconciliation} onClick={() => void submit("reconcile")}>提交对账</button>
               </>
             )}
             {instance.paused ? (

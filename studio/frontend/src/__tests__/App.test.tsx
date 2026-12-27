@@ -882,7 +882,7 @@ describe("Workbench live refresh after same-project reselection (R1 regression)"
    await act(async()=>{await vi.advanceTimersByTimeAsync(2500);});
    expect(screen.getByText("已授权")).toBeInTheDocument();
    expect(screen.getByText(/已批准操作/)).toBeInTheDocument();
-   expect(screen.getByText(/任务完成/)).toBeInTheDocument();
+   expect(screen.getByText(/运行完成/, { selector: ".wb-status" })).toBeInTheDocument();
    expect(screen.queryByRole("button",{name:"允许并继续"})).not.toBeInTheDocument();
  });
 });

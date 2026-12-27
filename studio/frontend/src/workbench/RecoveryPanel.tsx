@@ -2,7 +2,7 @@
  * YiFold 副作用对账与运行安全收尾面板：只接受用户明确填写的运行、操作、判定与证据。
  * 绝不将未知副作用作为可自动重试的运行。
  */
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { desktop } from "../desktop/client";
 import type { DomainEvent } from "../desktop/types";
 
@@ -54,6 +54,7 @@ export function ReconciliationPanel({
   const [note, setNote] = useState("");
   const [evidence, setEvidence] = useState("");
   const [busy, setBusy] = useState(false);
+  const impactId = useId();
 
   const candidates = useMemo(() => extractCandidateOperations(events, runId), [events, runId]);
 
@@ -85,7 +86,7 @@ export function ReconciliationPanel({
       </div>
       <strong>这次操作的副作用尚未确认</strong>
       <p>
-        Journal 已记录 <code>operation_started</code> 但缺少完成回执。请先依据工作区真实状态核对操作是否已发生，再提供独立可核查证据及人工判定；对账不是授权，亦不会自动继续执行。
+        Journal 已记录 <code>operation_started</code> 但缺少完成回执。请先依据工作区真实状态核对操作是否已发生，再提供独立可核查证据及人工判定。人工判定不新增权限，提交的具体影响见下方。
       </p>
       {candidates.length > 0 && (
         <div className="wb-op-chips" role="group" aria-label="快捷候选操作" style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", marginTop: 10 }}>
@@ -147,10 +148,16 @@ export function ReconciliationPanel({
           />
         </label>
       </div>
+      <p id={impactId} aria-live="polite">
+        {verdict === "abort_run"
+          ? "提交将记录人工对账结论并终止当前运行，不恢复该运行，不撤销已发生的副作用，也不等于验收。"
+          : "提交将记录人工对账结论并尝试恢复当前运行，可能继续执行命令或调用模型。仍受原有权限、预算、审批和冻结工作区条件约束，可能停下，不保证完成。"}
+      </p>
       <div className="wb-actions">
         <button
           type="button"
           className="wb-primary"
+          aria-describedby={impactId}
           disabled={!operationId.trim() || !note.trim() || !evidence.trim() || busy}
           onClick={() => void submit()}
         >

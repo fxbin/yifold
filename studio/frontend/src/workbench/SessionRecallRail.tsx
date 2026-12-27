@@ -109,7 +109,8 @@ function summarizeBlocksFallback(slice: ChatBlock[]): string {
   const tools = slice.filter((b): b is Extract<ChatBlock, { kind: "tool" }> => b.kind === "tool");
   if (tools.length > 0) {
     const lastTool = tools[tools.length - 1];
-    return `共 ${tools.length} 次工具调用 · 最近：${lastTool.name}${lastTool.targetPath ? ` (${lastTool.targetPath})` : ""}`;
+    const summary = `共 ${tools.length} 次工具调用 · 最近：${lastTool.name}${lastTool.targetPath ? ` (${lastTool.targetPath})` : ""}`;
+    return lastTool.status === "reconciled" ? cleanPreviewText(`${summary} · ${lastTool.reconciliation?.label ?? "操作对账"}`) : summary;
   }
 
   for (let i = slice.length - 1; i >= 0; i -= 1) {
@@ -268,13 +269,17 @@ export function buildSessionRecallStops(blocks: ChatBlock[]): SessionRecallStop[
 
       if (block.kind === "tool" && isWritePatchTool(block.name)) {
         const target = block.targetPath || block.summary || block.name;
-        const statusLabel =
-          block.status === "ok" ? "已完成写入" : block.status === "failed" ? "写入失败" : "正在执行";
+        const isReconciled = block.status === "reconciled";
+        const statusLabel = isReconciled ? block.reconciliation?.label ?? "操作对账"
+          : block.status === "ok" ? "已完成写入" : block.status === "failed" ? "写入失败" : "正在执行";
+        const reconciliationDetail = isReconciled ? block.reconciliation?.detail ??
+          "对账来源或结论未核实（非机器执行结果或任务验收）" : "";
         rawStops.push({
           id: block.id,
           kind: "patch",
           title: cleanPreviewText(`${block.name} · ${target}`, MAX_TITLE_CHARS),
-          excerpt: `状态：${statusLabel}${block.summary && block.summary !== target ? ` · ${block.summary}` : ""}`,
+          excerpt: isReconciled ? cleanPreviewText(`状态：${statusLabel} · ${reconciliationDetail}`)
+            : `状态：${statusLabel}${block.summary && block.summary !== target ? ` · ${block.summary}` : ""}`,
         });
       }
     }

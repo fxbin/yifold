@@ -877,11 +877,15 @@ function Transcript({
           );
         }
         if (block.kind === "tool") {
+          const isReconciled = block.status === "reconciled";
+          // 人工对账不是机器回执，不进入普通完成/失败或已完成探索的投影。
+          const statusText = isReconciled ? block.reconciliation?.label ?? "操作对账"
+            : block.status === "ok" ? "完成" : block.status === "failed" ? "失败" : "执行中";
+          const reconciliationDetail = isReconciled ? block.reconciliation?.detail ??
+            "对账来源或结论未核实（非机器执行结果或任务验收）" : "";
           if (isWritePatchTool(block.name)) {
-            const statusTone =
-              block.status === "ok" ? "is-ok" : block.status === "failed" ? "is-warn" : "is-accent";
-            const statusText =
-              block.status === "ok" ? "完成" : block.status === "failed" ? "失败" : "执行中";
+            const statusTone = isReconciled ? "is-muted"
+              : block.status === "ok" ? "is-ok" : block.status === "failed" ? "is-warn" : "is-accent";
             return (
               <div
                 className={"wb-patch-card" + flashCls}
@@ -903,6 +907,7 @@ function Transcript({
                     </button>
                   )}
                 </div>
+                {isReconciled && <p style={{ width: "100%", overflowWrap: "anywhere" }}>{reconciliationDetail}</p>}
                 {block.detail && (
                   <details open={block.status === "failed"}>
                     <summary>查看工具载荷</summary>
@@ -919,18 +924,17 @@ function Transcript({
               className={"wb-tool" + (isFailed ? " is-failed" : "")}
               data-status={block.status}
               key={block.id}
-              open={isFailed}
+              open={isFailed || isReconciled}
             >
               <summary>
                 <span className="wb-tool-mark" aria-hidden="true">
                   {isReadOnlyDone ? "✓" : isFailed ? "!" : "⌁"}
                 </span>
                 <strong>{block.name}</strong>
-                <span>{block.summary || block.targetPath || "已执行工具调用"}</span>
-                <em>
-                  {block.status === "ok" ? "完成" : isFailed ? "失败" : "执行中"}
-                </em>
+                <span>{block.summary || block.targetPath || (isReconciled ? "原工具对账记录" : "已执行工具调用")}</span>
+                <em>{statusText}</em>
               </summary>
+              {isReconciled && <p style={{ margin: "6px 0", overflowWrap: "anywhere" }}>{reconciliationDetail}</p>}
               {block.detail && <pre>{block.detail}</pre>}
             </details>
           );
