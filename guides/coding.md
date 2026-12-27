@@ -39,6 +39,9 @@
 - **检查还没安装的技能包**：`yifold skills inspect-source <目录> --json` 逐文件核对 `SKILL.md`、声明与有界资源，不是原子快照。`declared_user_invocable` 只在作者明确填写布尔值时返回；`user_invocable_hint` 缺省为 `true`，只是原生解析提示。该检查不读取注册目录、不授权安装或激活，也不检验运行时兼容性。同目录另有 `package.yaml` 时，显式加 `--compare-content-package`，分别重新打开同一规范源路径非原子核验两种格式，按路径原样和摘要比较载荷覆盖（只接受精确拼写的根清单，根清单本身不计）。只报告计数、`SKILL.md` 是否精确匹配和包名是否相符；观察到目录身份不一致、路径别名或字节差异即拒绝部分结果，两种安装渠道始终独立。
 - **确认技能依赖的文字资料随包交付**：`yifold skills inspect-source <目录> --require-text-resource references/guide.md --json`。单次可重复指定 1–32 个不同的规范相对路径，大小写按原样匹配现有核验清单，不另行打开这些路径。采用技能读取工具的 UTF-8 且无空字节规则，只报告指定项、文本匹配、缺失和非文本的数量，后两类任一非零时命令失败。该选项与内容包覆盖对照分开执行；不追踪 Markdown 引用、不授权安装或激活，也不证明运行可用。
 
+- **核对候选内容身份**：`yifold skills review-source <绝对目录> --json` 返回可移植的 `package_digest`，钉住包身份、精确相对文件名、文件字节与规范化可执行位，不包含绝对路径或安装管理标记。仍需实际独立评估，不代表运行有效或已授权安装。
+- **另行明确安装已复验候选**：只有人工批准确切摘要和目标后，才执行 `yifold skills install-reviewed <绝对目录> --expect-package-digest sha256:<已复验摘要> --workspace <已有配置的工作区绝对目录> --json`。候选仍须在实际技能发现根之外，目标为已有 coding 配置且 Skills 已启用的工作区。核对摘要、同名不覆盖，原子发布为停用（`disabled: true`），不运行或激活。仅 Darwin（macOS）/Linux 且底层支持固定目录中原子不替换发布时可用；不支持时拒绝，不退回替换发布。Windows 及其它平台在写入前拒绝本安装入口，`review-source` 仍可只读核对。旧 `skills install` 默认启用的行为不变；也不是跨外部根的原子事务。结果不明时只冷读原目标：`yifold skills list --workspace /absolute/project --json` 核对原工作区同名包的停用状态，`yifold skills review-source /absolute/project/.agent/skills/<name> --json` 核对原实际内容摘要（替换成真实路径与包名）；不证明运行语义，不重新安装或激活，也不断言未发布。`skills enable` 仍不绑定先前审查摘要；是否启用必须另行人工确认并复核当前内容，不自动启用。
+
 ## 从 Issue 到 PR 的人工验收
 
 以下均为 `yifold task` 子命令。先确认目标仓库、任务和候选提交，再按需核对。**证据一致不等于验收通过。**

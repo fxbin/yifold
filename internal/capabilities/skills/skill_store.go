@@ -14,9 +14,10 @@ import (
 
 // SkillStore 只管理 YiFold 原生技能目录；共享目录保持外部管理。
 type SkillStore struct {
-	Root        string
-	openPackage PackageViewFactory
-	acquireLock StoreLockAcquirer
+	Root           string
+	openPackage    PackageViewFactory
+	acquireLock    StoreLockAcquirer
+	reviewedAnchor *reviewedSkillWorkspaceAnchor
 }
 
 // NewSkillStore 绑定原生目录与实际的读取和排他锁能力，构造时不创建目录或取得锁。
