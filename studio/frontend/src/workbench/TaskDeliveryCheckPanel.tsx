@@ -4,7 +4,7 @@ import {desktop} from "../desktop/client";
 import type {NativeTaskDeliveryCheck,NativeTaskDeliveryCheckRequest,TaskDetail,WorkflowInstanceView} from "../desktop/types";
 
 type Props={workspace:string;task:TaskDetail;workflow:WorkflowInstanceView;fresh:boolean;onBusyChange?:(busy:boolean)=>void};
-type Basis={request:Omit<NativeTaskDeliveryCheckRequest,"head">;phase:"completed"|"waiting_human";config:string;definition:string;plan:string;worker:string;program:string;review:string;observation:string;programEvidence:string;reviewEvidence:string;rework:number};
+type Basis={request:Omit<NativeTaskDeliveryCheckRequest,"head">;phase:"completed"|"waiting_human";config:string;definition:string;plan:string;worker:string;program:string;review:string;observation:string;programEvidence:string;reviewEvidence:string;rework:number;reviewedManualSkill:boolean};
 
 const oid=(v:unknown):v is string=>typeof v==="string"&&/^[a-f0-9]{40}$/.test(v)&&v!=="0".repeat(40);
 const sha=(v:unknown):v is string=>typeof v==="string"&&/^sha256:[a-f0-9]{64}$/.test(v)&&v!=="sha256:"+"0".repeat(64);
@@ -16,6 +16,9 @@ const owns=(v:object,key:string)=>Object.prototype.hasOwnProperty.call(v,key);
 const special=(v:object,keys:string[])=>keys.some(k=>owns(v,k));
 const taskID=(v:unknown):v is string=>typeof v==="string"&&/^task_[0-9]{1,20}_[A-Za-z0-9_-]{22}$/.test(v);
 const runID=(v:unknown):v is string=>typeof v==="string"&&/^run_[0-9]{1,20}_[A-Za-z0-9_-]{22}$/.test(v);
+const finiteWorkflowID=(v:unknown):v is string=>typeof v==="string"&&v.length===82&&/^wf_reviewed_limit_[a-f0-9]{64}$/.test(v)&&v!=="wf_reviewed_limit_"+"0".repeat(64);
+const selectedSkillMarker="reviewed_manual_skill_selected_v1";
+const managedProjection="reviewed_manual_skill_v1";
 const workflowID=(v:unknown):v is string=>typeof v==="string"&&(/^wf_[0-9]{1,20}_[A-Za-z0-9_-]{22}$/.test(v)||(/^wf_reviewed_limit_[a-f0-9]{64}$/.test(v)&&v!=="wf_reviewed_limit_"+"0".repeat(64)));
 
 function reportProof(w:WorkflowInstanceView){
@@ -50,6 +53,11 @@ function workflowBasis(task:TaskDetail,w:WorkflowInstanceView):Omit<Basis,"reque
     w.paused||w.pending_approval||w.pending_reconcile||!Array.isArray(w.steps))return undefined;
   const raw:unknown=w;
   if(rec(raw)&&owns(raw,"requires_reconcile")&&(!Array.isArray(raw.requires_reconcile)||raw.requires_reconcile.length>0))return undefined;
+  // 可选的原生历史选择标记不证明实际技能已加载；成功回执才证明本次管理目录范围。
+  // 旧宿主省略标记。不可把 false/null/继承或 accessor 误当作旧普通任务。
+  const marker=Object.getOwnPropertyDescriptor(w,selectedSkillMarker);
+  if(marker?(!marker.enumerable||!("value" in marker)||marker.value!==true):selectedSkillMarker in w)return undefined;
+  const reviewedManualSkill=marker!==undefined;
   const plan=b.reviewed_plan_digest??"";
   let phase:Basis["phase"],rework=0;
   if(plan===""){
@@ -66,11 +74,14 @@ function workflowBasis(task:TaskDetail,w:WorkflowInstanceView):Omit<Basis,"reque
       (accept.attempts!==undefined&&(!Array.isArray(accept.attempts)||accept.attempts.length>0)))return undefined;
     phase="waiting_human";
   }
+  if(reviewedManualSkill&&(!finiteWorkflowID(w.workflow_id)||phase!=="waiting_human"||rework!==0||
+    !positive(b.max_model_requests)||b.prepared_goal_sequence_digest||b.goal_sequence_digest||owns(w,"host_launch_v1")||
+    !w.steps.slice(0,3).every(step=>Array.isArray(step.attempts)&&step.attempts.length===1)))return undefined;
   const proof=reportProof(w);
   if(!proof)return undefined;
   const steps=[["worker","execute",proof.worker],["program","verify",proof.program],["review","review",proof.review]];
   if(!steps.every(([id,kind,run],i)=>w.steps[i]?.id===id&&w.steps[i].kind===kind&&w.steps[i].state==="succeeded"&&w.steps[i].run_id===run))return undefined;
-  return {phase,config:b.config_fingerprint,definition:b.definition_artifact.sha256,plan,...proof,rework};
+  return {phase,config:b.config_fingerprint,definition:b.definition_artifact.sha256,plan,...proof,rework,reviewedManualSkill};
 }
 
 function basisFor(workspace:string,task:TaskDetail,w:WorkflowInstanceView):Basis|undefined{
@@ -83,15 +94,17 @@ function basisFor(workspace:string,task:TaskDetail,w:WorkflowInstanceView):Basis
 
 function exactReceipt(b:Basis,q:NativeTaskDeliveryCheckRequest,value:unknown):value is NativeTaskDeliveryCheck{
   if(!rec(value))return false;
-  const keys=["head","tree","parent","workspace_observation","files","bytes","task_id","task_revision","workflow_id","sequence","phase","workspace_hash","config_fingerprint","reviewed_plan_digest","definition_sha256","worker_run_id","program_run_id","review_run_id","program_evidence_sha256","review_evidence_sha256","verification_digest",...(b.rework>0?["rework_attempts_used"]:[])];
+  const keys=["head","tree","parent","workspace_observation","files","bytes","task_id","task_revision","workflow_id","sequence","phase","workspace_hash","config_fingerprint","reviewed_plan_digest","definition_sha256","worker_run_id","program_run_id","review_run_id","program_evidence_sha256","review_evidence_sha256","verification_digest",...(b.rework>0?["rework_attempts_used"]:[]),...(b.reviewedManualSkill?["projection"]:[])];
   if(Object.keys(value).length!==keys.length||!keys.every(k=>owns(value,k)))return false;
+  const projection=Object.getOwnPropertyDescriptor(value,"projection");
+  if(b.reviewedManualSkill?(!projection?.enumerable||!("value" in projection)||projection.value!==managedProjection):"projection" in value)return false;
   return value.task_id===q.task_id&&value.task_revision===q.task_revision&&value.workflow_id===q.workflow_id&&value.sequence===q.sequence&&
     value.workspace_hash===q.workspace_hash&&value.head===q.head&&oid(value.tree)&&oid(value.parent)&&new Set([q.head,value.tree,value.parent]).size===3&&value.phase===b.phase&&
     value.config_fingerprint===b.config&&value.definition_sha256===b.definition&&value.reviewed_plan_digest===b.plan&&
     value.worker_run_id===b.worker&&value.program_run_id===b.program&&value.review_run_id===b.review&&
     value.workspace_observation===b.observation&&value.program_evidence_sha256===b.programEvidence&&value.review_evidence_sha256===b.reviewEvidence&&
     sha(value.verification_digest)&&positive(value.files)&&value.files<=2049&&count(value.bytes)&&value.bytes<=16*1024*1024&&(value.rework_attempts_used===undefined?0:value.rework_attempts_used)===b.rework&&
-    !special(value,["projection","omitted_tracked_files","issue_source_digest","recurring_series_id","recurring_slot_index"]);
+    !special(value,["omitted_tracked_files","issue_source_digest","recurring_series_id","recurring_slot_index"]);
 }
 
 /** 独立只读请求，不自动查 HEAD；作用域更换同步卸载旧候选与回执。 */
@@ -144,6 +157,7 @@ function DeliveryCheck({basis,onBusyChange}:{basis:Basis;onBusyChange?:Props["on
     {error&&<p role="alert">无法核对当前候选，未证明一致。请核对原任务或候选后手动再读；这不表示提交失败或已经验收。</p>}
     {receipt&&<section aria-label="本地候选核验结果">
       <p role="status">本次读取的本地候选与已核验工作区、程序验证及独立审查证据一致。仍需另行人工验收；不代表远端 PR、CI 或合并许可。</p>
+      {basis.reviewedManualSkill&&<p className="wb-hint">原经核验的本机技能管理目录不计入 Git 源码文件或字节；已跟踪文件省略 0。该核对不是提交、远端核验或人工验收。</p>}
       <dl>
         <dt>候选提交</dt><dd><code>{receipt.head}</code></dd>
         <dt>Git 树</dt><dd><code>{receipt.tree}</code></dd>

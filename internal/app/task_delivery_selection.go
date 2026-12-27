@@ -29,6 +29,22 @@ type TaskDeliverySelection struct {
 	Head          string
 }
 
+// taskDeliveryExpectedSelection is the host's original cold-observed choice,
+// never a request field. A nonnil expectation with nil intent requires an
+// ordinary unmarked workflow; nil expectation leaves older CLI callers alone.
+type taskDeliveryExpectedSelection struct {
+	intent *workflow.ManualSkillStartIntentV1
+}
+
+const reviewedManualDeliveryProjectionV1 = "reviewed_manual_skill_v1"
+
+func (expected taskDeliveryExpectedSelection) projection() string {
+	if expected.intent != nil {
+		return reviewedManualDeliveryProjectionV1
+	}
+	return ""
+}
+
 const taskDeliverySelectionMaxJSInteger uint64 = 1<<53 - 1
 
 var taskDeliverySelectionTaskID = regexp.MustCompile(`^task_[0-9]{1,20}_[A-Za-z0-9_-]{22}$`)
@@ -102,7 +118,7 @@ func MatchesTaskDeliverySelection(q TaskDeliverySelection, v TaskView, configFin
 
 // matchesTaskDeliverySelectionResult 把 App 原双核验回执精确绑定到用户提交前的同一
 // Task/Workflow/报告，而不以新查询替代原选择。这里只比对摘要，不暴露报告正文。
-func matchesTaskDeliverySelectionResult(q TaskDeliverySelection, v TaskView, got TaskDeliveryCheck) bool {
+func matchesTaskDeliverySelectionResult(q TaskDeliverySelection, v TaskView, got TaskDeliveryCheck, expected taskDeliveryExpectedSelection) bool {
 	b, w := v.WorkflowBinding, v.Workflow
 	report := w.Verification
 	review, ok := report.Scope.Object("review")
@@ -112,7 +128,7 @@ func matchesTaskDeliverySelectionResult(q TaskDeliverySelection, v TaskView, got
 		got.WorkerRunID != report.WorkerRunID || got.ProgramRunID != report.ProgramRunID || got.ReviewRunID != report.ReviewRunID ||
 		got.Head != q.Head || !taskDeliverySelectionOIDOK(got.Tree) || !taskDeliverySelectionOIDOK(got.Parent) || got.Observation != review.Version ||
 		got.Files <= 0 || got.Files > 2049 || got.Bytes < 0 || got.Bytes > 16<<20 ||
-		got.Projection != "" || got.Omitted != 0 || got.IssueSourceDigest != "" || got.RecurringSeriesID != "" || got.RecurringSlotIndex != 0 ||
+		got.Projection != expected.projection() || w.ReviewedManualSkillSelectedV1 != (expected.intent != nil) || got.Omitted != 0 || got.IssueSourceDigest != "" || got.RecurringSeriesID != "" || got.RecurringSlotIndex != 0 ||
 		got.ReworkAttemptsUsed < 0 || got.ReworkAttemptsUsed > b.ReworkAttempts {
 		return false
 	}
@@ -151,6 +167,10 @@ func (service Service) CheckTaskDeliveryForSelection(ctx context.Context, scope 
 	if err := ctx.Err(); err != nil {
 		return empty, err
 	}
+	scope, hash, err := scope.resolve()
+	if err != nil || hash != q.WorkspaceHash {
+		return empty, ErrTaskConflict
+	}
 	v, err := service.GetTask(ctx, scope, q.TaskID)
 	if err != nil {
 		return empty, err
@@ -161,15 +181,47 @@ func (service Service) CheckTaskDeliveryForSelection(ctx context.Context, scope 
 	if !MatchesTaskDeliverySelection(q, v, scope.Config.Fingerprint()) {
 		return empty, ErrTaskConflict
 	}
-	got, err := service.CheckTaskDelivery(ctx, scope, q.TaskID, q.Head, q.Sequence)
+	snapshot, err := readTaskWorkflowSnapshot(ctx, scope.StateDir, hash, v.Task)
+	if err != nil {
+		return empty, err
+	}
+	expected, err := nativeTaskDeliveryExpectedSelection(q, v, scope, hash, snapshot)
+	if err != nil {
+		return empty, err
+	}
+	got, err := service.checkTaskDeliveryWithExpectedSelection(ctx, scope, q.TaskID, q.Head, "", q.Sequence, nil, &expected)
 	if err != nil {
 		return empty, err
 	}
 	if err := ctx.Err(); err != nil {
 		return empty, err
 	}
-	if !matchesTaskDeliverySelectionResult(q, v, got) {
+	if !matchesTaskDeliverySelectionResult(q, v, got, expected) {
 		return empty, ErrTaskConflict
 	}
 	return got, nil
+}
+
+// nativeTaskDeliveryExpectedSelection binds the native observation to the
+// authoritative cold snapshot, not the optional presentation flag alone.
+func nativeTaskDeliveryExpectedSelection(q TaskDeliverySelection, v TaskView, scope TaskScope, hash string, snapshot *workflow.Snapshot) (taskDeliveryExpectedSelection, error) {
+	var empty taskDeliveryExpectedSelection
+	w, b := v.Workflow, v.WorkflowBinding
+	if snapshot == nil || w == nil || b == nil || snapshot.TaskID != string(q.TaskID) || snapshot.WorkspaceHash != hash || hash != q.WorkspaceHash ||
+		string(snapshot.WorkflowID) != q.WorkflowID || snapshot.LastSeq != q.Sequence || snapshot.SessionID != w.SessionID ||
+		snapshot.Definition == nil || w.Definition == nil || *snapshot.Definition != *w.Definition || snapshot.ConfigFingerprint != b.ConfigFingerprint ||
+		w.ReviewedManualSkillSelectedV1 != (snapshot.ManualSkillStartIntent != nil) {
+		return empty, ErrTaskConflict
+	}
+	intent := snapshot.ManualSkillStartIntent
+	if intent == nil {
+		return empty, nil
+	}
+	opts := PreparedTaskFirstStartOptions{Revision: intent.PreparedRevision, WorkflowID: snapshot.WorkflowID, DefinitionRevision: b.DefinitionRevision}
+	if snapshot.GoalWorkerMemoryIntent != nil || snapshot.HostLaunch != nil || w.Phase != "waiting_human" ||
+		!manualSkillOrdinaryBinding(v, scope, hash, opts, true) {
+		return empty, ErrTaskConflict
+	}
+	frozen := *intent
+	return taskDeliveryExpectedSelection{intent: &frozen}, nil
 }

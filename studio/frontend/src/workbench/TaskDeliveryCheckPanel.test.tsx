@@ -33,6 +33,17 @@ function result(autonomous=false,rework=0):NativeTaskDeliveryCheck{return {
   definition_sha256:sha("2"),worker_run_id:worker,program_run_id:program,review_run_id:review,program_evidence_sha256:sha("5"),review_evidence_sha256:sha("6"),
   verification_digest:sha("8"),...(rework?{rework_attempts_used:rework}:{})
 };}
+const markedWorkflowID="wf_reviewed_limit_"+"1".repeat(64);
+const managedProjection="reviewed_manual_skill_v1";
+const selectedMarker="reviewed_manual_skill_selected_v1";
+function markedFixture(autonomous=false,marker:unknown=true){
+  const f=fixture(autonomous);
+  const workflow={...f.workflow,workflow_id:markedWorkflowID,[selectedMarker]:marker} as WorkflowInstanceView;
+  return {...f,workflow,task:{...f.task,workflow,workflow_binding:{...f.task.workflow_binding!,workflow_id:markedWorkflowID,max_model_requests:7}}};
+}
+function managedReceipt():NativeTaskDeliveryCheck{
+  return {...result(),workflow_id:markedWorkflowID,projection:managedProjection} as NativeTaskDeliveryCheck;
+}
 const label="候选提交完整 SHA",button="核对指定本地提交（只读）",region="本地候选核验结果";
 const input=async()=>screen.findByLabelText(label);
 const click=()=>fireEvent.click(screen.getByRole("button",{name:button}));
@@ -62,7 +73,7 @@ describe("普通Task指定本地交付候选核验",()=>{
     const bad=[{head:other},{task_id:"task_wrong"},{task_revision:4},{workflow_id:"wf_wrong"},{sequence:15},{workspace_hash:sha("9")},
       {phase:"completed"},{config_fingerprint:sha("9")},{definition_sha256:sha("9")},{reviewed_plan_digest:sha("9")},
       {worker_run_id:review},{program_run_id:review},{review_run_id:worker},{workspace_observation:sha("9")},{program_evidence_sha256:sha("9")},
-      {review_evidence_sha256:sha("9")},{verification_digest:"bad"},{rework_attempts_used:1},{tree:"bad"},{parent:"bad"},{files:-1},{files:0},{files:2050},{bytes:16*1024*1024+1},{tree:head},{rework_attempts_used:0},{projection:"projected"},{unexpected:"data"}];
+      {review_evidence_sha256:sha("9")},{verification_digest:"bad"},{rework_attempts_used:1},{tree:"bad"},{parent:"bad"},{files:-1},{files:0},{files:2050},{bytes:16*1024*1024+1},{tree:head},{rework_attempts_used:0},{projection:"projected"},{projection:managedProjection},{unexpected:"data"}];
     render(<TaskDeliveryCheckPanel {...fixture()}/>);
     for(const patch of bad){check.mockResolvedValueOnce({...result(),...patch} as NativeTaskDeliveryCheck);await submit();await screen.findByRole("alert");expect(screen.queryByRole("region",{name:region})).toBeNull();}
     check.mockRejectedValueOnce(new Error("secret local path"));await submit();expect(await screen.findByRole("alert")).toHaveTextContent("未证明一致");
@@ -105,6 +116,55 @@ describe("普通Task指定本地交付候选核验",()=>{
       {task:{...f.task,workflow:undefined}},{workflow:{...f.workflow,requires_reconcile:[worker]}}];
     for(const bad of denied){ui.rerender(<TaskDeliveryCheckPanel {...f} {...bad as Partial<typeof f>}/>);expect(screen.queryByLabelText(label)).toBeNull();}
     expect(check).toHaveBeenCalledTimes(1);
+  });
+  it("已明确技能的当前有界Task只在主动核对后显示本机管理目录与零跟踪省略",async()=>{
+    const f=markedFixture();check.mockResolvedValueOnce(managedReceipt());render(<TaskDeliveryCheckPanel {...f}/>);
+    expect(await input()).toHaveValue("");expect(check).not.toHaveBeenCalled();
+    expect(screen.queryByText(/本机技能管理目录不计入/)).toBeNull();
+    await submit();const view=await screen.findByRole("region",{name:region});
+    expect(check).toHaveBeenCalledTimes(1);expect(check).toHaveBeenCalledWith({workspace,workspace_hash:sha("1"),task_id:tid,task_revision:3,workflow_id:markedWorkflowID,sequence:14,head});
+    expect(view).toHaveTextContent("本机技能管理目录不计入 Git 源码文件或字节");
+    expect(view).toHaveTextContent("已跟踪文件省略 0");
+    expect(view).toHaveTextContent("仍需另行人工验收");
+    expect(view).toHaveTextContent("不代表远端 PR、CI 或合并许可");
+    expect(view).toHaveTextContent("2 个 · 45 字节");
+  });
+  it("明确技能的真实候选不能接受旧回执、未知投影或任何已跟踪省略/额外字段",async()=>{
+    render(<TaskDeliveryCheckPanel {...markedFixture()}/>);
+    const {projection:_,...withoutProjection}=managedReceipt() as NativeTaskDeliveryCheck & {projection:string};
+    void _;
+    const bad:unknown[]=[withoutProjection,{...managedReceipt(),projection:"protected-absent-v1"},{...managedReceipt(),projection:null},
+      {...managedReceipt(),omitted_tracked_files:0},{...managedReceipt(),omitted_tracked_files:1},{...managedReceipt(),rework_attempts_used:0},
+      {...managedReceipt(),rework_attempts_used:1},{...managedReceipt(),phase:"completed"},{...managedReceipt(),worker_run_id:review},{...managedReceipt(),sequence:15}];
+    for(const value of bad){
+      check.mockResolvedValueOnce(value as NativeTaskDeliveryCheck);await submit();await screen.findByRole("alert");
+      expect(screen.queryByRole("region",{name:region})).toBeNull();
+    }
+    expect(check).toHaveBeenCalledTimes(bad.length);
+    check.mockResolvedValueOnce(managedReceipt());await submit();expect(await screen.findByRole("region",{name:region})).toBeVisible();
+  });
+  it("必须是live和cold相同原标记，畸形/非有限/非等待/非原普通绑定都不显示核对",async()=>{
+    const f=markedFixture();const ui=render(<TaskDeliveryCheckPanel {...f}/>);await input();
+    const denied=[markedFixture(true),markedFixture(false,false),markedFixture(false,null),markedFixture(false,"true"),{...f,workflow:{...f.workflow,[selectedMarker]:undefined},task:{...f.task,workflow:{...f.workflow,[selectedMarker]:undefined}}},
+      {...f,workflow:fixture().workflow},{...f,task:{...f.task,workflow:fixture().workflow}},
+      {...f,workflow:{...f.workflow,workflow_id:wid},task:{...f.task,workflow:{...f.workflow,workflow_id:wid},workflow_binding:{...f.task.workflow_binding!,workflow_id:wid}}},
+      {...f,task:{...f.task,workflow_binding:{...f.task.workflow_binding!,max_model_requests:0}}},
+      {...f,task:{...f.task,workflow_binding:{...f.task.workflow_binding!,goal_sequence_digest:sha("1")}}}];
+    const getter=vi.fn(()=>true),bad={...f.workflow};Object.defineProperty(bad,selectedMarker,{get:getter,enumerable:true});
+    denied.push({...f,workflow:bad,task:{...f.task,workflow:bad}});
+    for(const value of denied){ui.rerender(<TaskDeliveryCheckPanel {...value}/>);expect(screen.queryByLabelText(label)).toBeNull();}
+    expect(getter).not.toHaveBeenCalled();expect(check).not.toHaveBeenCalled();
+  });
+  it("标记改变时在途回执失效，同一坐标A→B→A不能恢复旧凭条",async()=>{
+    const f=markedFixture(),p=pending();check.mockReturnValueOnce(p.promise);
+    const ui=render(<TaskDeliveryCheckPanel {...f}/>);await submit();
+    const clean={...f.workflow};delete (clean as unknown as Record<string,unknown>)[selectedMarker];
+    ui.rerender(<TaskDeliveryCheckPanel {...f} workflow={clean} task={{...f.task,workflow:clean}}/>);
+    expect(await input()).toHaveValue("");
+    ui.rerender(<TaskDeliveryCheckPanel {...f}/>);await act(async()=>p.settle(managedReceipt()));
+    expect(screen.queryByRole("region",{name:region})).toBeNull();expect(await input()).toHaveValue("");expect(check).toHaveBeenCalledTimes(1);
+    check.mockResolvedValueOnce(managedReceipt());await submit();expect(await screen.findByRole("region",{name:region})).toBeVisible();
+    ui.rerender(<TaskDeliveryCheckPanel {...f} workflow={clean}/>);expect(screen.queryByRole("region",{name:region})).toBeNull();
   });
   it("缺实际Wails/native能力仅隐藏控制，不读取业务或候选",async()=>{
     native.mockReturnValue(false);const ui=render(<TaskDeliveryCheckPanel {...fixture()}/>);expect(available).not.toHaveBeenCalled();expect(screen.queryByLabelText(label)).toBeNull();

@@ -147,6 +147,59 @@ describe("原生普通本地交付候选精确核对桥", () => {
     await expect(desktop.checkTaskDeliveryNative(bounded)).rejects.toThrow();
   });
 
+  it("受审手动技能仅在有限待人验原工作流接受精确管理目录投影", async () => {
+    native();
+    const { desktop } = await import("../desktop/client");
+    const bounded = {...q, workflow_id:"wf_reviewed_limit_"+"e".repeat(64)};
+    const selected = {...receipt, workflow_id:bounded.workflow_id, projection:"reviewed_manual_skill_v1"};
+    reply(selected);
+    expect(await desktop.checkTaskDeliveryNative(bounded)).toEqual(selected);
+    expect(byID.mock.calls).toEqual([[availableID], [checkID,bounded]]);
+  });
+
+  it("受管投影不接受普通或完成态、遗漏字段、其它投影、伪标记与访问器", async () => {
+    native();
+    const { desktop } = await import("../desktop/client");
+    const bounded = {...q, workflow_id:"wf_reviewed_limit_"+"e".repeat(64)};
+    const selected = {...receipt, workflow_id:bounded.workflow_id, projection:"reviewed_manual_skill_v1"};
+    const accessor = vi.fn(() => "reviewed_manual_skill_v1");
+    const modified = [
+      ...["", null, undefined, "protected-absent-v1", "reviewed_manual_skill_v1 ", "REVIEWED_MANUAL_SKILL_V1", 1, {}].map(projection => ({...selected, projection})),
+      {...selected, phase:"completed", reviewed_plan_digest:""},
+      {...selected, phase:"running"},
+      {...selected, reviewed_plan_digest:""},
+      {...selected, rework_attempts_used:0},
+      {...selected, rework_attempts_used:1},
+      {...selected, omitted_tracked_files:0},
+      {...selected, omitted_tracked_files:1},
+      {...selected, omitted_tracked_files:undefined},
+      {...selected, reviewed_manual_skill_selected_v1:true},
+      {...selected, head:"d".repeat(40)},
+      {...selected, task_revision:8},
+      {...selected, sequence:16},
+      {...selected, [Symbol()]:true},
+      Object.create(selected),
+      Object.defineProperty({...selected}, "projection", {enumerable:true, get:accessor}),
+      Object.defineProperty({...selected}, "projection", {enumerable:false}),
+    ];
+    for (const value of modified) {
+      const count = byID.mock.calls.length;
+      reply(value);
+      await expect(desktop.checkTaskDeliveryNative(bounded)).rejects.toThrow();
+      expect(byID.mock.calls.slice(count)).toEqual([[availableID], [checkID,bounded]]);
+    }
+    const ordinary = {...receipt, projection:"reviewed_manual_skill_v1"};
+    reply(ordinary);
+    await expect(desktop.checkTaskDeliveryNative(q)).rejects.toThrow();
+    expect(accessor).not.toHaveBeenCalled();
+
+    const count = byID.mock.calls.length;
+    const invoke = desktop.checkTaskDeliveryNative as (...args: unknown[]) => Promise<unknown>;
+    await expect(invoke({...bounded, projection:"reviewed_manual_skill_v1"})).rejects.toThrow();
+    await expect(invoke({...bounded, reviewed_manual_skill_selected_v1:true})).rejects.toThrow();
+    expect(byID.mock.calls).toHaveLength(count);
+  });
+
   it("冻结原请求，异步能力返回期间调用者变更编号或连接不转交另一对象", async () => {
     native();
     const { desktop } = await import("../desktop/client");

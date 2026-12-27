@@ -1,5 +1,5 @@
 // [INPUT]: 独立仓库、来源、任务交付及合成 PR 与运行快照。
-// [OUTPUT]: 检查离线绑定、跨仓库漂移、工作流编号与人工复核状态。
+// [OUTPUT]: 检查离线绑定、跨仓库漂移、工作流编号、专属本机排除及人工复核状态。
 // [POS]: 直接调用只读审阅器，不涉及联网或签发。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -58,6 +58,41 @@ func TestOfflinePullEvidenceBindsIndependentRepository(t *testing.T) {
 		if wantOK && (err != nil || report.Status != "offline_snapshot_consistent_human_review_required") || !wantOK && (err == nil || report != (PRAuditReport{})) {
 			t.Fatalf("unexpected report %#v err=%v", report, err)
 		}
+	}
+	check(true)
+	if report, err := ReviewPullEvidence(a, local, local, pr, run); err != nil || report.Status != "offline_snapshot_consistent_human_review_required" {
+		t.Fatalf("ordinary offline evidence must pass: %#v err=%v", report, err)
+	}
+	// 专属本机排除不能通过普通离线 PR 门。每项重新计算正确的完整任务摘要，
+	// 保持其余来源/候选/PR/CI 锚完全相同，确保拒绝不是过期摘要或其它格式问题。
+	for _, row := range []struct {
+		name, projection string
+		omitted          int
+	}{
+		{"reviewed-manual-skill", "reviewed_manual_skill_v1", 0},
+		{"protected-projection", "protected-absent-v1", 0},
+		{"omitted-tracked", "", 1},
+		{"reviewed-manual-with-omitted", "reviewed_manual_skill_v1", 1},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			projected := local
+			projected.Projection, projected.Omitted = row.projection, row.omitted
+			anchor := a
+			td, err := PRTaskDigest(projected)
+			if err != nil || td == "" || td == a.TaskDigest {
+				t.Fatalf("projection must bind different full task digest: %q err=%v", td, err)
+			}
+			anchor.TaskDigest = td
+			report, err := ReviewPullEvidence(anchor, projected, projected, pr, run)
+			if err == nil || err.Error() != "local_evidence_mismatch" || report != (PRAuditReport{}) {
+				t.Fatalf("ordinary PR fence rejected for wrong reason: %#v err=%v", report, err)
+			}
+			report, err = ReviewFrozenIssuePullEvidence(source, observed, anchor, projected, projected, pr, run)
+			if err == nil || err.Error() != "local_evidence_mismatch" || report != (PRAuditReport{}) {
+				t.Fatalf("frozen Issue PR fence rejected for wrong reason: %#v err=%v", report, err)
+			}
+			t.Logf("matching full task digest; both offline PR gates rejected projection=%q omitted=%d as local_evidence_mismatch", row.projection, row.omitted)
+		})
 	}
 	check(true)
 	observed.RepositoryID++

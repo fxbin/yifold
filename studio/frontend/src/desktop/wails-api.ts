@@ -1876,7 +1876,9 @@ function nativeDeliveryRequest(args: unknown[]): NativeTaskDeliveryCheckRequest 
 
 function nativeDeliveryResult(value: unknown, request: NativeTaskDeliveryCheckRequest): NativeTaskDeliveryCheck | undefined {
   const hasRework = typeof value === "object" && value !== null && Object.prototype.hasOwnProperty.call(value, "rework_attempts_used");
-  const row = exactNativeHistoryObject(value, hasRework ? [...deliveryResultKeys, "rework_attempts_used"] : deliveryResultKeys);
+  const hasProjection = typeof value === "object" && value !== null && Object.prototype.hasOwnProperty.call(value, "projection");
+  const keys = [...deliveryResultKeys, ...(hasRework ? ["rework_attempts_used"] : []), ...(hasProjection ? ["projection"] : [])];
+  const row = exactNativeHistoryObject(value, keys);
   if (!row || row.head !== request.head || row.task_id !== request.task_id || row.task_revision !== request.task_revision
       || row.workflow_id !== request.workflow_id || row.sequence !== request.sequence || row.workspace_hash !== request.workspace_hash
       || !nativeDeliveryOID(row.tree) || !nativeDeliveryOID(row.parent) || new Set([row.head, row.tree, row.parent]).size !== 3
@@ -1885,6 +1887,9 @@ function nativeDeliveryResult(value: unknown, request: NativeTaskDeliveryCheckRe
         "review_evidence_sha256", "verification_digest"].every(key => nativeDeliveryDigest(row[key]))) return;
   const runs = [row.worker_run_id, row.program_run_id, row.review_run_id];
   if (!runs.every(run => matchesNativePattern(run, nativePersonalChatRunID)) || new Set(runs).size !== 3) return;
+  // 只接纳权威有限待人验任务的受管技能观察；Go 省略 0 个遗漏跟踪文件，禁止附加该字段。
+  if (hasProjection && (row.projection !== "reviewed_manual_skill_v1" || row.phase !== "waiting_human"
+      || !matchesNativePattern(row.workflow_id, finiteReviewedWorkflowID) || hasRework)) return;
   if (row.phase === "waiting_human") {
     if (!nativeDeliveryDigest(row.reviewed_plan_digest) || hasRework) return;
   } else if (row.phase === "completed") {

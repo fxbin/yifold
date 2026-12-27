@@ -2899,6 +2899,7 @@ export interface NativeTaskDeliveryCheck {
   review_evidence_sha256: string;
   verification_digest: string;
   rework_attempts_used?: number;
+  projection?: "reviewed_manual_skill_v1";
 }
 
 /** 仅按原 Run 创建事件读取本机历史参考记录，不接受材料路径、授权或目标选择。 */
@@ -3139,6 +3140,8 @@ export interface WorkflowInstanceView {
   plan_sha256?: string;
   authorization_source?: string;
   host_launch_v1?: { launch_sha256: string; prepared_revision: number };
+  /** 仅由已冷核的原工作流投影确认；缺省表示没有受审手动技能选择事实。 */
+  reviewed_manual_skill_selected_v1?: true;
   workspace_hash?: string;
   task_id?: string;
   task_state?: string;

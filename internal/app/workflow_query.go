@@ -96,6 +96,10 @@ type WorkflowStatusView struct {
 	VerificationCriteria []contract.AcceptanceCriterion `json:"verification_criteria,omitempty"`
 
 	ParallelBatchSecondV2 *TaskParallelBatchSecondStatusV2 `json:"parallel_batch_second_v2,omitempty"`
+
+	// ReviewedManualSkillSelectedV1 reports only the authoritative creation marker.
+	// It is not proof of loading, current package availability or execution consent.
+	ReviewedManualSkillSelectedV1 bool `json:"reviewed_manual_skill_selected_v1,omitempty"`
 }
 
 // WorkflowStatus 只读重放指定工作流链并返回状态视图；存储缺失、链损坏
@@ -355,6 +359,8 @@ func workflowViewFromSnapshot(snapshot *workflow.Snapshot) WorkflowStatusView {
 		ResumeIndex:       snapshot.ResumeIndex,
 		RequiresReconcile: snapshot.RequiresReconcile,
 		Steps:             make([]WorkflowStepView, len(snapshot.Steps)),
+
+		ReviewedManualSkillSelectedV1: snapshot.ManualSkillStartIntent != nil,
 	}
 	for index, step := range snapshot.Steps {
 		view.Steps[index] = WorkflowStepView{

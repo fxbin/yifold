@@ -37,6 +37,11 @@ func (service Service) CheckProjectedTaskDelivery(ctx context.Context, scope Tas
 
 // checkTaskDelivery 在两次既有采样中分别核对可选的 Issue 锚点，不从另一份任务快照补取来源。
 func (service Service) checkTaskDelivery(ctx context.Context, scope TaskScope, id TaskID, head, base string, sequence uint64, issue *TaskIssueAnchor) (TaskDeliveryCheck, error) {
+	return service.checkTaskDeliveryWithExpectedSelection(ctx, scope, id, head, base, sequence, issue, nil)
+}
+
+// checkTaskDeliveryWithExpectedSelection additionally binds an explicit native selection to both authoritative samples.
+func (service Service) checkTaskDeliveryWithExpectedSelection(ctx context.Context, scope TaskScope, id TaskID, head, base string, sequence uint64, issue *TaskIssueAnchor, expected *taskDeliveryExpectedSelection) (TaskDeliveryCheck, error) {
 	var first, empty TaskDeliveryCheck
 	var firstIntent *workflow.ManualSkillStartIntentV1
 	var firstManaged tools.ReviewedManualGitObservation
@@ -66,6 +71,9 @@ func (service Service) checkTaskDelivery(ctx context.Context, scope TaskScope, i
 		intent, selection, err := reviewedManualDeliverySelection(ctx, scope, hash, view, check, base, issue)
 		if err != nil {
 			return empty, err
+		}
+		if expected != nil && !sameManualSkillStartIntent(expected.intent, intent) {
+			return empty, ErrTaskConflict
 		}
 		if pass > 0 && !sameManualSkillStartIntent(firstIntent, intent) {
 			return empty, ErrTaskConflict
