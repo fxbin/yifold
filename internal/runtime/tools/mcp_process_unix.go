@@ -1,4 +1,8 @@
-// mcp_process.go 为 MCP stdio 复用工作区、环境、进程组与 Docker 隔离边界；
+// [INPUT]: 经授权的固定 argv、工作区和受限环境。
+// [OUTPUT]: MCP 与只读外部 Agent 共用 stdio 进程回收。
+// [POS]: 只读模式先经原生沙箱包装，不允许回落到裸宿主。
+// [PROTOCOL]: Update this header on change, then check AGENTS.md
+
 // 进程组/整树终止由 process_unix.go / process_windows.go 提供。
 package tools
 
@@ -19,8 +23,8 @@ const (
 	mcpProcessExitConfirmTimeout = 5 * time.Second
 )
 
-// MCPProcess 暴露单次授权操作的双向流；关闭必须确认进程组和容器已经停止。
-type MCPProcess struct {
+// StdioProcess 暴露单次授权操作的双向流；关闭必须确认进程组和容器已经停止。
+type StdioProcess struct {
 	Reader     io.ReadCloser
 	Writer     io.WriteCloser
 	command    *exec.Cmd
@@ -32,9 +36,36 @@ type MCPProcess struct {
 	closeError error
 }
 
+// MCPProcess 保持已有 MCP 调用方的类型兼容。
+type MCPProcess = StdioProcess
+
+// StartReadOnlyStdio 仅允许原生只读工作区。网络与临时 HOME 由调用方逐次确认。
+func (tool ExecCommand) StartReadOnlyStdio(argv []string, environment map[string]string, network bool) (*StdioProcess, error) {
+	if len(argv) == 0 || tool.executionBackend() != ExecBackendHost || !tool.HostConfined || !OSSandboxAvailable() || len(tool.EnvAllow) != 0 {
+		return nil, errors.New("restricted stdio unavailable")
+	}
+	wrapped, cleanup, err := ConfineArgv(SeatbeltOptions{WorkspaceRoot: tool.Workspace.Root, WriteMode: SeatbeltWriteNone, WorkspaceReadOnly: true, AllowNetwork: network}, argv)
+	if err != nil {
+		return nil, err
+	}
+	process, err := tool.startStdio(wrapped, ".", environment)
+	if err != nil {
+		if cleanup != nil {
+			_ = cleanup()
+		}
+		return nil, err
+	}
+	process.cleanup = cleanup
+	return process, nil
+}
+
 // StartMCP 在完整授权链后启动显式 argv；额外环境必须已由服务器配置解析为引用。
 // Docker 保留既有安全参数，凭据只通过进程环境传入，不进入 Docker argv。
 func (tool ExecCommand) StartMCP(argv []string, cwd string, environment map[string]string) (*MCPProcess, error) {
+	return tool.startStdio(argv, cwd, environment)
+}
+
+func (tool ExecCommand) startStdio(argv []string, cwd string, environment map[string]string) (*StdioProcess, error) {
 	if len(argv) == 0 || argv[0] == "" {
 		return nil, errors.New("MCP stdio command is required")
 	}
@@ -120,7 +151,7 @@ func (tool ExecCommand) StartMCP(argv []string, cwd string, environment map[stri
 }
 
 // Close 先关闭输入，再以 TERM/KILL 回收整个进程组；失败不能被解释为取消成功。
-func (process *MCPProcess) Close() error {
+func (process *StdioProcess) Close() error {
 	process.once.Do(func() {
 		_ = process.Writer.Close()
 		select {

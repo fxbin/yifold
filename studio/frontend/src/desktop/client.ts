@@ -406,7 +406,14 @@ function nativePersonalRecordsCall<T>(fn: () => Promise<T>): Promise<T> {
     : Promise.reject(new Error("个人资料管理仅在原生桌面端提供。"));
 }
 
+import type { ACPRequest } from "./acp";
+
 export const desktop = {
+  acpAvailable: () => nativeBindingsAvailable("ListACPAgentsNative", "StartACPNative", "ReadACPNative", "StopACPNative"),
+  acpAgents: (workspace: string) => call(() => DesktopAPI.ListACPAgentsNative(workspace)),
+  acpStart: (request: ACPRequest) => call(() => DesktopAPI.StartACPNative(request)),
+  acpRead: (id: string) => call(() => DesktopAPI.ReadACPNative(id)),
+  acpStop: (id: string) => call(() => DesktopAPI.StopACPNative(id)),
   readAttention: (...args: []): Promise<AttentionView> =>
     nativeBindingsAvailable("ReadAttention") ? call(() => DesktopAPI.ReadAttention(...args))
       : Promise.reject(new Error("个人关注清单仅在原生桌面端提供。")),

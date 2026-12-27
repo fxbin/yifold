@@ -32,6 +32,7 @@ go build ./cmd/yifold
 | 连接模型、开始对话、管理记忆 | [个人助手](guides/assistant.md) |
 | 定期检查待办，逾期时提醒一次 | [长期委托](guides/mandates.md) |
 | 跟踪网页变化，设计并复盘实验 | [公开信号与实验](guides/discovery.md) |
+| 连接 Codex、DSH、Gemini、Claude Code 或 Pi | [外部 Agent 与 ACP](guides/acp.md) |
 | 查看项目配置和代码验收流程 | [编码与项目配置](guides/coding.md) |
 | 恢复中断的任务、复用已验收的经验 | [任务交接](guides/tasks.md) · [经验评测](guides/experience.md) |
 

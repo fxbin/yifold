@@ -56,6 +56,7 @@ import AttentionHome, {type DiscoveryAttemptLedger} from "./workbench/AttentionH
 import type {NativeCalendarAttempt} from "./workbench/NativeCalendarPanel";
 import type {NativeTodoAttempt} from "./workbench/NativeTodoPanel";
 import type {PersonalChatMemoryAttempt} from "./workbench/NativePersonalChatMemoryPanel";
+import ACPPanel from "./workbench/ACPPanel";
 import TaskCenter from "./workbench/TaskCenter";
 import ScheduleCatalog from "./workbench/ScheduleCatalog";
 import WorkflowBuilderReview from "./workbench/WorkflowBuilderReview";
@@ -5237,6 +5238,9 @@ export default function App() {
           {page === "tasks" && (
             <section className="wb-content-page">
               <div className="wb-page-head"><h1>任务中心</h1></div>
+              {workspace && currentBridgeMode === "wails" && desktop.acpAvailable?.() && (
+                <ACPPanel key={workspace} workspace={workspace} />
+              )}
               <details>
                 <summary>独立并行证据（暂不可用）</summary>
                 <p>当前产品尚未接通独立证据的通用只读核验入口；不读取独立路径或提交任何宿主操作。</p>

@@ -130,6 +130,8 @@ func (command Command) dispatch(ctx context.Context, args []string) int {
 		return command.checkProvider(ctx, args[1:])
 	case "provider":
 		return command.providerCommand(ctx, args[1:])
+	case "acp":
+		return command.acp(ctx, args[1:], os.Stdin)
 	case "mcp":
 		return command.mcpCommand(ctx, args[1:])
 	case "skills", "skill":

@@ -23,6 +23,7 @@ type DirectoryPicker func(title, defaultPath string) (string, error)
 // 前端通过统一 bindings 调用，不直接访问 Journal 或宿主 shell。
 // 注意：事件出口与目录对话框由桌面入口注入，不导出为前端可调用方法。
 type API struct {
+	acp               app.ACPConnection
 	nativeSignalWatch nativeSignalWatchControl
 	goalMemoryStart   nativeGoalMemoryStartClaims
 	recurringReview   taskRecurringReviewSlot

@@ -13,6 +13,10 @@ func (command Command) usage() {
 快速开始:
   yifold              交互界面（未配置时进入配置向导；已配置时进入单任务运行）
   yifold run <task>   非交互运行一个任务
+  yifold acp list --workspace <absolute-path> [--json]
+  yifold acp probe --workspace <absolute-path> --agent <id> --confirm <digest> [--json]
+  yifold acp prompt --workspace <absolute-path> --agent <id> --confirm <digest> [--session <id>] [--network [--use-key]] [--json]
+    prompt 从标准输入读取文本。只读沙箱，默认断网。先用 list 核对启动项。probe 仅协商协议。
   yifold assistant    个人助手。输入 yifold assistant --help 查看问答、续聊和模型准入。
 
 AGENTS.md 规约:

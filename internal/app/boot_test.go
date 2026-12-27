@@ -244,7 +244,15 @@ func TestCompositionRootDependencyDirection(t *testing.T) {
 			t.Fatalf("domain must not depend on internal packages, found %q", imported)
 		}
 	}
+	// ACP 只解析宿主提供的双向流，不能自行选择进程、凭据或网络。
+	for _, imported := range collectImports("../adapters/acpclient") {
+		if imported == "os" || imported == "os/exec" || imported == "net" || strings.HasPrefix(imported, "net/") ||
+			(strings.HasPrefix(imported, "github.com/fxbin/yifold/internal/") && imported != "github.com/fxbin/yifold/internal/canonicaljson") {
+			t.Fatalf("ACP client must not own host resources: %q", imported)
+		}
+	}
 	allowedAdapters := map[string]bool{
+		"github.com/fxbin/yifold/internal/adapters/acpclient":                  true,
 		"github.com/fxbin/yifold/internal/adapters/mcpclient":                  true,
 		"github.com/fxbin/yifold/internal/adapters/journal/sqlite":             true,
 		"github.com/fxbin/yifold/internal/adapters/provider/openaicompat":      true,

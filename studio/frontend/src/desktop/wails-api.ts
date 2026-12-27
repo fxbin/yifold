@@ -349,7 +349,13 @@ import type {
 } from "./types";
 import { bindBrowserBridge, isDemoBridgeActive } from "./browserBridge";
 
+import type { ACPAgent, ACPRequest, ACPView } from "./acp";
+
 interface DesktopBindings {
+  ListACPAgentsNative(workspace: string): Promise<ACPAgent[]>;
+  StartACPNative(request: ACPRequest): Promise<ACPView>;
+  ReadACPNative(id: string): Promise<ACPView>;
+  StopACPNative(id: string): Promise<void>;
   ReadAttention(): Promise<AttentionView>;
   ReadSignalReviewChoices(id: string): Promise<NativeSignalReviewChoices>;
   ReviewSignalNative(request: NativeSignalReviewRequest): Promise<NativeSignalReview>;
@@ -2557,6 +2563,15 @@ function nativeCalendarRescheduleStatus(value: unknown, q: NativeCalendarResched
 
 const impl: DesktopBindings = new Proxy({} as DesktopBindings, {
   get(_target, prop: string) {
+    if (prop === "ListACPAgentsNative" || prop === "StartACPNative" || prop === "ReadACPNative" || prop === "StopACPNative") {
+      return async (...args: unknown[]) => {
+        if (!nativeBindingsAvailable("ListACPAgentsNative", "StartACPNative", "ReadACPNative", "StopACPNative")) {
+          return failClosed(prop);
+        }
+        const fn = (RawAPI as unknown as Record<string, (...argv:unknown[]) => Promise<unknown>>)[prop];
+        return fn(...args);
+      };
+    }
     if ((assistantSetupMethods as readonly string[]).includes(prop)) {
       return async (...args: unknown[]) => {
         const reject = (detail: string): never => { throw new BridgeUnavailableError(prop, detail); };

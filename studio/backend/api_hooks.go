@@ -16,7 +16,7 @@ func (api *API) Shutdown(timeout time.Duration) error {
 	until := time.Now().Add(timeout)
 	watchDone := api.nativeSignalWatch.cancelCurrent(true)
 	err := api.controller.Shutdown(timeout)
-	return errors.Join(err, waitNativeSignalWatch(watchDone, until))
+	return errors.Join(err, waitNativeSignalWatch(watchDone, until), api.acp.Shutdown(time.Until(until)))
 }
 
 // SubmitSteering 向运行中的任务投递立即补充输入。
