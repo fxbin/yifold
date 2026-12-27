@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -220,6 +221,185 @@ func TestNativeReviewedSkillLearningJourneyE2E(t *testing.T) {
 	if !packageReview.ReviewOnly || packageReview.WorkspaceHash != goalMemoryRefSHA([]byte(workspace)) || packageReview.Name != learnSkillName || packageReview.PackageFiles != 1 || packageReview.PackageBytes != int64(len(body)) || packageReview.PackageDigest != portable {
 		t.Fatal("native B63 actual source differs from accepted Git byte identity")
 	}
+	// B68 source evidence is independently cold-read from the already accepted
+	// author Task, not asserted by a fresh candidate review or by a model.
+	if !native.NativeWorkspaceSkillCandidateSourceReviewAvailable(ctx) {
+		t.Fatal("native source proof capability unavailable")
+	}
+	proofQ := desktop.NativeWorkspaceSkillCandidateSourceReviewRequest{
+		Workspace: workspace, WorkspaceHash: packageReview.WorkspaceHash, Name: learnSkillName, PackageDigest: portable, PackageFiles: 1, PackageBytes: int64(len(body)),
+		SourceTaskID: string(author.ID), SourceTaskRevision: author.Revision, SourceCriterionID: formalLearningCriterionID,
+	}
+	source, _, err := svc.ReadAcceptedTaskCriterion(ctx, authorScope, author.ID, author.Revision, formalLearningCriterionID)
+	must(err)
+	var patchEvent, reviewRead domain.Event
+	patchCount, readCount := 0, 0
+	for _, id := range []domain.RunID{authorReport.WorkerRunID, authorReport.ReviewRunID} {
+		for _, event := range authorEvents[id] {
+			if event.Type != domain.EventOperationSucceeded {
+				continue
+			}
+			var payload struct {
+				ToolName string              `json:"tool_name"`
+				Result   contract.ToolResult `json:"result"`
+			}
+			if json.Unmarshal(event.Payload, &payload) != nil || !payload.Result.OK || payload.Result.Truncated {
+				continue
+			}
+			if id == authorReport.WorkerRunID && payload.ToolName == "apply_patch" {
+				var result struct {
+					Path       string `json:"path"`
+					BeforeHash string `json:"before_hash"`
+					AfterHash  string `json:"after_hash"`
+				}
+				if json.Unmarshal(payload.Result.Data, &result) != nil || result.Path != learnSkillRelative || result.BeforeHash != "absent" || result.AfterHash != bodySHA || payload.Result.SHA256 != bodySHA {
+					t.Fatal("actual author patch proof not bound to accepted raw source")
+				}
+				patchEvent = event
+				patchCount++
+			}
+			if id == authorReport.ReviewRunID && payload.ToolName == "read_file" {
+				var result struct {
+					Path, Content string
+					TotalBytes    int64 `json:"total_bytes"`
+					Offset, Limit int64
+				}
+				if json.Unmarshal(payload.Result.Data, &result) != nil || result.Path != learnSkillRelative || result.Content != body || result.TotalBytes != int64(len(body)) || result.Offset != 0 || result.Limit < result.TotalBytes || payload.Result.Bytes != int64(len(body)) || payload.Result.SHA256 != bodySHA {
+					t.Fatal("actual independent source read proof not full accepted bytes")
+				}
+				reviewRead = event
+				readCount++
+			}
+		}
+	}
+	programDigest := ""
+	for _, entry := range authorReport.Coverage.Entries {
+		if entry.ObjectID == "program" && entry.Status == contract.CoverageCompleted && entry.EvidenceRef != nil {
+			programDigest = entry.EvidenceRef.SHA256
+		}
+	}
+	if patchCount != 1 || readCount != 1 || patchEvent.EventHash == "" || reviewRead.EventHash == "" || !contract.ValidEvidenceDigest(programDigest) {
+		t.Fatal("original worker/read/program evidence not unique")
+	}
+	// Full physical business tree samples of this isolated state exclude only
+	// transient SQLite shared-memory / WAL caches; original event chains are
+	// independently cold-compared again at end of the full journey.
+	proofTree := func(root string, stateRoot bool) map[string]nativeSkillCandidateObservedFile {
+		t.Helper()
+		tree := nativeSkillCandidateTree(t, root)
+		if stateRoot {
+			for path := range tree {
+				if strings.HasSuffix(path, "-shm") || strings.HasSuffix(path, "-wal") {
+					delete(tree, path)
+				}
+			}
+		}
+		return tree
+	}
+	proofCall := func(request desktop.NativeWorkspaceSkillCandidateSourceReviewRequest, want bool) app.WorkspaceSkillCandidateSourceReview {
+		t.Helper()
+		workspaceBefore, homeBefore, stateBefore := proofTree(workspace, false), proofTree(home, true), proofTree(state, true)
+		observed, err := native.ReviewWorkspaceSkillCandidateSourceNative(ctx, request)
+		if want {
+			if err != nil || !observed.ReviewOnly || observed.WorkspaceHash != request.WorkspaceHash || observed.Name != request.Name || observed.PackageDigest != request.PackageDigest || observed.PackageFiles != 1 || observed.PackageBytes != int64(len(body)) || observed.Source != source || observed.WorkerRunID != authorReport.WorkerRunID || observed.ProgramRunID != authorReport.ProgramRunID || observed.ProgramEvidenceSHA256 != programDigest || observed.SkillSHA256 != bodySHA || observed.WorkerPatchSequence != patchEvent.Seq || observed.WorkerPatchEventHash != patchEvent.EventHash || observed.ReviewReadSequence != reviewRead.Seq || observed.ReviewReadEventHash != reviewRead.EventHash || !reflect.DeepEqual(observed.CheckIDs, []string{formalLearningCriterionID}) {
+				t.Fatalf("actual native B68 source proof not anchored to original accepted author: %v %+v", err, observed)
+			}
+			raw, err := json.Marshal(observed)
+			must(err)
+			if strings.Contains(string(raw), workspace) || strings.Contains(string(raw), home) || strings.Contains(string(raw), exploration.Mode) || strings.Contains(string(raw), "e2e-task-fixture") {
+				t.Fatal("source proof leaked candidate body or local/private data")
+			}
+		} else if err == nil || !reflect.DeepEqual(observed, app.WorkspaceSkillCandidateSourceReview{}) {
+			t.Fatalf("invalid source/candidate proof presented evidence: %v %+v", err, observed)
+		}
+		if !reflect.DeepEqual(workspaceBefore, proofTree(workspace, false)) || !reflect.DeepEqual(homeBefore, proofTree(home, true)) || !reflect.DeepEqual(stateBefore, proofTree(state, true)) {
+			t.Fatal("native B68 proof mutated candidate, Git, config or state")
+		}
+		absent(filepath.Join(workspace, ".agent"))
+		if unchanged, _, _, _ := oldP.stats(); !reflect.DeepEqual(unchanged, authorCalls) {
+			t.Fatal("source proof unexpectedly called model")
+		}
+		return observed
+	}
+	proof := proofCall(proofQ, true)
+	exactAppProof, err := svc.ReviewWorkspaceSkillCandidateSource(ctx, authorScope, app.WorkspaceSkillCandidateSourceQuery{
+		WorkspaceSkillCandidateInstallSelection: app.WorkspaceSkillCandidateInstallSelection{WorkspaceHash: proofQ.WorkspaceHash, Name: proofQ.Name, PackageDigest: proofQ.PackageDigest, PackageFiles: proofQ.PackageFiles, PackageBytes: proofQ.PackageBytes},
+		SourceTaskID:                            author.ID, SourceTaskRevision: author.Revision, SourceCriterionID: formalLearningCriterionID,
+	})
+	if err != nil || !reflect.DeepEqual(exactAppProof, proof) {
+		t.Fatal("actual native B68 source proof differs from authoritative App", err)
+	}
+	for _, mutate := range []func(*desktop.NativeWorkspaceSkillCandidateSourceReviewRequest){
+		func(q *desktop.NativeWorkspaceSkillCandidateSourceReviewRequest) {
+			q.SourceTaskID = domain.NewID("task")
+		},
+		func(q *desktop.NativeWorkspaceSkillCandidateSourceReviewRequest) { q.SourceTaskRevision-- },
+		func(q *desktop.NativeWorkspaceSkillCandidateSourceReviewRequest) {
+			q.SourceCriterionID = "not-passed-criterion"
+		},
+		func(q *desktop.NativeWorkspaceSkillCandidateSourceReviewRequest) {
+			q.WorkspaceHash = "sha256:" + strings.Repeat("a", 64)
+		},
+		func(q *desktop.NativeWorkspaceSkillCandidateSourceReviewRequest) {
+			q.PackageDigest = "sha256:" + strings.Repeat("b", 64)
+		},
+		func(q *desktop.NativeWorkspaceSkillCandidateSourceReviewRequest) { q.PackageBytes++ },
+	} {
+		bad := proofQ
+		mutate(&bad)
+		proofCall(bad, false)
+	}
+	// A new B63 metadata review is deliberately valid after each real material
+	// change; attaching its fresh digest to the old A source must still reject.
+	freshProofReject := func(label string, files int, bytes int64) {
+		t.Helper()
+		fresh, err := native.ReviewWorkspaceSkillCandidateNative(ctx, previewQ)
+		must(err)
+		if !fresh.ReviewOnly || fresh.PackageDigest == portable || fresh.PackageFiles != files || fresh.PackageBytes != bytes {
+			t.Fatalf("%s current candidate did not produce a distinct valid review", label)
+		}
+		bad := proofQ
+		bad.PackageDigest = fresh.PackageDigest
+		bad.PackageFiles = fresh.PackageFiles
+		bad.PackageBytes = fresh.PackageBytes
+		proofCall(bad, false)
+		t.Logf("B68 original source proof rejected current fresh B63 review: %s", label)
+	}
+	changed := strings.Replace(body, "Canonical lines", "Canonical lanes", 1)
+	if changed == body || len(changed) != len(body) {
+		t.Fatal("same-length source drift fixture invalid")
+	}
+	must(os.WriteFile(candidatePath, []byte(changed), 0600))
+	freshProofReject("same-length current body drift", 1, int64(len(body)))
+	must(os.WriteFile(candidatePath, []byte(body), 0600))
+	must(os.Chmod(candidatePath, 0700))
+	freshProofReject("current executable bit changed", 1, int64(len(body)))
+	must(os.Chmod(candidatePath, 0600))
+	extraResource := filepath.Join(filepath.Dir(candidatePath), "extra.txt")
+	must(os.WriteFile(extraResource, []byte("fixture extra resource"), 0600))
+	freshProofReject("current additional package resource", 2, int64(len(body)+len("fixture extra resource")))
+	must(os.Remove(extraResource))
+	// Current coding settings can legitimately change. The current candidate
+	// remains reviewable; historical evidence stays bound to the old frozen
+	// original workflow and its actual program/review, not today's verifier.
+	driftCfg := makeCfg(nativeLearningReuseCriterion, "verify-reuse-plan")
+	if driftCfg.Fingerprint() == authorCfg.Fingerprint() {
+		t.Fatal("current config drift fixture did not actually change")
+	}
+	currentReview, err := native.ReviewWorkspaceSkillCandidateNative(ctx, previewQ)
+	must(err)
+	if currentReview != packageReview {
+		t.Fatal("current valid coding config unexpectedly changed exact B63 package identity")
+	}
+	if got := proofCall(proofQ, true); !reflect.DeepEqual(got, proof) {
+		t.Fatal("current config drift changed historical accepted source proof")
+	}
+	restoredCfg := makeCfg(formalLearningCriterionID, "verify-candidate")
+	if restoredCfg.Fingerprint() != authorCfg.Fingerprint() || !reflect.DeepEqual(proofCall(proofQ, true), proof) || git("diff", "HEAD", "--") != "" || read(indexPath) != authorIndex {
+		t.Fatal("restored original source proof or Git evidence drift")
+	}
+	t.Logf("actual B68 accepted author source proof: task=%s rev=%d criterion=%s worker event=%d/%s review read=%d/%s, ProgramEvidence=%s; 6 wrong source/selection coordinates and 3 independently freshly reviewed content/mode/resource changes refused, current valid configuration drift preserved original proof; no additional publication/model", author.ID, author.Revision, formalLearningCriterionID, patchEvent.Seq, patchEvent.EventHash, reviewRead.Seq, reviewRead.EventHash, programDigest)
+
 	targetRoot := filepath.Join(workspace, ".agent", "skills")
 	installed := filepath.Join(targetRoot, learnSkillName, "SKILL.md")
 	marker := filepath.Join(filepath.Dir(installed), ".yifold-disabled")

@@ -28,6 +28,8 @@ import type {
   WorkspaceSkillCandidateInstallObservation,
   NativeWorkspaceSkillCandidateEnableRequest,
   NativeWorkspaceSkillCandidateEnableAck,
+  NativeWorkspaceSkillCandidateSourceReviewRequest,
+  WorkspaceSkillCandidateSourceReview,
   NativeSignalReviewChoices,
   NativeSignalReviewRequest,
   NativeSignalReview,
@@ -553,6 +555,8 @@ interface DesktopBindings {
   ReadWorkspaceSkillCandidateInstallNative(request: NativeWorkspaceSkillCandidateInstallReadRequest): Promise<WorkspaceSkillCandidateInstallObservation>;
   NativeWorkspaceSkillCandidateEnableAvailable(): Promise<boolean>;
   EnableWorkspaceSkillCandidateNative(request: NativeWorkspaceSkillCandidateEnableRequest): Promise<NativeWorkspaceSkillCandidateEnableAck>;
+  NativeWorkspaceSkillCandidateSourceReviewAvailable(): Promise<boolean>;
+  ReviewWorkspaceSkillCandidateSourceNative(request: NativeWorkspaceSkillCandidateSourceReviewRequest): Promise<WorkspaceSkillCandidateSourceReview>;
   StartPreparedTask(request: PreparedTaskFirstStartRequest): Promise<TaskControlResult>;
   ControlTask(request: TaskControlRequest): Promise<TaskControlResult>;
   ReadTaskRecurringReviewHint(request: TaskRecurringReviewReadRequest): Promise<TaskRecurringReviewReadAck>;
@@ -2188,8 +2192,69 @@ function nativeSkillCandidateEnableAck(value: unknown, request: NativeWorkspaceS
   return row as unknown as NativeWorkspaceSkillCandidateEnableAck;
 }
 
+// 内容身份和独立验收来源是分开的只读观察，不替代其它明确许可。
+const candidateSourceIdentityKeys = [...candidateInstallIdentity, ...candidateInstallCountKeys];
+const candidateSourceRequestKeys = ["workspace", ...candidateSourceIdentityKeys, "source_task_id", "source_task_revision", "source_criterion_id"];
+const candidateSourceCriterionKeys = ["workspace_hash", "task_id", "task_revision", "criterion_id", "review_run_id", "review_sequence",
+  "review_event_hash", "acceptance_digest", "evidence_sha256"];
+
+function candidateSourceIdentifier(value: unknown): value is string {
+  return matchesNativePattern(value, goalMemoryCriterion) && !/\bsk-[A-Za-z0-9_-]{12,}/u.test(value);
+}
+
+function nativeSkillCandidateSourceReviewRequest(args: unknown[]): NativeWorkspaceSkillCandidateSourceReviewRequest | undefined {
+  if (args.length !== 1) return;
+  const row = exactNativeHistoryObject(args[0], candidateSourceRequestKeys);
+  if (!row || !nativeSkillCandidateInstallRequest([{
+    workspace: row.workspace, workspace_hash: row.workspace_hash, name: row.name, package_digest: row.package_digest,
+  }], false) || !candidateSourceIdentifier(row.name) || row.package_files !== 1 || !inNativeRange(row.package_bytes, 1, 65536)
+      || !matchesNativePattern(row.source_task_id, nativeTaskID) || !positiveNativeRevision(row.source_task_revision)
+      || !candidateSourceIdentifier(row.source_criterion_id)) return;
+  return row as unknown as NativeWorkspaceSkillCandidateSourceReviewRequest;
+}
+
+function nativeSkillCandidateSourceReviewResult(value: unknown, request: NativeWorkspaceSkillCandidateSourceReviewRequest): WorkspaceSkillCandidateSourceReview | undefined {
+  const row = exactNativeHistoryObject(value, ["review_only", ...candidateSourceIdentityKeys, "source", "worker_run_id", "program_run_id",
+    "program_evidence_sha256", "check_ids", "skill_sha256", "worker_patch_sequence", "worker_patch_event_hash", "review_read_sequence", "review_read_event_hash"]);
+  if (!row || row.review_only !== true || !candidateSourceIdentityKeys.every(key => row[key] === (request as unknown as Record<string, unknown>)[key])
+      || !nativeDeliveryDigest(row.program_evidence_sha256) || !nativeDeliveryDigest(row.skill_sha256)
+      || !positiveNativeRevision(row.worker_patch_sequence) || !goalMemoryBareHash(row.worker_patch_event_hash)
+      || !positiveNativeRevision(row.review_read_sequence) || !goalMemoryBareHash(row.review_read_event_hash)) return;
+  const source = exactNativeHistoryObject(row.source, candidateSourceCriterionKeys);
+  if (!source || source.workspace_hash !== request.workspace_hash || source.task_id !== request.source_task_id
+      || source.task_revision !== request.source_task_revision || source.criterion_id !== request.source_criterion_id
+      || !positiveNativeRevision(source.review_sequence) || row.review_read_sequence >= source.review_sequence
+      || !goalMemoryBareHash(source.review_event_hash) || row.review_read_event_hash === source.review_event_hash
+      || !nativeDeliveryDigest(source.acceptance_digest) || !nativeDeliveryDigest(source.evidence_sha256)) return;
+  const runs = [row.worker_run_id, row.program_run_id, source.review_run_id];
+  if (!runs.every(run => matchesNativePattern(run, nativePersonalChatRunID)) || new Set(runs).size !== 3) return;
+  const checks = exactNativeHistoryArray(row.check_ids, 32);
+  if (!checks || checks.length === 0 || new Set(checks).size !== checks.length || !checks.every(candidateSourceIdentifier)) return;
+  return { ...row, source, check_ids: checks } as unknown as WorkspaceSkillCandidateSourceReview;
+}
+
 const impl: DesktopBindings = new Proxy({} as DesktopBindings, {
   get(_target, prop: string) {
+    if (prop === "NativeWorkspaceSkillCandidateSourceReviewAvailable" || prop === "ReviewWorkspaceSkillCandidateSourceNative") {
+      return async (...args: unknown[]) => {
+        const reject = (detail: string): never => { throw new BridgeUnavailableError(prop, detail); };
+        const available = () => nativeBindingsAvailable("NativeWorkspaceSkillCandidateSourceReviewAvailable", "ReviewWorkspaceSkillCandidateSourceNative");
+        if (!available()) return reject("仅真实原生桌面可核对明确候选的原验收来源");
+        const raw = RawAPI as unknown as DesktopBindings;
+        if (prop === "NativeWorkspaceSkillCandidateSourceReviewAvailable") {
+          if (args.length !== 0) return reject("可用性探测不接收参数");
+          const capability = await raw.NativeWorkspaceSkillCandidateSourceReviewAvailable();
+          if (!available() || typeof capability !== "boolean") return reject("原生候选来源核对能力无法确认");
+          return capability;
+        }
+        const request = nativeSkillCandidateSourceReviewRequest(args);
+        if (!request) return reject("原候选内容身份或明确原任务验收标准不合法");
+        if (await raw.NativeWorkspaceSkillCandidateSourceReviewAvailable() !== true || !available()) return reject("当前宿主不支持原验收来源只读核对");
+        const result = nativeSkillCandidateSourceReviewResult(await raw.ReviewWorkspaceSkillCandidateSourceNative(request), request);
+        if (!available() || !result) return reject("原候选验收来源回执无法核对");
+        return result;
+      };
+    }
     if (prop === "NativeWorkspaceSkillCandidateEnableAvailable" || prop === "EnableWorkspaceSkillCandidateNative") {
       return async (...args: unknown[]) => {
         const reject = (detail: string): never => { throw new BridgeUnavailableError(prop, detail); };

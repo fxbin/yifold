@@ -3137,6 +3137,32 @@ export type NativeWorkspaceSkillCandidateEnableAck = WorkspaceSkillCandidateInst
   | { status: "unconfirmed"; error_code: "workspace_skill_candidate_enable_unconfirmed" }
 );
 
+/** 明确原候选及同一原工作区已验收 Task 的指定标准，只读检查来源。 */
+export interface NativeWorkspaceSkillCandidateSourceReviewRequest extends NativeWorkspaceSkillCandidateInstallReadRequest {
+  package_files: 1;
+  package_bytes: number;
+  source_task_id: string;
+  source_task_revision: number;
+  source_criterion_id: string;
+}
+
+/** 只投影原已验收标准和实际作业/检查/读取证据，不返回正文或授予安装与运行权限。 */
+export interface WorkspaceSkillCandidateSourceReview extends WorkspaceSkillCandidateInstallIdentity {
+  review_only: true;
+  package_files: 1;
+  package_bytes: number;
+  source: GoalWorkerMemoryReference["source"];
+  worker_run_id: string;
+  program_run_id: string;
+  program_evidence_sha256: string;
+  check_ids: string[];
+  skill_sha256: string;
+  worker_patch_sequence: number;
+  worker_patch_event_hash: string;
+  review_read_sequence: number;
+  review_read_event_hash: string;
+}
+
 export interface TaskTimelineRequest extends TaskContextReadRequest {
   cursor?: string;
 }

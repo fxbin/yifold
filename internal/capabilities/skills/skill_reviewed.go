@@ -35,6 +35,25 @@ type reviewedSkillResource struct {
 	Executable bool   `json:"executable"`
 }
 
+func reviewedSkillPackageFingerprint(name string, resources []reviewedSkillResource) (string, error) {
+	return canonicaljson.Fingerprint("yifold.skill.reviewed-package.v1", struct {
+		Name      string                  `json:"name"`
+		Resources []reviewedSkillResource `json:"resources"`
+	}{name, resources})
+}
+
+// ReviewedSingleFileSkillPackageDigest 由已知的非执行 SKILL.md 原始摘要与字节数
+// 重建单文件包的可移植身份。不读取或核验实际文件、声明、来源或运行效果。
+func ReviewedSingleFileSkillPackageDigest(name, rawSHA string, bytes int64) (string, error) {
+	if !ValidSkillName(name) || !reviewedSkillPathOK(name) || string(contract.Redact([]byte(name))) != name ||
+		!contract.ValidEvidenceDigest(rawSHA) || bytes <= 0 || bytes > SkillMaxInstructionsBytes {
+		return "", errReviewedSkillSource
+	}
+	return reviewedSkillPackageFingerprint(name, []reviewedSkillResource{
+		{Path: "SKILL.md", Bytes: bytes, SHA256: rawSHA, Executable: false},
+	})
+}
+
 type reviewedSkillFile struct {
 	reviewedSkillResource
 	data []byte
@@ -257,10 +276,7 @@ func readReviewedSkillOpened(root *os.Root, before os.FileInfo, view PackageView
 	}
 	result.report.Name = logicalName
 	result.report.PackageFiles = len(resources)
-	result.report.PackageDigest, err = canonicaljson.Fingerprint("yifold.skill.reviewed-package.v1", struct {
-		Name      string                  `json:"name"`
-		Resources []reviewedSkillResource `json:"resources"`
-	}{logicalName, resources})
+	result.report.PackageDigest, err = reviewedSkillPackageFingerprint(logicalName, resources)
 	if err != nil {
 		return zero, errReviewedSkillSource
 	}

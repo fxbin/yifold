@@ -14,7 +14,6 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/fxbin/yifold/internal/canonicaljson"
 	"github.com/fxbin/yifold/internal/contract"
 )
 
@@ -129,10 +128,7 @@ func (store SkillStore) ReadReviewedManualInstalled(name string) (report Reviewe
 	}
 	fileSHA := skillDigest(raw)
 	resource := reviewedSkillResource{Path: "SKILL.md", Bytes: int64(len(raw)), SHA256: fileSHA, Executable: false}
-	digest, err := canonicaljson.Fingerprint("yifold.skill.reviewed-package.v1", struct {
-		Name      string                  `json:"name"`
-		Resources []reviewedSkillResource `json:"resources"`
-	}{name, []reviewedSkillResource{resource}})
+	digest, err := reviewedSkillPackageFingerprint(name, []reviewedSkillResource{resource})
 	if err != nil {
 		return ReviewedSkillPackage{}, contract.SkillContent{}, errReviewedManualSkill
 	}

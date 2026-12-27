@@ -2,6 +2,7 @@
 import {useEffect,useLayoutEffect,useRef,useState} from "react";
 import {desktop} from "../desktop/client";
 import WorkspaceSkillCandidateInstallPanel from "./WorkspaceSkillCandidateInstallPanel";
+import WorkspaceSkillCandidateSourceReviewPanel from "./WorkspaceSkillCandidateSourceReviewPanel";
 import type {NativeWorkspaceSkillCandidateReviewRequest,WorkspaceSkillCandidateReview} from "../desktop/types";
 
 const candidateName=(v:unknown):v is string=>typeof v==="string"&&v.length<=64&&/^[a-z0-9]+(-[a-z0-9]+)*$/.exec(v)?.[0]===v;
@@ -67,6 +68,7 @@ function CandidateOwner({workspace}:{workspace:string}){
           <dt>本机工作区摘要</dt><dd><code>{result.workspace_hash}</code></dd></dl>
         <p className="wb-hint">这不是实际效果、独立评估、安装或启用的证明，不授予任何执行、文件或网络权限；也不保证此后内容不变。核对与采用是独立操作，本次核对不安装、启用或运行。</p>
       </section>}
+      {result?.package_files===1&&<WorkspaceSkillCandidateSourceReviewPanel key={generation.current} workspace={workspace} candidate={result}/>}
       <WorkspaceSkillCandidateInstallPanel workspace={workspace} review={result} scopeVersion={generation.current}/>
     </div>
   </section>;
