@@ -911,6 +911,57 @@ export interface NativeCalendarChangeReceipt {
   record?: NativeCalendarItem;
 }
 
+/** 只改明确原开放日程的时间；原内容由本机读取，不由调用者覆盖。 */
+export interface NativeCalendarRescheduleRequest {
+  base_digest: string;
+  record_id: string;
+  identity_digest: string;
+  start_at: string;
+  end_at: string;
+}
+
+export interface NativeCalendarReschedulePreview {
+  base_digest: string;
+  record_id: string;
+  replacement_id: string;
+  status: "reviewable";
+  reviewed_at: string;
+  valid_until: string;
+  review_digest: string;
+  record: NativeCalendarItem;
+  candidate: NativeCalendarItem;
+}
+
+export interface NativeCalendarRescheduleConfirmRequest extends NativeCalendarRescheduleRequest {
+  replacement_id: string;
+  reviewed_at: string;
+  valid_until: string;
+  review_digest: string;
+  allow_local_calendar: true;
+}
+
+export type NativeCalendarRescheduleReceipt = {
+  action: "reschedule";
+  record_id: string;
+  replacement_id: string;
+  base_digest: string;
+  review_digest: string;
+} & (
+  | { status: "unconfirmed" }
+  | { status: "applied"; new_digest: string; record: NativeCalendarItem; replacement: NativeCalendarItem }
+);
+
+export interface NativeCalendarRescheduleStatusRequest {
+  record_id: string;
+  replacement_id: string;
+}
+
+/** 两个原编号在同一当前快照中的观察，不推定改期归属或历史结果。 */
+export type NativeCalendarRescheduleStatusView = NativeCalendarRescheduleStatusRequest & (
+  | { status: "unconfirmed" }
+  | { status: "checked"; base_digest: string; record?: NativeCalendarItem; replacement?: NativeCalendarItem }
+);
+
 export interface NativeTodoItem {
   id: string;
   text?: string;

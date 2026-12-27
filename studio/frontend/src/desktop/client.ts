@@ -116,6 +116,12 @@ import type {
   NativeCalendarCancelPreview,
   NativeCalendarCancelConfirmRequest,
   NativeCalendarChangeReceipt,
+  NativeCalendarRescheduleRequest,
+  NativeCalendarReschedulePreview,
+  NativeCalendarRescheduleConfirmRequest,
+  NativeCalendarRescheduleReceipt,
+  NativeCalendarRescheduleStatusRequest,
+  NativeCalendarRescheduleStatusView,
   NativeTodoList,
   NativeTodoAddRequest,
   NativeTodoAddConfirmRequest,
@@ -562,6 +568,17 @@ export const desktop = {
     nativePersonalRecordsCall(() => DesktopAPI.PreviewPersonalCalendarCancelNative(...args)),
   confirmPersonalCalendarCancelNative: (...args: [NativeCalendarCancelConfirmRequest]): Promise<NativeCalendarChangeReceipt> =>
     nativePersonalRecordsCall(() => DesktopAPI.ConfirmPersonalCalendarCancelNative(...args)),
+  nativePersonalCalendarRescheduleAvailable: (): boolean =>
+    nativeBindingsAvailable("NativePersonalCalendarRescheduleAvailable", "PreviewPersonalCalendarRescheduleNative", "ConfirmPersonalCalendarRescheduleNative", "ReadPersonalCalendarRescheduleStatusNative", "ListPersonalCalendarNative"),
+  personalCalendarRescheduleAvailable: (): Promise<boolean> =>
+    nativeBindingsAvailable("NativePersonalCalendarRescheduleAvailable", "PreviewPersonalCalendarRescheduleNative", "ConfirmPersonalCalendarRescheduleNative", "ReadPersonalCalendarRescheduleStatusNative", "ListPersonalCalendarNative")
+      ? call(() => DesktopAPI.NativePersonalCalendarRescheduleAvailable()) : Promise.resolve(false),
+  previewPersonalCalendarRescheduleNative: (...args: [NativeCalendarRescheduleRequest]): Promise<NativeCalendarReschedulePreview> =>
+    call(() => DesktopAPI.PreviewPersonalCalendarRescheduleNative(...args)),
+  confirmPersonalCalendarRescheduleNative: (...args: [NativeCalendarRescheduleConfirmRequest]): Promise<NativeCalendarRescheduleReceipt> =>
+    call(() => DesktopAPI.ConfirmPersonalCalendarRescheduleNative(...args)),
+  readPersonalCalendarRescheduleStatusNative: (...args: [NativeCalendarRescheduleStatusRequest]): Promise<NativeCalendarRescheduleStatusView> =>
+    call(() => DesktopAPI.ReadPersonalCalendarRescheduleStatusNative(...args)),
   nativePersonalTodosAvailable: (): boolean => nativeBindingsAvailable("ListPersonalTodosNative", "PreviewPersonalTodoAddNative", "ConfirmPersonalTodoAddNative", "PreviewPersonalTodoCompleteNative", "ConfirmPersonalTodoCompleteNative", "ReadPersonalTodoStatusNative"),
   listPersonalTodosNative: (...args: []): Promise<NativeTodoList> =>
     nativePersonalRecordsCall(() => DesktopAPI.ListPersonalTodosNative(...args)),

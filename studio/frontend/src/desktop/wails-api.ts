@@ -122,6 +122,12 @@ import type {
   NativeCalendarCancelPreview,
   NativeCalendarCancelConfirmRequest,
   NativeCalendarChangeReceipt,
+  NativeCalendarRescheduleRequest,
+  NativeCalendarReschedulePreview,
+  NativeCalendarRescheduleConfirmRequest,
+  NativeCalendarRescheduleReceipt,
+  NativeCalendarRescheduleStatusRequest,
+  NativeCalendarRescheduleStatusView,
   NativeTodoList,
   NativeTodoItem,
   NativeTodoAddRequest,
@@ -418,6 +424,10 @@ interface DesktopBindings {
   ConfirmPersonalCalendarAddNative(request: NativeCalendarAddConfirmRequest): Promise<NativeCalendarChangeReceipt>;
   PreviewPersonalCalendarCancelNative(request: NativeCalendarCancelRequest): Promise<NativeCalendarCancelPreview>;
   ConfirmPersonalCalendarCancelNative(request: NativeCalendarCancelConfirmRequest): Promise<NativeCalendarChangeReceipt>;
+  NativePersonalCalendarRescheduleAvailable(): Promise<boolean>;
+  PreviewPersonalCalendarRescheduleNative(request: NativeCalendarRescheduleRequest): Promise<NativeCalendarReschedulePreview>;
+  ConfirmPersonalCalendarRescheduleNative(request: NativeCalendarRescheduleConfirmRequest): Promise<NativeCalendarRescheduleReceipt>;
+  ReadPersonalCalendarRescheduleStatusNative(request: NativeCalendarRescheduleStatusRequest): Promise<NativeCalendarRescheduleStatusView>;
   ListPersonalTodosNative(): Promise<NativeTodoList>;
   PreviewPersonalTodoAddNative(request: NativeTodoAddRequest): Promise<NativeTodoAddPreview>;
   ConfirmPersonalTodoAddNative(request: NativeTodoAddConfirmRequest): Promise<NativeTodoChangeReceipt>;
@@ -2455,6 +2465,96 @@ function nativeAssistantSetupReceipt(value: unknown, digest: string, cold: boole
   return row as unknown as AssistantUserSetupReceipt | AssistantUserSetupStatus;
 }
 
+const calendarRescheduleMethods = ["NativePersonalCalendarRescheduleAvailable", "PreviewPersonalCalendarRescheduleNative",
+  "ConfirmPersonalCalendarRescheduleNative", "ReadPersonalCalendarRescheduleStatusNative"] as const;
+const calendarRescheduleRequestKeys = ["base_digest", "record_id", "identity_digest", "start_at", "end_at"] as const;
+const calendarRescheduleProofKeys = ["replacement_id", "reviewed_at", "valid_until", "review_digest", "allow_local_calendar"] as const;
+const calendarReschedulePairKeys = ["record_id", "replacement_id"] as const;
+
+function nativeCalendarRescheduleRequest(args: unknown[], confirm: boolean): NativeCalendarRescheduleRequest | NativeCalendarRescheduleConfirmRequest | undefined {
+  if (args.length !== 1) return;
+  const row = exactNativeHistoryObject(args[0], confirm ? [...calendarRescheduleRequestKeys, ...calendarRescheduleProofKeys] : calendarRescheduleRequestKeys);
+  if (!row || !nativeDeliveryDigest(row.base_digest) || !nativeDeliveryDigest(row.identity_digest)
+      || row.base_digest === row.identity_digest || !matchesNativePattern(row.record_id, nativeMemoryID)
+      || !nativeCalendarBefore(row.start_at, row.end_at)) return;
+  if (confirm && (!matchesNativePattern(row.replacement_id, nativeMemoryID) || row.replacement_id === row.record_id
+      || !nativeDeliveryDigest(row.review_digest) || new Set([row.review_digest, row.base_digest, row.identity_digest]).size !== 3
+      || !validNativeChatMemoryWindow(row.reviewed_at, row.valid_until) || row.allow_local_calendar !== true)) return;
+  return row as unknown as NativeCalendarRescheduleRequest | NativeCalendarRescheduleConfirmRequest;
+}
+
+function nativeCalendarReschedulePair(args: unknown[]): NativeCalendarRescheduleStatusRequest | undefined {
+  if (args.length !== 1) return;
+  const row = exactNativeHistoryObject(args[0], calendarReschedulePairKeys);
+  if (!row || !matchesNativePattern(row.record_id, nativeMemoryID) || !matchesNativePattern(row.replacement_id, nativeMemoryID)
+      || row.record_id === row.replacement_id) return;
+  return row as unknown as NativeCalendarRescheduleStatusRequest;
+}
+
+// 改期形成两个独立记录；不允许替换记录回指被取消旧记录，也不替用户重算身份。
+function nativeCalendarRescheduleRows(value: unknown, nextValue: unknown, q: NativeCalendarRescheduleRequest,
+    replacementID: unknown, reviewedAt: unknown, applied: boolean, validUntil: unknown): { record: NativeCalendarItem; replacement: NativeCalendarItem } | undefined {
+  const record = nativeCalendarItemResult(value), replacement = nativeCalendarItemResult(nextValue);
+  if (!record || !replacement || record.id !== q.record_id || replacement.id !== replacementID
+      || record.identity_digest !== q.identity_digest || !nativeDeliveryDigest(replacement.identity_digest)
+      || replacement.identity_digest === record.identity_digest || !record.displayable || !replacement.displayable || record.text !== replacement.text
+      || nativeCalendarBefore(reviewedAt, record.created_at) || replacement.created_at !== reviewedAt
+      || replacement.state !== "open" || !replacement.can_cancel || replacement.conflicts.includes(record.id)
+      || !nativeCalendarSameTime(replacement.start_at, q.start_at) || !nativeCalendarSameTime(replacement.end_at, q.end_at)
+      || nativeCalendarSameTime(record.start_at, replacement.start_at) && nativeCalendarSameTime(record.end_at, replacement.end_at)) return;
+  if (applied ? record.state !== "cancelled" || nativeCalendarBefore(record.cancelled_at, reviewedAt)
+      || !nativeCalendarBefore(record.cancelled_at, validUntil)
+    : record.state !== "open" || !record.can_cancel || record.conflicts.includes(replacement.id)) return;
+  return { record, replacement };
+}
+
+function nativeCalendarReschedulePreview(value: unknown, q: NativeCalendarRescheduleRequest): NativeCalendarReschedulePreview | undefined {
+  const row = exactNativeHistoryObject(value, ["base_digest", ...calendarReschedulePairKeys, "status", "reviewed_at", "valid_until", "review_digest", "record", "candidate"]);
+  if (!row || row.status !== "reviewable" || row.base_digest !== q.base_digest || row.record_id !== q.record_id
+      || !matchesNativePattern(row.replacement_id, nativeMemoryID) || row.replacement_id === q.record_id
+      || !nativeDeliveryDigest(row.review_digest) || new Set([row.review_digest, q.base_digest, q.identity_digest]).size !== 3
+      || !validNativeChatMemoryWindow(row.reviewed_at, row.valid_until)) return;
+  const pair = nativeCalendarRescheduleRows(row.record, row.candidate, q, row.replacement_id, row.reviewed_at, false, row.valid_until);
+  return pair ? { ...row, record: pair.record, candidate: pair.replacement } as unknown as NativeCalendarReschedulePreview : undefined;
+}
+
+function nativeCalendarRescheduleReceipt(value: unknown, q: NativeCalendarRescheduleConfirmRequest): NativeCalendarRescheduleReceipt | undefined {
+  const keys = ["action", ...calendarReschedulePairKeys, "base_digest", "review_digest", "status"];
+  const unknown = exactNativeHistoryObject(value, keys);
+  const applied = unknown ? undefined : exactNativeHistoryObject(value, [...keys, "new_digest", "record", "replacement"]);
+  const row = unknown ?? applied;
+  if (!row || row.action !== "reschedule" || row.record_id !== q.record_id || row.replacement_id !== q.replacement_id
+      || row.base_digest !== q.base_digest || row.review_digest !== q.review_digest) return;
+  if (unknown) return row.status === "unconfirmed" ? row as unknown as NativeCalendarRescheduleReceipt : undefined;
+  if (row.status !== "applied" || !nativeDeliveryDigest(row.new_digest)
+      || new Set([row.new_digest, q.base_digest, q.review_digest, q.identity_digest]).size !== 4) return;
+  const pair = nativeCalendarRescheduleRows(row.record, row.replacement, q, q.replacement_id, q.reviewed_at, true, q.valid_until);
+  return pair ? { ...row, ...pair } as unknown as NativeCalendarRescheduleReceipt : undefined;
+}
+
+function nativeCalendarRescheduleStatus(value: unknown, q: NativeCalendarRescheduleStatusRequest): NativeCalendarRescheduleStatusView | undefined {
+  const keys = [...calendarReschedulePairKeys, "status"];
+  const unknown = exactNativeHistoryObject(value, keys);
+  if (unknown) return unknown.status === "unconfirmed" && unknown.record_id === q.record_id && unknown.replacement_id === q.replacement_id
+    ? unknown as unknown as NativeCalendarRescheduleStatusView : undefined;
+  if (typeof value !== "object" || value === null) return;
+  const hasRecord = Object.prototype.hasOwnProperty.call(value, "record");
+  const hasReplacement = Object.prototype.hasOwnProperty.call(value, "replacement");
+  const row = exactNativeHistoryObject(value, [...keys, "base_digest", ...(hasRecord ? ["record"] : []), ...(hasReplacement ? ["replacement"] : [])]);
+  if (!row || row.status !== "checked" || row.record_id !== q.record_id || row.replacement_id !== q.replacement_id
+      || !nativeDeliveryDigest(row.base_digest)) return;
+  const record = hasRecord ? nativeCalendarItemResult(row.record) : undefined;
+  const replacement = hasReplacement ? nativeCalendarItemResult(row.replacement) : undefined;
+  if ((hasRecord && (!record || record.id !== q.record_id || !nativeDeliveryDigest(record.identity_digest)))
+      || (hasReplacement && (!replacement || replacement.id !== q.replacement_id || !nativeDeliveryDigest(replacement.identity_digest)))) return;
+  // 两项只是同一快照的一般记录；若两项恰好冲突，双方记录也必须与当前半开区间一致。
+  const overlap = !!record && !!replacement && record.state === "open" && replacement.state === "open"
+    && nativeCalendarBefore(record.start_at, replacement.end_at) && nativeCalendarBefore(replacement.start_at, record.end_at);
+  if ((record && record.conflicts.includes(q.replacement_id) !== overlap)
+      || (replacement && replacement.conflicts.includes(q.record_id) !== overlap)) return;
+  return { ...row, ...(record ? { record } : {}), ...(replacement ? { replacement } : {}) } as unknown as NativeCalendarRescheduleStatusView;
+}
+
 const impl: DesktopBindings = new Proxy({} as DesktopBindings, {
   get(_target, prop: string) {
     if ((assistantSetupMethods as readonly string[]).includes(prop)) {
@@ -2490,6 +2590,41 @@ const impl: DesktopBindings = new Proxy({} as DesktopBindings, {
         }
         const result = nativeAssistantSetupPreview(await raw.PreviewAssistantUserSetupNative(request), request);
         if (!available() || !result) return reject("本机配置预览无法核对");
+        return result;
+      };
+    }
+    if ((calendarRescheduleMethods as readonly string[]).includes(prop)) {
+      return async (...args: unknown[]) => {
+        const reject = (detail: string): never => { throw new BridgeUnavailableError(prop, detail); };
+        const available = () => nativeBindingsAvailable(...calendarRescheduleMethods, "ListPersonalCalendarNative");
+        if (!available()) return reject("仅真实原生桌面可核对明确原日程改期");
+        const raw = RawAPI as unknown as DesktopBindings;
+        if (prop === "NativePersonalCalendarRescheduleAvailable") {
+          if (args.length !== 0) return reject("可用性探测不接收参数");
+          const capability = await raw.NativePersonalCalendarRescheduleAvailable();
+          if (!available() || typeof capability !== "boolean") return reject("本机日程改期能力无法确认");
+          return capability;
+        }
+        if (prop === "ReadPersonalCalendarRescheduleStatusNative") {
+          const q = nativeCalendarReschedulePair(args);
+          if (!q) return reject("原日程及替换编号不合法");
+          if (await raw.NativePersonalCalendarRescheduleAvailable() !== true || !available()) return reject("当前宿主不支持日程改期核对");
+          const result = nativeCalendarRescheduleStatus(await raw.ReadPersonalCalendarRescheduleStatusNative(q), q);
+          if (!available() || !result) return reject("同一快照中的原日程和替换记录无法核对");
+          return result;
+        }
+        const confirm = prop === "ConfirmPersonalCalendarRescheduleNative";
+        const request = nativeCalendarRescheduleRequest(args, confirm);
+        if (!request) return reject("原日程、时间或改期授权不合法");
+        if (await raw.NativePersonalCalendarRescheduleAvailable() !== true || !available()) return reject("当前宿主不支持本机日程改期");
+        if (confirm) {
+          const q = request as NativeCalendarRescheduleConfirmRequest;
+          const result = nativeCalendarRescheduleReceipt(await raw.ConfirmPersonalCalendarRescheduleNative(q), q);
+          if (!available() || !result) return reject("原日程改期回执无法核对");
+          return result;
+        }
+        const result = nativeCalendarReschedulePreview(await raw.PreviewPersonalCalendarRescheduleNative(request), request);
+        if (!available() || !result) return reject("原日程改期预览无法核对");
         return result;
       };
     }

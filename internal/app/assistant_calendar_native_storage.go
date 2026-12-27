@@ -148,16 +148,101 @@ func nativeCalendarStorageTransition(f personalFile, action string, r PersonalRe
 	return nil, PersonalRecord{}, ErrTaskConflict
 }
 
-func applyNativeCalendarChange(ctx context.Context, state string, seed personalFile, base, action string, record PersonalRecord, reviewed, validUntil time.Time, clock func() time.Time, verify func(time.Time) error) (out personalFile, changed PersonalRecord, newDigest string, err error) {
+// A reschedule is one local record replacement *operation*, not a mutation of
+// the old record's original identity. Only the old actual ClosedAt changes;
+// the separately preallocated new row carries the original visible title.
+func nativeCalendarReschedulePairValid(old, replacement PersonalRecord) bool {
+	return nativeCalendarStorageOpen(old) && nativeCalendarStorageOpen(replacement) &&
+		old.ID != replacement.ID && old.Text == replacement.Text && nativeSourceText(old.Text, 1024) &&
+		replacement.Created.Location() == time.UTC && replacement.At.Location() == time.UTC &&
+		replacement.Until.Location() == time.UTC && !replacement.Created.Before(old.Created) &&
+		(!old.At.Equal(*replacement.At) || !old.Until.Equal(*replacement.Until))
+}
+
+// The ordinary cancel and add transitions operate only on a local slice,
+// with zero storage writes. The closed old row is ignored by duplicate and
+// overlap calculations for the replacement; all prior history is retained.
+func nativeCalendarRescheduleTransition(f personalFile, old, replacement PersonalRecord, now time.Time) ([]PersonalRecord, PersonalRecord, PersonalRecord, error) {
+	fail := func(e error) ([]PersonalRecord, PersonalRecord, PersonalRecord, error) {
+		return nil, PersonalRecord{}, PersonalRecord{}, e
+	}
+	if !nativeCalendarReschedulePairValid(old, replacement) || replacement.Created.After(now) || len(f.Records) >= personal.MaxRecords {
+		return fail(ErrTaskConflict)
+	}
+	rows, closed, e := nativeCalendarStorageTransition(f, "cancel", old, now)
+	if e != nil {
+		return fail(e)
+	}
+	working := f
+	working.Records = rows
+	rows, saved, e := nativeCalendarStorageTransition(working, "add", replacement, now)
+	if e != nil {
+		return fail(e)
+	}
+	return rows, closed, saved, nil
+}
+
+var errNativeCalendarRescheduleUnconfirmed = errors.New("local calendar reschedule publication unconfirmed")
+
+func applyNativeCalendarChange(ctx context.Context, state string, seed personalFile, base, action string, record PersonalRecord, reviewed, validUntil time.Time, clock func() time.Time, verify func(time.Time) error) (personalFile, PersonalRecord, string, error) {
+	return applyNativeCalendarChangeWithReplacement(ctx, state, seed, base, action, record, nil, reviewed, validUntil, clock, verify)
+}
+
+func applyNativeCalendarReschedule(ctx context.Context, state, expectedBase string, old, replacement PersonalRecord, reviewed, validUntil time.Time, clock func() time.Time, verify func(time.Time) error) (personalFile, PersonalRecord, PersonalRecord, string, error) {
+	fail := func(e error) (personalFile, PersonalRecord, PersonalRecord, string, error) {
+		return personalFile{}, PersonalRecord{}, PersonalRecord{}, "", e
+	}
+	if ctx == nil {
+		return fail(ErrTaskConflict)
+	}
+	seed, e := nativeCalendarSeed(state)
+	if e != nil {
+		return fail(e)
+	}
+	f, closed, base, e := applyNativeCalendarChangeWithReplacement(ctx, state, seed, expectedBase, "reschedule", old, &replacement, reviewed, validUntil, clock, verify)
+	if e != nil {
+		return fail(e)
+	}
+	saved, ok := nativeFindMemory(f, replacement.ID)
+	prior, priorOK := nativeFindMemory(f, old.ID)
+	expected := old
+	expected.Closed = closed.Closed
+	if !ok || !priorOK || closed.Closed == nil || !reflect.DeepEqual(expected, closed) ||
+		!reflect.DeepEqual(prior, closed) || !reflect.DeepEqual(saved, replacement) || base == expectedBase {
+		return fail(errNativeCalendarRescheduleUnconfirmed)
+	}
+	return f, closed, saved, base, nil
+}
+
+func applyNativeCalendarChangeWithReplacement(ctx context.Context, state string, seed personalFile, base, action string, record PersonalRecord, replacement *PersonalRecord, reviewed, validUntil time.Time, clock func() time.Time, verify func(time.Time) error) (out personalFile, changed PersonalRecord, newDigest string, err error) {
 	fail := func(e error) (personalFile, PersonalRecord, string, error) {
 		return personalFile{}, PersonalRecord{}, "", e
 	}
-	if clock == nil || verify == nil || !nativeCalendarValidSeed(state, seed) || !contract.ValidEvidenceDigest(base) {
+	if clock == nil || verify == nil || !nativeCalendarValidSeed(state, seed) || !contract.ValidEvidenceDigest(base) ||
+		(action == "reschedule") != (replacement != nil) {
 		return fail(ErrTaskConflict)
 	}
+	attempted := false
+	defer func() {
+		if attempted && action == "reschedule" && err != nil {
+			err = errors.Join(errNativeCalendarRescheduleUnconfirmed, err)
+		}
+	}()
 	initialNow := clock().UTC()
 	timely := func(now time.Time) bool {
+		if replacement != nil {
+			return nativeCalendarReschedulePairValid(record, *replacement) &&
+				nativeCalendarStorageTimely("cancel", record, reviewed, validUntil, now) &&
+				nativeCalendarStorageTimely("add", *replacement, reviewed, validUntil, now)
+		}
 		return nativeCalendarStorageTimely(action, record, reviewed, validUntil, now)
+	}
+	transition := func(f personalFile, now time.Time) ([]PersonalRecord, PersonalRecord, error) {
+		if replacement != nil {
+			rows, closed, _, e := nativeCalendarRescheduleTransition(f, record, *replacement, now)
+			return rows, closed, e
+		}
+		return nativeCalendarStorageTransition(f, action, record, now)
 	}
 	if !timely(initialNow) {
 		return fail(ErrTaskConflict)
@@ -185,7 +270,7 @@ func applyNativeCalendarChange(ctx context.Context, state string, seed personalF
 	if e != nil || prior != base {
 		return fail(ErrTaskConflict)
 	}
-	if _, _, e = nativeCalendarStorageTransition(pre, action, record, initialNow); e != nil {
+	if _, _, e = transition(pre, initialNow); e != nil {
 		return fail(e)
 	}
 	canonical, e := canonicalNativePersonalRoot(path)
@@ -260,13 +345,14 @@ func applyNativeCalendarChange(ctx context.Context, state string, seed personalF
 		return fail(ErrTaskConflict)
 	}
 	next := pinned.file
-	next.Records, changed, e = nativeCalendarStorageTransition(pinned.file, action, record, now)
+	next.Records, changed, e = transition(pinned.file, now)
 	if e != nil {
 		return fail(e)
 	}
 	// Exact shape and preservation of every original record, including
-	// previously cancelled events. A native write changes only one record
-	// and the opaque partition revision/digest, never other metadata.
+	// previously cancelled events. Ordinary changes still affect only one
+	// record. Reschedule changes ClosedAt on exactly one original and
+	// appends exactly one reviewed replacement, in a single partition write.
 	switch action {
 	case "add":
 		if len(next.Records) != len(pinned.file.Records)+1 || !reflect.DeepEqual(next.Records[len(next.Records)-1], record) || !reflect.DeepEqual(changed, record) {
@@ -281,6 +367,22 @@ func applyNativeCalendarChange(ctx context.Context, state string, seed personalF
 		expected := record
 		expected.Closed = &now
 		if len(next.Records) != len(pinned.file.Records) || !reflect.DeepEqual(changed, expected) {
+			return fail(ErrStateCorrupt)
+		}
+		for i, old := range pinned.file.Records {
+			want := old
+			if old.ID == record.ID {
+				want = expected
+			}
+			if !reflect.DeepEqual(want, next.Records[i]) {
+				return fail(ErrStateCorrupt)
+			}
+		}
+	case "reschedule":
+		expected := record
+		expected.Closed = &now
+		if replacement == nil || len(next.Records) != len(pinned.file.Records)+1 ||
+			!reflect.DeepEqual(changed, expected) || !reflect.DeepEqual(next.Records[len(next.Records)-1], *replacement) {
 			return fail(ErrStateCorrupt)
 		}
 		for i, old := range pinned.file.Records {
@@ -320,6 +422,7 @@ func applyNativeCalendarChange(ctx context.Context, state string, seed personalF
 	if at2 := clock().UTC(); at2.Before(at) || !timely(at2) || ctx.Err() != nil {
 		return fail(ErrTaskConflict)
 	}
+	attempted = true
 	if e = writeAssistantData(root, seed.name(), raw); e != nil {
 		return fail(e)
 	}
@@ -338,6 +441,12 @@ func applyNativeCalendarChange(ctx context.Context, state string, seed personalF
 	actual, ok := nativeFindMemory(cold.file, changed.ID)
 	if !ok || !reflect.DeepEqual(actual, changed) {
 		return fail(ErrStateCorrupt)
+	}
+	if replacement != nil {
+		saved, ok := nativeFindMemory(cold.file, replacement.ID)
+		if !ok || !reflect.DeepEqual(saved, *replacement) {
+			return fail(ErrStateCorrupt)
+		}
 	}
 	return cold.file, actual, cold.baseDigest, nil
 }
