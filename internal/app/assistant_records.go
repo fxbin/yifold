@@ -85,6 +85,11 @@ func (f *personalFile) read(root *os.Root) error {
 	if err != nil {
 		return err
 	}
+	return f.decode(raw)
+}
+
+// decode 让普通与原生 pinned 读取共用同一份规范编码与记录验证合同。
+func (f *personalFile) decode(raw []byte) error {
 	var saved personalFile
 	if len(raw) > personalFileLimit || json.Unmarshal(raw, &saved) != nil || saved.Version != personalFormat || saved.Agent != f.Agent || saved.Category != f.Category || len(saved.Records) > personal.MaxRecords || saved.Records == nil {
 		return ErrStateCorrupt
@@ -116,19 +121,28 @@ func (f *personalFile) read(root *os.Root) error {
 
 // write 在同一私有目录创建临时文件，同步并原子替换目标。
 func (f personalFile) write(root *os.Root) error {
+	data, err := f.prepareWrite()
+	if err != nil {
+		return err
+	}
+	return writeAssistantData(root, f.name(), data)
+}
+
+// prepareWrite 冻结新修订及完整摘要，让原生写者可核验刚发布的确切文件。
+func (f *personalFile) prepareWrite() ([]byte, error) {
 	if f.Category == contract.CapabilityMemory {
 		f.Revision = domain.NewID("revision")
 	}
 	digest, err := f.fingerprint()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	f.Digest = digest
 	data, err := json.Marshal(f)
 	if err != nil || len(data) > personalFileLimit {
-		return errors.New("个人资料超过存储上限")
+		return nil, errors.New("个人资料超过存储上限")
 	}
-	return writeAssistantData(root, f.name(), data)
+	return data, nil
 }
 
 // All 仅供用户显式检查和删除。已关闭或过期的记录不得直接交给模型。

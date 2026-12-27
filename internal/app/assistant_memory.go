@@ -273,56 +273,78 @@ func (s PersonalScope) reviewMemory(ctx context.Context, e PersonalEntry, id, co
 	}
 	var review MemoryReview
 	err = withAssistantState(s.StateDir, f.name(), confirm != "", func(root *os.Root) error {
-		if err := f.read(root); err != nil {
-			return err
-		}
-		now := time.Now().UTC()
-		rows := f.Records
 		var err error
-		review, err = prepareMemory(rows, e, id, now)
-		if err != nil {
-			return err
-		}
-		ttl := review.TTL
-		if old := review.Previous; old != nil {
-			ttl = old.Expires.Sub(now)
-			rows, _, err = personal.Close(rows, old.ID, true, now)
-			if err != nil {
-				return err
-			}
-		}
-		next, r, err := personal.Add(rows, s.Category, review.Entry, ttl, now)
-		if err != nil {
-			return err
-		}
-		if old := review.Previous; old != nil {
-			next[len(next)-1].Replaces = old.ID
-		}
-		// 文件摘要绑定整个分区版本，撤回后重新变空也不能重放旧确认。
-		review.Digest, err = canonicaljson.Fingerprint("yifold-memory-review-v1-"+f.Agent+"-"+f.Digest, review)
-		if err != nil || confirm == "" {
-			return err
-		}
-		if confirm != review.Digest {
-			return errors.New("候选或资料已变化，请重新核对")
-		}
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		before := f.Records
-		f.Records = next
-		f.markRemoved(before)
-		if e.Kind == "preference" || e.Kind == "intent" || e.Kind == "constraint" {
-			f.markReviewed(turnKey(e.Source))
-		}
-		if err := f.write(root); err != nil {
-			return err
-		}
-		review.RecordID = r.ID
-		return nil
+		review, err = s.reviewMemoryInRoot(ctx, root, &f, e, id, confirm, nil)
+		return err
 	})
 	if err != nil {
 		return MemoryReview{}, err
 	}
+	return review, nil
+}
+
+// reviewMemoryInRoot 复用原预览与确认算法；写调用方须持相同个人资料锁。
+// 专属复盘可在写之前仍持工作区锁重新核验准确的任务修订。
+func (s PersonalScope) reviewMemoryInRoot(ctx context.Context, root *os.Root, f *personalFile, e PersonalEntry, id, confirm string, check func(MemoryReview) error) (MemoryReview, error) {
+	if s.Category != contract.CapabilityMemory || hasMemoryControl(e) {
+		return MemoryReview{}, errors.New("请使用不含控制字符的记忆文字")
+	}
+	if err := f.read(root); err != nil {
+		return MemoryReview{}, err
+	}
+	now := time.Now().UTC()
+	rows := f.Records
+	review, err := prepareMemory(rows, e, id, now)
+	if err != nil {
+		return MemoryReview{}, err
+	}
+	ttl := review.TTL
+	if old := review.Previous; old != nil {
+		ttl = old.Expires.Sub(now)
+		rows, _, err = personal.Close(rows, old.ID, true, now)
+		if err != nil {
+			return MemoryReview{}, err
+		}
+	}
+	next, r, err := personal.Add(rows, s.Category, review.Entry, ttl, now)
+	if err != nil {
+		return MemoryReview{}, err
+	}
+	if old := review.Previous; old != nil {
+		next[len(next)-1].Replaces = old.ID
+	}
+	// 文件摘要绑定整个分区版本，撤回后重新变空也不能重放旧确认。
+	review.Digest, err = canonicaljson.Fingerprint("yifold-memory-review-v1-"+f.Agent+"-"+f.Digest, review)
+	if err != nil || confirm == "" {
+		return review, err
+	}
+	if confirm != review.Digest {
+		return MemoryReview{}, errors.New("候选或资料已变化，请重新核对")
+	}
+	if err := ctx.Err(); err != nil {
+		return MemoryReview{}, err
+	}
+	if check != nil {
+		if err := check(review); err != nil {
+			return MemoryReview{}, err
+		}
+		end := time.Now().UTC()
+		if end.Before(now) || review.Previous != nil && !end.Before(*review.Previous.Expires) {
+			return MemoryReview{}, errors.New("核对期间原记忆已失效")
+		}
+		if err = ctx.Err(); err != nil {
+			return MemoryReview{}, err
+		}
+	}
+	before := f.Records
+	f.Records = next
+	f.markRemoved(before)
+	if e.Kind == "preference" || e.Kind == "intent" || e.Kind == "constraint" {
+		f.markReviewed(turnKey(e.Source))
+	}
+	if err := f.write(root); err != nil {
+		return MemoryReview{}, err
+	}
+	review.RecordID = r.ID
 	return review, nil
 }

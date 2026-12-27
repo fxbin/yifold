@@ -27,16 +27,25 @@ func readAssistantData(root *os.Root, name string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if !info.Mode().IsRegular() || info.Size() > personalFileLimit || (runtime.GOOS != "windows" && info.Mode().Perm()&0077 != 0) {
+	return readAssistantDataPinned(root, name, info)
+}
+
+// readAssistantDataPinned 只读取已观察到的文件身份。
+func readAssistantDataPinned(root *os.Root, name string, info os.FileInfo) ([]byte, error) {
+	if !validAssistantReadInfo(info) {
 		return nil, ErrStateCorrupt
 	}
-	file, err := root.Open(name)
+	file, err := openAssistantData(root, name)
+	if errors.Is(err, os.ErrNotExist) {
+		// 只有最初 Lstat 缺失可表示未建立资料；竞态消失不能当空库。
+		return nil, ErrStateCorrupt
+	}
 	if err != nil {
 		return nil, err
 	}
 	defer file.Close()
 	opened, err := file.Stat()
-	if err != nil || !os.SameFile(info, opened) {
+	if err != nil || !validAssistantReadInfo(opened) || !os.SameFile(info, opened) {
 		return nil, ErrStateCorrupt
 	}
 	raw, err := io.ReadAll(io.LimitReader(file, personalFileLimit+1))
@@ -47,6 +56,11 @@ func readAssistantData(root *os.Root, name string) ([]byte, error) {
 		return nil, ErrStateCorrupt
 	}
 	return raw, nil
+}
+
+func validAssistantReadInfo(info os.FileInfo) bool {
+	return info != nil && info.Mode().IsRegular() && info.Size() >= 0 && info.Size() <= personalFileLimit &&
+		(runtime.GOOS == "windows" || info.Mode().Perm()&0077 == 0)
 }
 
 // writeAssistantData 只替换同根普通文件，禁止覆盖链接。
