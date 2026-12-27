@@ -82,6 +82,8 @@ Usage:
   yifold skills review-source <absolute-directory> [--json]
   yifold skills install <local-directory> [--workspace <path>] [--scope workspace|user] [--json]
   yifold skills install-reviewed <absolute-directory> --expect-package-digest <sha256> --workspace <absolute-directory> [--json]
+  yifold skills enable-reviewed <name> --expect-package-digest <sha256> --workspace <absolute-directory> [--json]
+  yifold skills status-reviewed <name> --workspace <absolute-directory> [--json]
   yifold skills remove|enable|disable <name> [--workspace <path>] [--scope workspace|user] [--json]
   yifold template list [--root <path>] [--json]
   yifold template show <name> [--root <path>] [--json]

@@ -32,13 +32,13 @@ func (store SkillStore) WithReviewedWorkspaceRoot(workspace string, identity os.
 }
 
 // openReviewedChild 只在固定父根创建明确直属目录，不使用跟随祖先链接的 MkdirAll。
-func openReviewedChild(parent *os.Root, name string, verifyParent func() bool) (*os.Root, os.FileInfo, error) {
+func openReviewedChild(parent *os.Root, name string, verifyParent func() bool, create bool) (*os.Root, os.FileInfo, error) {
 	invalid := errors.New("reviewed skill workspace directory changed or unavailable")
 	if !verifyParent() {
 		return nil, nil, invalid
 	}
 	info, err := parent.Lstat(name)
-	if errors.Is(err, fs.ErrNotExist) {
+	if create && errors.Is(err, fs.ErrNotExist) {
 		if err := parent.Mkdir(name, 0700); err != nil && !errors.Is(err, fs.ErrExist) {
 			return nil, nil, invalid
 		}
@@ -70,6 +70,15 @@ func reviewedChildCurrent(parent *os.Root, name string, child *os.Root, identity
 // openReviewedWorkspace 先固定原工作区和两个直属目录，随后仅在原根内建立空旧锁文件。
 // 原有锁接纳端口必须以无创建/不跟踪链接方式验证并持有同一个实际 inode。
 func (store SkillStore) openReviewedWorkspace() (*os.Root, func() bool, func() error, error) {
+	return store.openReviewedWorkspaceMode(true)
+}
+
+// openReviewedWorkspaceExisting 不创建工作区目录或锁，只接纳已存在的同一原锁。
+func (store SkillStore) openReviewedWorkspaceExisting() (*os.Root, func() bool, func() error, error) {
+	return store.openReviewedWorkspaceMode(false)
+}
+
+func (store SkillStore) openReviewedWorkspaceMode(create bool) (*os.Root, func() bool, func() error, error) {
 	a := store.reviewedAnchor
 	invalid := errors.New("reviewed skill store root or lock changed")
 	if a == nil || store.openPackage == nil || a.acquire == nil || store.Root != filepath.Join(a.path, ".agent", "skills") {
@@ -80,7 +89,7 @@ func (store SkillStore) openReviewedWorkspace() (*os.Root, func() bool, func() e
 		return nil, nil, nil, invalid
 	}
 	verifyWorkspace := func() bool { return reviewedSkillRootCurrent(workspace, a.path, a.identity) }
-	agent, agentInfo, err := openReviewedChild(workspace, ".agent", verifyWorkspace)
+	agent, agentInfo, err := openReviewedChild(workspace, ".agent", verifyWorkspace, create)
 	if err != nil {
 		_ = workspace.Close()
 		return nil, nil, nil, err
@@ -88,7 +97,7 @@ func (store SkillStore) openReviewedWorkspace() (*os.Root, func() bool, func() e
 	verifyAgent := func() bool {
 		return verifyWorkspace() && reviewedChildCurrent(workspace, ".agent", agent, agentInfo)
 	}
-	root, rootInfo, err := openReviewedChild(agent, "skills", verifyAgent)
+	root, rootInfo, err := openReviewedChild(agent, "skills", verifyAgent, create)
 	if err != nil {
 		_ = agent.Close()
 		_ = workspace.Close()
@@ -105,7 +114,7 @@ func (store SkillStore) openReviewedWorkspace() (*os.Root, func() bool, func() e
 	}
 	const lockName = ".yifold-skills.lock"
 	info, err := root.Lstat(lockName)
-	if errors.Is(err, fs.ErrNotExist) {
+	if create && errors.Is(err, fs.ErrNotExist) {
 		file, createErr := root.OpenFile(lockName, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 		if createErr == nil {
 			if err := errors.Join(file.Sync(), file.Close(), syncSkillStore(root)); err != nil {

@@ -10,12 +10,13 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/fxbin/yifold/internal/app"
 	"github.com/fxbin/yifold/internal/config"
 	"github.com/fxbin/yifold/internal/contract"
 )
 
 type reviewedSkillCLIArgs struct {
-	source    string
+	target    string
 	workspace string
 	digest    string
 	json      bool
@@ -28,8 +29,11 @@ type reviewedSkillCLIReport struct {
 	PackageBytes  int64  `json:"package_bytes"`
 }
 
-// reviewedSkillArgs 使用两条新命令各自的精确参数集；拒绝重复旗标、隐式工作区和旧作用域覆盖。
-func reviewedSkillArgs(args []string, install bool) (reviewedSkillCLIArgs, bool) {
+// reviewedSkillArgs 使用各命令独立的精确参数集；拒绝重复旗标、隐式工作区和旧作用域覆盖。
+func reviewedSkillArgs(args []string, action string) (reviewedSkillCLIArgs, bool) {
+	workspaceRequired := action != "review-source"
+	digestRequired := action == "install-reviewed" || action == "enable-reviewed"
+	nameTarget := action == "status-reviewed" || action == "enable-reviewed"
 	var result reviewedSkillCLIArgs
 	for index := 0; index < len(args); index++ {
 		switch args[index] {
@@ -39,7 +43,8 @@ func reviewedSkillArgs(args []string, install bool) (reviewedSkillCLIArgs, bool)
 			}
 			result.json = true
 		case "--workspace", "--expect-package-digest":
-			if !install || index+1 >= len(args) {
+			if (args[index] == "--workspace" && !workspaceRequired) ||
+				(args[index] == "--expect-package-digest" && !digestRequired) || index+1 >= len(args) {
 				return reviewedSkillCLIArgs{}, false
 			}
 			flag, value := args[index], args[index+1]
@@ -60,14 +65,16 @@ func reviewedSkillArgs(args []string, install bool) (reviewedSkillCLIArgs, bool)
 				result.digest = value
 			}
 		default:
-			if strings.HasPrefix(args[index], "-") || result.source != "" || args[index] == "" {
+			if strings.HasPrefix(args[index], "-") || result.target != "" || args[index] == "" {
 				return reviewedSkillCLIArgs{}, false
 			}
-			result.source = args[index]
+			result.target = args[index]
 		}
 	}
-	if !reviewedSkillAbsolutePath(result.source) ||
-		install && (!reviewedSkillAbsolutePath(result.workspace) || !contract.ValidEvidenceDigest(result.digest)) {
+	if (nameTarget && !app.ValidReviewedWorkspaceSkillName(result.target)) ||
+		(!nameTarget && !reviewedSkillAbsolutePath(result.target)) ||
+		(workspaceRequired && !reviewedSkillAbsolutePath(result.workspace)) ||
+		(digestRequired && !contract.ValidEvidenceDigest(result.digest)) {
 		return reviewedSkillCLIArgs{}, false
 	}
 	return result, true
@@ -89,16 +96,20 @@ func reviewedSkillDirectory(path string) bool {
 }
 
 func (command Command) reviewedSkillCommand(ctx context.Context, action string, args []string) int {
-	install := action == "install-reviewed"
 	usage := "Usage: yifold skills review-source <absolute-directory> [--json]"
-	if install {
+	switch action {
+	case "install-reviewed":
 		usage = "Usage: yifold skills install-reviewed <absolute-directory> --expect-package-digest <sha256> --workspace <absolute-directory> [--json]"
+	case "enable-reviewed":
+		usage = "Usage: yifold skills enable-reviewed <name> --expect-package-digest <sha256> --workspace <absolute-directory> [--json]"
+	case "status-reviewed":
+		usage = "Usage: yifold skills status-reviewed <name> --workspace <absolute-directory> [--json]"
 	}
 	if len(args) == 1 && (args[0] == "--help" || args[0] == "-h") {
 		fmt.Fprintln(command.Stdout, usage)
 		return ExitOK
 	}
-	parsed, valid := reviewedSkillArgs(args, install)
+	parsed, valid := reviewedSkillArgs(args, action)
 	if !valid {
 		fmt.Fprintln(command.Stderr, usage)
 		return ExitUsage
@@ -106,14 +117,14 @@ func (command Command) reviewedSkillCommand(ctx context.Context, action string, 
 	if ctx.Err() != nil {
 		return ExitCancelled
 	}
-	if !reviewedSkillDirectory(parsed.source) {
+	if (action == "review-source" || action == "install-reviewed") && !reviewedSkillDirectory(parsed.target) {
 		fmt.Fprintln(command.Stderr, "reviewed skill source directory is unavailable or not canonical")
 		return ExitFailed
 	}
-	if !install {
-		report, err := command.Service.ReviewSkillSourcePackage(ctx, parsed.source)
+	if action == "review-source" {
+		report, err := command.Service.ReviewSkillSourcePackage(ctx, parsed.target)
 		if err != nil {
-			return command.reviewedSkillFailure(ctx, false, err)
+			return command.reviewedSkillFailure(ctx, action, err)
 		}
 		result := reviewedSkillCLIReport{Name: report.Name, PackageDigest: report.PackageDigest, PackageFiles: report.PackageFiles, PackageBytes: report.PackageBytes}
 		if parsed.json {
@@ -128,38 +139,80 @@ func (command Command) reviewedSkillCommand(ctx context.Context, action string, 
 		fmt.Fprintln(command.Stderr, "reviewed skill workspace is unavailable or not canonical")
 		return ExitFailed
 	}
+	// 原包冷读不需要配置、模型或其他技能发现根。
+	if action == "status-reviewed" {
+		state, err := command.Service.ReadReviewedWorkspaceSkill(ctx, parsed.workspace, parsed.target)
+		if err != nil {
+			return command.reviewedSkillFailure(ctx, action, err)
+		}
+		result := struct {
+			Action string `json:"action"`
+			Scope  string `json:"scope"`
+			Status string `json:"status"`
+			reviewedSkillCLIReport
+			Disabled bool `json:"disabled"`
+		}{
+			Action: action, Scope: "workspace", Status: "found",
+			reviewedSkillCLIReport: reviewedSkillCLIReport{Name: state.Name, PackageDigest: state.PackageDigest, PackageFiles: state.PackageFiles, PackageBytes: state.PackageBytes},
+			Disabled:               !state.Enabled,
+		}
+		if parsed.json {
+			return command.writeJSONOutput("skills status-reviewed", result)
+		}
+		fmt.Fprintf(command.Stdout, "Reviewed workspace skill: %s (%d files, %d bytes) %s disabled=%t\n", result.Name, result.PackageFiles, result.PackageBytes, result.PackageDigest, result.Disabled)
+		return ExitOK
+	}
 	cfg, err := command.loadConfig(parsed.workspace, "", config.Overrides{})
 	if err != nil {
-		fmt.Fprintln(command.Stderr, "reviewed skill installation requires an available coding configuration with skills enabled")
+		fmt.Fprintln(command.Stderr, "reviewed skill change requires an available coding configuration with skills enabled")
 		return ExitFailed
 	}
-	report, err := command.Service.InstallReviewedWorkspaceSkill(ctx, parsed.workspace, cfg, parsed.source, parsed.digest)
-	if err != nil {
-		return command.reviewedSkillFailure(ctx, true, err)
+	var result reviewedSkillCLIReport
+	install := action == "install-reviewed"
+	if install {
+		report, err := command.Service.InstallReviewedWorkspaceSkill(ctx, parsed.workspace, cfg, parsed.target, parsed.digest)
+		if err != nil {
+			return command.reviewedSkillFailure(ctx, action, err)
+		}
+		result = reviewedSkillCLIReport{Name: report.Name, PackageDigest: report.PackageDigest, PackageFiles: report.PackageFiles, PackageBytes: report.PackageBytes}
+	} else {
+		report, err := command.Service.EnableReviewedWorkspaceSkill(ctx, parsed.workspace, cfg, parsed.target, parsed.digest)
+		if err != nil {
+			return command.reviewedSkillFailure(ctx, action, err)
+		}
+		result = reviewedSkillCLIReport{Name: report.Name, PackageDigest: report.PackageDigest, PackageFiles: report.PackageFiles, PackageBytes: report.PackageBytes}
 	}
-	result := struct {
+	receipt := struct {
 		Action string `json:"action"`
 		Scope  string `json:"scope"`
 		reviewedSkillCLIReport
 		Disabled bool `json:"disabled"`
 		Success  bool `json:"success"`
 	}{
-		Action: "install-reviewed", Scope: "workspace",
-		reviewedSkillCLIReport: reviewedSkillCLIReport{Name: report.Name, PackageDigest: report.PackageDigest, PackageFiles: report.PackageFiles, PackageBytes: report.PackageBytes},
-		Disabled:               true, Success: true,
+		Action: action, Scope: "workspace", reviewedSkillCLIReport: result,
+		Disabled: install, Success: true,
 	}
 	if parsed.json {
-		return command.writeJSONOutput("skills install-reviewed", result)
+		return command.writeJSONOutput("skills "+action, receipt)
 	}
-	fmt.Fprintf(command.Stdout, "Installed disabled workspace skill: %s (%d files, %d bytes) %s\n", result.Name, result.PackageFiles, result.PackageBytes, result.PackageDigest)
+	if install {
+		fmt.Fprintf(command.Stdout, "Installed disabled workspace skill: %s (%d files, %d bytes) %s\n", result.Name, result.PackageFiles, result.PackageBytes, result.PackageDigest)
+	} else {
+		fmt.Fprintf(command.Stdout, "Enabled reviewed workspace skill: %s (%d files, %d bytes) %s\n", result.Name, result.PackageFiles, result.PackageBytes, result.PackageDigest)
+	}
 	return ExitOK
 }
 
-// 安装异常可能发生在发布之后；不回显底层路径或声明写入必然没有发生。
-func (command Command) reviewedSkillFailure(ctx context.Context, install bool, err error) int {
-	if install {
+// 变更异常可能发生在实际修改之后；不回显底层路径或声明写入必然没有发生。
+func (command Command) reviewedSkillFailure(ctx context.Context, action string, err error) int {
+	switch action {
+	case "install-reviewed":
 		fmt.Fprintln(command.Stderr, "reviewed skill installation not confirmed; inspect the original workspace skill and package digest before any further action; do not retry blindly")
-	} else {
+	case "enable-reviewed":
+		fmt.Fprintln(command.Stderr, "reviewed skill enable not confirmed; use status-reviewed to inspect the original workspace skill and package digest before any further action; do not retry blindly")
+	case "status-reviewed":
+		fmt.Fprintln(command.Stderr, "reviewed workspace skill status not confirmed")
+	default:
 		fmt.Fprintln(command.Stderr, "skill source review failed")
 	}
 	if ctx.Err() != nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {

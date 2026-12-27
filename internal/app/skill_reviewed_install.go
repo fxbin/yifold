@@ -73,6 +73,12 @@ type reviewedSkillRootObservation struct {
 }
 
 func observeReviewedSkillRoot(path, name string) (reviewedSkillRootObservation, error) {
+	return observeReviewedSkillRootSelection(path, name, nil)
+}
+
+// observeReviewedSkillRootSelection 只有启用操作对原目标根允许已固定实体包；
+// 普通安装和所有其他发现根仍将同名项视为冲突。
+func observeReviewedSkillRootSelection(path, name string, allowed os.FileInfo) (reviewedSkillRootObservation, error) {
 	if !filepath.IsAbs(path) || filepath.Clean(path) != path {
 		return reviewedSkillRootObservation{}, errReviewedSkillRoot
 	}
@@ -91,7 +97,12 @@ func observeReviewedSkillRoot(path, name string) (reviewedSkillRootObservation, 
 		if e != nil || !os.SameFile(info, actual) {
 			return reviewedSkillRootObservation{}, errReviewedSkillRoot
 		}
-		if _, e := root.Lstat(name); e == nil {
+		selected, e := root.Lstat(name)
+		if allowed != nil {
+			if e != nil || !selected.IsDir() || !os.SameFile(selected, allowed) {
+				return reviewedSkillRootObservation{}, errReviewedSkillRoot
+			}
+		} else if e == nil {
 			return reviewedSkillRootObservation{}, errReviewedSkillName
 		} else if !errors.Is(e, os.ErrNotExist) {
 			return reviewedSkillRootObservation{}, errReviewedSkillRoot
@@ -102,7 +113,7 @@ func observeReviewedSkillRoot(path, name string) (reviewedSkillRootObservation, 
 		}
 		return reviewedSkillRootObservation{path: path, info: info, ancestor: path, ancestorInfo: info}, nil
 	}
-	if !errors.Is(err, os.ErrNotExist) {
+	if allowed != nil || !errors.Is(err, os.ErrNotExist) {
 		return reviewedSkillRootObservation{}, errReviewedSkillRoot
 	}
 	// 缺失只能由真实目录的缺失后缀解释；断链、别名和不可访问均不视为不存在。

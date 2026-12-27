@@ -40,7 +40,9 @@
 - **确认技能依赖的文字资料随包交付**：`yifold skills inspect-source <目录> --require-text-resource references/guide.md --json`。单次可重复指定 1–32 个不同的规范相对路径，大小写按原样匹配现有核验清单，不另行打开这些路径。采用技能读取工具的 UTF-8 且无空字节规则，只报告指定项、文本匹配、缺失和非文本的数量，后两类任一非零时命令失败。该选项与内容包覆盖对照分开执行；不追踪 Markdown 引用、不授权安装或激活，也不证明运行可用。
 
 - **核对候选内容身份**：`yifold skills review-source <绝对目录> --json` 返回可移植的 `package_digest`，钉住包身份、精确相对文件名、文件字节与规范化可执行位，不包含绝对路径或安装管理标记。仍需实际独立评估，不代表运行有效或已授权安装。
-- **另行明确安装已复验候选**：只有人工批准确切摘要和目标后，才执行 `yifold skills install-reviewed <绝对目录> --expect-package-digest sha256:<已复验摘要> --workspace <已有配置的工作区绝对目录> --json`。候选仍须在实际技能发现根之外，目标为已有 coding 配置且 Skills 已启用的工作区。核对摘要、同名不覆盖，原子发布为停用（`disabled: true`），不运行或激活。仅 Darwin（macOS）/Linux 且底层支持固定目录中原子不替换发布时可用；不支持时拒绝，不退回替换发布。Windows 及其它平台在写入前拒绝本安装入口，`review-source` 仍可只读核对。旧 `skills install` 默认启用的行为不变；也不是跨外部根的原子事务。结果不明时只冷读原目标：`yifold skills list --workspace /absolute/project --json` 核对原工作区同名包的停用状态，`yifold skills review-source /absolute/project/.agent/skills/<name> --json` 核对原实际内容摘要（替换成真实路径与包名）；不证明运行语义，不重新安装或激活，也不断言未发布。`skills enable` 仍不绑定先前审查摘要；是否启用必须另行人工确认并复核当前内容，不自动启用。
+- **另行明确安装已复验候选**：只有人工批准确切摘要和目标后，才执行 `yifold skills install-reviewed <绝对目录> --expect-package-digest sha256:<已复验摘要> --workspace <已有配置的工作区绝对目录> --json`。候选仍须在实际技能发现根之外，目标为已有 coding 配置且 Skills 已启用的工作区。核对摘要、同名不覆盖，原子发布为停用（`disabled: true`），不运行或激活。仅 Darwin（macOS）/Linux 且底层支持固定目录中原子不替换发布时可用；不支持时拒绝，不退回替换发布。Windows 及其它平台在写入前拒绝本安装入口，`review-source` 仍可只读核对。旧 `skills install` 默认启用的行为不变；也不是跨外部根的原子事务。结果不明时只冷读原目标，不断言未发布，不重新安装或激活。是否启用须另行人工确认，不自动启用。
+- **只读核对原停用/启用状态**：`yifold skills status-reviewed <原包名> --workspace <原工作区绝对目录> --json` 返回原同名工作区包的名称、内容摘要、文件数/字节数及 `disabled`；不读运行配置，不创建或修改注册目录，不证明运行语义或授权执行。安装或启用回执不明时均使用该原号冷读，不自动重试。
+- **另行明确启用已复验的停用包**：用户另行批准确切摘要、同一工作区及包名后，才执行 `yifold skills enable-reviewed <原包名> --expect-package-digest sha256:<已复验摘要> --workspace <原工作区绝对目录> --json`。核对当前原停用包及精确内容，不自动加载或执行；仅 macOS/Linux 实现支持的严格本地路径，Windows 不支持本激活入口，其它平台按实际能力只读核对。成功不是历史安装/审阅来源或独立效果证据，也不保证此后无外部改写。旧 `skills enable` 不绑定摘要、行为不变，不是精确启用路径；失败或回执不明只冷读原状态，不自动启用、重试或改用旧命令。
 
 ## 从 Issue 到 PR 的人工验收
 

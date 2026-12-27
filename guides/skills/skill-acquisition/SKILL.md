@@ -73,12 +73,23 @@ yifold skills install-reviewed /path/to/workspace/skill-candidates/example-query
 - 目标必须是已有配置的 coding 工作区，且已启用 Skills；不要为安装创建或改写配置。候选目录必须仍在所有实际发现根之外。同名包不覆盖，不切换到其它作用域，不因失败改用旧安装命令。
 - `install-reviewed` 核对明确给出的包摘要，按原内容及规范化执行属性复制并原子发布为停用；报告原工作区作用域、摘要及 `disabled: true`，不执行脚本，也不启动模型。停用标记由安装管理，不属于候选载荷。此发布仅在 Darwin（macOS）/Linux 且底层文件系统支持固定目录中的原子不替换重命名时提供；不支持或发布失败时停止，不退回可覆盖已有目标的方式。Windows 和其它平台的本安装入口在写入前拒绝，仍可使用只读 `review-source`。原子发布不保证外部共享根或其它进程不会并发更改源、目标或同名外部内容。
 - 这不同于旧的 `skills install`（默认安装即启用，并无绑定先前审查摘要的合同）。`disable-model-invocation: true` 只是人工启动约束，不等于停用。
-- 若失败或回执不明，不能断言未发布。只在原选择的工作区冷读（替换成原工作区绝对目录与原包名）：
+- 若安装失败或回执不明，不能断言未发布。只在原选择的工作区冷读（替换成原工作区绝对目录与原包名）：
 
   ```bash
-  yifold skills list --workspace /absolute/project --json
-  yifold skills review-source /absolute/project/.agent/skills/example-query --json
+  yifold skills status-reviewed example-query --workspace /absolute/project --json
   ```
 
-  在清单中核对相同包名且作用域为 `workspace` 的 `disabled` 状态，将原目标包的内容摘要、文件数和字节数与已复验记录逐项比较。这里 `review-source` 只观察原已安装包的有效载荷身份，不核验技能运行语义或停用状态，也不是重新安装或激活。不要盲目重装、修改或删除；缺少完整证据就保持未确认，不自动转入激活。
-- 安装为停用后，激活是另一次人工决定。现有 `skills enable` 仍没有把此前审查摘要原子绑定到启用的合同；本流程不发起启用。若日后另行获准，须先核对原目标的实际内容、作用域和状态；身份有漂移就停止，旧评估不能代替当前确认。
+  精确核对原工作区同名包的 `name`、`package_digest`、`package_files`、`package_bytes`、`disabled`。此命令只读原工作区包，不读运行配置、不创建或修改注册目录；不是安装、激活、运行兼容性或有效性的证明。缺少完整证据就保持未确认，不盲目重装、修改或删除，也不自动转入激活。
+
+## 6. 另行人工确认同一审阅摘要后才能启用
+
+安装为停用不等于授权启用。由用户另行明确确认原工作区、原包名和已独立复验的精确摘要；先用上面的 `status-reviewed` 对照同一内容及 `disabled: true`。确认后才在另一个获准操作中执行（替换示例值，不默认执行）：
+
+```bash
+yifold skills enable-reviewed example-query --expect-package-digest 'sha256:<已复验的64位小写非零摘要>' --workspace /absolute/project --json
+```
+
+- `enable-reviewed` 只针对原生工作区中当前停用的同名包。按明确摘要核对内容和规范化可执行位，原安装作用域及配置须仍满足条件。同名冲突、包或状态漂移时停止；不更换目标或修改配置，不创建其它包。此路径不证明它历史上一定通过 `install-reviewed` 安装、由谁批准，或其语义及效果已独立验证。
+- 经确认的本地启用只改变该包的停用管理状态（`disabled: false`）；不会运行脚本、调用模型、自动加载技能或赋予任何工具、网络、读写和审批权限。后续任务仍受原有规则限制；`disable-model-invocation: true` 的人工技能只能由用户在任务开头明确选择（如 `$example-query` 或 `/skill:example-query`），不是自动选择。
+- 精确启用路径适用于实现支持的 macOS/Linux 本地目录；Windows 不支持此激活入口。其它平台只按实际能力做只读核对，不从只读成功推断可安装或启用。原目录锁与摘要核对不保证外部进程或共享技能根以后不改变内容，成功回执不证明永久不变。
+- 现有旧 `skills enable` 不绑定此前审阅摘要，行为保持不变，不能代替此精确启用流程。若失败、超时或回执不明，不宣称原包已启用或仍停用；用同一 `status-reviewed` 冷核原内容摘要及 `disabled` 状态。无论观察到何种状态，都不得自动重试、重装或改用旧启用命令；有漂移或证据不足时保持未知并请用户另行决定。

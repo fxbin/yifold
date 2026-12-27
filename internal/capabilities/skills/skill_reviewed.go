@@ -46,10 +46,11 @@ var ErrReviewedSkillInstallUnconfirmed = errors.New("reviewed skill installation
 var errReviewedSkillSource = errors.New("reviewed skill source did not pass exact package checks")
 
 type reviewedSkillSnapshot struct {
-	report ReviewedSkillPackage
-	files  []reviewedSkillFile
-	info   os.FileInfo
-	marker bool
+	report     ReviewedSkillPackage
+	files      []reviewedSkillFile
+	info       os.FileInfo
+	marker     bool
+	markerInfo os.FileInfo
 }
 
 // ReviewSkillSource 独立核验本地候选的规范有效载荷，不读取其他目录或生成启用状态。
@@ -117,9 +118,27 @@ func readReviewedSkillFile(root *os.Root, path string, maximum int64) ([]byte, o
 	return raw, current, nil
 }
 
-// readReviewedSkillSnapshot 在有界物理目录内一次读取规范清单；disabled 标记只是本机元数据。
+type reviewedSkillSnapshotMode uint8
+
+const (
+	reviewedSkillSourceMode reviewedSkillSnapshotMode = iota
+	reviewedSkillInstalledDisabled
+	reviewedSkillInstalledEither
+)
+
+// readReviewedSkillSnapshot 保留已安装禁用发布与源审阅的原合同。
 func readReviewedSkillSnapshot(source, logicalName string, factory PackageViewFactory, installed bool) (reviewedSkillSnapshot, error) {
+	mode := reviewedSkillSourceMode
+	if installed {
+		mode = reviewedSkillInstalledDisabled
+	}
+	return readReviewedSkillSnapshotWithMode(source, logicalName, factory, mode)
+}
+
+// readReviewedSkillSnapshotWithMode 在有界物理目录内读取规范清单；已发布包权限始终独立核对。
+func readReviewedSkillSnapshotWithMode(source, logicalName string, factory PackageViewFactory, mode reviewedSkillSnapshotMode) (reviewedSkillSnapshot, error) {
 	var zero reviewedSkillSnapshot
+	installed := mode != reviewedSkillSourceMode
 	abs, err := filepath.Abs(source)
 	if err != nil || strings.TrimSpace(source) == "" {
 		return zero, errReviewedSkillSource
@@ -163,7 +182,7 @@ func readReviewedSkillSnapshot(source, logicalName string, factory PackageViewFa
 				(installed && !reviewedSkillPublishedMode(info, false)) {
 				return errReviewedSkillSource
 			}
-			result.marker = true
+			result.marker, result.markerInfo = true, info
 			return nil
 		}
 		physical, rel, err := view.Resolve(path)
@@ -206,7 +225,7 @@ func readReviewedSkillSnapshot(source, logicalName string, factory PackageViewFa
 		}
 		return nil
 	})
-	if err != nil || !reviewedSkillRootCurrent(root, abs, before) || !reviewedSkillRootCurrent(root, canonical, before) || (installed && !result.marker) {
+	if err != nil || !reviewedSkillRootCurrent(root, abs, before) || !reviewedSkillRootCurrent(root, canonical, before) || (mode == reviewedSkillInstalledDisabled && !result.marker) {
 		return zero, errReviewedSkillSource
 	}
 	if _, _, err := parseSkill(instructions, logicalName); err != nil {
