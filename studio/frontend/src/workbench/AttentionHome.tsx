@@ -8,7 +8,7 @@ import { desktop } from "../desktop/client";
 import type { AttentionItem, AttentionView, DiscoveryNativeRunView, RunHistoryView, WorkflowInstanceView } from "../desktop/types";
 import SignalReviewPanel from "./SignalReviewPanel";
 import SignalWatchHistoryPanel from "./SignalWatchHistoryPanel";
-import NativeTodoPanel from "./NativeTodoPanel";
+import NativeTodoPanel, {type NativeTodoAttempt} from "./NativeTodoPanel";
 import NativeCalendarPanel, {type NativeCalendarAttempt} from "./NativeCalendarPanel";
 import NativePersonalChatPanel from "./NativePersonalChatPanel";
 import NativePersonalChatContinuePanel from "./NativePersonalChatContinuePanel";
@@ -58,6 +58,7 @@ type Props = {
   personalChatMemoryAttempts?: Map<string,PersonalChatMemoryAttempt>;
   todoReminderAckAttempts?:Map<string,"pending"|"closed">;
   calendarAttempts?:Map<string,NativeCalendarAttempt>;
+  todoAttempts?:Map<string,NativeTodoAttempt>;
   onDiscoveryAttemptsChanged?: ()=>void;
   onOpenPersonalRecords?: ()=>void;
   personalChatActive?:boolean;
@@ -362,7 +363,7 @@ export default function AttentionHome(props: Props) {
             {view && <Section title="今天的安排" rows={view.agenda} empty="本机暂无已录入的今日事项。" />}
             {(calendarBusy||typeof desktop.nativePersonalCalendarAvailable==="function"&&desktop.nativePersonalCalendarAvailable())&&<NativeCalendarPanel calendarAttempts={props.calendarAttempts} disabled={props.todoReminderWaitActive===true||props.personalChatActive===true||personalSaving||hasInFlight()} onBusyChange={onCalendarBusyChange}/>}
             {(nativePersonalTodos||props.todoReminderWaitActive) && <fieldset disabled={!props.todoReminderWaitActive&&(props.personalChatActive===true||personalSaving||hasInFlight()||calendarBusy)} style={{display:"contents"}}>
-              <NativeTodoPanel onTodoReminderWaitActiveChange={props.onTodoReminderWaitActiveChange} ackAttempts={props.todoReminderAckAttempts}/>
+              <NativeTodoPanel onTodoReminderWaitActiveChange={props.onTodoReminderWaitActiveChange} ackAttempts={props.todoReminderAckAttempts} todoAttempts={props.todoAttempts}/>
             </fieldset>}
             {nativeWatchHistory && <fieldset disabled={calendarBusy||props.todoReminderWaitActive===true} style={{display:"contents"}}><SignalWatchHistoryPanel /></fieldset>}
             {view && <>

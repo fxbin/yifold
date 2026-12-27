@@ -840,6 +840,8 @@ export interface NativeCalendarChangeReceipt {
 export interface NativeTodoItem {
   id: string;
   text?: string;
+  /** 不含完成时间的原记录身份摘要。旧原生绑定可能未返回。 */
+  identity_digest?: string;
   created_at: string;
   due_at?: string;
   closed_at?: string;

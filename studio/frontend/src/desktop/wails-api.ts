@@ -85,6 +85,7 @@ import type {
   NativeCalendarCancelConfirmRequest,
   NativeCalendarChangeReceipt,
   NativeTodoList,
+  NativeTodoItem,
   NativeTodoAddRequest,
   NativeTodoAddConfirmRequest,
   NativeTodoAddPreview,
@@ -893,6 +894,7 @@ const reminderAckPreviewFields = new Set([...reminderAckFields, "base_digest"]);
 const calendarAddFields = new Set(["base_digest", "text", "start_at", "end_at"]);
 const calendarCancelFields = new Set(["base_digest", "record_id"]);
 const calendarMethods = new Set(["ListPersonalCalendarNative", "ReadPersonalCalendarStatusNative", "PreviewPersonalCalendarAddNative", "ConfirmPersonalCalendarAddNative", "PreviewPersonalCalendarCancelNative", "ConfirmPersonalCalendarCancelNative"]);
+const todoRecordMethods = new Set(["ListPersonalTodosNative", "ReadPersonalTodoStatusNative", "PreviewPersonalTodoAddNative", "ConfirmPersonalTodoAddNative", "PreviewPersonalTodoCompleteNative", "ConfirmPersonalTodoCompleteNative"]);
 const todoFields = new Map<string, Set<string>>([
   ["PreviewPersonalCalendarAddNative", calendarAddFields],
   ["ConfirmPersonalCalendarAddNative", new Set([...calendarAddFields, "record_id", "created_at", "valid_until", "review_digest", "allow_local_calendar"])],
@@ -1101,6 +1103,12 @@ function nativeCalendarBefore(a: unknown, b: unknown): boolean {
 function nativeCalendarSameTime(a: unknown, b: unknown): boolean {
   const first = nativeCalendarInstant(a), last = nativeCalendarInstant(b);
   return !!first && !!last && first.second === last.second && first.nano === last.nano;
+}
+
+// 原待办可能保留旧记录的明确时区；五分钟比较绝对秒与完整纳秒，非浏览器时钟。
+function nativeTodoReviewWindow(reviewed: unknown, until: unknown): boolean {
+  const first = nativeCalendarInstant(reviewed), last = nativeCalendarInstant(until);
+  return !!first && !!last && last.second - first.second === 300000 && first.nano === last.nano;
 }
 
 function validNativeTodoTime(value: unknown): boolean {
@@ -1317,11 +1325,10 @@ function nativePrivateArgs(method: string, args: unknown[]): unknown[] {
     const owns = (key: string) => Object.prototype.hasOwnProperty.call(request, key);
     if ([...todo].some(key => key !== "due_at" && !owns(key)) || !validNativeReportDigest(request.base_digest)) return reject();
     if (todo.has("text") && (!validNativePersonalText(request.text, 1024)
-        || owns("due_at") && !validNativeTodoTime(request.due_at))) return reject();
+        || owns("due_at") && !nativeCalendarInstant(request.due_at))) return reject();
     if (todo.has("record_id") && !matchesNativePattern(request.record_id, nativeMemoryID)) return reject();
     if (todo.has("review_digest") && (!validNativeReportDigest(request.review_digest) || request.review_digest === request.base_digest
-        || !validNativeTodoTime(request.valid_until)
-        || !validNativeTodoTime(todo.has("created_at") ? request.created_at : request.reviewed_at))) return reject();
+        || !nativeTodoReviewWindow(todo.has("created_at") ? request.created_at : request.reviewed_at, request.valid_until))) return reject();
     return [request];
   }
   if (captureTrack) {
@@ -1609,6 +1616,102 @@ function nativeTodoReminderAckResult(method: string, args: unknown[], value: unk
   return row;
 }
 
+// 原待办只投影固定本机分区。旧原记录可有显式偏移；保持可见性、身份和时间原值。
+function nativeTodoItemResult(value: unknown): NativeTodoItem | undefined {
+  const state = exactNativeObjectState(value, "state"), displayable = exactNativeObjectState(value, "displayable");
+  if ((state !== "open" && state !== "closed") || typeof displayable !== "boolean") return;
+  const keys = ["id", "created_at", "state", "displayable", "can_complete"];
+  if (displayable) keys.push("text");
+  if (state === "closed") keys.push("closed_at");
+  // Go omitempty: optional fields are absent, not null or undefined.
+  const own = (key: string) => Object.prototype.hasOwnProperty.call(value, key);
+  if (own("due_at")) keys.push("due_at");
+  if (own("identity_digest")) keys.push("identity_digest");
+  const item = exactNativeHistoryObject(value, keys);
+  if (!item || !matchesNativePattern(item.id, nativeMemoryID) || typeof item.can_complete !== "boolean"
+      || !nativeCalendarInstant(item.created_at) || (displayable && !validNativePersonalText(item.text, 1024))
+      || (own("due_at") && !nativeCalendarInstant(item.due_at))
+      || (own("identity_digest") && !validNativeReportDigest(item.identity_digest))) return;
+  if (state === "closed" && (!nativeCalendarInstant(item.closed_at)
+      || nativeCalendarBefore(item.closed_at, item.created_at) || item.can_complete)) return;
+  return item as unknown as NativeTodoItem;
+}
+function nativeTodoAddItemMatches(item: NativeTodoItem, request: Record<string, unknown>): boolean {
+  return item.state === "open" && item.can_complete && item.displayable && item.text === request.text
+    && (item.due_at === undefined || request.due_at === undefined
+      ? item.due_at === request.due_at : nativeCalendarSameTime(item.due_at, request.due_at));
+}
+
+// 原号/证明只核对当前这一次调用。跨页面原记录不变性仍由 App CAS 与用户操作 ledger 确认。
+function nativeTodoResult(method: string, args: unknown[], value: unknown): unknown {
+  const reject = () => { throw new BridgeUnavailableError(method, "本机待办回执无法核对"); };
+  if (method === "ListPersonalTodosNative") {
+    const result = exactNativeHistoryObject(value, ["base_digest", "status", "items"]);
+    if (!result || !validNativeReportDigest(result.base_digest) || (result.status !== "checked" && result.status !== "missing")) return reject();
+    const items = exactNativeHistoryArray(result.items, 256);
+    if (!items || (result.status === "missing" && items.length !== 0)) return reject();
+    const records: NativeTodoItem[] = [], ids = new Set<string>();
+    for (const raw of items) {
+      const record = nativeTodoItemResult(raw);
+      if (!record || ids.has(record.id)) return reject();
+      ids.add(record.id);
+      records.push(record);
+    }
+    return { ...result, items: records };
+  }
+  const status = exactNativeObjectState(value, "status");
+  if (method === "ReadPersonalTodoStatusNative") {
+    if (status !== "found" && status !== "not_found" && status !== "unconfirmed") return reject();
+    const keys = ["record_id", "status"];
+    if (status !== "unconfirmed") keys.push("base_digest");
+    if (status === "found") keys.push("record");
+    const row = exactNativeHistoryObject(value, keys);
+    if (!row || row.record_id !== args[0] || (status !== "unconfirmed" && !validNativeReportDigest(row.base_digest))) return reject();
+    if (status !== "found") return row;
+    const record = nativeTodoItemResult(row.record);
+    if (!record || record.id !== row.record_id) return reject();
+    return { ...row, record };
+  }
+  const request = args[0] as Record<string, unknown>;
+  const add = method === "PreviewPersonalTodoAddNative" || method === "ConfirmPersonalTodoAddNative";
+  if (method === "PreviewPersonalTodoAddNative" || method === "PreviewPersonalTodoCompleteNative") {
+    if (status !== "reviewable" && status !== "existing") return reject();
+    const keys = ["base_digest", "status"];
+    const recordKey = add ? (status === "reviewable" ? "candidate" : "existing") : "record";
+    keys.push(recordKey);
+    if (add) keys.push("record_id");
+    const timeKey = add ? "created_at" : "reviewed_at";
+    if (status === "reviewable") keys.push(timeKey, "valid_until", "review_digest");
+    const row = exactNativeHistoryObject(value, keys);
+    if (!row || row.base_digest !== request.base_digest || (add && !matchesNativePattern(row.record_id, nativeMemoryID))) return reject();
+    const record = nativeTodoItemResult(row[recordKey]);
+    if (!record || record.id !== (add ? row.record_id : request.record_id)) return reject();
+    if (add ? !nativeTodoAddItemMatches(record, request) : (status === "reviewable"
+      ? record.state !== "open" || !record.can_complete : record.state !== "closed")) return reject();
+    if (status === "reviewable") {
+      if (!validNativeReportDigest(row.review_digest) || row.review_digest === row.base_digest
+          || !nativeTodoReviewWindow(row[timeKey], row.valid_until)
+          || (add ? !nativeCalendarSameTime(record.created_at, row[timeKey]) : nativeCalendarBefore(row[timeKey], record.created_at))) return reject();
+    }
+    return { ...row, [recordKey]: record };
+  }
+  if (status !== "applied" && status !== "unconfirmed") return reject();
+  const keys = ["action", "record_id", "base_digest", "review_digest", "status"];
+  if (status === "applied") keys.push("new_digest", "record");
+  const row = exactNativeHistoryObject(value, keys);
+  if (!row || row.action !== (add ? "add" : "complete") || row.record_id !== request.record_id
+      || row.base_digest !== request.base_digest || row.review_digest !== request.review_digest) return reject();
+  if (status === "unconfirmed") return row;
+  const record = nativeTodoItemResult(row.record);
+  if (!record || record.id !== row.record_id || !validNativeReportDigest(row.new_digest)
+      || row.new_digest === request.base_digest || row.new_digest === request.review_digest) return reject();
+  if (add) {
+    if (!nativeTodoAddItemMatches(record, request) || !nativeCalendarSameTime(record.created_at, request.created_at)) return reject();
+  } else if (record.state !== "closed" || nativeCalendarBefore(request.reviewed_at, record.created_at)
+      || nativeCalendarBefore(record.closed_at, request.reviewed_at) || !nativeCalendarBefore(record.closed_at, request.valid_until)) return reject();
+  return { ...row, record };
+}
+
 // 日历只投影当前固定角色分区的本机条目；输出也需校验，不能把畸形回执用于后续确认。
 function nativeCalendarItemResult(value: unknown): NativeCalendarItem | undefined {
   const state = exactNativeObjectState(value, "state"), displayable = exactNativeObjectState(value, "displayable");
@@ -1734,7 +1837,8 @@ const impl: DesktopBindings = new Proxy({} as DesktopBindings, {
         const result = await method.apply(raw, checked);
         return history ? nativeTodoReminderHistoryResult(prop, checked, result)
           : ack ? nativeTodoReminderAckResult(prop, checked, result)
-            : calendar ? nativeCalendarResult(prop, checked, result) : result;
+            : calendar ? nativeCalendarResult(prop, checked, result)
+            : todoRecordMethods.has(prop) ? nativeTodoResult(prop, checked, result) : result;
       };
     }
     const bindings = resolveBindings() as unknown as Record<string, unknown>;

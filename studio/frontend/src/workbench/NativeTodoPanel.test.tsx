@@ -2,8 +2,8 @@ import {beforeEach,describe,it,expect,vi} from "vitest";
 import {act,fireEvent,render,screen,within} from "@testing-library/react";
 import {desktop} from "../desktop/client";
 import type {NativeTodoList,NativeTodoItem,NativeTodoAddPreview,NativeTodoCompletePreview,NativeTodoChangeReceipt} from "../desktop/types";
-import NativeTodoPanel from "./NativeTodoPanel";
-vi.mock("../desktop/client",()=>({desktop:{listPersonalTodosNative:vi.fn(),previewPersonalTodoAddNative:vi.fn(),confirmPersonalTodoAddNative:vi.fn(),previewPersonalTodoCompleteNative:vi.fn(),confirmPersonalTodoCompleteNative:vi.fn(),readPersonalTodoStatusNative:vi.fn()}}));
+import NativeTodoPanel,{type NativeTodoAttempt} from "./NativeTodoPanel";
+vi.mock("../desktop/client",()=>({desktop:{nativePersonalTodoReminderAvailable:vi.fn(),listPersonalTodosNative:vi.fn(),previewPersonalTodoAddNative:vi.fn(),confirmPersonalTodoAddNative:vi.fn(),previewPersonalTodoCompleteNative:vi.fn(),confirmPersonalTodoCompleteNative:vi.fn(),readPersonalTodoStatusNative:vi.fn()}}));
 const id=(c:string)=>"item_1_"+c.repeat(22),openID=id("a"),closedID=id("b"),newID=id("c"),hiddenID=id("d"),sha=(c:string)=>"sha256:"+c.repeat(64);
 const iso=(n:number)=>new Date(n).toISOString(),base=sha("a"),proof=sha("b"),newBase=sha("c"),text="检查公告",due="2027-02-03T09:00+08:00",utc="2027-02-03T01:00:00.000Z";
 let list:NativeTodoList,open:NativeTodoItem,closed:NativeTodoItem,hidden:NativeTodoItem,add:NativeTodoAddPreview,complete:NativeTodoCompletePreview,now:number;
@@ -95,5 +95,53 @@ describe("手工本机待办",()=>{
     const v=render(<NativeTodoPanel/>);await read();fill();await prep();input("待办内容","其他");expect(screen.queryByRole("button",{name:"确认新增待办"})).toBeNull();let done!:(p:NativeTodoAddPreview)=>void;
     vi.mocked(desktop.previewPersonalTodoAddNative).mockImplementationOnce(()=>new Promise(resolve=>{done=resolve;}));fireEvent.click(btn("预览新增待办"));v.unmount();render(<NativeTodoPanel/>);
     await act(async()=>done(add));expect(screen.queryByRole("button",{name:"确认新增待办"})).toBeNull();expect(desktop.confirmPersonalTodoAddNative).not.toHaveBeenCalled();
+  });
+});
+
+describe("待办应用会话未知回执账本",()=>{
+  const pendingLabel=(id:string)=>"选择待核对原待办编号："+id;
+  it("新增unknown跨重挂仍找回原号；禁止另一新增，not_found也不能解除，精确found才结算",async()=>{
+    const attempts=new Map<string,NativeTodoAttempt>();vi.mocked(desktop.confirmPersonalTodoAddNative).mockResolvedValueOnce({action:"add",record_id:newID,base_digest:base,review_digest:proof,status:"unconfirmed"});
+    const first=render(<NativeTodoPanel todoAttempts={attempts}/>);await read();fill();await prep();fireEvent.click(btn("确认新增待办"));await screen.findByRole("alert");expect(screen.getByLabelText("原待办编号（只读核对）")).toHaveValue(newID);first.unmount();
+    render(<NativeTodoPanel todoAttempts={attempts}/>);await read();fill();expect(btn("预览新增待办")).toBeDisabled();expect(btn(pendingLabel(newID))).toBeEnabled();fireEvent.click(btn(pendingLabel(newID)));expect(screen.getByLabelText("原待办编号（只读核对）")).toHaveValue(newID);expect(desktop.readPersonalTodoStatusNative).not.toHaveBeenCalled();
+    fireEvent.click(btn("只读核对原待办"));await screen.findByText(/本次未找到原编号/);expect(attempts.get(newID)?.state).toBe("pending");vi.mocked(desktop.readPersonalTodoStatusNative).mockResolvedValueOnce({record_id:newID,status:"found",base_digest:newBase,record:add.candidate});fireEvent.click(btn("只读核对原待办"));await screen.findByLabelText("原待办只读状态");expect(attempts.get(newID)?.state).toBe("closed");expect(desktop.confirmPersonalTodoAddNative).toHaveBeenCalledTimes(1);
+  });
+  it("完成unknown跨重挂原open不结算，禁同原完成及登记新提醒",async()=>{
+    const attempts=new Map<string,NativeTodoAttempt>();vi.mocked(desktop.nativePersonalTodoReminderAvailable).mockReturnValue(true);vi.mocked(desktop.confirmPersonalTodoCompleteNative).mockRejectedValueOnce(Error());
+    const first=render(<NativeTodoPanel todoAttempts={attempts}/>);await read();fireEvent.click(completeBtn(openID));await screen.findByText("请核对这条原待办");fireEvent.click(btn("确认标记完成"));await screen.findByRole("alert");first.unmount();
+    render(<NativeTodoPanel todoAttempts={attempts}/>);await read();expect(completeBtn(openID)).toBeDisabled();expect(btn("设置逾期本机提醒："+openID)).toBeDisabled();expect(completeBtn(hiddenID)).toBeEnabled();
+    fireEvent.click(btn(pendingLabel(openID)));vi.mocked(desktop.readPersonalTodoStatusNative).mockResolvedValueOnce({record_id:openID,status:"found",base_digest:base,record:open});fireEvent.click(btn("只读核对原待办"));await screen.findByLabelText("原待办只读状态");expect(attempts.get(openID)?.state).toBe("pending");expect(desktop.confirmPersonalTodoCompleteNative).toHaveBeenCalledTimes(1);
+  });
+  it("同ID但due只差1ns的已完成回执不解除pending",async()=>{
+    open.due_at="2027-02-03T01:00:00.000000001Z";complete.record=open;const attempts=new Map<string,NativeTodoAttempt>();vi.mocked(desktop.confirmPersonalTodoCompleteNative).mockRejectedValueOnce(Error());
+    render(<NativeTodoPanel todoAttempts={attempts}/>);await read();fireEvent.click(completeBtn(openID));await screen.findByText("请核对这条原待办");fireEvent.click(btn("确认标记完成"));await screen.findByRole("alert");
+    vi.mocked(desktop.readPersonalTodoStatusNative).mockResolvedValueOnce({record_id:openID,status:"found",base_digest:newBase,record:{...completed().record!,due_at:"2027-02-03T09:00:00.000000002+08:00"}});
+    fireEvent.click(btn("只读核对原待办"));expect(await screen.findByRole("alert")).toHaveTextContent("无法核对原待办编号");expect(attempts.get(openID)?.state).toBe("pending");
+    vi.mocked(desktop.readPersonalTodoStatusNative).mockResolvedValueOnce({record_id:openID,status:"found",base_digest:newBase,record:{...completed().record!,due_at:"2027-02-03T09:00:00.000000001+08:00"}});fireEvent.click(btn("只读核对原待办"));await screen.findByLabelText("原待办只读状态");expect(attempts.get(openID)?.state).toBe("closed");
+  });
+  it("legacy opaque的完整身份摘要漂移不结算，匹配原摘要且closed才结算",async()=>{
+    Object.assign(hidden,{identity_digest:sha("e")});complete={...complete,record:hidden};const attempts=new Map<string,NativeTodoAttempt>();vi.mocked(desktop.confirmPersonalTodoCompleteNative).mockRejectedValueOnce(Error());
+    render(<NativeTodoPanel todoAttempts={attempts}/>);await read();fireEvent.click(completeBtn(hiddenID));await screen.findByText("请核对这条原待办");fireEvent.click(btn("确认标记完成"));await screen.findByRole("alert");
+    vi.mocked(desktop.readPersonalTodoStatusNative).mockResolvedValueOnce({record_id:hiddenID,status:"found",base_digest:newBase,record:Object.assign({...completed().record!},{identity_digest:sha("f")})});fireEvent.click(btn("只读核对原待办"));expect(await screen.findByRole("alert")).toHaveTextContent("无法核对原待办编号");expect(attempts.get(hiddenID)?.state).toBe("pending");
+    vi.mocked(desktop.readPersonalTodoStatusNative).mockResolvedValueOnce({record_id:hiddenID,status:"found",base_digest:newBase,record:completed().record});fireEvent.click(btn("只读核对原待办"));await screen.findByLabelText("原待办只读状态");expect(attempts.get(hiddenID)?.state).toBe("closed");expect(attempts.get(hiddenID)?.identity.text).toBeUndefined();
+  });
+
+  it("old opaque无完整摘要的unknown，即使closed冷读也仅显示状态、不结算",async()=>{
+    complete={...complete,record:hidden};const attempts=new Map<string,NativeTodoAttempt>();vi.mocked(desktop.confirmPersonalTodoCompleteNative).mockRejectedValueOnce(Error());
+    render(<NativeTodoPanel todoAttempts={attempts}/>);await read();fireEvent.click(completeBtn(hiddenID));await screen.findByText("请核对这条原待办");fireEvent.click(btn("确认标记完成"));await screen.findByRole("alert");
+    vi.mocked(desktop.readPersonalTodoStatusNative).mockResolvedValueOnce({record_id:hiddenID,status:"found",base_digest:newBase,record:completed().record});fireEvent.click(btn("只读核对原待办"));await screen.findByText(/旧记录缺少完整身份摘要/);expect(attempts.get(hiddenID)?.state).toBe("pending");expect(desktop.confirmPersonalTodoCompleteNative).toHaveBeenCalledTimes(1);
+  });
+  it("有摘要的可展示原候选，响应摘要缺失或改变均不能认领",async()=>{
+    Object.assign(open,{identity_digest:sha("e")});complete={...complete,record:open};const attempts=new Map<string,NativeTodoAttempt>();vi.mocked(desktop.confirmPersonalTodoCompleteNative).mockRejectedValueOnce(Error());
+    render(<NativeTodoPanel todoAttempts={attempts}/>);await read();fireEvent.click(completeBtn(openID));await screen.findByText("请核对这条原待办");fireEvent.click(btn("确认标记完成"));await screen.findByRole("alert");
+    const stripped={...completed().record!};delete stripped.identity_digest;
+    vi.mocked(desktop.readPersonalTodoStatusNative).mockResolvedValueOnce({record_id:openID,status:"found",base_digest:newBase,record:stripped});fireEvent.click(btn("只读核对原待办"));expect(await screen.findByRole("alert")).toHaveTextContent("无法核对原待办编号");expect(attempts.get(openID)?.state).toBe("pending");
+  });
+  it("1024项会话账本不淘汰未知，24条分页并保留明确只读",async()=>{
+    const attempts=new Map<string,NativeTodoAttempt>(Array.from({length:1024},(_,i)=>{const original="item_"+(i+10)+"_"+"x".repeat(22);return [original,{action:"complete",state:"pending",identity:{...open,id:original}}];}));
+    render(<NativeTodoPanel todoAttempts={attempts}/>);await read();fill();expect(btn("预览新增待办")).toBeDisabled();expect(completeBtn(openID)).toBeDisabled();expect(screen.getAllByRole("button",{name:/选择待核对原待办编号：/})).toHaveLength(24);fireEvent.click(btn("下一页待核对待办"));const original="item_34_"+"x".repeat(22);expect(btn(pendingLabel(original))).toBeEnabled();fireEvent.click(btn(pendingLabel(original)));expect(screen.getByLabelText("原待办编号（只读核对）")).toHaveValue(original);expect(attempts.size).toBe(1024);expect(desktop.readPersonalTodoStatusNative).not.toHaveBeenCalled();
+  });
+  it("五分钟proof精确到纳秒，不能把偏移1ns的确认窗口视为有效",async()=>{
+    add.valid_until=add.valid_until!.replace(/(\d{3})Z$/,"$1001Z");render(<NativeTodoPanel/>);await read();fill();fireEvent.click(btn("预览新增待办"));expect(await screen.findByRole("alert")).toHaveTextContent("预览无法核对");expect(desktop.confirmPersonalTodoAddNative).not.toHaveBeenCalled();
   });
 });

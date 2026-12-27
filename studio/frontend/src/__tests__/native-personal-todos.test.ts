@@ -16,7 +16,7 @@ const confirmAdd={...add,record_id:id,created_at:at,valid_until:limit,review_dig
 const complete={base_digest:digest("c"),record_id:id};
 const confirmComplete={...complete,reviewed_at:at,valid_until:limit,review_digest:digest("d")};
 const item={id,text:add.text,created_at:at,due_at:due,state:"open",displayable:true,can_complete:true};
-const closed={...item,closed_at:limit,state:"closed",can_complete:false};
+const closed={...item,closed_at:"2026-12-27T00:04:59.123456789Z",state:"closed",can_complete:false};
 const methods=["ListPersonalTodosNative","PreviewPersonalTodoAddNative","ConfirmPersonalTodoAddNative","PreviewPersonalTodoCompleteNative","ConfirmPersonalTodoCompleteNative","ReadPersonalTodoStatusNative"] as const;
 function reset(){delete win._wails;delete win.wails;delete win.__YIFOLD_HOST__;delete win.__YIFOLD_BRIDGE__;delete win.__YIFOLD_FORCE_DEMO__;window.history.replaceState({},"","/")}
 function noOtherActions(){for(const fn of [raw.StartRun,raw.PreviewPersonalMemoryChangeNative,raw.ConfirmPersonalMemoryChangeNative,raw.ListSignalWatchHistoryNative])expect(fn).not.toHaveBeenCalled()}
@@ -86,8 +86,12 @@ describe("原生本机待办新增与完成隔离桥",()=>{
     await expect(Bindings.ReadPersonalTodoStatusNative("../state")).rejects.toThrow();await expect((Bindings.ReadPersonalTodoStatusNative as (...a:unknown[])=>Promise<unknown>)(id,{})).rejects.toThrow();
     for(const m of methods)expect(raw[m]).not.toHaveBeenCalled();noOtherActions();
     const noDue={base_digest:add.base_digest,text:"汉".repeat(341)+"a"};
+    const noDueItem={id,text:noDue.text,created_at:at,state:"open",displayable:true,can_complete:true};
+    const preview={base_digest:noDue.base_digest,status:"reviewable",record_id:id,created_at:at,valid_until:limit,review_digest:confirmAdd.review_digest,candidate:noDueItem};
+    raw.PreviewPersonalTodoAddNative.mockResolvedValueOnce(preview);
     await Bindings.PreviewPersonalTodoAddNative(noDue);expect(raw.PreviewPersonalTodoAddNative).toHaveBeenCalledWith(noDue);
     const smallest={...noDue,due_at:"0001-01-01T00:00:00.000000001Z"};
+    raw.PreviewPersonalTodoAddNative.mockResolvedValueOnce({...preview,candidate:{...noDueItem,due_at:smallest.due_at}});
     await Bindings.PreviewPersonalTodoAddNative(smallest);expect(raw.PreviewPersonalTodoAddNative).toHaveBeenCalledWith(smallest);
   });
   it("旧原生缺任一待办方法不展示专属面板，绝不退回资料或其他入口",async()=>{

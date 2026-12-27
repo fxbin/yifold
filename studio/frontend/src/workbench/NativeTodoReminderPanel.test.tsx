@@ -40,6 +40,12 @@ describe("有限逾期本机提醒授权",()=>{
     const raw=iso(now-3000+8*3600000).replace(/Z$/,"123+08:00"),utc=iso(now-3000).replace(/Z$/,"123Z");
     row.due_at=raw;p.due_at=utc;p.record={...row};render(<NativeTodoPanel/>);await preview();consent();expect(btn("确认登记逾期提醒授权")).toBeEnabled();
   });
+  it("新主机原待办摘要可进入既有提醒预览，且必须保持同一摘要",async()=>{
+    row.identity_digest=sha("e");p.record={...row};render(<NativeTodoPanel/>);await preview();expect(screen.getByText("请核对有限本机提醒授权")).toBeVisible();
+  });
+  it("嵌套原待办同ID摘要漂移不能登记提醒",async()=>{
+    row.identity_digest=sha("e");p.record={...row,identity_digest:sha("f")};render(<NativeTodoPanel/>);await select();click("预览逾期提醒授权");expect(await screen.findByRole("alert")).toHaveTextContent("预览无法核对");expect(desktop.confirmPersonalTodoReminderNative).not.toHaveBeenCalled();
+  });
   it("已有原授权仅显示历史状态，不延期也不自动冷读",async()=>{
     p={status:"existing",base_digest:base,record_id:todo,duration_hours:24,existing:v};render(<NativeTodoPanel/>);await select();click("预览逾期提醒授权");await screen.findByText("原待办已有授权；不会重复登记、延期或创建提醒。");
     expect(screen.queryByRole("button",{name:"确认登记逾期提醒授权"})).toBeNull();expect(desktop.readPersonalTodoReminderStatusNative).not.toHaveBeenCalled();expect(desktop.confirmPersonalTodoReminderNative).not.toHaveBeenCalled();

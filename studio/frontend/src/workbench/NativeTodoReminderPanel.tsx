@@ -47,7 +47,7 @@ function validReminderHistory(v:NativeTodoReminderHistory){
 }
 function sameRecord(r:NativeTodoItem,s:Selection){
   const a=s.record;
-  return !!r&&keys(r,["id","text","created_at","due_at","state","displayable","can_complete"])&&r.id===a.id&&r.text===a.text&&dateEqual(r.created_at,a.created_at)&&dateEqual(r.due_at,a.due_at)&&r.state==="open"&&r.displayable&&r.can_complete;
+  return !!r&&keys(r,["id","text","created_at","due_at","state","displayable","can_complete","identity_digest"])&&(r.identity_digest===undefined||typeof r.identity_digest==="string"&&digest.test(r.identity_digest))&&(a.identity_digest===undefined||r.identity_digest===a.identity_digest)&&r.id===a.id&&r.text===a.text&&dateEqual(r.created_at,a.created_at)&&dateEqual(r.due_at,a.due_at)&&r.state==="open"&&r.displayable&&r.can_complete;
 }
 function viewOK(v:NativeTodoReminderView,id:string){
   if(!v||!mandateID.test(id)||v.mandate_id!==id||!keys(v,["mandate_id","status","record_id","reminder_id","revision","created_at","due_at","until","updated_at","reminder_created_at","state","phase","reminder_observation"]))return false;

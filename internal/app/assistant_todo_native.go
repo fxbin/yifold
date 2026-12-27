@@ -15,14 +15,15 @@ import (
 
 // NativeTodoItem 是固定本机待办分区的一条展示。无法安全展示的旧正文不回传。
 type NativeTodoItem struct {
-	ID          string     `json:"id"`
-	Text        string     `json:"text,omitempty"`
-	CreatedAt   time.Time  `json:"created_at"`
-	DueAt       *time.Time `json:"due_at,omitempty"`
-	ClosedAt    *time.Time `json:"closed_at,omitempty"`
-	State       string     `json:"state"`
-	Displayable bool       `json:"displayable"`
-	CanComplete bool       `json:"can_complete"`
+	ID             string     `json:"id"`
+	IdentityDigest string     `json:"identity_digest,omitempty"` // 完整原记录身份，关闭前后不变；不暴露不可展示正文。
+	Text           string     `json:"text,omitempty"`
+	CreatedAt      time.Time  `json:"created_at"`
+	DueAt          *time.Time `json:"due_at,omitempty"`
+	ClosedAt       *time.Time `json:"closed_at,omitempty"`
+	State          string     `json:"state"`
+	Displayable    bool       `json:"displayable"`
+	CanComplete    bool       `json:"can_complete"`
 }
 type NativeTodoList struct {
 	BaseDigest string           `json:"base_digest"`
@@ -88,8 +89,12 @@ type NativeTodoStatusView struct {
 var errNativeTodoReview = errors.New("待办、资料版本或核对摘要已变化，请重新核对")
 
 func nativeTodoItem(r PersonalRecord, now time.Time) NativeTodoItem {
+	identity, err := todoIdentity(r)
+	if err != nil || !contract.ValidEvidenceDigest(identity) {
+		return NativeTodoItem{}
+	}
 	visible := nativeSourceText(r.Text, 1024)
-	v := NativeTodoItem{ID: r.ID, CreatedAt: r.Created, DueAt: r.At, ClosedAt: r.Closed, State: "open", Displayable: visible, CanComplete: !now.Before(r.Created)}
+	v := NativeTodoItem{ID: r.ID, IdentityDigest: identity, CreatedAt: r.Created, DueAt: r.At, ClosedAt: r.Closed, State: "open", Displayable: visible, CanComplete: !now.Before(r.Created)}
 	if visible {
 		v.Text = r.Text
 	}
@@ -124,7 +129,11 @@ func (Service) ListNativePersonalTodos(ctx context.Context, state string) (Nativ
 	now := time.Now().UTC()
 	rows := make([]NativeTodoItem, 0, len(f.Records))
 	for _, r := range f.Records {
-		rows = append(rows, nativeTodoItem(r, now))
+		item := nativeTodoItem(r, now)
+		if !contract.ValidEvidenceDigest(item.IdentityDigest) {
+			return out, ErrStateCorrupt
+		}
+		rows = append(rows, item)
 	}
 	sort.Slice(rows, func(i, j int) bool {
 		a, b := rows[i], rows[j]
@@ -170,6 +179,9 @@ func (Service) ReadNativePersonalTodoStatus(ctx context.Context, state, id strin
 		return NativeTodoStatusView{RecordID: id, Status: "not_found", BaseDigest: base}, nil
 	}
 	item := nativeTodoItem(r, time.Now().UTC())
+	if !contract.ValidEvidenceDigest(item.IdentityDigest) {
+		return NativeTodoStatusView{RecordID: id, Status: "unconfirmed"}, nil
+	}
 	return NativeTodoStatusView{RecordID: id, Status: "found", BaseDigest: base, Record: &item}, nil
 }
 func nativeTodoDueValid(due *time.Time) bool {
@@ -222,6 +234,9 @@ func prepareNativeTodoAdd(f personalFile, base string, q NativeTodoAddRequest, i
 	}
 	if existing != nil {
 		item := nativeTodoItem(*existing, now)
+		if !contract.ValidEvidenceDigest(item.IdentityDigest) {
+			return out, record, ErrStateCorrupt
+		}
 		return NativeTodoAddPreview{BaseDigest: base, Status: "existing", RecordID: existing.ID, Existing: &item}, record, nil
 	}
 	if len(f.Records) >= personal.MaxRecords {
@@ -236,6 +251,9 @@ func prepareNativeTodoAdd(f personalFile, base string, q NativeTodoAddRequest, i
 		return out, PersonalRecord{}, e
 	}
 	item := nativeTodoItem(record, now)
+	if !contract.ValidEvidenceDigest(item.IdentityDigest) {
+		return out, PersonalRecord{}, ErrStateCorrupt
+	}
 	return NativeTodoAddPreview{BaseDigest: base, Status: "reviewable", RecordID: id, CreatedAt: &record.Created, ValidUntil: &until, ReviewDigest: proof, Candidate: &item}, record, nil
 }
 
@@ -270,6 +288,9 @@ func prepareNativeTodoComplete(f personalFile, base string, q NativeTodoComplete
 		return out, PersonalRecord{}, errNativeTodoReview
 	}
 	item := nativeTodoItem(r, now)
+	if !contract.ValidEvidenceDigest(item.IdentityDigest) {
+		return out, PersonalRecord{}, ErrStateCorrupt
+	}
 	if r.Closed != nil {
 		return NativeTodoCompletePreview{BaseDigest: base, Status: "existing", Record: item}, r, nil
 	}
@@ -360,6 +381,9 @@ func commitNativeTodo(ctx context.Context, state string, seed personalFile, base
 		return unknown, nil
 	}
 	item := nativeTodoItem(r, time.Now().UTC())
+	if !contract.ValidEvidenceDigest(item.IdentityDigest) {
+		return unknown, nil
+	}
 	out := unknown
 	out.Status = "applied"
 	out.NewDigest = newBase

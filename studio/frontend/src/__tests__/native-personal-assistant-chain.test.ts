@@ -57,7 +57,7 @@ const ackConfirm={...ackPreviewQ,reviewed_at:ackPlan.reviewed_at,valid_until:ack
 const ackReceipt={...ackPreviewQ,review_digest:ackPlan.review_digest,status:"applied",new_digest:sha(12),closed_at:ackClosed};
 const ackClosedView={...ackOpen,base_digest:ackReceipt.new_digest,status:"closed",closed_at:ackClosed};
 const completeQ={base_digest:grantQ.base_digest,record_id:todoID};
-const completePlan={...completeQ,status:"reviewable",record:todo,reviewed_at:completeAt,valid_until:completeEnd,review_digest:sha(13)};
+const completePlan={base_digest:completeQ.base_digest,status:"reviewable",record:todo,reviewed_at:completeAt,valid_until:completeEnd,review_digest:sha(13)};
 const completeConfirm={...completeQ,reviewed_at:completePlan.reviewed_at,valid_until:completePlan.valid_until,review_digest:completePlan.review_digest};
 const completedTodo={...todo,state:"closed",can_complete:false,closed_at:completedAt};
 
