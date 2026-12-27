@@ -29,8 +29,7 @@ import CapabilitySettings, {
 } from "./workbench/CapabilitySettings";
 import CommandPalette from "./workbench/CommandPalette";
 import ProviderSettings from "./workbench/ProviderSettings";
-import AssistantAdmissionProbePanel from "./workbench/AssistantAdmissionProbePanel";
-import AssistantAdmissionDecisionPanel from "./workbench/AssistantAdmissionDecisionPanel";
+import AssistantModelOnboardingPanel from "./workbench/AssistantModelOnboardingPanel";
 import PersonalMemoryPanel from "./workbench/PersonalMemoryPanel";
 import PublicSourceCapturePanel from "./workbench/PublicSourceCapturePanel";
 import SignalMandateCreatePanel from "./workbench/SignalMandateCreatePanel";
@@ -3858,17 +3857,7 @@ export default function App() {
 
           {settingsTab === "models" && (
             <>
-              {typeof desktop.nativeAssistantProbeAvailable === "function" && desktop.nativeAssistantProbeAvailable() && (
-                <section className="wb-settings-section" aria-label="用户级助手连接诊断">
-                  <p className="wb-settings-footnote">此区域仅使用用户级助手连接，与下方当前工作区的模型设置相互独立。</p>
-                  <AssistantAdmissionProbePanel />
-                </section>
-              )}
-              {typeof desktop.nativeAssistantAdmissionAvailable === "function" && desktop.nativeAssistantAdmissionAvailable() && (
-                <section className="wb-settings-section" aria-label="用户级助手人工准入">
-                  <AssistantAdmissionDecisionPanel />
-                </section>
-              )}
+              <AssistantModelOnboardingPanel />
               <ProviderSettings key={workspace} workspace={workspace} notify={onQueueError} />
             </>
           )}

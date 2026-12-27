@@ -4,7 +4,7 @@ import {desktop} from "../desktop/client";
 import type {AssistantProbePlan,AssistantProbeReceipt} from "../desktop/types";
 import AssistantUserSetupPanel from "./AssistantUserSetupPanel";
 
-type Props={disabled?:boolean};
+type Props={disabled?:boolean;onBusyChange?:(value:boolean)=>void;canStart?:()=>boolean;onLocateAdmission?:(probeId:string)=>void};
 type Attempt={probe_id:string;preview_digest?:string;perInput?:number;perOutput?:number};
 type Operation="idle"|"preview"|"confirm"|"lookup";
 const idPattern=/^probe_[0-9a-f]{32}$/;
@@ -38,13 +38,20 @@ function validReceipt(v:AssistantProbeReceipt,a:Attempt,direct:boolean){
   if(!o.legs.every((l,i)=>!!l&&positive(l.request)&&l.request<=o.request_count&&l.request>(i?o.legs[i-1].request:0)&&typeof l.usage_known==="boolean"&&natural(l.input_tokens)&&natural(l.output_tokens)&&natural(l.total_tokens)&&l.input_tokens===l.total_tokens-l.output_tokens&&(l.usage_known||l.total_tokens===0)))return false;
   return v.state==="completed"?o.result==="pass"&&v.reserved_legs===2&&o.request_count===2&&o.legs.length===2&&o.legs.every(l=>l.usage_known&&l.input_tokens<=(a.perInput??4096)&&l.output_tokens<=(a.perOutput??1024))&&!!o.evidence_fingerprint&&digest.test(o.evidence_fingerprint):o.result!=="pass";
 }
+// 导航只是定位，不替代服务端对原配置/证据的独立准入核验。
+function canLocateReceipt(v:AssistantProbeReceipt|undefined,a:Attempt|undefined){
+  const exactDigest=(s:unknown)=>typeof s==="string"&&digest.exec(s)?.[0]===s&&s!=="sha256:"+"0".repeat(64);
+  return !!v&&!!a&&idPattern.exec(v.probe_id)?.[0]===v.probe_id&&validReceipt(v,a,false)&&v.state==="completed"&&
+    exactDigest(v.preview_digest)&&exactDigest(v.observation?.evidence_fingerprint)&&v.preview_digest!==v.observation?.evidence_fingerprint&&
+    v.observation?.legs.every((l,i)=>l.request===i+1&&l.usage_known&&positive(l.input_tokens)&&positive(l.output_tokens))===true;
+}
 const unknown=(v:AssistantProbeReceipt|undefined)=>!v||v.state==="unconfirmed"||v.state==="not_started";
-function Receipt({receipt}:{receipt:AssistantProbeReceipt}){
+function Receipt({receipt,onboarding=false}:{receipt:AssistantProbeReceipt;onboarding?:boolean}){
   const o=receipt.observation;
   return <div className="ah-signal-confirm">
     <h4>合成探测回执</h4><p>回执编号：{receipt.probe_id}</p>
     {receipt.preview_digest&&<p style={{overflowWrap:"anywhere"}}>原计划摘要：{receipt.preview_digest}</p>}
-    <p>{receipt.state==="not_started"?"该编号未查到本机领取记录，不能据此确定网络请求或账单结果。":receipt.state==="unconfirmed"?"本机探测结果尚未明确；不会重新发送原编号。":receipt.state==="completed"?"合成探测通过，仍未进行准入决定。":"合成探测记录未通过或未完成，不表示没有消耗额度。"}</p>
+    <p>{receipt.state==="not_started"?"该编号未查到本机领取记录，不能据此确定网络请求或账单结果。":receipt.state==="unconfirmed"?"本机探测结果尚未明确；不会重新发送原编号。":receipt.state==="completed"?(onboarding?"合成探测通过；此回执不等于准入决定。":"合成探测通过，仍未进行准入决定。"):"合成探测记录未通过或未完成，不表示没有消耗额度。"}</p>
     <p>持久发送意图：{receipt.reserved_legs} / 2（本机保留的意图，不等于实际发送或计费次数）。</p>
     {o&&<><p>本机下游请求观察次数：{o.request_count} / 2（不是账单次数）。</p>
       <p>观察结论：{o.result==="pass"?"通过":o.result==="fail"?"未通过":"不确定"}</p>
@@ -54,19 +61,20 @@ function Receipt({receipt}:{receipt:AssistantProbeReceipt}){
     <p>这里不会自动准入、执行任务或重试探测。</p>
   </div>;
 }
-export default function AssistantAdmissionProbePanel({disabled=false}:Props){
+export default function AssistantAdmissionProbePanel({disabled=false,onBusyChange,canStart,onLocateAdmission}:Props){
   const token=useRef(0),busy=useRef<Operation>("idle"),seen=useRef(new Set<string>()),active=useRef(true);
   const [operation,setOperation]=useState<Operation>("idle"),[error,setError]=useState("");
   const [plan,setPlan]=useState<AssistantProbePlan>(),[attempt,setAttempt]=useState<Attempt>(),[receipt,setReceipt]=useState<AssistantProbeReceipt>();
   const [lookupID,setLookupID]=useState("");
   const [setupBusy,setSetupBusy]=useState(false),setupBusyRef=useRef(false);
-  const onSetupBusyChange=(value:boolean)=>{setupBusyRef.current=value;setSetupBusy(value);};
-  useEffect(()=>{active.current=true;return()=>{active.current=false;++token.current;};},[]);
+  const busyCallback=useRef(onBusyChange);busyCallback.current=onBusyChange;
+  const onSetupBusyChange=(value:boolean)=>{setupBusyRef.current=value;setSetupBusy(value);busyCallback.current?.(value);};
+  useEffect(()=>{active.current=true;return()=>{active.current=false;++token.current;if(busy.current!=="idle"){busy.current="idle";busyCallback.current?.(false);}};},[]);
   const still=(generation:number)=>active.current&&generation===token.current;
-  const start=(op:Operation)=>{busy.current=op;setOperation(op);setError("");return ++token.current;};
-  const done=(generation:number)=>{if(still(generation)){busy.current="idle";setOperation("idle");}};
+  const start=(op:Operation)=>{busy.current=op;setOperation(op);setError("");busyCallback.current?.(true);return ++token.current;};
+  const done=(generation:number)=>{if(still(generation)){busy.current="idle";setOperation("idle");busyCallback.current?.(false);}};
   const prepare=async()=>{
-    if(disabled||setupBusyRef.current||busy.current!=="idle")return;
+    if(disabled||setupBusyRef.current||busy.current!=="idle"||canStart?.()===false)return;
     const generation=start("preview");setPlan(undefined);
     try{
       const p=await desktop.previewAssistantProbeNative();if(!still(generation))return;
@@ -76,7 +84,7 @@ export default function AssistantAdmissionProbePanel({disabled=false}:Props){
     }catch{if(still(generation))setError("无法读取用户级合成探测计划。请核对本机配置，不会自动重试。");}finally{done(generation);}
   };
   const confirm=async()=>{
-    if(disabled||setupBusyRef.current||busy.current!=="idle"||!plan||plan.status!=="reviewable"||!plan.preview_digest||!validPlan(plan)||seen.current.has(plan.probe_id))return;
+    if(disabled||setupBusyRef.current||busy.current!=="idle"||canStart?.()===false||!plan||plan.status!=="reviewable"||!plan.preview_digest||!validPlan(plan)||seen.current.has(plan.probe_id))return;
     const a:Attempt={probe_id:plan.probe_id,preview_digest:plan.preview_digest,perInput:plan.per_request_max_input_tokens,perOutput:plan.per_request_max_output_tokens};
     const generation=start("confirm");seen.current.add(a.probe_id);setPlan(undefined);setAttempt(a);setReceipt(undefined);
     try{
@@ -85,7 +93,7 @@ export default function AssistantAdmissionProbePanel({disabled=false}:Props){
     }catch{if(still(generation))setError("原探测结果尚未明确。请查询原回执，不会重新发送原编号。");}finally{done(generation);}
   };
   const lookup=async(a:Attempt)=>{
-    if(disabled||setupBusyRef.current||busy.current!=="idle"||!idPattern.test(a.probe_id))return;
+    if(disabled||setupBusyRef.current||busy.current!=="idle"||canStart?.()===false||!idPattern.test(a.probe_id))return;
     const generation=start("lookup");seen.current.add(a.probe_id);setPlan(undefined);setAttempt(a);setReceipt(undefined);
     try{
       const v=await desktop.readAssistantProbeStatusNative(a.probe_id);if(!still(generation))return;
@@ -95,7 +103,7 @@ export default function AssistantAdmissionProbePanel({disabled=false}:Props){
   };
   const locked=disabled||setupBusy||operation!=="idle";
   return <section className="wb-settings-section" aria-label="用户级助手合成准入探测">
-    {(desktop.nativeAssistantUserSetupAvailable?.()===true||setupBusy)&&<AssistantUserSetupPanel disabled={disabled||operation!=="idle"} onBusyChange={onSetupBusyChange}/>}
+    {(desktop.nativeAssistantUserSetupAvailable?.()===true||setupBusy)&&<AssistantUserSetupPanel disabled={disabled||operation!=="idle"} onBusyChange={onSetupBusyChange} canStart={canStart}/>}
     <h2 className="wb-settings-section-title">用户级助手合成准入探测</h2>
     <div className="wb-settings-card" style={{padding:16}}>
       <p>诊断用户级模型连接，不使用当前项目配置。预览只读本机；确认才发起网络探测，可能消耗模型额度。仅固定合成材料，不发送个人资料、项目内容或文件，不执行真实工具。</p>
@@ -115,7 +123,12 @@ export default function AssistantAdmissionProbePanel({disabled=false}:Props){
           <button type="button" disabled={locked} onClick={()=>void confirm()}>确认发送合成探测（最多两次请求）</button>
         </>}
       </div>}
-      {attempt&&<div className="ah-signal-evidence"><p>当前探测回执编号：{attempt.probe_id}</p><button type="button" disabled={locked} onClick={()=>void lookup(attempt)}>查询原探测回执</button>{receipt&&<Receipt receipt={receipt}/>}</div>}
+      {attempt&&<div className="ah-signal-evidence"><p>当前探测回执编号：{attempt.probe_id}</p><button type="button" disabled={locked} onClick={()=>void lookup(attempt)}>查询原探测回执</button>{receipt&&<Receipt receipt={receipt} onboarding={!!onBusyChange}/>}
+        {onLocateAdmission&&canLocateReceipt(receipt,attempt)&&<><button type="button" disabled={locked} onClick={()=>{
+          if(disabled||setupBusyRef.current||busy.current!=="idle"||canStart?.()===false||!canLocateReceipt(receipt,attempt))return;
+          onLocateAdmission(receipt!.probe_id);
+        }}>把此通过探测定位到准入</button><p>仅填写原通过探测编号；仍须独立点击预览并决定，不会自动探测或准入。</p></>}
+      </div>}
       <div className="ah-signal-evidence"><label className="ah-signal-field">探测回执编号<input type="text" value={lookupID} onChange={e=>setLookupID(e.target.value)} placeholder="probe_…" disabled={locked} maxLength={38}/></label>
         <button type="button" disabled={locked||!idPattern.test(lookupID)} onClick={()=>void lookup(attempt?.probe_id===lookupID?attempt:{probe_id:lookupID})}>查询指定回执</button><p>只按明确编号冷读已保存回执，不自动查询最新记录，不发送模型请求。</p></div>
     </div>

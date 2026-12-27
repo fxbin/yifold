@@ -1,9 +1,10 @@
 /** 独立用户级模型准入：明确原探测、只读核对旧链头、二次人工决定、原号冷查。 */
-import {useEffect,useRef,useState} from "react";
+import {useEffect,useLayoutEffect,useRef,useState} from "react";
 import {desktop} from "../desktop/client";
 import type {AssistantAdmissionPreview,AssistantAdmissionView} from "../desktop/types";
 
-type Props={disabled?:boolean};
+export type AssistantAdmissionLocator={probeId:string;serial:number};
+type Props={disabled?:boolean;onBusyChange?:(value:boolean)=>void;canStart?:()=>boolean;locator?:AssistantAdmissionLocator};
 type Operation="idle"|"preview"|"confirm"|"lookup";
 type Pin={review?:string;oldHead?:string;decision?:string};
 const probeID=/^probe_[0-9a-f]{32}$/;
@@ -47,24 +48,35 @@ function AdmissionStatus({v}:{v:AssistantAdmissionView}){
   </div>;
 }
 
-export default function AssistantAdmissionDecisionPanel({disabled=false}:Props){
+export default function AssistantAdmissionDecisionPanel({disabled=false,onBusyChange,canStart,locator}:Props){
   const alive=useRef(true),generation=useRef(0),busy=useRef<Operation>("idle"),idRef=useRef("");
+  const busyCallback=useRef(onBusyChange),inputRef=useRef<HTMLInputElement>(null),seenSerial=useRef(locator?.serial);
+  busyCallback.current=onBusyChange;
   // 一旦确认发出或冷读发现已有/未知领取，该原号只保留查询入口，严禁再确认。
   const consumed=useRef(new Map<string,Pin>());
   const [id,setID]=useState(""),[operation,setOperation]=useState<Operation>("idle"),[error,setError]=useState("");
   const [preview,setPreview]=useState<AssistantAdmissionPreview>(),[view,setView]=useState<AssistantAdmissionView>();
-  useEffect(()=>{alive.current=true;return()=>{alive.current=false;++generation.current;};},[]);
+  useEffect(()=>{alive.current=true;return()=>{alive.current=false;++generation.current;if(busy.current!=="idle"){busy.current="idle";busyCallback.current?.(false);}};},[]);
   const still=(token:number,scope:string)=>alive.current&&generation.current===token&&idRef.current===scope;
-  const start=(op:Operation)=>{busy.current=op;setOperation(op);setError("");return ++generation.current;};
-  const done=(token:number,scope:string)=>{if(still(token,scope)){busy.current="idle";setOperation("idle");}};
+  const start=(op:Operation)=>{busy.current=op;setOperation(op);setError("");busyCallback.current?.(true);return ++generation.current;};
+  const done=(token:number,scope:string)=>{if(still(token,scope)){busy.current="idle";setOperation("idle");busyCallback.current?.(false);}};
   const locked=disabled||operation==="confirm"||operation==="lookup";
   const used=consumed.current.has(id);
   const edit=(value:string)=>{
     if(disabled||busy.current==="confirm"||busy.current==="lookup")return;
-    ++generation.current;busy.current="idle";idRef.current=value;setID(value);setOperation("idle");setPreview(undefined);setView(undefined);setError("");
+    const wasBusy=busy.current!=="idle";++generation.current;busy.current="idle";if(wasBusy)busyCallback.current?.(false);idRef.current=value;setID(value);setOperation("idle");setPreview(undefined);setView(undefined);setError("");
   };
+  // 只接收当前在场的一次显式定位；拒绝繁忙时到达的 serial，
+  // 不在随后解锁时排队重播。原领取 Map 原样保留。
+  useLayoutEffect(()=>{
+    if(!locator||seenSerial.current===locator.serial)return;
+    seenSerial.current=locator.serial;
+    if(disabled||busy.current!=="idle"||canStart?.()===false||!Number.isSafeInteger(locator.serial)||locator.serial<=0||probeID.exec(locator.probeId)?.[0]!==locator.probeId)return;
+    ++generation.current;idRef.current=locator.probeId;setID(locator.probeId);setPreview(undefined);setView(undefined);setError("");
+    inputRef.current?.focus();
+  },[locator,disabled,canStart]);
   const prepare=async()=>{
-    if(disabled||busy.current!=="idle"||!probeID.test(id)||consumed.current.has(id))return;
+    if(disabled||busy.current!=="idle"||canStart?.()===false||!probeID.test(id)||consumed.current.has(id))return;
     const scope=id,token=start("preview");setPreview(undefined);setView(undefined);
     try{
       const p=await desktop.previewAssistantAdmissionNative(scope);if(!still(token,scope))return;
@@ -74,7 +86,7 @@ export default function AssistantAdmissionDecisionPanel({disabled=false}:Props){
     }catch{if(still(token,scope))setError("无法核对原探测与当前准入，未提交任何准入决定。");}finally{done(token,scope);}
   };
   const confirm=async()=>{
-    if(disabled||busy.current!=="idle"||!preview||preview.status!=="reviewable"||!preview.review_digest||!validPreview(preview,id)||consumed.current.has(id))return;
+    if(disabled||busy.current!=="idle"||canStart?.()===false||!preview||preview.status!=="reviewable"||!preview.review_digest||!validPreview(preview,id)||consumed.current.has(id))return;
     const scope=id,expected=preview.review_digest,token=start("confirm"),pin:Pin={review:expected,oldHead:preview.supersedes};consumed.current.set(scope,pin);setPreview(undefined);setView(undefined);
     try{
       const v=await desktop.confirmAssistantAdmissionNative({probe_id:scope,review_digest:expected});if(!still(token,scope))return;
@@ -82,7 +94,7 @@ export default function AssistantAdmissionDecisionPanel({disabled=false}:Props){
     }catch{if(still(token,scope))setError("原准入决定结果尚未明确。请查询原准入状态，不会重新提交确认。");}finally{done(token,scope);}
   };
   const lookup=async()=>{
-    if(disabled||busy.current!=="idle"||!probeID.test(id))return;
+    if(disabled||busy.current!=="idle"||canStart?.()===false||!probeID.test(id))return;
     const scope=id,pin=consumed.current.get(scope),token=start("lookup");setPreview(undefined);setView(undefined);
     try{
       const v=await desktop.readAssistantAdmissionStatusNative(scope);if(!still(token,scope))return;
@@ -94,7 +106,7 @@ export default function AssistantAdmissionDecisionPanel({disabled=false}:Props){
     <h2 className="wb-settings-section-title">用户级模型准入决定</h2>
     <div className="wb-settings-card" style={{padding:16}}>
       <p>合成探测通过不等于准入。请明确填写原通过探测的回执编号，独立核对当前用户级连接与在档决定后，人工确认一次。这里不会自动探测、发送个人资料、执行任务或准入。</p>
-      <label className="ah-signal-field">原探测回执编号<input type="text" value={id} onChange={e=>edit(e.target.value)} maxLength={38} placeholder="probe_…" disabled={locked}/></label>
+      <label className="ah-signal-field">原探测回执编号<input ref={inputRef} type="text" value={id} onChange={e=>edit(e.target.value)} maxLength={38} placeholder="probe_…" disabled={locked}/></label>
       <button type="button" disabled={disabled||operation!=="idle"||!probeID.test(id)||used} onClick={()=>void prepare()}>预览模型准入</button>{" "}
       <button type="button" disabled={disabled||operation!=="idle"||!probeID.test(id)} onClick={()=>void lookup()}>查询原准入状态</button>
       {used&&<p>这一原号已经领取或决定结果存在，之后应查询原状态，不会再次提交确认。</p>}

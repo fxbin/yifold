@@ -3,7 +3,7 @@ import {useEffect,useRef,useState} from "react";
 import {desktop} from "../desktop/client";
 import type {NativeAssistantUserSetupRequest} from "../desktop/types";
 
-type Props={disabled:boolean;onBusyChange:(value:boolean)=>void};
+type Props={disabled:boolean;onBusyChange:(value:boolean)=>void;canStart?:()=>boolean};
 type Preview=Awaited<ReturnType<typeof desktop.previewAssistantUserSetupNative>>;
 type Receipt=Awaited<ReturnType<typeof desktop.confirmAssistantUserSetupNative>>;
 type Cold=Awaited<ReturnType<typeof desktop.readAssistantUserSetupStatusNative>>;
@@ -75,7 +75,7 @@ function request(f:Form):NativeAssistantUserSetupRequest|undefined{
 }
 const same=(a:NativeAssistantUserSetupRequest,b:NativeAssistantUserSetupRequest)=>JSON.stringify(a)===JSON.stringify(b);
 
-export default function AssistantUserSetupPanel({disabled,onBusyChange}:Props){
+export default function AssistantUserSetupPanel({disabled,onBusyChange,canStart}:Props){
   const [form,setForm]=useState<Form>(defaults),[operation,setOperation]=useState<Operation>("idle"),[review,setReview]=useState<Review>(),[consent,setConsent]=useState(false),[error,setError]=useState(""),[clock,setClock]=useState(0);
   const [attempt,setAttempt]=useState<string|undefined>(()=>sessionClaim?.digest),[receipt,setReceipt]=useState<Receipt>(),[coldID,setColdID]=useState(()=>sessionClaim?.digest??""),[cold,setCold]=useState<Cold>();
   const [allowFresh,setAllowFresh]=useState(false),absentClaim=useRef<SessionClaim>();
@@ -86,7 +86,7 @@ export default function AssistantUserSetupPanel({disabled,onBusyChange}:Props){
   const expiry=review?.plan.status==="reviewable"?Date.parse(review.plan.valid_until):NaN;
   useEffect(()=>{if(expiry>Date.now()){const t=setTimeout(()=>setClock(n=>n+1),Math.max(1,expiry-Date.now()+1));return()=>clearTimeout(t);}},[expiry,clock]);
   function start(op:Operation){
-    if(!alive.current||disabledRef.current||busy.current!=="idle"||!capable())return;
+    if(!alive.current||disabledRef.current||busy.current!=="idle"||!capable()||canStart?.()===false)return;
     busy.current=op;setOperation(op);callback.current(true);return ++generation.current;
   }
   const current=(n:number)=>alive.current&&generation.current===n;

@@ -250,7 +250,7 @@ describe("独立用户级合成准入探测设置", () => {
     const admissionField=screen.getByLabelText("原探测回执编号");expect(admissionField).toHaveValue("");
     fireEvent.click(screen.getByRole("button",{name:"预览合成准入探测"}));
     fireEvent.click(await screen.findByRole("button",{name:"确认发送合成探测（最多两次请求）"}));
-    expect(await screen.findByText("合成探测通过，仍未进行准入决定。")).toBeVisible();
+    expect(await screen.findByText("合成探测通过；此回执不等于准入决定。")).toBeVisible();
     expect(admissionField).toHaveValue("");
     expect(mock.previewAssistantAdmissionNative).not.toHaveBeenCalled();expect(mock.confirmAssistantAdmissionNative).not.toHaveBeenCalled();expect(mock.readAssistantAdmissionStatusNative).not.toHaveBeenCalled();
     expect(screen.getByRole("button",{name:"预览模型准入"})).toBeDisabled();
