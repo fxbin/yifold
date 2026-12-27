@@ -107,7 +107,7 @@ func (service Service) ReadGoalWorkerMemoryReceipt(ctx context.Context, input Ta
 	}
 	absent := GoalWorkerMemoryReceipt{Status: "not_applicable", GoalWorkerMemoryReceiptQuery: q}
 	// 未声明普通工作流归属的 Run、程序或独立审查无需读取其前情制品。
-	if created.PriorRef == nil || created.TaskRef == nil || created.TaskRef.MediaType != workflowRunLinkMediaType {
+	if created.TaskRef == nil || created.TaskRef.MediaType != workflowRunLinkMediaType {
 		return absent, nil
 	}
 	artifacts := &artifact.Store{Root: manifestArtifactRoot(scope.StateDir, hash)}
@@ -139,6 +139,9 @@ func (service Service) ReadGoalWorkerMemoryReceipt(ctx context.Context, input Ta
 	w, err := (workflowExecution{store: workflows, workspaceHash: hash, stateDir: scope.StateDir}).reload(ctx, wid)
 	if err != nil {
 		return zero, err
+	}
+	if !sameGoalWorkerMemoryIntent(w.GoalWorkerMemoryIntent, link.GoalWorkerMemoryIntent) {
+		return zero, ErrStateCorrupt
 	}
 	if w.TaskID == "" {
 		return absent, nil
@@ -181,6 +184,15 @@ func (service Service) ReadGoalWorkerMemoryReceipt(ctx context.Context, input Ta
 		return zero, ErrStateCorrupt
 	}
 	// 只有真实原首位普通 Goal Worker 的有界前情才可能是本查询的历史参考。
+	if created.PriorRef == nil {
+		if w.GoalWorkerMemoryIntent != nil {
+			return zero, ErrStateCorrupt
+		}
+		return absent, nil
+	}
+	if err := verifyGoalWorkerMemoryRecordedAttempt(scope.StateDir, hash, w, taskWorkerStepID, a, events); err != nil {
+		return zero, err
+	}
 	p := *created.PriorRef
 	if p.MediaType != "text/plain" {
 		return zero, ErrStateCorrupt

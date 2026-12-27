@@ -172,7 +172,7 @@ func (service Service) prepareReviewedTaskWorkflowLocked(ctx context.Context, sc
 }
 
 // createReviewedTaskWorkflowInstance 私有续接通道只认已持久化的精确审阅绑定。
-func createReviewedTaskWorkflowInstance(ctx context.Context, scope TaskScope, current task.Task, definition WorkflowDefinition, ref WorkflowDefinitionRef, launch *workflow.HostLaunchRecordV1) (WorkflowStatusView, error) {
+func createReviewedTaskWorkflowInstance(ctx context.Context, scope TaskScope, current task.Task, definition WorkflowDefinition, ref WorkflowDefinitionRef, launch *workflow.HostLaunchRecordV1, intent *workflow.GoalWorkerMemoryIntentV1) (WorkflowStatusView, error) {
 	binding := current.WorkflowBinding
 	if binding == nil || binding.Attached || binding.ReviewedPlanDigest == "" || current.State != task.Active ||
 		binding.ConfigFingerprint != scope.Config.Fingerprint() || ref != taskWorkflowDefinitionRef(*binding) {
@@ -184,5 +184,5 @@ func createReviewedTaskWorkflowInstance(ctx context.Context, scope TaskScope, cu
 	if err := validateReviewedTaskExecutionDefinition(current, definition); err != nil {
 		return WorkflowStatusView{}, err
 	}
-	return appendAuthorizedWorkflowInstance(ctx, WorkflowScope(scope), current.WorkspaceHash, definition, ref, workflow.ID(binding.WorkflowID), string(current.ID), "", launch)
+	return appendAuthorizedWorkflowInstanceWithStartIntent(ctx, WorkflowScope(scope), current.WorkspaceHash, definition, ref, workflow.ID(binding.WorkflowID), string(current.ID), "", launch, intent)
 }

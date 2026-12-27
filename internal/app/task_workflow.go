@@ -117,6 +117,7 @@ func (service Service) attachTaskWorkflow(ctx context.Context, scope TaskScope, 
 			return view, false, err
 		}
 	}
+	var memoryIntent *workflow.GoalWorkerMemoryIntentV1
 	if prepared != nil {
 		if prepared.fanoutRoots != nil {
 			if prepared.goal == nil || !prepared.manualHost || view.WorkflowBinding == nil || view.WorkflowBinding.Attached {
@@ -155,7 +156,12 @@ func (service Service) attachTaskWorkflow(ctx context.Context, scope TaskScope, 
 			return view, false, err
 		}
 		if service.goalWorkerMemory != nil {
-			if _, err := service.recheckGoalWorkerMemory(ctx, scope, view.ID, prepared.WorkflowID, false); err != nil {
+			material, err := service.recheckGoalWorkerMemory(ctx, scope, view.ID, prepared.WorkflowID, false)
+			if err != nil {
+				return view, false, err
+			}
+			memoryIntent, err = service.goalWorkerMemory.originalGoalWorkerMemoryIntent(prepared, view.ID, material)
+			if err != nil {
 				return view, false, err
 			}
 		}
@@ -215,7 +221,7 @@ func (service Service) attachTaskWorkflow(ctx context.Context, scope TaskScope, 
 			return view, false, err
 		}
 	}
-	if err := ensureTaskWorkflowInstanceWithLaunch(ctx, scope, view.Task, launch); err != nil {
+	if err := ensureTaskWorkflowInstanceWithStartIntent(ctx, scope, view.Task, launch, memoryIntent); err != nil {
 		return view, false, err
 	}
 	if err := view.AttachWorkflow(); err != nil {
@@ -318,6 +324,11 @@ func ensureTaskWorkflowInstance(ctx context.Context, scope TaskScope, current ta
 
 // ensureTaskWorkflowInstanceWithLaunch 只在首次创建处记录此次显式来源，绝不对已存在的实例补写或据此续跑。
 func ensureTaskWorkflowInstanceWithLaunch(ctx context.Context, scope TaskScope, current task.Task, launch *workflow.HostLaunchRecordV1) error {
+	return ensureTaskWorkflowInstanceWithStartIntent(ctx, scope, current, launch, nil)
+}
+
+// ensureTaskWorkflowInstanceWithStartIntent 在原创建事件内一起保存明确历史首启意图；残留创建不重新领取。
+func ensureTaskWorkflowInstanceWithStartIntent(ctx context.Context, scope TaskScope, current task.Task, launch *workflow.HostLaunchRecordV1, intent *workflow.GoalWorkerMemoryIntentV1) error {
 	binding := current.WorkflowBinding
 	if binding == nil || binding.Attached || current.State != task.Active {
 		return ErrTaskTransition
@@ -326,7 +337,14 @@ func ensureTaskWorkflowInstanceWithLaunch(ctx context.Context, scope TaskScope, 
 		binding.RecurringSeriesID != "" || binding.ReviewedPlanDigest == "" || binding.WorkflowID != limitedReviewedWorkflowID(*binding)) {
 		return ErrTaskConflict
 	}
-	_, err := readTaskWorkflowSnapshot(ctx, scope.StateDir, current.WorkspaceHash, current)
+	if intent != nil && (launch != nil || binding.ReviewedPlanDigest == "" || binding.PlanMode != "" || binding.RecurringSeriesID != "" ||
+		current.Revision != intent.PreparedRevision || current.Definition.IssueSource != nil) {
+		return ErrTaskConflict
+	}
+	snapshot, err := readTaskWorkflowSnapshot(ctx, scope.StateDir, current.WorkspaceHash, current)
+	if err == nil && (intent != nil || snapshot.GoalWorkerMemoryIntent != nil) {
+		return fmt.Errorf("%w: %w", ErrTaskConflict, ErrGoalWorkerMemoryFirstDispatchUnconfirmed)
+	}
 	if launch != nil && err == nil {
 		return ErrTaskConflict
 	}
@@ -351,7 +369,7 @@ func ensureTaskWorkflowInstanceWithLaunch(ctx context.Context, scope TaskScope, 
 		return err
 	}
 	if binding.ReviewedPlanDigest != "" {
-		_, err = createReviewedTaskWorkflowInstance(ctx, scope, current, definition, ref, launch)
+		_, err = createReviewedTaskWorkflowInstance(ctx, scope, current, definition, ref, launch, intent)
 	} else {
 		_, err = createWorkflowInstanceAt(ctx, WorkflowScope(scope), current.WorkspaceHash, definition, ref, workflow.ID(binding.WorkflowID), string(current.ID))
 	}
@@ -502,6 +520,15 @@ func validateTaskWorkflowSnapshot(current task.Task, snapshot *workflow.Snapshot
 		snapshot.Definition == nil || *snapshot.Definition != expected || snapshot.ConfigFingerprint != binding.ConfigFingerprint ||
 		!binding.Attached && snapshot.LastSeq != 1 {
 		return fmt.Errorf("%w: task workflow creation does not match task binding", ErrStateCorrupt)
+	}
+	if intent := snapshot.GoalWorkerMemoryIntent; intent != nil {
+		if binding.PlanMode != "" || binding.ReviewedPlanDigest == "" || current.Definition.IssueSource != nil || binding.RecurringSeriesID != "" ||
+			binding.RecurringSlotIndex != 0 || legacyTaskMemorySourceExcluded(binding) || intent.PreparedRevision < 2 ||
+			binding.AuthorizedRevision != intent.PreparedRevision-1 ||
+			(!binding.Attached && (current.Revision < intent.PreparedRevision || binding.GoalSequenceDigest != "")) ||
+			(binding.Attached && (current.Revision <= intent.PreparedRevision || binding.GoalSequenceDigest != intent.GoalSequenceDigest)) {
+			return ErrStateCorrupt
+		}
 	}
 	return nil
 }

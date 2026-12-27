@@ -184,6 +184,9 @@ func (execution workflowExecution) startVersionedStepRun(ctx context.Context, sn
 
 // startBoundStepRun 只有持有原前台领取并复核授权的调用才能新派发限额周期步骤。
 func (execution workflowExecution) startBoundStepRun(ctx context.Context, snapshot *workflow.Snapshot, node WorkflowNode, configuration config.Config, reserve func(workflow.StepStartedPayload) error, claim *RecurringSlotClaim) error {
+	if err := execution.service.requireGoalWorkerMemoryFirstDispatch(snapshot); err != nil {
+		return err
+	}
 	if strings.HasPrefix(string(snapshot.WorkflowID), limitedRecurringPrefix) && (reserve == nil || claim == nil || limitedRecurringWorkflowID(claim.PlanDigest) != string(snapshot.WorkflowID) || string(claim.TaskID) != snapshot.TaskID) {
 		return ErrScheduleInitialStartRequired
 	}
@@ -218,7 +221,7 @@ func (execution workflowExecution) startBoundStepRun(ctx context.Context, snapsh
 
 	}
 	var goalMemoryText string
-	if execution.service.goalWorkerMemory != nil && snapshot.LastSeq == firstDispatchSequence {
+	if snapshot.GoalWorkerMemoryIntent != nil && node.ID == taskWorkerStepID {
 		if snapshot.ResumeIndex != 0 || node.ID != taskWorkerStepID || node.Kind != workflow.StepKindExecute || previous != "" || len(snapshot.Attempts[node.ID]) != 0 {
 			return ErrTaskConflict
 		}
@@ -227,7 +230,13 @@ func (execution workflowExecution) startBoundStepRun(ctx context.Context, snapsh
 		if err != nil {
 			return err
 		}
+		if !goalWorkerMemoryMaterialMatches(snapshot.GoalWorkerMemoryIntent, goalMemoryText) {
+			return ErrStateCorrupt
+		}
 		input.PriorContext = goalMemoryText
+		// 新原 Worker 的内容寻址归属同时钉住创建意图；旧直接 Resume 不会把
+		// 缺失的 marked workflow 库解释为普通无额度 detached Run。
+		input.workflowLink.GoalWorkerMemoryIntent = snapshot.GoalWorkerMemoryIntent
 	}
 	var reworkVersion string
 	input.Task, reworkVersion, err = execution.taskWorkflowReworkInput(snapshot, node, input.Task)
@@ -280,8 +289,26 @@ func (execution workflowExecution) startBoundStepRun(ctx context.Context, snapsh
 			if err != nil {
 				return err
 			}
-			if fresh != goalMemoryText || fresh != input.PriorContext {
+			if fresh != goalMemoryText || fresh != input.PriorContext || !goalWorkerMemoryMaterialMatches(snapshot.GoalWorkerMemoryIntent, fresh) {
 				return ErrTaskConflict
+			}
+			// 原 workflow 锁仍有效，Run 工作区锁内复核权威创建意图和真正待提交的前情引用。
+			current, err := execution.reload(ctx, snapshot.WorkflowID)
+			if err != nil {
+				return err
+			}
+			if current.GoalWorkerMemoryIntent == nil || *current.GoalWorkerMemoryIntent != *snapshot.GoalWorkerMemoryIntent ||
+				current.LastSeq != snapshot.LastSeq {
+				return ErrTaskConflict
+			}
+			if err := execution.service.requireGoalWorkerMemoryFirstDispatch(current); err != nil {
+				return err
+			}
+			if _, err := verifyGoalWorkerMemoryCreationRef(current.GoalWorkerMemoryIntent, draft.Payload); err != nil {
+				return err
+			}
+			if err := verifyGoalWorkerMemoryCreationLink(boot.Artifacts, current.GoalWorkerMemoryIntent, current.WorkflowID, draft.Payload); err != nil {
+				return err
 			}
 		}
 		if execution.definition.MaxModelRequests != 0 && node.Kind != workflow.StepKindVerify {
@@ -354,6 +381,12 @@ func (execution workflowExecution) resumeVersionedStepRun(ctx context.Context, s
 	attempt := attempts[len(attempts)-1]
 	run, events, err := execution.loadVersionedStepRun(ctx, builderAgentAttemptSession(snapshot, node.ID, node.Kind), attempt)
 	if err != nil {
+		if snapshot.GoalWorkerMemoryIntent != nil && node.ID == taskWorkerStepID && errors.Is(err, ErrWorkflowAttemptUnconfirmed) {
+			return errors.Join(err, ErrTaskConflict, ErrGoalWorkerMemoryFirstDispatchUnconfirmed)
+		}
+		return err
+	}
+	if err := verifyGoalWorkerMemoryRecordedAttempt(execution.stateDir, execution.workspaceHash, snapshot, node.ID, attempt, events); err != nil {
 		return err
 	}
 	if run.Phase() != "running" {

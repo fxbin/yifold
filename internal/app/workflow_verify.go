@@ -281,6 +281,9 @@ func restoreWorkflowRun(ctx context.Context, stateDir string, first domain.Event
 		if link.MaxModelRequests != 0 {
 			return nil, false, restoreWorkflowRequestLimit(ctx, stateDir, boot, first, link)
 		}
+		if link.GoalWorkerMemoryIntent != nil {
+			return nil, false, restoreUnboundedGoalWorkerMemoryRun(ctx, stateDir, boot, first, link)
+		}
 		return nil, false, nil
 	}
 	var marker struct {

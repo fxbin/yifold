@@ -250,6 +250,11 @@ func (store *Store) Append(ctx context.Context, expectedSeq uint64, draft workfl
 	if sequence != expectedSeq {
 		return workflow.Event{}, fmt.Errorf("%w: workflow %s expected %d, current %d", workflow.ErrConflict, draft.WorkflowID, expectedSeq, sequence)
 	}
+	if sequence != 0 {
+		if err := verifyGoalWorkerMemoryIntentAppend(ctx, transaction, draft.WorkflowID); err != nil {
+			return workflow.Event{}, err
+		}
+	}
 	event, err := workflow.NewEvent(draft, sequence+1, previousHash)
 	if err != nil {
 		return workflow.Event{}, err
@@ -337,9 +342,11 @@ func (store *Store) InstancesWithRun(ctx context.Context, workspaceHash string, 
 }
 
 // loadWorkflowEventsSQL 保持工作流行解码的固定字段顺序。
-const loadWorkflowEventsSQL = `SELECT schema_version, event_id, workflow_id, workspace_hash, seq, occurred_at, event_type,
-		payload_json, prev_hash, event_hash
-		FROM workflow_events WHERE workflow_id = ? ORDER BY seq ASC`
+var loadWorkflowEventsSQL = fmt.Sprintf(`SELECT schema_version, event_id, workflow_id, workspace_hash, seq, occurred_at, event_type,
+		CASE WHEN schema_version = %d AND (typeof(payload_json) <> 'blob' OR length(payload_json) > %d)
+		     THEN NULL ELSE payload_json END, prev_hash, event_hash
+		FROM workflow_events WHERE workflow_id = ? ORDER BY seq ASC`,
+	workflow.GoalWorkerMemoryIntentEventSchemaV1, workflow.MaxGoalWorkerMemoryIntentPayloadBytes)
 
 // workflowEventRow 限定读取当前行所需的观察错误与扫描端口。
 type workflowEventRow interface {
@@ -382,6 +389,16 @@ func scanWorkflowEvent(rows workflowEventRow) (workflow.Event, error) {
 		return workflow.Event{}, fmt.Errorf("%w: noncanonical task parallel decision through review event time", ErrPersistedContent)
 	}
 	event.Payload = append(event.Payload[:0], payload...)
+	// schema8 is an independent ordinary creation, not a parallel reservation.
+	// Reject damaged/noncanonical new rows before feeding their metadata to App.
+	if event.SchemaVersion == workflow.GoalWorkerMemoryIntentEventSchemaV1 &&
+		occurredAt != event.OccurredAt.UTC().Format(time.RFC3339Nano) {
+		return workflow.Event{}, fmt.Errorf("%w: invalid goal worker memory intent creation timestamp", ErrPersistedContent)
+	}
+	if (event.SchemaVersion <= workflow.SchemaVersion || event.SchemaVersion == workflow.GoalWorkerMemoryIntentEventSchemaV1) &&
+		workflow.ValidateOrdinaryEventSchema(event) != nil {
+		return workflow.Event{}, fmt.Errorf("%w: invalid ordinary workflow event schema", ErrPersistedContent)
+	}
 	return event, nil
 }
 

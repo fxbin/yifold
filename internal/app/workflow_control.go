@@ -62,6 +62,9 @@ func (service Service) ResumeWorkflow(ctx context.Context, options WorkflowContr
 		if !snapshot.Paused {
 			return WorkflowOutcome{}, errors.New("workflow is not paused")
 		}
+		if err := execution.service.requireGoalWorkerMemoryFirstDispatch(snapshot); err != nil {
+			return WorkflowOutcome{}, err
+		}
 		if _, err := execution.appendDraftAt(ctx, options.WorkflowID, snapshot.LastSeq, workflow.EventWorkflowContinued, workflow.ControlPayload{Reason: reason}); err != nil {
 			return WorkflowOutcome{}, err
 		}

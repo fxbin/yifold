@@ -85,12 +85,15 @@ func checkPreparedTaskFirstStart(ctx context.Context, scope TaskScope, hash stri
 	if workflow.IsScheduleDispatchWorkflowID(options.WorkflowID) {
 		return ErrScheduleInitialStartRequired
 	}
-	_, err := readTaskWorkflowSnapshot(ctx, scope.StateDir, hash, view.Task)
+	snapshot, err := readTaskWorkflowSnapshot(ctx, scope.StateDir, hash, view.Task)
 	if errors.Is(err, ErrWorkflowNotFound) {
 		return nil
 	}
 	if err != nil {
 		return err
+	}
+	if snapshot.GoalWorkerMemoryIntent != nil {
+		return fmt.Errorf("%w: %w", ErrTaskConflict, ErrGoalWorkerMemoryFirstDispatchUnconfirmed)
 	}
 	if options.goal != nil {
 		// 此时仅有与任务绑定匹配的创建事件，不能把本次提供的目标摘要当作当时的授权。
@@ -107,6 +110,19 @@ const firstDispatchSequence = 1
 func (service Service) checkAttachedGoalFirstDispatch(ctx context.Context, scope TaskScope, hash string, view TaskView, options PreparedTaskFirstStartOptions) error {
 	b := view.WorkflowBinding
 	wf := view.Workflow
+	snapshot, err := readTaskWorkflowSnapshot(ctx, scope.StateDir, hash, view.Task)
+	if err != nil {
+		return err
+	}
+	if snapshot.GoalWorkerMemoryIntent != nil {
+		if len(snapshot.Attempts[taskWorkerStepID]) == 0 {
+			if err := service.requireGoalWorkerMemoryFirstDispatch(snapshot); err != nil {
+				return err
+			}
+		} else if wf != nil && len(wf.Steps) > 0 && wf.Steps[0].ID == taskWorkerStepID && wf.Steps[0].RunPhase == "binding_unconfirmed" {
+			return fmt.Errorf("%w: %w", ErrTaskConflict, ErrGoalWorkerMemoryFirstDispatchUnconfirmed)
+		}
+	}
 	if !validIssueDigest(b.GoalSequenceDigest) || b.GoalSequenceDigest != options.goal.sequenceDigest ||
 		view.Revision <= options.Revision || view.Revision-options.Revision != 1 ||
 		options.Revision <= b.AuthorizedRevision || options.Revision-b.AuthorizedRevision != 1 ||

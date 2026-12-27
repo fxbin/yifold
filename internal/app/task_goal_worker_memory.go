@@ -56,11 +56,12 @@ type goalWorkerMemoryMaterial struct {
 
 // goalWorkerMemoryRequest 仅在本次显式首启的 Service 值副本中传递操作者的精确选择。
 type goalWorkerMemoryRequest struct {
-	handoff, previous              []byte
-	replanned                      bool
-	criterion, digest, materialSHA string
-	taskID                         TaskID
-	workflowID                     workflow.ID
+	handoff, previous []byte
+	replanned         bool
+	criterion         string
+	intent            workflow.GoalWorkerMemoryIntentV1
+	taskID            TaskID
+	workflowID        workflow.ID
 }
 
 // ReviewPreparedGoalWorkerMemory 只核验尚未首次挂接的原准备实例及明确选中的历史参考。
@@ -191,7 +192,7 @@ func (service Service) startGoalWorkerWithReference(ctx context.Context, scope T
 	if !validIssueDigest(expected) || !validIssueDigest(sequenceDigest) {
 		return TaskView{}, ErrTaskConflict
 	}
-	review, _, err := service.reviewPreparedGoalWorkerMemory(ctx, scope, handoff, previous, criterionID, false, replanned)
+	review, material, err := service.reviewPreparedGoalWorkerMemory(ctx, scope, handoff, previous, criterionID, false, replanned)
 	if err != nil {
 		return TaskView{}, err
 	}
@@ -200,7 +201,7 @@ func (service Service) startGoalWorkerWithReference(ctx context.Context, scope T
 		r.TargetPlan.DefinitionRevision != options.DefinitionRevision || r.Lineage.CurrentSequenceDigest != sequenceDigest {
 		return TaskView{}, fmt.Errorf("%w: historical reference or original prepared start scope changed", ErrTaskConflict)
 	}
-	service.goalWorkerMemory = &goalWorkerMemoryRequest{replanned: replanned, handoff: bytes.Clone(handoff), previous: bytes.Clone(previous), criterion: criterionID, digest: expected, materialSHA: review.MaterialSHA256, taskID: id, workflowID: options.WorkflowID}
+	service.goalWorkerMemory = &goalWorkerMemoryRequest{replanned: replanned, handoff: bytes.Clone(handoff), previous: bytes.Clone(previous), criterion: criterionID, intent: workflow.GoalWorkerMemoryIntentV1{PreparedRevision: options.Revision, GoalSequenceDigest: sequenceDigest, ReferenceDigest: expected, MaterialSHA256: review.MaterialSHA256, MaterialBytes: int64(len(material))}, taskID: id, workflowID: options.WorkflowID}
 	return service.StartGoalNextTaskWorkflow(ctx, scope, id, options, handoff, sequenceDigest)
 }
 
@@ -214,7 +215,8 @@ func (service Service) recheckGoalWorkerMemory(ctx context.Context, scope TaskSc
 	if err != nil {
 		return "", err
 	}
-	if review.Reference.Digest != request.digest || review.MaterialSHA256 != request.materialSHA || review.Reference.TargetTaskID != id || review.Reference.TargetWorkflowID != wid {
+	if review.Reference.Digest != request.intent.ReferenceDigest || review.MaterialSHA256 != request.intent.MaterialSHA256 || review.Reference.TargetTaskID != id || review.Reference.TargetWorkflowID != wid ||
+		review.Reference.TargetPreparedRevision != request.intent.PreparedRevision || review.Reference.Lineage.CurrentSequenceDigest != request.intent.GoalSequenceDigest || !goalWorkerMemoryMaterialMatches(&request.intent, material) {
 		return "", fmt.Errorf("%w: historical reference changed before worker creation", ErrTaskConflict)
 	}
 	return material, nil

@@ -73,6 +73,11 @@ func createWorkflowInstanceAt(ctx context.Context, scope WorkflowScope, hash str
 
 // appendAuthorizedWorkflowInstance 写入调用方已核对的冻结归属，不能从通用草稿直接访问。
 func appendAuthorizedWorkflowInstance(ctx context.Context, scope WorkflowScope, hash string, definition WorkflowDefinition, ref WorkflowDefinitionRef, id workflow.ID, taskID, builderAuthorization string, launch *workflow.HostLaunchRecordV1) (WorkflowStatusView, error) {
+	return appendAuthorizedWorkflowInstanceWithStartIntent(ctx, scope, hash, definition, ref, id, taskID, builderAuthorization, launch, nil)
+}
+
+// appendAuthorizedWorkflowInstanceWithStartIntent 在同一原创建事件写入可选历史首启选择摘要。
+func appendAuthorizedWorkflowInstanceWithStartIntent(ctx context.Context, scope WorkflowScope, hash string, definition WorkflowDefinition, ref WorkflowDefinitionRef, id workflow.ID, taskID, builderAuthorization string, launch *workflow.HostLaunchRecordV1, intent *workflow.GoalWorkerMemoryIntentV1) (WorkflowStatusView, error) {
 	if isBuilderAgentDefinition(ref.ID) {
 		if taskID != "" || (builderAuthorization != builderAgentManualAuthorization && builderAuthorization != builderAgentSeriesAuthorization) {
 			return WorkflowStatusView{}, workflow.ErrConflict
@@ -98,7 +103,7 @@ func appendAuthorizedWorkflowInstance(ctx context.Context, scope WorkflowScope, 
 		Payload: contract.MustEncodeRedactedJSON(workflow.RunCreatedPayload{
 			Steps: specs, PlanSHA256: workflowPlanDigest(specs, ref.Artifact.SHA256, fingerprint),
 			ConfigFingerprint: fingerprint, AuthorizationSource: authorization,
-			Definition: &ref, SessionID: domain.NewID("session"), TaskID: taskID, HostLaunch: launch,
+			Definition: &ref, SessionID: domain.NewID("session"), TaskID: taskID, HostLaunch: launch, GoalWorkerMemoryIntent: intent,
 		}),
 	})
 	if err != nil {

@@ -44,11 +44,13 @@ type goalMemoryWireObservation struct {
 
 type goalMemoryReferenceFixture struct {
 	*twoRoundGoalFixture
-	scope    app.TaskScope
-	mu       sync.Mutex
-	requests twoRoundProviderCounts
-	expected *app.GoalWorkerMemoryApplicationReview
-	wire     []goalMemoryWireObservation
+	scope                 app.TaskScope
+	mu                    sync.Mutex
+	requests              twoRoundProviderCounts
+	expected              *app.GoalWorkerMemoryApplicationReview
+	wire                  []goalMemoryWireObservation
+	observeMissingMemory  bool // 仅中断安全RED夹具显式开启。
+	missingMemoryOrdinals []int
 }
 
 func newGoalMemoryReferenceFixture(t *testing.T) *goalMemoryReferenceFixture {
@@ -304,6 +306,7 @@ func (f *goalMemoryReferenceFixture) receive(t *testing.T, w http.ResponseWriter
 	*count++
 	ordinal := *count
 	expected := f.expected
+	observeMissingMemory := f.observeMissingMemory
 	f.mu.Unlock()
 	last := call.Messages[len(call.Messages)-1]
 	maximum := 3
@@ -315,6 +318,15 @@ func (f *goalMemoryReferenceFixture) receive(t *testing.T, w http.ResponseWriter
 		return
 	}
 	if triple && !review && expected != nil {
+		if observeMissingMemory && ordinal == 1 && len(memoryBlocks) == 0 {
+			// 原专属首启中断后的真实普通重派证据：只记录实际物理请求
+			// 及缺历史材料事实，并在返回任何工具/文本前拒绝（不主动t.Error）。
+			f.mu.Lock()
+			f.missingMemoryOrdinals = append(f.missingMemoryOrdinals, ordinal)
+			f.mu.Unlock()
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
 		if len(memoryBlocks) != 1 {
 			reject("目标Worker实际请求必须恰好包含一份明确历史参考")
 			return

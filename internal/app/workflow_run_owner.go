@@ -25,9 +25,10 @@ const workflowRunLinkMediaType = "application/vnd.yifold.workflow-run+json"
 
 // workflowRunLink 锚定 Agent Run 的工作流身份。脚本类 Run 自带冻结计划引用。
 type workflowRunLink struct {
-	WorkflowID       string `json:"workflow_id"`
-	StepID           string `json:"step_id"`
-	MaxModelRequests uint64 `json:"max_model_requests,omitempty"`
+	WorkflowID             string                             `json:"workflow_id"`
+	StepID                 string                             `json:"step_id"`
+	MaxModelRequests       uint64                             `json:"max_model_requests,omitempty"`
+	GoalWorkerMemoryIntent *workflow.GoalWorkerMemoryIntentV1 `json:"goal_worker_memory_intent_v1,omitempty"`
 }
 
 // storeWorkflowRunLink 写入只读归属制品，保证 Journal 自身可识别新尝试。

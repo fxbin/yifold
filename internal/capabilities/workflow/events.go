@@ -21,7 +21,7 @@ import (
 	"github.com/fxbin/yifold/internal/domain"
 )
 
-// SchemaVersion 是工作流事件链的当前模式版本；读取端只拒绝更新版本。
+// SchemaVersion 是原普通工作流事件模式；专属创建或保留世代另有封闭版本。
 const SchemaVersion = 1
 
 // TaskWorkflowAuthorization 标记用户显式授权的任务工作流创建。
@@ -106,15 +106,16 @@ type HostLaunchRecordV1 struct {
 // RunCreatedPayload 是 workflow_run_created 的负载。Task 为可选的任务制品
 // 绑定：执行链写入方必须提供，缺失时恢复入口失败关闭而不是猜测任务正文。
 type RunCreatedPayload struct {
-	Steps               []StepSpec          `json:"steps"`
-	PlanSHA256          string              `json:"plan_sha256"`
-	ConfigFingerprint   string              `json:"config_fingerprint"`
-	AuthorizationSource string              `json:"authorization_source"`
-	Task                StepIO              `json:"task,omitempty"`
-	Definition          *DefinitionRef      `json:"definition,omitempty"`
-	SessionID           string              `json:"session_id,omitempty"`
-	TaskID              string              `json:"task_id,omitempty"`
-	HostLaunch          *HostLaunchRecordV1 `json:"host_launch_v1,omitempty"`
+	Steps                  []StepSpec                `json:"steps"`
+	PlanSHA256             string                    `json:"plan_sha256"`
+	ConfigFingerprint      string                    `json:"config_fingerprint"`
+	AuthorizationSource    string                    `json:"authorization_source"`
+	Task                   StepIO                    `json:"task,omitempty"`
+	Definition             *DefinitionRef            `json:"definition,omitempty"`
+	SessionID              string                    `json:"session_id,omitempty"`
+	TaskID                 string                    `json:"task_id,omitempty"`
+	HostLaunch             *HostLaunchRecordV1       `json:"host_launch_v1,omitempty"`
+	GoalWorkerMemoryIntent *GoalWorkerMemoryIntentV1 `json:"goal_worker_memory_intent_v1,omitempty"`
 }
 
 // StepStartedPayload 是 workflow_step_started 的负载。RunID 可选绑定驱动该
@@ -168,8 +169,12 @@ func NewEvent(draft EventDraft, seq uint64, prevHash string) (Event, error) {
 	if err := validatePayload(draft.Type, draft.Payload); err != nil {
 		return Event{}, err
 	}
+	version, err := goalWorkerMemoryIntentVersion(draft, seq, prevHash)
+	if err != nil {
+		return Event{}, err
+	}
 	event := Event{
-		SchemaVersion: SchemaVersion,
+		SchemaVersion: version,
 		EventID:       domain.NewID("wfe"),
 		WorkflowID:    draft.WorkflowID,
 		WorkspaceHash: draft.WorkspaceHash,
@@ -217,10 +222,19 @@ func ComputeEventHash(event Event) (string, error) {
 // VerifyChain 验证工作流事件的序号连续性、负载合法性与前后哈希引用。
 func VerifyChain(events []Event) error {
 	previous := GenesisHash
+	marked := false
 	for index, event := range events {
 		expectedSeq := uint64(index + 1)
-		if event.SchemaVersion > SchemaVersion {
-			return fmt.Errorf("workflow event %d has unsupported schema version %d", event.Seq, event.SchemaVersion)
+		if err := ValidateOrdinaryEventSchema(event); err != nil {
+			return fmt.Errorf("workflow event %d schema: %w", event.Seq, err)
+		}
+		if event.SchemaVersion == GoalWorkerMemoryIntentEventSchemaV1 {
+			if index != 0 {
+				return fmt.Errorf("workflow event %d repeated goal worker memory creation", event.Seq)
+			}
+			marked = true
+		} else if marked && event.SchemaVersion != SchemaVersion {
+			return fmt.Errorf("workflow event %d must retain ordinary schema1 after goal worker memory creation", event.Seq)
 		}
 		if err := validatePayload(event.Type, event.Payload); err != nil {
 			return fmt.Errorf("workflow event %d payload: %w", event.Seq, err)
@@ -369,21 +383,22 @@ type Snapshot struct {
 	Kinds map[string]string
 	// StepRuns 按步骤 ID 映射 step_started 声明的子运行标识；仅执行与验证
 	// 步骤携带，人工门步骤为空。
-	StepRuns          map[string]string
-	Finished          bool
-	FinishState       string
-	ResumeIndex       int
-	RequiresReconcile []string
-	LastSeq           uint64
-	Definition        *DefinitionRef
-	SessionID         string
-	TaskID            string
-	HostLaunch        *HostLaunchRecordV1
-	Specs             []StepSpec
-	Attempts          map[string][]Attempt
-	Paused            bool
-	LastRetry         *RetryPayload
-	FinishReason      string
+	StepRuns               map[string]string
+	Finished               bool
+	FinishState            string
+	ResumeIndex            int
+	RequiresReconcile      []string
+	LastSeq                uint64
+	Definition             *DefinitionRef
+	SessionID              string
+	TaskID                 string
+	HostLaunch             *HostLaunchRecordV1
+	GoalWorkerMemoryIntent *GoalWorkerMemoryIntentV1
+	Specs                  []StepSpec
+	Attempts               map[string][]Attempt
+	Paused                 bool
+	LastRetry              *RetryPayload
+	FinishReason           string
 }
 
 // Project 校验并重放工作流事件链，返回唯一权威投影；顺序流程约束在重放中
@@ -424,7 +439,7 @@ func Project(events []Event) (*Snapshot, error) {
 		StepRuns:            make(map[string]string, len(created.Steps)),
 		ResumeIndex:         -1,
 		Definition:          created.Definition, SessionID: created.SessionID, Specs: created.Steps,
-		TaskID: created.TaskID, HostLaunch: created.HostLaunch, Attempts: make(map[string][]Attempt, len(created.Steps)),
+		TaskID: created.TaskID, HostLaunch: created.HostLaunch, GoalWorkerMemoryIntent: created.GoalWorkerMemoryIntent, Attempts: make(map[string][]Attempt, len(created.Steps)),
 	}
 	stepIndex := make(map[string]int, len(created.Steps))
 	for index, spec := range created.Steps {

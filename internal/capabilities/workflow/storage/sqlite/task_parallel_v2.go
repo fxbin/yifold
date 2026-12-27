@@ -63,10 +63,12 @@ func loadTaskParallelEventsV2(ctx context.Context, tx *sql.Tx, id workflow.ID) (
 	// schema4/5/6 原始负载必须是实际写入的 BLOB；schema5/6 限制原负载大小，旧行仍使用原有解码。
 	rows, err := tx.QueryContext(ctx, `SELECT schema_version, event_id, workflow_id, workspace_hash, seq, occurred_at, event_type,
 		CASE WHEN schema_version IN (?, ?, ?, ?) AND typeof(payload_json) <> 'blob' THEN NULL
-		WHEN schema_version IN (?, ?, ?) AND length(payload_json) > ? THEN NULL ELSE payload_json END,
+		WHEN schema_version IN (?, ?, ?) AND length(payload_json) > ? THEN NULL
+		WHEN schema_version = ? AND (typeof(payload_json) <> 'blob' OR length(payload_json) > ?) THEN NULL ELSE payload_json END,
 		prev_hash, event_hash FROM workflow_events WHERE workflow_id = ? ORDER BY seq ASC LIMIT ?`,
 		workflow.TaskParallelBatchSecondEventSchemaV2, workflow.TaskParallelDecisionDeliveryEventSchemaV1, workflow.TaskParallelDecisionDeliveryEventSchemaV2, workflow.TaskParallelDecisionDeliveryEventSchemaV3,
-		workflow.TaskParallelDecisionDeliveryEventSchemaV1, workflow.TaskParallelDecisionDeliveryEventSchemaV2, workflow.TaskParallelDecisionDeliveryEventSchemaV3, taskParallelDecisionDeliveryStorePayloadMaxV1, id, maxRead)
+		workflow.TaskParallelDecisionDeliveryEventSchemaV1, workflow.TaskParallelDecisionDeliveryEventSchemaV2, workflow.TaskParallelDecisionDeliveryEventSchemaV3, taskParallelDecisionDeliveryStorePayloadMaxV1,
+		workflow.GoalWorkerMemoryIntentEventSchemaV1, workflow.MaxGoalWorkerMemoryIntentPayloadBytes, id, maxRead)
 	if err != nil {
 		return nil, err
 	}
@@ -469,6 +471,7 @@ func taskParallelReservationsWithDeliverySlotsTxV1(ctx context.Context, tx *sql.
 
 // 同一保留世代识别表供普通追加拒绝和全工作区负向保留扫描共用。
 // 不能只看首行或前缀：损坏的外来标识/后续混入事件仍必须失败关闭。
+// schema8 仅普通 Goal 历史引用创建锚，不是并行 Run 领取，故不列入保留谓词。
 const taskParallelReservedEventPredicateV2 = "(schema_version IN (?, ?, ?, ?, ?, ?) OR event_type IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?))"
 
 func taskParallelReservedEventArgsV2() []any {
@@ -516,7 +519,7 @@ func verifyLegacyReservationOverlapV2(ctx context.Context, tx *sql.Tx, workspace
 		}
 		hash, hashErr := workflow.ComputeEventHash(event)
 		var started workflow.StepStartedPayload
-		if hashErr != nil || hash != event.EventHash || event.SchemaVersion > workflow.SchemaVersion || event.Seq == 0 ||
+		if hashErr != nil || hash != event.EventHash || workflow.ValidateOrdinaryEventSchema(event) != nil || event.Seq == 0 ||
 			event.WorkspaceHash != workspace || json.Unmarshal(event.Payload, &started) != nil || started.StepID == "" {
 			return fmt.Errorf("%w: damaged legacy StepStarted reservation observation", ErrPersistedContent)
 		}
