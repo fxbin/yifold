@@ -3,7 +3,7 @@ import {desktop} from "../desktop/client";
 import type {NativeTodoReminderView,NativeTodoReminderWaitRequest,NativeTodoReminderWaitPreview,NativeTodoReminderWaitView,NativeTodoReminderWaitHistory} from "../desktop/types";
 import {digest,itemID,mandateID,usePanelOperation} from "./nativeCaptureFields";
 
-type Props={snapshot?:NativeTodoReminderView;sourceMandateID?:string;disabled?:boolean;onActiveChange:(active:boolean)=>void;onBusyChange:(busy:boolean)=>void;onAttempt:(mandate:string,revision:number)=>void;onNoAttempt:(mandate:string,revision:number)=>void;parseTime:(v:unknown)=>bigint|undefined;validReminder:(v:NativeTodoReminderView,id:string)=>boolean};
+type Props={snapshot?:NativeTodoReminderView;sourceMandateID?:string;disabled?:boolean;onActiveChange:(active:boolean)=>void;onBusyChange:(busy:boolean)=>void;onAttempt:(mandate:string,revision:number)=>void;onNoAttempt:(mandate:string,revision:number)=>void;parseTime:(v:unknown)=>bigint|undefined;validReminder:(v:NativeTodoReminderView,id:string)=>boolean;onApplied?:(source?:"wait")=>void};
 const waitID=/^wait_[0-9]{1,20}_[A-Za-z0-9_-]{22}$/;
 const min=(a:bigint,b:bigint)=>a<b?a:b;
 const now=()=>BigInt(Date.now())*1000000n;
@@ -114,10 +114,18 @@ function Result({v}:{v:NativeTodoReminderWaitView}){
     {v.result&&<p>原提醒结算：{v.result.state==="created"?"历史已创建":"原待办失效"}，修订 {v.result.revision}。{v.result.state==="created"&&<>原提醒当前观察：{v.result.reminder_observation==="found"?"存在":v.result.reminder_observation==="not_found"?"未找到":"尚未核对"}；不会再次创建。</>}</p>}
   </div>;
 }
-export default function NativeTodoReminderWaitPanel({snapshot,sourceMandateID,disabled=false,onActiveChange,onBusyChange,onAttempt,onNoAttempt,parseTime:at,validReminder}:Props){
-  const op=usePanelOperation(),alive=useRef(true),runningRef=useRef(false),stopBusy=useRef(false),ownerRef=useRef(false),idRef=useRef(""),used=useRef(new Set<string>());
+export default function NativeTodoReminderWaitPanel({snapshot,sourceMandateID,disabled=false,onActiveChange,onBusyChange,onAttempt,onNoAttempt,parseTime:at,validReminder,onApplied}:Props){
+  const pendingApplied=useRef<()=>void>(),op=usePanelOperation(),alive=useRef(true),runningRef=useRef(false),stopBusy=useRef(false),ownerRef=useRef(false),idRef=useRef(""),used=useRef(new Set<string>());
   const [duration,setDuration]=useState("60"),[preview,setPreview]=useState<NativeTodoReminderWaitPreview>(),[consent,setConsent]=useState(false),[current,setCurrent]=useState<NativeTodoReminderWaitPreview>(),[manualID,setManualID]=useState(""),[result,setResult]=useState<NativeTodoReminderWaitView>(),[live,setLive]=useState<NativeTodoReminderWaitView>(),[running,setRunning]=useState(false),[stopping,setStopping]=useState(false),[requested,setRequested]=useState(false),[error,setError]=useState(""),[message,setMessage]=useState(""),[stopMessage,setStopMessage]=useState(""),[clock,setClock]=useState(0);
   useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
+  // Direct, verified Start terminal only. Wait until the foreground lock
+  // has actually been released and the idle state committed before notifying.
+  useEffect(()=>{
+    if(!alive.current||running||op.busy||live||ownerRef.current||!pendingApplied.current)return;
+    const notify=pendingApplied.current;pendingApplied.current=undefined;
+    try{notify();}catch{/* 已核对创建；摘要通知异常不改变原等候终态。 */}
+  },[running,op.busy,live]);
+
   const scope=snapshot?snapshot.mandate_id+":"+snapshot.revision:"";
   useEffect(()=>{setPreview(undefined);setConsent(false);if(snapshot){const ms=Date.parse(snapshot.due_at??"")-Date.now();setDuration(String(Math.max(1,Math.min(1440,Math.ceil(ms/60000)+1))));}},[scope]);
   const expiry=Date.parse(preview?.valid_until??"");
@@ -149,6 +157,7 @@ export default function NativeTodoReminderWaitPanel({snapshot,sourceMandateID,di
     try{const v=await desktop.startPersonalTodoReminderWaitNative({...q,wait_id:p.wait_id,created_at:p.created_at,until:p.until,valid_until:p.valid_until,review_digest:p.review_digest,allow_local_reminder:true});
       if(!op.current(t))return;if(!viewOK(v,p.wait_id,at,validReminder,p)||!["ended","unconfirmed"].includes(v.status)||!v.mandate_id)throw Error();
       settled=true;mark(v,true);setResult(v);setMessage(v.status==="ended"?"本次前台等候已结束；不会自动启动下一次。":"本次结束结果尚未确认；请人工核对原等候编号与原授权，不会重派。");
+      if(onApplied&&v.status==="ended"&&v.reason==="created"&&v.check_attempted===true&&v.result?.status==="checked"&&v.result.state==="created"&&v.result.phase==="created"&&v.result.reminder_observation==="found")pendingApplied.current=()=>onApplied("wait");
     }catch{if(op.current(t))setError("无法确认本次前台等候是否已结束；请核对原编号或请求停止，不会重试。");}
     finally{runningRef.current=false;if(alive.current){setRunning(false);if(!settled)setLive({wait_id:p.wait_id,status:"unconfirmed",review_digest:p.review_digest});}
       if(settled)lock(false);finish(t);}

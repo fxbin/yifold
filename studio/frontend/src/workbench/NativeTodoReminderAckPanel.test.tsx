@@ -72,3 +72,17 @@ describe("原本机提醒已阅",()=>{
     vi.mocked(desktop.nativePersonalTodoReminderAckAvailable).mockReturnValue(false);render(<NativeTodoPanel/>);input("原逾期提醒授权编号",mid);click("只读核对原提醒授权");await screen.findByText(/这是历史已创建状态/);expect(screen.queryByRole("region",{name:"原本机提醒已阅"})).toBeNull();
   });
 });
+
+describe("精确已阅实际回执的父摘要通知",()=>{
+  it("原已阅精确成功一次通知；普通原cold不通知",async()=>{
+    const onApplied=vi.fn(()=>{throw Error("fixture attention callback");});render(<NativeTodoPanel onApplied={onApplied}/>);await preview();expect(onApplied).not.toHaveBeenCalled();confirm();await within(region()).findByText("原本机提醒已标记已阅");expect(onApplied).toHaveBeenCalledTimes(1);
+    v={...v,status:"closed",base_digest:newBase,closed_at:r.closed_at};click("读取原本机提醒");await within(region()).findByText(/实际已阅时间/);expect(onApplied).toHaveBeenCalledTimes(1);
+  });
+  it.each(["unknown","malformed"] as const)("%s已阅不通知，即使随后只读得到已阅",async outcome=>{
+    const onApplied=vi.fn();vi.mocked(desktop.confirmPersonalTodoReminderAckNative).mockResolvedValueOnce(outcome==="unknown"?{...request,review_digest:proof,status:"unconfirmed"}:{...r,closed_at:iso(now-3000)});
+    render(<NativeTodoPanel onApplied={onApplied}/>);await preview();confirm();await within(region()).findByRole("alert");expect(onApplied).not.toHaveBeenCalled();v={...v,status:"closed",base_digest:newBase,closed_at:iso(now-1000)};click("读取原本机提醒");await within(region()).findByText(/实际已阅时间/);expect(onApplied).not.toHaveBeenCalled();
+  });
+  it("已有已阅只展示历史，无父摘要通知",async()=>{
+    const onApplied=vi.fn();p={...request,status:"existing",view:{...v,status:"closed",closed_at:iso(now-1000)}};render(<NativeTodoPanel onApplied={onApplied}/>);await read();click("预览标记已阅");await within(region()).findByText("原本机提醒已阅；没有重复写入。");expect(onApplied).not.toHaveBeenCalled();
+  });
+});

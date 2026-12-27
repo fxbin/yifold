@@ -124,3 +124,26 @@ describe("本机授权登记索引",()=>{
     expect(desktop.listPersonalTodoReminderHistoryNative).toHaveBeenCalledTimes(1);a.unmount();render(<NativeTodoPanel/>);await act(async()=>done(data()));expect(within(region()).queryByRole("button",{name:selectLabel(mid)})).toBeNull();
   });
 });
+
+describe("已确证原本机提醒创建的父摘要通知",()=>{
+  it("原手动Check确证created+2且found，仅通知一次；后续只读不通知",async()=>{
+    const onApplied=vi.fn(()=>{throw Error("fixture attention callback");}),result:NativeTodoReminderView={...v,revision:3,state:"created",phase:"created",updated_at:iso(now-1000),reminder_created_at:iso(now-1000),reminder_observation:"found"};
+    vi.mocked(desktop.checkPersonalTodoReminderNative).mockResolvedValueOnce(result);render(<NativeTodoPanel onApplied={onApplied}/>);await read();click("本次手动检查逾期");expect(onApplied).not.toHaveBeenCalled();click("确认本次手动检查逾期（仅本机）");await screen.findByText("已核对历史本机提醒创建记录；不会再次创建。");expect(onApplied).toHaveBeenCalledTimes(1);
+    vi.mocked(desktop.readPersonalTodoReminderStatusNative).mockResolvedValueOnce(result);click("只读核对原提醒授权");await screen.findByText(/这是历史已创建状态/);expect(onApplied).toHaveBeenCalledTimes(1);
+  });
+  it.each(["not_found","unconfirmed","invalidated","pending","waiting","malformed"] as const)("手动检查 %s 不通知父摘要",async outcome=>{
+    const onApplied=vi.fn(),at=iso(now-1000);let result:NativeTodoReminderView;
+    if(outcome==="not_found"||outcome==="unconfirmed")result={...v,revision:3,state:"created",phase:"created",updated_at:at,reminder_created_at:at,reminder_observation:outcome};
+    else if(outcome==="invalidated")result={...v,revision:2,state:"invalidated",phase:"invalidated",updated_at:at};
+    else if(outcome==="pending")result={...v,status:"unconfirmed",revision:2,state:"pending",phase:"pending",updated_at:at,reminder_created_at:at,reminder_observation:"unconfirmed"};
+    else if(outcome==="waiting")result={...v,phase:"waiting"};
+    else result={...v,revision:2,state:"created",phase:"created",updated_at:at,reminder_created_at:at,reminder_observation:"found"};
+    vi.mocked(desktop.checkPersonalTodoReminderNative).mockResolvedValueOnce(result);render(<NativeTodoPanel onApplied={onApplied}/>);await read();click("本次手动检查逾期");click("确认本次手动检查逾期（仅本机）");
+    await screen.findByText(outcome==="malformed"?/本次操作结果无法核对/:outcome==="invalidated"?/原待办已失效，不创建提醒/:outcome==="pending"?/本次结果未确认/:outcome==="waiting"?/本机核对尚未逾期/:/已核对历史本机提醒创建记录/);
+    expect(onApplied).not.toHaveBeenCalled();
+  });
+  it("仅登记授权或本机控制，没有创建本机提醒，不通知",async()=>{
+    const onApplied=vi.fn();render(<NativeTodoPanel onApplied={onApplied}/>);await preview();consent();click("确认登记逾期提醒授权");await screen.findByText(/已登记有限本机提醒授权/);expect(onApplied).not.toHaveBeenCalled();
+    click("只读核对原提醒授权");await screen.findByText("当前状态 / 修订");vi.mocked(desktop.controlPersonalTodoReminderNative).mockResolvedValueOnce({...v,state:"paused",phase:"paused",revision:2,updated_at:iso(now-1000)});click("暂停提醒授权");click("确认暂停提醒授权（仅本机）");await screen.findByText(/本机控制已生效/);expect(onApplied).not.toHaveBeenCalled();
+  });
+});

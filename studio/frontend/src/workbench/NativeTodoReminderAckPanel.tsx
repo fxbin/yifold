@@ -5,7 +5,7 @@ import {digest,itemID,mandateID,usePanelOperation} from "./nativeCaptureFields";
 import {exactHistoryKeys,historyInstant} from "./NativeTodoReminderWaitPanel";
 
 export type TodoReminderAckAttempts=Map<string,"pending"|"closed">;
-type Props={original:NativeTodoReminderView;disabled:boolean;attempts:TodoReminderAckAttempts;onBusyChange:(busy:boolean)=>void;parseTime:(value:unknown)=>bigint|undefined};
+type Props={original:NativeTodoReminderView;disabled:boolean;attempts:TodoReminderAckAttempts;onBusyChange:(busy:boolean)=>void;parseTime:(value:unknown)=>bigint|undefined;onApplied?:(source?:"wait")=>void};
 type Time=Props["parseTime"];
 const same=(at:Time,a:unknown,b:unknown)=>at(a)!==undefined&&at(a)===at(b);
 const now=()=>BigInt(Date.now())*1000000n;
@@ -29,7 +29,7 @@ function validPlan(p:NativeTodoReminderAckPreview,q:NativeTodoReminderAckPreview
 function OriginalRecord({v}:{v:NativeTodoReminderAckView}){
   return <dl><dt>原提醒编号</dt><dd>{v.reminder_id}</dd><dt>原待办 / 提醒内容</dt><dd>{v.todo_id}<br/>请核对逾期待办 {v.todo_id}</dd><dt>原创建时间（也是提醒时间）</dt><dd>{v.created_at}</dd><dt>原提醒当前状态</dt><dd>{v.status==="closed"?"已阅":"未阅"}{v.closed_at&&<><br/>实际已阅时间：{v.closed_at}</>}</dd></dl>;
 }
-export default function NativeTodoReminderAckPanel({original,disabled,attempts,onBusyChange,parseTime:at}:Props){
+export default function NativeTodoReminderAckPanel({original,disabled,attempts,onBusyChange,parseTime:at,onApplied}:Props){
   const op=usePanelOperation(),[view,setView]=useState<NativeTodoReminderAckView>(),[plan,setPlan]=useState<NativeTodoReminderAckPreview>(),[consent,setConsent]=useState(false),[notice,setNotice]=useState(""),[error,setError]=useState(""),[clock,setClock]=useState(0);
   const q:NativeTodoReminderAckRequest={mandate_id:original.mandate_id,reminder_id:original.reminder_id!},scope=key(q),locked=disabled||op.busy;
   const validOriginal=original.status==="checked"&&original.state==="created"&&original.phase==="created"&&mandateID.test(q.mandate_id)&&itemID.test(q.reminder_id)&&!!original.record_id&&itemID.test(original.record_id)&&q.mandate_id==="mandate_"+original.record_id.slice(5)&&q.reminder_id!==original.record_id&&at(original.reminder_created_at)!==undefined;
@@ -72,6 +72,7 @@ export default function NativeTodoReminderAckPanel({original,disabled,attempts,o
       if(r.status!=="applied"||!exactHistoryKeys(r,[...fields,"new_digest","closed_at"])||!r.new_digest||!digest.test(r.new_digest)||r.new_digest===r.base_digest||r.new_digest===r.review_digest||closed===undefined||closed<at(p.reviewed_at)!||closed>=at(p.valid_until)!||closed/1000000n>BigInt(Date.now()))throw Error();
       const v:NativeTodoReminderAckView={...p.view,status:"closed",base_digest:r.new_digest,closed_at:r.closed_at};
       if(!validView(v,q,original,at))throw Error();accept(v);setNotice("原本机提醒已标记已阅");
+      try{onApplied?.();}catch{/* 本次已阅成功独立于摘要通知。 */}
     }catch{if(op.current(t))setError("标记已阅结果无法核对；保留原提醒编号，只读核对，不会重复确认。");}
     finally{finish(t);}
   }

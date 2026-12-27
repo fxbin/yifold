@@ -174,6 +174,9 @@ export default function AttentionHome(props: Props) {
   const [appliedReadFailure,setAppliedReadFailure]=useState(false);
   const attentionReadQueue=useRef(newAttentionReadQueue());
   const canReadApplied=useRef<()=>boolean>(()=>false);
+  const pendingConfirmedWaitRead=useRef(false);
+  const waitOwnerActive=useRef(false);
+  waitOwnerActive.current=props.todoReminderWaitActive===true;
   const [workspaceError, setWorkspaceError] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [busy, setBusy] = useState(true);
@@ -200,7 +203,7 @@ export default function AttentionHome(props: Props) {
   // Other existing active/unknown operations do not grant a new read.
   canReadApplied.current=()=>!savingRef.current&&!hasInFlight()&&props.personalChatActive!==true&&props.todoReminderWaitActive!==true;
   const changedAttempts=()=>{if(mounted.current)setAttemptRevision(n=>n+1);props.onDiscoveryAttemptsChanged?.();};
-  useEffect(()=>{mounted.current=true;attentionReadQueue.current=newAttentionReadQueue();return()=>{mounted.current=false;attentionReadQueue.current=newAttentionReadQueue();};},[]);
+  useEffect(()=>{mounted.current=true;attentionReadQueue.current=newAttentionReadQueue();pendingConfirmedWaitRead.current=false;return()=>{mounted.current=false;attentionReadQueue.current=newAttentionReadQueue();pendingConfirmedWaitRead.current=false;};},[]);
   const setPersonalSaving = (owner:symbol,value: boolean) => {
     if(value){if(!mounted.current||isLocked()||!Object.values(activeOwners.current).includes(owner))return false;savingRef.current=owner;if(mounted.current)setSavingReview(true);return true;}
     if(savingRef.current!==owner)return false;savingRef.current=undefined;if(mounted.current)setSavingReview(false);return true;
@@ -282,7 +285,20 @@ export default function AttentionHome(props: Props) {
   }
   // Called only after the child has verified the exact applied local
   // receipt. It is not the global refresh and cannot execute anything.
-  const onLocalApplied=()=>requestAttention("applied");
+  const onLocalApplied=(source?:"wait")=>{
+    if(!mounted.current)return;
+    // A Start-created terminal receipt may arrive while React has not yet
+    // published the owner release. Preserve just this in-place success
+    // ticket; only the real owner=false render can consume it, never Stop
+    // or cold read. Leaving this Today discards the ticket.
+    if(source==="wait"&&waitOwnerActive.current){pendingConfirmedWaitRead.current=true;return;}
+    requestAttention("applied");
+  };
+  useEffect(() => {
+    if(!props.todoReminderWaitActive&&pendingConfirmedWaitRead.current&&mounted.current){
+      pendingConfirmedWaitRead.current=false;requestAttention("applied");
+    }
+  },[props.todoReminderWaitActive]);
   useEffect(() => {requestAttention("manual");}, [version]);
 
   const { decisions, issues } = workspaceRows(props);

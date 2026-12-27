@@ -123,3 +123,32 @@ describe("此原授权的前台等候领取索引",()=>{
     expect(btn("重新读取此原授权的前台等候记录")).toBeDisabled();expect(within(region()).getByRole("button",{name:selectLabel(wait)})).toBeDisabled();expect(btn("只读核对原前台等候")).toBeEnabled();expect(btn("请求停止原前台等候")).toBeEnabled();expect(desktop.listPersonalTodoReminderWaitHistoryNative).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("前台原直接终态真创建的父摘要通知",()=>{
+  it("Stop竞争也只有Start原确证created+2、found且释放owner后通知一次",async()=>{
+    v={...v,due_at:iso(now-3000),phase:"due"};p={...p,due_at:v.due_at!};end={...end,due_at:p.due_at,reason:"created",check_attempted:true,result:{...v,state:"created",phase:"created",revision:3,updated_at:iso(now-600),reminder_created_at:iso(now-700),reminder_observation:"found"}};
+    let done!:(v:NativeTodoReminderWaitView)=>void;vi.mocked(desktop.startPersonalTodoReminderWaitNative).mockImplementationOnce(()=>new Promise(resolve=>{done=resolve;}));
+    const events:Array<boolean|string>=[],onApplied=vi.fn(()=>{events.push("applied");throw Error("fixture attention callback");});render(<NativeTodoPanel onTodoReminderWaitActiveChange={v=>events.push(v)} onApplied={onApplied}/>);
+    await prepare();confirm();await screen.findByText("正在等待原前台等候结算");expect(onApplied).not.toHaveBeenCalled();click("请求停止原前台等候");await screen.findByText(/已核对停止请求/);expect(onApplied).not.toHaveBeenCalled();
+    await act(async()=>done(end));await screen.findByText(/原提醒结算：历史已创建/);expect(onApplied).toHaveBeenCalledTimes(1);expect(onApplied).toHaveBeenCalledWith("wait");expect(events).toEqual([true,false,"applied"]);
+    vi.mocked(desktop.readPersonalTodoReminderWaitStatusNative).mockResolvedValueOnce(end);click("只读核对原前台等候");await screen.findByText("前台等候已结束");expect(onApplied).toHaveBeenCalledTimes(1);
+  });
+  it.each(["not_found","unconfirmed","invalidated","stopped","unknown","malformed"] as const)("直接Start终态 %s 不通知，即使没有后续重派",async outcome=>{
+    const onApplied=vi.fn();v={...v,due_at:iso(now-3000),phase:"due"};p={...p,due_at:v.due_at!};end={...end,due_at:p.due_at};
+    if(outcome==="not_found"||outcome==="unconfirmed")end={...end,reason:"created",check_attempted:true,result:{...v,state:"created",phase:"created",revision:3,updated_at:iso(now-600),reminder_created_at:iso(now-700),reminder_observation:outcome}};
+    else if(outcome==="invalidated")end={...end,reason:"invalidated",check_attempted:true,result:{...v,state:"invalidated",phase:"invalidated",revision:2,updated_at:iso(now-600)}};
+    else if(outcome==="unknown"){vi.mocked(desktop.startPersonalTodoReminderWaitNative).mockResolvedValueOnce({wait_id:wait,status:"unconfirmed",mandate_id:mid,revision:1,record_id:todo,reminder_id:rem,review_digest:proof,due_at:p.due_at,started_at:end.started_at,until:p.until});}
+    else if(outcome==="malformed")end={...end,wait_id:other};
+    render(<NativeTodoPanel onApplied={onApplied}/>);await prepare();confirm();
+    await screen.findByText(outcome==="unknown"?/本次结束结果尚未确认/:outcome==="malformed"?/无法确认本次前台等候是否已结束/:/本次前台等候已结束/);expect(onApplied).not.toHaveBeenCalled();expect(desktop.startPersonalTodoReminderWaitNative).toHaveBeenCalledTimes(1);
+  });
+  it("手工cold一个历史created+found原等候只显示结果，不能触发写入通知",async()=>{
+    const onApplied=vi.fn();v={...v,due_at:iso(now-3000),phase:"due"};end={...end,due_at:v.due_at,reason:"created",check_attempted:true,result:{...v,state:"created",phase:"created",revision:3,updated_at:iso(now-600),reminder_created_at:iso(now-700),reminder_observation:"found"}};
+    vi.mocked(desktop.readPersonalTodoReminderWaitStatusNative).mockResolvedValueOnce(end);render(<NativeTodoPanel onApplied={onApplied}/>);input("原前台等候编号（只读核对）",wait);click("只读核对原前台等候");await screen.findByText(/原提醒结算：历史已创建/);expect(onApplied).not.toHaveBeenCalled();expect(desktop.startPersonalTodoReminderWaitNative).not.toHaveBeenCalled();
+  });
+  it("旧前台调用已卸载后迟到真创建终态不能通知新页面",async()=>{
+    v={...v,due_at:iso(now-3000),phase:"due"};p={...p,due_at:v.due_at!};end={...end,due_at:p.due_at,reason:"created",check_attempted:true,result:{...v,state:"created",phase:"created",revision:3,updated_at:iso(now-600),reminder_created_at:iso(now-700),reminder_observation:"found"}};
+    let done!:(v:NativeTodoReminderWaitView)=>void;vi.mocked(desktop.startPersonalTodoReminderWaitNative).mockImplementationOnce(()=>new Promise(resolve=>{done=resolve;}));
+    const old=vi.fn(),next=vi.fn(),a=render(<NativeTodoPanel onApplied={old}/>);await prepare();confirm();await screen.findByText("正在等待原前台等候结算");a.unmount();render(<NativeTodoPanel onApplied={next}/>);await act(async()=>done(end));expect(old).not.toHaveBeenCalled();expect(next).not.toHaveBeenCalled();
+  });
+});

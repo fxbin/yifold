@@ -7,7 +7,7 @@ import NativeTodoReminderWaitPanel,{exactHistoryKeys,historyEnvelope,historyInst
 
 type Selection={base_digest:string;record:NativeTodoItem};
 type Action="check"|"pause"|"resume"|"revoke";
-type Props={selection?:Selection;disabled?:boolean;onBusyChange:(busy:boolean)=>void;onWaitActiveChange?:(active:boolean)=>void;ackAttempts?:TodoReminderAckAttempts};
+type Props={selection?:Selection;disabled?:boolean;onBusyChange:(busy:boolean)=>void;onWaitActiveChange?:(active:boolean)=>void;ackAttempts?:TodoReminderAckAttempts;onApplied?:(source?:"wait")=>void};
 const actions:Record<Action,string>={check:"本次手动检查逾期",pause:"暂停提醒授权",resume:"恢复提醒授权",revoke:"撤回提醒授权"};
 const states={armed:"已登记",paused:"已暂停",revoked:"已撤回",pending:"结果待核对",created:"曾创建本机提醒",invalidated:"原待办失效"};
 const phases={waiting:"尚未逾期",due:"已逾期",expired:"授权期限已到",clock_regressed:"本机时钟异常",paused:"暂停",revoked:"撤回",pending:"结果未知",created:"历史已创建",invalidated:"原待办失效"};
@@ -96,7 +96,7 @@ function Snapshot({v}:{v:NativeTodoReminderView}){
     {v.reminder_created_at&&<><dt>{v.state==="pending"?"预先记录的拟创建时间（未确认）":"历史提醒创建时间"}</dt><dd>{v.reminder_created_at}</dd></>}{v.reminder_observation&&<><dt>原提醒观察</dt><dd>{observations[v.reminder_observation]}</dd></>}</>}
   </dl>;
 }
-export default function NativeTodoReminderPanel({selection,disabled=false,onBusyChange,onWaitActiveChange,ackAttempts}:Props){
+export default function NativeTodoReminderPanel({selection,disabled=false,onBusyChange,onWaitActiveChange,ackAttempts,onApplied}:Props){
   const op=usePanelOperation(),attempts=useRef(new Map<string,string>()),actionAttempts=useRef(new Set<string>());
   const [hours,setHours]=useState("24"),[plan,setPlan]=useState<NativeTodoReminderPreview>(),[consent,setConsent]=useState(false),[id,setID]=useState(""),[reminder,setReminder]=useState(""),[snapshot,setSnapshot]=useState<NativeTodoReminderView>(),[receipt,setReceipt]=useState<NativeTodoReminderView>(),[action,setAction]=useState<Action>(),[message,setMessage]=useState(""),[error,setError]=useState(""),[clock,setClock]=useState(0);
   const waitOwner=useRef(false),waitBusyRef=useRef(false);
@@ -179,6 +179,9 @@ export default function NativeTodoReminderPanel({selection,disabled=false,onBusy
       if(a==="check"&&n.status==="checked"&&n.state==="armed"&&n.phase==="waiting"&&n.revision===v.revision&&sameScope(v,n)&&dateEqual(v.updated_at,n.updated_at)){actionAttempts.current.delete(v.mandate_id+":"+v.revision);setReceipt(n);setMessage("本机核对尚未逾期，本次没有创建提醒。请到期后重新核对。");return;}
       if(!actionOK(n,v,a))throw Error();setReceipt(n);
       setMessage(a==="check"?(n.state==="created"?"已核对历史本机提醒创建记录；不会再次创建。":n.state==="pending"?"本次结果未确认，不会再次检查。":"原待办已失效，不创建提醒。"):"本机控制已生效；没有执行检查。");
+      if(a==="check"&&n.status==="checked"&&n.state==="created"&&n.phase==="created"&&n.reminder_observation==="found"){
+        try{onApplied?.();}catch{/* 已核对创建，不因本机摘要通知异常改变实际回执。 */}
+      }
     }catch{if(op.current(t))setError("本次操作结果无法核对；保留原编号，只读核对，不会重试。");}finally{finish(t);}
   }
   const shown=receipt??snapshot;
@@ -208,12 +211,12 @@ export default function NativeTodoReminderPanel({selection,disabled=false,onBusy
     {shown&&<Snapshot v={shown}/>}
     {snapshot?.state==="created"&&<p>这是历史已创建状态；即使当前找不到原提醒，也不会再次创建。</p>}
     {snapshot?.state==="pending"&&<p>原检查结果仍未确认；不能再次检查或控制。</p>}
-    {(ackAvailable||ackBusy)&&shown?.status==="checked"&&shown.state==="created"&&<NativeTodoReminderAckPanel key={shown.mandate_id+":"+shown.reminder_id+":"+shown.reminder_created_at} original={shown} disabled={disabled||op.busy||waitActive||waitBusy} attempts={ackLedger} onBusyChange={changeAckBusy} parseTime={instant}/>}
+    {(ackAvailable||ackBusy)&&shown?.status==="checked"&&shown.state==="created"&&<NativeTodoReminderAckPanel key={shown.mandate_id+":"+shown.reminder_id+":"+shown.reminder_created_at} original={shown} disabled={disabled||op.busy||waitActive||waitBusy} attempts={ackLedger} onBusyChange={changeAckBusy} parseTime={instant} onApplied={onApplied}/>}
 
     {snapshot?.status==="checked"&&snapshot.state&&<div className="ah-signal-fields">{(Object.keys(actions) as Action[]).map(a=><button key={a} type="button" disabled={locked||!allowed(snapshot,a)} onClick={()=>{setPlan(undefined);setConsent(false);setAction(a);setError("");}}>{actions[a]}</button>)}</div>}
     {snapshot&&action&&<div className="ah-signal-confirm"><h4>请确认：{actions[action]}</h4><p>原授权 {snapshot.mandate_id} · 原修订 {snapshot.revision}。{action==="check"?"只在当前逾期且原待办未完成时创建至多一条本机提醒，不重试。":"仅改变本机授权状态，不触发检查、创建提醒或改变原期限。"}</p>
       <button type="button" disabled={locked||!allowed(snapshot,action)} onClick={()=>void confirmAction()}>确认{actions[action]}（仅本机）</button><button type="button" disabled={locked} onClick={()=>setAction(undefined)}>取消本次提醒操作</button></div>}
     {receipt&&<p>后续操作须手动核对原编号与最新修订。</p>}
-    {(waitAvailable||waitActive||waitBusy)&&<NativeTodoReminderWaitPanel sourceMandateID={id} snapshot={snapshot&&!actionAttempts.current.has(snapshot.mandate_id+":"+snapshot.revision)?snapshot:undefined} disabled={disabled||op.busy||ackBusy} onActiveChange={changeWaitActive} onBusyChange={changeWaitBusy} onAttempt={waitAttempt} onNoAttempt={waitNoAttempt} parseTime={instant} validReminder={viewOK}/>}
+    {(waitAvailable||waitActive||waitBusy)&&<NativeTodoReminderWaitPanel sourceMandateID={id} snapshot={snapshot&&!actionAttempts.current.has(snapshot.mandate_id+":"+snapshot.revision)?snapshot:undefined} disabled={disabled||op.busy||ackBusy} onActiveChange={changeWaitActive} onBusyChange={changeWaitBusy} onAttempt={waitAttempt} onNoAttempt={waitNoAttempt} parseTime={instant} validReminder={viewOK} onApplied={onApplied}/>}
   </section>;
 }

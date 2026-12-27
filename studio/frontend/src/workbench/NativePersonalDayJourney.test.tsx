@@ -99,13 +99,13 @@ describe("社区旧书义卖筹备：联合作业的合成原生用户旅程",()
     await screen.findByRole("button",{name:"设置逾期本机提醒："+todoID});click("设置逾期本机提醒："+todoID);click("预览逾期提醒授权");await screen.findByText("请核对有限本机提醒授权");consent("同意仅创建一条本机逾期提醒");click("确认登记逾期提醒授权");await screen.findByText(/已登记有限本机提醒授权/);
     expect(desktop.checkPersonalTodoReminderNative).not.toHaveBeenCalled();await waitFor(()=>expect(agendaIDs()).toEqual([calendarID,todoID]));expect(desktop.readAttention).toHaveBeenCalledTimes(3);
     click("只读核对原提醒授权");await screen.findByText("当前状态 / 修订");click("本次手动检查逾期");click("确认本次手动检查逾期（仅本机）");await screen.findByText(/已核对历史本机提醒创建记录/);
-    await refresh([calendarID,todoID,reminderID]);
+    await waitFor(()=>expect(agendaIDs()).toEqual([calendarID,todoID,reminderID]));
     click("读取原本机提醒");await within(screen.getByRole("region",{name:"原本机提醒已阅"})).findByText("未阅");click("预览标记已阅");await screen.findByText("请核对这条原本机提醒");consent("同意仅标记这条本机提醒已阅");click("确认标记已阅");await screen.findByText("原本机提醒已标记已阅");
-    expect(storedTodo?.state).toBe("open");expect(storedGrant?.state).toBe("created");await refresh([calendarID,todoID]);expect(within(screen.getByRole("region",{name:"今天的安排"})).getByText(todoTitle)).toBeVisible();
+    expect(storedTodo?.state).toBe("open");expect(storedGrant?.state).toBe("created");await waitFor(()=>expect(agendaIDs()).toEqual([calendarID,todoID]));expect(within(screen.getByRole("region",{name:"今天的安排"})).getByText(todoTitle)).toBeVisible();
     click("预览完成待办："+todoID);await screen.findByText("请核对这条原待办");click("确认标记完成");await screen.findByText("原待办已标记完成");await waitFor(()=>expect(agendaIDs()).toEqual([calendarID]));now=Date.parse(calendar.end_at)+1;await refresh([]);
     expect(within(screen.getByRole("region",{name:"今天的安排"})).getByText("本机暂无已录入的今日事项。")).toBeVisible();
     expect(storedCalendar?.state).toBe("open");expect(storedTodo?.state).toBe("closed");expect(reminderAcknowledged).toBe(true);
-    expect(actions).toBe(23);expect(entries).toBe(5);expect(onRefresh).toHaveBeenCalledTimes(3);
+    expect(actions).toBe(21);expect(entries).toBe(5);expect(onRefresh).toHaveBeenCalledTimes(1);
     expect(counts()).toEqual({readAttention:7,listPersonalCalendarNative:1,previewPersonalCalendarAddNative:1,confirmPersonalCalendarAddNative:1,listPersonalTodosNative:1,previewPersonalTodoAddNative:1,confirmPersonalTodoAddNative:1,previewPersonalTodoCompleteNative:1,confirmPersonalTodoCompleteNative:1,previewPersonalTodoReminderNative:1,confirmPersonalTodoReminderNative:1,readPersonalTodoReminderStatusNative:1,checkPersonalTodoReminderNative:1,readPersonalTodoReminderAckStatusNative:1,previewPersonalTodoReminderAckNative:1,confirmPersonalTodoReminderAckNative:1});
     expect(Object.values(counts()).reduce((a,b)=>a+b,0)).toBe(22);
     expect(desktop.checkPersonalTodoReminderNative).toHaveBeenCalledWith({mandate_id:mandateID,revision:1,allow_local_reminder:true});

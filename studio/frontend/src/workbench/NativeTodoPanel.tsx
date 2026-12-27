@@ -76,7 +76,7 @@ function TodoRecord({v}:{v:NativeTodoItem}){
     {v.state==="open"&&v.due_at&&at(v.due_at)<Date.now()&&<><dt>截止状态</dt><dd>已过截止时间（尚未完成）</dd></>}
   </dl>;
 }
-export default function NativeTodoPanel({onTodoReminderWaitActiveChange,ackAttempts,todoAttempts,onApplied}:{onTodoReminderWaitActiveChange?:(active:boolean)=>void;ackAttempts?:Map<string,"pending"|"closed">;todoAttempts?:Map<string,NativeTodoAttempt>;onApplied?:()=>void}={}){
+export default function NativeTodoPanel({onTodoReminderWaitActiveChange,ackAttempts,todoAttempts,onApplied}:{onTodoReminderWaitActiveChange?:(active:boolean)=>void;ackAttempts?:Map<string,"pending"|"closed">;todoAttempts?:Map<string,NativeTodoAttempt>;onApplied?:(source?:"wait")=>void}={}){
   const op=usePanelOperation(),ownAttempts=useRef<Map<string,NativeTodoAttempt>>(new Map()),attempts=todoAttempts??ownAttempts.current;
   const [reminderRow,setReminderRow]=useState<string>(),[reminderBusy,setReminderBusy]=useState(false);
   const reminderBusyRef=useRef(false);
@@ -200,6 +200,6 @@ export default function NativeTodoPanel({onTodoReminderWaitActiveChange,ackAttem
     <label className="ah-signal-field">原待办编号（只读核对）<input value={coldID} disabled={blocked} onChange={e=>chooseCold(e.target.value)}/></label>
     <button type="button" disabled={blocked||!itemID.test(coldID)} onClick={()=>void cold()}>只读核对原待办</button>
     {coldResult&&<div className="ah-signal-evidence" aria-label="原待办只读状态"><h4>原待办只读状态</h4><p>原编号：{coldResult.record_id}</p>{coldResult.status==="found"&&coldResult.record?<><TodoRecord v={coldResult.record}/><p>这是当前本机记录，不单独证明先前是哪次操作写入。</p></>:<p>{coldResult.status==="not_found"?"本次未找到原编号，不会重建。":"原记录状态尚未确认，不会重试写入。"}</p>}{attempts.get(coldResult.record_id)?.state==="pending"&&<p>原写入结果仍待核对，不重新确认。{!attempts.get(coldResult.record_id)!.identity.displayable&&!attempts.get(coldResult.record_id)!.identity.identity_digest&&"旧记录缺少完整身份摘要，仅凭元数据不能结算旧写入。"}</p>}</div>}
-    {(reminderAvailable||waitActive)&&<NativeTodoReminderPanel selection={list&&reminderRecord?{base_digest:list.base_digest,record:reminderRecord}:undefined} disabled={op.busy} onBusyChange={onReminderBusyChange} onWaitActiveChange={onWaitActiveChange} ackAttempts={ackAttempts}/>}
+    {(reminderAvailable||waitActive)&&<NativeTodoReminderPanel selection={list&&reminderRecord?{base_digest:list.base_digest,record:reminderRecord}:undefined} disabled={op.busy} onBusyChange={onReminderBusyChange} onWaitActiveChange={onWaitActiveChange} ackAttempts={ackAttempts} onApplied={onApplied}/>}
   </section>;
 }
