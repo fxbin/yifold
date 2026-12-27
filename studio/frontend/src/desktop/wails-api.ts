@@ -9,6 +9,9 @@ import type {
   AttentionView,
   NativeTaskDeliveryCheckRequest,
   NativeTaskDeliveryCheck,
+  NativeGoalWorkerMemoryReceiptRequest,
+  GoalWorkerMemoryReceipt,
+  GoalWorkerMemoryReceiptReference,
   NativeSignalReviewChoices,
   NativeSignalReviewRequest,
   NativeSignalReview,
@@ -519,6 +522,8 @@ interface DesktopBindings {
   GetTask(request: TaskContextReadRequest): Promise<TaskDetail>;
   NativeTaskDeliveryCheckAvailable(): Promise<boolean>;
   CheckTaskDeliveryNative(request: NativeTaskDeliveryCheckRequest): Promise<NativeTaskDeliveryCheck>;
+  NativeGoalWorkerMemoryReceiptAvailable(): Promise<boolean>;
+  ReadGoalWorkerMemoryReceiptNative(request: NativeGoalWorkerMemoryReceiptRequest): Promise<GoalWorkerMemoryReceipt>;
   StartPreparedTask(request: PreparedTaskFirstStartRequest): Promise<TaskControlResult>;
   ControlTask(request: TaskControlRequest): Promise<TaskControlResult>;
   ReadTaskRecurringReviewHint(request: TaskRecurringReviewReadRequest): Promise<TaskRecurringReviewReadAck>;
@@ -1882,8 +1887,71 @@ function nativeDeliveryResult(value: unknown, request: NativeTaskDeliveryCheckRe
   return row as unknown as NativeTaskDeliveryCheck;
 }
 
+// 只读历史参考回执严格匹配原 Run 锚，任何正文、当前授权或发送证明均不进入该视图。
+const goalMemoryReceiptRequestKeys = ["workspace", "workspace_hash", "run_id", "creation_seq", "creation_event_hash"];
+const goalMemoryReceiptKeys = ["status", "workspace_hash", "run_id", "creation_seq", "creation_event_hash"];
+const goalMemoryReferenceKeys = [
+  "source_task_id", "source_task_revision", "source_review_run_id", "source_criterion_id", "source_evidence_sha256",
+  "target_task_id", "target_workflow_id", "target_prepared_revision", "candidate_id", "expires_at", "reference_digest",
+  "material_sha256", "material_bytes", "previous_sequence_digest", "current_sequence_digest", "accepted_prefix",
+  "statement_sha256", "wire_proof",
+];
+
+function nativeGoalMemoryReceiptRequest(args: unknown[]): NativeGoalWorkerMemoryReceiptRequest | undefined {
+  if (args.length !== 1) return;
+  const row = exactNativeHistoryObject(args[0], goalMemoryReceiptRequestKeys);
+  if (!row || !nativeDeliveryWorkspace(row.workspace) || !nativeDeliveryDigest(row.workspace_hash)
+      || !matchesNativePattern(row.run_id, nativePersonalChatRunID) || row.creation_seq !== 1
+      || !matchesNativePattern(row.creation_event_hash, /^[0-9a-f]{64}$/u) || row.creation_event_hash === "0".repeat(64)) return;
+  return row as unknown as NativeGoalWorkerMemoryReceiptRequest;
+}
+
+function nativeGoalMemoryReceiptResult(value: unknown, q: NativeGoalWorkerMemoryReceiptRequest): GoalWorkerMemoryReceipt | undefined {
+  const absent = exactNativeHistoryObject(value, goalMemoryReceiptKeys);
+  const row = absent ?? exactNativeHistoryObject(value, [...goalMemoryReceiptKeys, "reference"]);
+  if (!row || row.workspace_hash !== q.workspace_hash || row.run_id !== q.run_id
+      || row.creation_seq !== q.creation_seq || row.creation_event_hash !== q.creation_event_hash) return;
+  if (absent) return row.status === "not_applicable" ? row as unknown as GoalWorkerMemoryReceipt : undefined;
+  if (row.status !== "recorded") return;
+  const ref = exactNativeHistoryObject(row.reference, goalMemoryReferenceKeys);
+  if (!ref || !matchesNativePattern(ref.source_task_id, nativeTaskID) || !matchesNativePattern(ref.target_task_id, nativeTaskID)
+      || ref.source_task_id === ref.target_task_id || !positiveNativeRevision(ref.source_task_revision)
+      || !matchesNativePattern(ref.source_review_run_id, nativePersonalChatRunID) || ref.source_review_run_id === q.run_id
+      || !matchesNativePattern(ref.source_criterion_id, /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/u)
+      || !nativeDeliveryWorkflowID(ref.target_workflow_id) || !inNativeRange(ref.target_prepared_revision, 2, Number.MAX_SAFE_INTEGER)
+      || !matchesNativePattern(ref.candidate_id, /^mem_[0-9a-f]{64}$/u) || ref.candidate_id === "mem_" + "0".repeat(64)
+      || !validNativeChatMemoryTime(ref.expires_at)
+      || !["source_evidence_sha256", "reference_digest", "material_sha256", "previous_sequence_digest",
+        "current_sequence_digest", "statement_sha256"].every(key => nativeDeliveryDigest(ref[key]))
+      || ref.previous_sequence_digest === ref.current_sequence_digest
+      || !inNativeRange(ref.material_bytes, 1, 16 * 1024) || !inNativeRange(ref.accepted_prefix, 1, 31)
+      || ref.wire_proof !== "not_bound_to_material") return;
+  return { ...row, reference: ref as unknown as GoalWorkerMemoryReceiptReference } as unknown as GoalWorkerMemoryReceipt;
+}
+
 const impl: DesktopBindings = new Proxy({} as DesktopBindings, {
   get(_target, prop: string) {
+    if (prop === "NativeGoalWorkerMemoryReceiptAvailable" || prop === "ReadGoalWorkerMemoryReceiptNative") {
+      return async (...args: unknown[]) => {
+        const reject = (detail: string): never => { throw new BridgeUnavailableError(prop, detail); };
+        const available = () => nativeBindingsAvailable("NativeGoalWorkerMemoryReceiptAvailable", "ReadGoalWorkerMemoryReceiptNative");
+        if (!available()) return reject("仅真实原生桌面可核对历史参考回执");
+        const raw = RawAPI as unknown as DesktopBindings;
+        if (prop === "NativeGoalWorkerMemoryReceiptAvailable") {
+          if (args.length !== 0) return reject("可用性探测不接收参数");
+          const capability = await raw.NativeGoalWorkerMemoryReceiptAvailable();
+          if (!available() || typeof capability !== "boolean") return reject("原生历史参考回执能力无法核对");
+          return capability;
+        }
+        // 能力探测前冻结精确自有字段，切换原编号或宿主都不会转交给其他请求。
+        const request = nativeGoalMemoryReceiptRequest(args);
+        if (!request) return reject("原工作区及 Run 创建锚无法核对");
+        if (await raw.NativeGoalWorkerMemoryReceiptAvailable() !== true || !available()) return reject("当前宿主不支持原生历史参考回执");
+        const result = nativeGoalMemoryReceiptResult(await raw.ReadGoalWorkerMemoryReceiptNative(request), request);
+        if (!available() || !result) return reject("历史参考回执无法核对原创建事件");
+        return result;
+      };
+    }
     if (prop === "NativeTaskDeliveryCheckAvailable" || prop === "CheckTaskDeliveryNative") {
       return async (...args: unknown[]) => {
         const reject = (detail: string): never => { throw new BridgeUnavailableError(prop, detail); };

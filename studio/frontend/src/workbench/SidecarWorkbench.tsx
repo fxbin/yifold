@@ -24,6 +24,8 @@ import ContextCompactionPanel from "./ContextCompactionPanel";
 import ContextRecallPanel from "./ContextRecallPanel";
 import RuntimeHostObservationPanel from "./RuntimeHostObservationPanel";
 import ContextInspectorPanel from "./ContextInspectorPanel";
+import GoalWorkerMemoryReceiptPanel from "./GoalWorkerMemoryReceiptPanel";
+import type { GoalWorkerMemoryCreation } from "./goalWorkerMemoryCreation";
 import ChangesReviewPanel from "./ChangesReviewPanel";
 import FilesPanel from "./FilesPanel";
 import SideDiscussionPanel from "./SideDiscussionPanel";
@@ -485,6 +487,7 @@ export interface SidecarWorkbenchProps {
   filteredTimeline: TimelineItem[];
   recentTimeline: TimelineItem[];
   eventHashBySeq: Map<number, string>;
+  goalWorkerMemoryCreation?: GoalWorkerMemoryCreation;
   subagents: SubagentView[];
   sessionTree: SessionTreeView | null;
   pendingQueueCount: number;
@@ -532,6 +535,7 @@ export default function SidecarWorkbench({
   filteredTimeline,
   recentTimeline,
   eventHashBySeq,
+  goalWorkerMemoryCreation,
   subagents,
   sessionTree,
   pendingQueueCount,
@@ -1370,6 +1374,9 @@ export default function SidecarWorkbench({
                 </div>
               )}
               {workspace && runId && <ContextInspectorPanel key={JSON.stringify(["inspector", workspace, runId])} workspace={workspace} runId={runId} />}
+              {workspace && runId && goalWorkerMemoryCreation?.runId === runId && (
+                <GoalWorkerMemoryReceiptPanel key={JSON.stringify([workspace, goalWorkerMemoryCreation])} workspace={workspace} {...goalWorkerMemoryCreation} />
+              )}
               {workspace && runId && <RuntimeHostObservationPanel key={JSON.stringify(["runtime-host", workspace, runId])} workspace={workspace} runId={runId} />}
               {workspace && runId && <ContextRecallPanel key={JSON.stringify(["recall", workspace, runId])} workspace={workspace} runId={runId} />}
               {workspace && runId && <ContextPinPanel key={JSON.stringify(["pin", workspace, runId])} workspace={workspace} runId={runId} canWrite={mainRunState === "running"} />}

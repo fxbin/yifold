@@ -43,6 +43,7 @@ import SessionRecallRail, {
   buildSessionRecallStops,
   makeHeadingRecallId,
 } from "./workbench/SessionRecallRail";
+import { goalWorkerMemoryCreationFor } from "./workbench/goalWorkerMemoryCreation";
 import SidecarWorkbench, {
   buildBuiltinSidecarTab,
   buildFileSidecarTab,
@@ -1842,6 +1843,7 @@ export default function App() {
     }
     return map;
   }, [detail?.events]);
+  const goalWorkerMemoryCreation = useMemo(() => goalWorkerMemoryCreationFor(detail, runId), [detail, runId]);
   const treeMeta = useMemo(() => computeSessionTreeMeta(sessionTree), [sessionTree]);
 
   const onQueueError = useCallback((message: string) => setNotice(message), []);
@@ -5339,6 +5341,7 @@ export default function App() {
           filteredTimeline={filteredTimeline}
           recentTimeline={timelineItems}
           eventHashBySeq={eventHashBySeq}
+          goalWorkerMemoryCreation={goalWorkerMemoryCreation}
           subagents={subagents}
           sessionTree={sessionTree}
           pendingQueueCount={pendingQueueCount}

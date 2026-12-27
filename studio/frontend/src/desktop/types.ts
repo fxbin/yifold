@@ -2901,6 +2901,46 @@ export interface NativeTaskDeliveryCheck {
   rework_attempts_used?: number;
 }
 
+/** 仅按原 Run 创建事件读取本机历史参考记录，不接受材料路径、授权或目标选择。 */
+export interface NativeGoalWorkerMemoryReceiptRequest {
+  workspace: string;
+  workspace_hash: string;
+  run_id: string;
+  creation_seq: number;
+  creation_event_hash: string;
+}
+
+export interface GoalWorkerMemoryReceiptReference {
+  source_task_id: string;
+  source_task_revision: number;
+  source_review_run_id: string;
+  source_criterion_id: string;
+  source_evidence_sha256: string;
+  target_task_id: string;
+  target_workflow_id: string;
+  target_prepared_revision: number;
+  candidate_id: string;
+  expires_at: string;
+  reference_digest: string;
+  material_sha256: string;
+  material_bytes: number;
+  previous_sequence_digest: string;
+  current_sequence_digest: string;
+  accepted_prefix: number;
+  statement_sha256: string;
+  wire_proof: "not_bound_to_material";
+}
+
+/** 核实历史记录的原创建锚和窄元数据；不代表真实发送或当前候选状态。 */
+export interface GoalWorkerMemoryReceipt {
+  status: "recorded" | "not_applicable";
+  workspace_hash: string;
+  run_id: string;
+  creation_seq: number;
+  creation_event_hash: string;
+  reference?: GoalWorkerMemoryReceiptReference;
+}
+
 export interface TaskTimelineRequest extends TaskContextReadRequest {
   cursor?: string;
 }

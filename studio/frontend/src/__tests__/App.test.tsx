@@ -28,6 +28,9 @@ const mock = vi.hoisted(() => ({
   saveReviewNote: vi.fn(),
   listReviewNotes: vi.fn(async () => []),
   listProviderPresets: vi.fn(),
+  nativeGoalWorkerMemoryReceiptAvailable: vi.fn(),
+  goalWorkerMemoryReceiptAvailable: vi.fn(),
+  readGoalWorkerMemoryReceiptNative: vi.fn(),
   nativeAssistantProbeAvailable: vi.fn(),
   previewAssistantProbeNative: vi.fn(),
   confirmAssistantProbeNative: vi.fn(),
@@ -90,6 +93,8 @@ function setup() {
   mock.diffFile.mockResolvedValue("diff --git a/README.md b/README.md\n@@ -1,1 +1,1 @@\n-old\n+new");
   mock.evidence.mockResolvedValue({ state: "completed", outcome: "ok", trusted: false, verification: { verification_ok: false }, metrics: { input_tokens: 123, output_tokens: 42, usage_estimated: true } });
   mock.listProviderPresets.mockResolvedValue([]);
+  mock.nativeGoalWorkerMemoryReceiptAvailable.mockReturnValue(false);
+  mock.goalWorkerMemoryReceiptAvailable.mockResolvedValue(false);
   mock.nativeAssistantProbeAvailable.mockReturnValue(false);
   mock.nativeAssistantAdmissionAvailable.mockReturnValue(false);
   mock.nativePersonalRecordsAvailable.mockReturnValue(false);
@@ -932,4 +937,35 @@ describe("Workbench archived selected run state",()=>{
   fireEvent.click(screen.getByRole("button",{name:"切换已归档会话"}));
   expect(await screen.findByRole("button",{name:/打开会话 修复登陆/})).toBeInTheDocument();
  });
+});
+
+
+describe("原Worker历史参考只读证据入口", () => {
+  beforeEach(() => { vi.clearAllMocks(); setup(); });
+  it("真实当前run_created已包含引用时，仅明确点击才按原创建锚读取", async () => {
+    const run_id = "run_123_" + "a".repeat(22), workspace = "/tmp/yifold-a";
+    const workspace_hash = "sha256:" + "b".repeat(64), creation_event_hash = "c".repeat(64);
+    const ref = (ch: string, media_type: string) => ({ sha256: "sha256:" + ch.repeat(64), bytes: 32, media_type, truncated_preview: "" });
+    mock.listRuns.mockResolvedValue([{ ...sampleRun(), run_id, session_id: "session-original" }]);
+    mock.inspectRun.mockResolvedValue({ run_id, state: "completed", summary: { workspace_hash }, events: [{
+      schema_version: 1, event_id: "event_original", run_id, workspace_hash, seq: 1, occurred_at: "2026-12-27T00:00:00Z",
+      type: "run_created", prev_hash: "0".repeat(64), event_hash: creation_event_hash,
+      payload: { task: "独立合成任务", workspace, task_ref: ref("d", "application/vnd.yifold.workflow-run+json"), prior_context_ref: ref("e", "text/plain") },
+    }] });
+    mock.nativeGoalWorkerMemoryReceiptAvailable.mockReturnValue(true);
+    mock.goalWorkerMemoryReceiptAvailable.mockResolvedValue(true);
+    mock.readGoalWorkerMemoryReceiptNative.mockResolvedValue({ status: "not_applicable", run_id, workspace_hash, creation_seq: 1, creation_event_hash });
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /修复登陆/ }));
+    await waitFor(() => expect(mock.inspectRun).toHaveBeenCalledWith({ workspace, run_id, include_events: true }));
+    const evidenceButton = screen.getByRole("button", { name: "验证证据" });
+    fireEvent.click(evidenceButton);
+    await screen.findByRole("region", { name: "验证与证据" });
+    expect(mock.readGoalWorkerMemoryReceiptNative).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole("button", { name: "核对本次历史参考记录（只读）" }));
+    await waitFor(() => expect(mock.readGoalWorkerMemoryReceiptNative).toHaveBeenCalledWith({ workspace, run_id, workspace_hash, creation_seq: 1, creation_event_hash }));
+    expect(mock.readGoalWorkerMemoryReceiptNative).toHaveBeenCalledTimes(1);
+    expect(mock.startRun).not.toHaveBeenCalled();
+    expect(mock.resumeRun).not.toHaveBeenCalled();
+  });
 });

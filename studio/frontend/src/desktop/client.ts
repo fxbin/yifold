@@ -8,6 +8,8 @@ import type {
   AttentionView,
   NativeTaskDeliveryCheckRequest,
   NativeTaskDeliveryCheck,
+  NativeGoalWorkerMemoryReceiptRequest,
+  GoalWorkerMemoryReceipt,
   NativeSignalReviewChoices,
   NativeSignalReviewRequest,
   NativeSignalReview,
@@ -743,6 +745,13 @@ export const desktop = {
       ? call(() => DesktopAPI.NativeTaskDeliveryCheckAvailable()) : Promise.resolve(false),
   checkTaskDeliveryNative: (...args: [NativeTaskDeliveryCheckRequest]): Promise<NativeTaskDeliveryCheck> =>
     call(() => DesktopAPI.CheckTaskDeliveryNative(...args)),
+  // 仅本机原始创建事件的历史记录，不读取当前记忆或触发执行。
+  nativeGoalWorkerMemoryReceiptAvailable: () => nativeBindingsAvailable("NativeGoalWorkerMemoryReceiptAvailable", "ReadGoalWorkerMemoryReceiptNative"),
+  goalWorkerMemoryReceiptAvailable: (): Promise<boolean> =>
+    nativeBindingsAvailable("NativeGoalWorkerMemoryReceiptAvailable", "ReadGoalWorkerMemoryReceiptNative")
+      ? call(() => DesktopAPI.NativeGoalWorkerMemoryReceiptAvailable()) : Promise.resolve(false),
+  readGoalWorkerMemoryReceiptNative: (...args: [NativeGoalWorkerMemoryReceiptRequest]): Promise<GoalWorkerMemoryReceipt> =>
+    call(() => DesktopAPI.ReadGoalWorkerMemoryReceiptNative(...args)),
   startPreparedTask: (request: PreparedTaskFirstStartRequest): Promise<TaskControlResult> =>
     call(() => DesktopAPI.StartPreparedTask(request)),
   nativeDecisionAcceptanceAvailable: () => bridgeMode() === "wails",
