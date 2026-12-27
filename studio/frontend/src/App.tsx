@@ -52,6 +52,7 @@ import SidecarWorkbench, {
 import WorkflowsView from "./workbench/WorkflowsView";
 import { createSideQuestionDrafts } from "./workbench/sideQuestionDrafts";
 import AttentionHome, {type DiscoveryAttemptLedger} from "./workbench/AttentionHome";
+import type {NativeCalendarAttempt} from "./workbench/NativeCalendarPanel";
 import type {PersonalChatMemoryAttempt} from "./workbench/NativePersonalChatMemoryPanel";
 import TaskCenter from "./workbench/TaskCenter";
 import ScheduleCatalog from "./workbench/ScheduleCatalog";
@@ -1093,6 +1094,7 @@ export default function App() {
   const personalChatMemoryAttempts = useRef<Map<string, PersonalChatMemoryAttempt>>(new Map());
   // 原提醒已阅结果不明时，本应用会话内跨页面保留原编号，避免重复确认。
   const todoReminderAckAttempts = useRef<Map<string, "pending"|"closed">>(new Map());
+  const nativeCalendarAttempts = useRef<Map<string, NativeCalendarAttempt>>(new Map());
   const [,setDiscoveryAttemptRevision]=useState(0);
   const onDiscoveryAttemptsChanged=useCallback(()=>setDiscoveryAttemptRevision(n=>n+1),[]);
   // 原生标记可晚于首帧。用户开始操作后，不再切换默认页。
@@ -5171,6 +5173,7 @@ export default function App() {
               discoveryAttempts={discoveryAttempts.current} onDiscoveryAttemptsChanged={onDiscoveryAttemptsChanged}
               personalChatMemoryAttempts={personalChatMemoryAttempts.current}
               todoReminderAckAttempts={todoReminderAckAttempts.current}
+              calendarAttempts={nativeCalendarAttempts.current}
               onOpenPersonalRecords={personalSettingsAvailable?()=>{if(desktop.nativePersonalRecordsAvailable?.()||desktop.nativePublicSourceAvailable?.()||desktop.nativeSignalMandateAvailable?.()||desktop.nativeSignalMandateControlAvailable?.()||desktop.nativeSignalWatchAvailable?.()){setSettingsTab("personal");openSettings();}}:undefined}
               workspaceReady={Boolean(workspace && workspaceStatus && workspaceStatus.path === workspace && workspaceStatus.exists && workspaceStatus.is_workspace)}
               runs={runs.filter((r) => runNeedsAttention(r) || (!r.archived && r.state === "failed"))}

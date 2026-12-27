@@ -74,6 +74,16 @@ import type {
   NativePersonalChatTurnReadRequest,
   NativePersonalChatTurnStopRequest,
   NativePersonalChatTurnView,
+  NativeCalendarItem,
+  NativeCalendarList,
+  NativeCalendarStatusView,
+  NativeCalendarAddRequest,
+  NativeCalendarAddPreview,
+  NativeCalendarAddConfirmRequest,
+  NativeCalendarCancelRequest,
+  NativeCalendarCancelPreview,
+  NativeCalendarCancelConfirmRequest,
+  NativeCalendarChangeReceipt,
   NativeTodoList,
   NativeTodoAddRequest,
   NativeTodoAddConfirmRequest,
@@ -357,6 +367,12 @@ interface DesktopBindings {
   ReadPersonalTodoReminderStatusNative(id: string): Promise<NativeTodoReminderView>;
   CheckPersonalTodoReminderNative(request: NativeTodoReminderCheckRequest): Promise<NativeTodoReminderView>;
   ControlPersonalTodoReminderNative(request: NativeTodoReminderControlRequest): Promise<NativeTodoReminderView>;
+  ListPersonalCalendarNative(): Promise<NativeCalendarList>;
+  ReadPersonalCalendarStatusNative(id: string): Promise<NativeCalendarStatusView>;
+  PreviewPersonalCalendarAddNative(request: NativeCalendarAddRequest): Promise<NativeCalendarAddPreview>;
+  ConfirmPersonalCalendarAddNative(request: NativeCalendarAddConfirmRequest): Promise<NativeCalendarChangeReceipt>;
+  PreviewPersonalCalendarCancelNative(request: NativeCalendarCancelRequest): Promise<NativeCalendarCancelPreview>;
+  ConfirmPersonalCalendarCancelNative(request: NativeCalendarCancelConfirmRequest): Promise<NativeCalendarChangeReceipt>;
   ListPersonalTodosNative(): Promise<NativeTodoList>;
   PreviewPersonalTodoAddNative(request: NativeTodoAddRequest): Promise<NativeTodoAddPreview>;
   ConfirmPersonalTodoAddNative(request: NativeTodoAddConfirmRequest): Promise<NativeTodoChangeReceipt>;
@@ -647,6 +663,10 @@ export function nativeTodoReminderHistoryBindingsAvailable(wait: boolean): boole
     : nativeBindingsAvailable("ListPersonalTodoReminderHistoryNative", "PreviewPersonalTodoReminderNative", "ConfirmPersonalTodoReminderNative", "ReadPersonalTodoReminderStatusNative", "CheckPersonalTodoReminderNative", "ControlPersonalTodoReminderNative", "ListPersonalTodosNative", "ReadPersonalTodoStatusNative");
 }
 
+export function nativeCalendarBindingsAvailable(): boolean {
+  return nativeBindingsAvailable("ListPersonalCalendarNative", "ReadPersonalCalendarStatusNative", "PreviewPersonalCalendarAddNative", "ConfirmPersonalCalendarAddNative", "PreviewPersonalCalendarCancelNative", "ConfirmPersonalCalendarCancelNative");
+}
+
 /** BridgeUnavailableError 表示缺少真实桌面后端且未显式启用演示桥。 */
 export class BridgeUnavailableError extends Error {
   readonly code = "bridge_unavailable";
@@ -805,6 +825,12 @@ const nativeSignalReviewMethods = new Set([
   "ReadPersonalTodoReminderStatusNative",
   "CheckPersonalTodoReminderNative",
   "ControlPersonalTodoReminderNative",
+  "ListPersonalCalendarNative",
+  "ReadPersonalCalendarStatusNative",
+  "PreviewPersonalCalendarAddNative",
+  "ConfirmPersonalCalendarAddNative",
+  "PreviewPersonalCalendarCancelNative",
+  "ConfirmPersonalCalendarCancelNative",
   "ListPersonalTodosNative",
   "PreviewPersonalTodoAddNative",
   "ConfirmPersonalTodoAddNative",
@@ -864,7 +890,14 @@ const reminderFields = new Set(["base_digest", "record_id", "duration_hours"]);
 const reminderWaitFields = new Set(["mandate_id", "revision", "duration_minutes"]);
 const reminderAckFields = new Set(["mandate_id", "reminder_id"]);
 const reminderAckPreviewFields = new Set([...reminderAckFields, "base_digest"]);
+const calendarAddFields = new Set(["base_digest", "text", "start_at", "end_at"]);
+const calendarCancelFields = new Set(["base_digest", "record_id"]);
+const calendarMethods = new Set(["ListPersonalCalendarNative", "ReadPersonalCalendarStatusNative", "PreviewPersonalCalendarAddNative", "ConfirmPersonalCalendarAddNative", "PreviewPersonalCalendarCancelNative", "ConfirmPersonalCalendarCancelNative"]);
 const todoFields = new Map<string, Set<string>>([
+  ["PreviewPersonalCalendarAddNative", calendarAddFields],
+  ["ConfirmPersonalCalendarAddNative", new Set([...calendarAddFields, "record_id", "created_at", "valid_until", "review_digest", "allow_local_calendar"])],
+  ["PreviewPersonalCalendarCancelNative", calendarCancelFields],
+  ["ConfirmPersonalCalendarCancelNative", new Set([...calendarCancelFields, "reviewed_at", "valid_until", "review_digest", "allow_local_calendar"])],
   ["ReadPersonalTodoReminderAckStatusNative", reminderAckFields],
   ["PreviewPersonalTodoReminderAckNative", reminderAckPreviewFields],
   ["ConfirmPersonalTodoReminderAckNative", new Set([...reminderAckPreviewFields, "reviewed_at", "valid_until", "review_digest", "allow_local_acknowledge"])],
@@ -1046,6 +1079,30 @@ function validNativeTodoReminderWindow(created: unknown, due: unknown, until: un
     && nativeUTCBefore(due, until);
 }
 
+// 时区须来自用户输入；先核原始本地日期，再按显式偏移求绝对秒和完整纳秒。
+function nativeCalendarInstant(value: unknown): { second: number; nano: string } | undefined {
+  if (typeof value !== "string") return;
+  const match = /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.(\d{1,9}))?(Z|([+-])(\d\d):(\d\d))$/u.exec(value);
+  if (!match || match[0] !== value || match[3] === "-00:00") return;
+  const local = Date.parse(match[1] + "Z"), hour = Number(match[5] || 0), minute = Number(match[6] || 0);
+  if (!Number.isFinite(local) || hour >= 24 || minute >= 60 || new Date(local).toISOString().slice(0, 19) !== match[1]
+      || Number(match[1].slice(0, 4)) < 1) return;
+  const offset = (hour * 60 + minute) * (match[4] === "-" ? -1 : 1);
+  const second = local - offset * 60000;
+  const year = new Date(second).getUTCFullYear(), nano = (match[2] || "").padEnd(9, "0");
+  if (year < 1 || year > 9999 || second === Date.parse("0001-01-01T00:00:00Z") && nano === "000000000") return;
+  return { second, nano };
+}
+
+function nativeCalendarBefore(a: unknown, b: unknown): boolean {
+  const first = nativeCalendarInstant(a), last = nativeCalendarInstant(b);
+  return !!first && !!last && (first.second < last.second || first.second === last.second && first.nano < last.nano);
+}
+function nativeCalendarSameTime(a: unknown, b: unknown): boolean {
+  const first = nativeCalendarInstant(a), last = nativeCalendarInstant(b);
+  return !!first && !!last && first.second === last.second && first.nano === last.nano;
+}
+
 function validNativeTodoTime(value: unknown): boolean {
   if (!validNativeReviewTime(value) || typeof value !== "string") return false;
   const date = new Date(value);
@@ -1077,7 +1134,7 @@ function nativePrivateArgs(method: string, args: unknown[]): unknown[] {
     if (args.length !== 1 || !matchesNativePattern(args[0], nativePersonalChatID)) reject();
     return args;
   }
-  if (method === "ListPersonalTodosNative") {
+  if (method === "ListPersonalTodosNative" || method === "ListPersonalCalendarNative") {
     if (args.length !== 0) reject();
     return args;
   }
@@ -1089,7 +1146,7 @@ function nativePrivateArgs(method: string, args: unknown[]): unknown[] {
     if (args.length !== 1 || !matchesNativePattern(args[0], nativeMandateID)) reject();
     return args;
   }
-  if (method === "ReadPersonalTodoStatusNative") {
+  if (method === "ReadPersonalTodoStatusNative" || method === "ReadPersonalCalendarStatusNative") {
     if (args.length !== 1 || !matchesNativePattern(args[0], nativeMemoryID)) reject();
     return args;
   }
@@ -1212,6 +1269,15 @@ function nativePrivateArgs(method: string, args: unknown[]): unknown[] {
     if (method === "ConfirmPersonalTodoReminderAckNative" && (!validNativeReportDigest(request.review_digest)
         || request.review_digest === request.base_digest || !validNativeChatMemoryWindow(request.reviewed_at, request.valid_until)
         || request.allow_local_acknowledge !== true)) return reject();
+    return [request];
+  }
+  if (todo && calendarMethods.has(method)) {
+    if ([...todo].some(key => !Object.prototype.hasOwnProperty.call(request, key)) || !validNativeReportDigest(request.base_digest)) return reject();
+    if (todo.has("text") && (!validNativePersonalText(request.text, 1024) || !nativeCalendarBefore(request.start_at, request.end_at))) return reject();
+    if (todo.has("record_id") && !matchesNativePattern(request.record_id, nativeMemoryID)) return reject();
+    if (todo.has("review_digest") && (!validNativeReportDigest(request.review_digest) || request.review_digest === request.base_digest
+        || !validNativeChatMemoryWindow(todo.has("created_at") ? request.created_at : request.reviewed_at, request.valid_until)
+        || request.allow_local_calendar !== true)) return reject();
     return [request];
   }
   if (todo && ["PreviewPersonalTodoReminderWaitNative", "StartPersonalTodoReminderWaitNative", "RequestPersonalTodoReminderWaitStopNative"].includes(method)) {
@@ -1543,6 +1609,106 @@ function nativeTodoReminderAckResult(method: string, args: unknown[], value: unk
   return row;
 }
 
+// 日历只投影当前固定角色分区的本机条目；输出也需校验，不能把畸形回执用于后续确认。
+function nativeCalendarItemResult(value: unknown): NativeCalendarItem | undefined {
+  const state = exactNativeObjectState(value, "state"), displayable = exactNativeObjectState(value, "displayable");
+  if ((state !== "open" && state !== "cancelled") || typeof displayable !== "boolean") return;
+  const keys = ["id", "created_at", "start_at", "end_at", "state", "displayable", "can_cancel", "conflicts"];
+  if (displayable) keys.push("text");
+  if (state === "cancelled") keys.push("cancelled_at");
+  const item = exactNativeHistoryObject(value, keys);
+  if (!item || !matchesNativePattern(item.id, nativeMemoryID) || (displayable && !validNativePersonalText(item.text, 1024))
+      || typeof item.can_cancel !== "boolean" || !validNativeChatMemoryTime(item.created_at)
+      || !validNativeChatMemoryTime(item.start_at) || !validNativeChatMemoryTime(item.end_at)
+      || !nativeUTCBefore(item.start_at, item.end_at)) return;
+  if (state === "cancelled" && (!validNativeChatMemoryTime(item.cancelled_at)
+      || nativeUTCBefore(item.cancelled_at, item.created_at) || item.can_cancel)) return;
+  const conflicts = exactNativeHistoryArray(item.conflicts, 256);
+  if (!conflicts || (state === "cancelled" && conflicts.length !== 0)) return;
+  let previous = "";
+  for (const id of conflicts) {
+    if (!matchesNativePattern(id, nativeMemoryID) || id === item.id || id <= previous) return;
+    previous = id;
+  }
+  return { ...item, conflicts } as unknown as NativeCalendarItem;
+}
+function nativeCalendarAddItemMatches(item: NativeCalendarItem, request: Record<string, unknown>): boolean {
+  return item.state === "open" && item.displayable && item.text === request.text
+    && nativeCalendarSameTime(item.start_at, request.start_at) && nativeCalendarSameTime(item.end_at, request.end_at);
+}
+function nativeCalendarResult(method: string, args: unknown[], value: unknown): unknown {
+  const reject = () => { throw new BridgeUnavailableError(method, "本机日历回执无法核对"); };
+  if (method === "ListPersonalCalendarNative") {
+    const result = exactNativeHistoryObject(value, ["base_digest", "status", "items"]);
+    if (!result || !validNativeReportDigest(result.base_digest) || (result.status !== "checked" && result.status !== "missing")) return reject();
+    const items = exactNativeHistoryArray(result.items, 256);
+    if (!items || (result.status === "missing" && items.length !== 0)) return reject();
+    const records: NativeCalendarItem[] = [], ids = new Set<string>();
+    for (const raw of items) {
+      const record = nativeCalendarItemResult(raw);
+      if (!record || ids.has(record.id)) return reject();
+      ids.add(record.id);
+      records.push(record);
+    }
+    for (const record of records) {
+      const expected = record.state === "cancelled" ? [] : records.filter(other => other.id !== record.id
+        && other.state === "open" && nativeUTCBefore(record.start_at, other.end_at) && nativeUTCBefore(other.start_at, record.end_at))
+        .map(other => other.id).sort();
+      if (expected.length !== record.conflicts.length || expected.some((id, index) => id !== record.conflicts[index])) return reject();
+    }
+    return { ...result, items: records };
+  }
+  const status = exactNativeObjectState(value, "status");
+  if (method === "ReadPersonalCalendarStatusNative") {
+    const found = status === "found";
+    if (!found && status !== "not_found" && status !== "unconfirmed") return reject();
+    const row = exactNativeHistoryObject(value, found ? ["record_id", "status", "base_digest", "record"] : ["record_id", "status"]);
+    if (!row || row.record_id !== args[0]) return reject();
+    if (!found) return row;
+    const record = nativeCalendarItemResult(row.record);
+    if (!record || record.id !== row.record_id || !validNativeReportDigest(row.base_digest)) return reject();
+    return { ...row, record };
+  }
+  const request = args[0] as Record<string, unknown>;
+  const add = method === "PreviewPersonalCalendarAddNative" || method === "ConfirmPersonalCalendarAddNative";
+  if (method === "PreviewPersonalCalendarAddNative" || method === "PreviewPersonalCalendarCancelNative") {
+    if (status !== "reviewable" && status !== "existing") return reject();
+    const keys = ["base_digest", "record_id", "status"];
+    const recordKey = add ? (status === "reviewable" ? "candidate" : "existing") : "record";
+    keys.push(recordKey);
+    if (status === "reviewable") keys.push(add ? "created_at" : "reviewed_at", "valid_until", "review_digest");
+    const row = exactNativeHistoryObject(value, keys);
+    if (!row || row.base_digest !== request.base_digest || !matchesNativePattern(row.record_id, nativeMemoryID)
+        || (!add && row.record_id !== request.record_id)) return reject();
+    const record = nativeCalendarItemResult(row[recordKey]);
+    if (!record || record.id !== row.record_id || (add ? !nativeCalendarAddItemMatches(record, request)
+        : record.state !== (status === "reviewable" ? "open" : "cancelled"))) return reject();
+    if (status === "reviewable") {
+      const reviewed = add ? row.created_at : row.reviewed_at;
+      if (!validNativeReportDigest(row.review_digest) || row.review_digest === request.base_digest
+          || !validNativeChatMemoryTime(reviewed) || !validNativeChatMemoryWindow(reviewed, row.valid_until)
+          || (add ? record.created_at !== reviewed : !record.can_cancel || nativeUTCBefore(reviewed, record.created_at))) return reject();
+    }
+    return { ...row, [recordKey]: record };
+  }
+  if (status !== "applied" && status !== "unconfirmed") return reject();
+  const keys = ["action", "record_id", "base_digest", "review_digest", "status"];
+  if (status === "applied") keys.push("new_digest", "record");
+  const row = exactNativeHistoryObject(value, keys);
+  if (!row || row.action !== (add ? "add" : "cancel") || row.record_id !== request.record_id
+      || row.base_digest !== request.base_digest || row.review_digest !== request.review_digest) return reject();
+  if (status === "unconfirmed") return row;
+  const record = nativeCalendarItemResult(row.record);
+  if (!record || record.id !== row.record_id || !validNativeReportDigest(row.new_digest)
+      || row.new_digest === request.base_digest || row.new_digest === request.review_digest) return reject();
+  if (add) {
+    if (!nativeCalendarAddItemMatches(record, request) || record.created_at !== request.created_at) return reject();
+  } else if (record.state !== "cancelled" || !validNativeChatMemoryTime(record.cancelled_at)
+      || !validNativeChatMemoryTime(request.reviewed_at) || !validNativeChatMemoryTime(request.valid_until)
+      || nativeUTCBefore(record.cancelled_at, request.reviewed_at) || !nativeUTCBefore(record.cancelled_at, request.valid_until)) return reject();
+  return { ...row, record };
+}
+
 const impl: DesktopBindings = new Proxy({} as DesktopBindings, {
   get(_target, prop: string) {
     if (nativeSignalReviewMethods.has(prop)) {
@@ -1562,9 +1728,13 @@ const impl: DesktopBindings = new Proxy({} as DesktopBindings, {
         if (history && !nativeTodoReminderHistoryBindingsAvailable(prop === "ListPersonalTodoReminderWaitHistoryNative")) return failClosed(prop);
         const ack = prop === "ReadPersonalTodoReminderAckStatusNative" || prop === "PreviewPersonalTodoReminderAckNative" || prop === "ConfirmPersonalTodoReminderAckNative";
         if (ack && !nativeBindingsAvailable("ReadPersonalTodoReminderAckStatusNative", "PreviewPersonalTodoReminderAckNative", "ConfirmPersonalTodoReminderAckNative", "ReadPersonalTodoReminderStatusNative")) return failClosed(prop);
+        const calendar = calendarMethods.has(prop);
+        if (calendar && !nativeCalendarBindingsAvailable()) return failClosed(prop);
         const checked = nativePrivateArgs(prop, args);
         const result = await method.apply(raw, checked);
-        return history ? nativeTodoReminderHistoryResult(prop, checked, result) : ack ? nativeTodoReminderAckResult(prop, checked, result) : result;
+        return history ? nativeTodoReminderHistoryResult(prop, checked, result)
+          : ack ? nativeTodoReminderAckResult(prop, checked, result)
+            : calendar ? nativeCalendarResult(prop, checked, result) : result;
       };
     }
     const bindings = resolveBindings() as unknown as Record<string, unknown>;

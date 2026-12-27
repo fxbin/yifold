@@ -764,6 +764,79 @@ export interface NativePersonalChatTurnView extends NativePersonalChatView {
   history_digest?: string;
 }
 
+export interface NativeCalendarItem {
+  id: string;
+  text?: string;
+  created_at: string;
+  start_at: string;
+  end_at: string;
+  cancelled_at?: string;
+  state: "open" | "cancelled";
+  displayable: boolean;
+  can_cancel: boolean;
+  conflicts: string[];
+}
+export interface NativeCalendarList {
+  base_digest: string;
+  status: "checked" | "missing";
+  items: NativeCalendarItem[];
+}
+export interface NativeCalendarStatusView {
+  record_id: string;
+  status: "found" | "not_found" | "unconfirmed";
+  base_digest?: string;
+  record?: NativeCalendarItem;
+}
+export interface NativeCalendarAddRequest {
+  base_digest: string;
+  text: string;
+  start_at: string;
+  end_at: string;
+}
+export interface NativeCalendarAddPreview {
+  base_digest: string;
+  status: "reviewable" | "existing";
+  record_id: string;
+  created_at?: string;
+  valid_until?: string;
+  review_digest?: string;
+  candidate?: NativeCalendarItem;
+  existing?: NativeCalendarItem;
+}
+export interface NativeCalendarAddConfirmRequest extends NativeCalendarAddRequest {
+  record_id: string;
+  created_at: string;
+  valid_until: string;
+  review_digest: string;
+  allow_local_calendar: true;
+}
+export interface NativeCalendarCancelRequest {
+  base_digest: string;
+  record_id: string;
+}
+export interface NativeCalendarCancelPreview extends NativeCalendarCancelRequest {
+  status: "reviewable" | "existing";
+  record: NativeCalendarItem;
+  reviewed_at?: string;
+  valid_until?: string;
+  review_digest?: string;
+}
+export interface NativeCalendarCancelConfirmRequest extends NativeCalendarCancelRequest {
+  reviewed_at: string;
+  valid_until: string;
+  review_digest: string;
+  allow_local_calendar: true;
+}
+export interface NativeCalendarChangeReceipt {
+  action: "add" | "cancel";
+  record_id: string;
+  base_digest: string;
+  review_digest: string;
+  status: "applied" | "unconfirmed";
+  new_digest?: string;
+  record?: NativeCalendarItem;
+}
+
 export interface NativeTodoItem {
   id: string;
   text?: string;

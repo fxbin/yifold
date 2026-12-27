@@ -3,7 +3,7 @@
  * [OUTPUT]: 仅在原生端读取个人清单。统一调用工作台宿主方法，包括显式目标交接查询与持久任务创建。
  * [POS]: 组件通过此处连接 App 和事件出口。
  */
-import { Bindings as DesktopAPI, bridgeMode, nativeBindingsAvailable, nativeTodoReminderHistoryBindingsAvailable } from "./wails-api";
+import { Bindings as DesktopAPI, bridgeMode, nativeBindingsAvailable, nativeTodoReminderHistoryBindingsAvailable, nativeCalendarBindingsAvailable } from "./wails-api";
 import type {
   AttentionView,
   NativeSignalReviewChoices,
@@ -73,6 +73,15 @@ import type {
   NativePersonalChatTurnReadRequest,
   NativePersonalChatTurnStopRequest,
   NativePersonalChatTurnView,
+  NativeCalendarList,
+  NativeCalendarStatusView,
+  NativeCalendarAddRequest,
+  NativeCalendarAddPreview,
+  NativeCalendarAddConfirmRequest,
+  NativeCalendarCancelRequest,
+  NativeCalendarCancelPreview,
+  NativeCalendarCancelConfirmRequest,
+  NativeCalendarChangeReceipt,
   NativeTodoList,
   NativeTodoAddRequest,
   NativeTodoAddConfirmRequest,
@@ -490,6 +499,19 @@ export const desktop = {
     nativePersonalRecordsCall(() => DesktopAPI.CheckPersonalTodoReminderNative(...args)),
   controlPersonalTodoReminderNative: (...args: [NativeTodoReminderControlRequest]): Promise<NativeTodoReminderView> =>
     nativePersonalRecordsCall(() => DesktopAPI.ControlPersonalTodoReminderNative(...args)),
+  nativePersonalCalendarAvailable: (): boolean => nativeCalendarBindingsAvailable(),
+  listPersonalCalendarNative: (...args: []): Promise<NativeCalendarList> =>
+    nativePersonalRecordsCall(() => DesktopAPI.ListPersonalCalendarNative(...args)),
+  readPersonalCalendarStatusNative: (...args: [string]): Promise<NativeCalendarStatusView> =>
+    nativePersonalRecordsCall(() => DesktopAPI.ReadPersonalCalendarStatusNative(...args)),
+  previewPersonalCalendarAddNative: (...args: [NativeCalendarAddRequest]): Promise<NativeCalendarAddPreview> =>
+    nativePersonalRecordsCall(() => DesktopAPI.PreviewPersonalCalendarAddNative(...args)),
+  confirmPersonalCalendarAddNative: (...args: [NativeCalendarAddConfirmRequest]): Promise<NativeCalendarChangeReceipt> =>
+    nativePersonalRecordsCall(() => DesktopAPI.ConfirmPersonalCalendarAddNative(...args)),
+  previewPersonalCalendarCancelNative: (...args: [NativeCalendarCancelRequest]): Promise<NativeCalendarCancelPreview> =>
+    nativePersonalRecordsCall(() => DesktopAPI.PreviewPersonalCalendarCancelNative(...args)),
+  confirmPersonalCalendarCancelNative: (...args: [NativeCalendarCancelConfirmRequest]): Promise<NativeCalendarChangeReceipt> =>
+    nativePersonalRecordsCall(() => DesktopAPI.ConfirmPersonalCalendarCancelNative(...args)),
   nativePersonalTodosAvailable: (): boolean => nativeBindingsAvailable("ListPersonalTodosNative", "PreviewPersonalTodoAddNative", "ConfirmPersonalTodoAddNative", "PreviewPersonalTodoCompleteNative", "ConfirmPersonalTodoCompleteNative", "ReadPersonalTodoStatusNative"),
   listPersonalTodosNative: (...args: []): Promise<NativeTodoList> =>
     nativePersonalRecordsCall(() => DesktopAPI.ListPersonalTodosNative(...args)),
