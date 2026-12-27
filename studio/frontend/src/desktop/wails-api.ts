@@ -22,6 +22,10 @@ import type {
   NativePreparedTaskSkillStartAck,
   NativeWorkspaceSkillCandidateReviewRequest,
   WorkspaceSkillCandidateReview,
+  NativeWorkspaceSkillCandidateInstallRequest,
+  NativeWorkspaceSkillCandidateInstallReadRequest,
+  NativeWorkspaceSkillCandidateInstallAck,
+  WorkspaceSkillCandidateInstallObservation,
   NativeSignalReviewChoices,
   NativeSignalReviewRequest,
   NativeSignalReview,
@@ -542,6 +546,9 @@ interface DesktopBindings {
   ConfirmPreparedTaskSkillStartNative(request: NativePreparedTaskSkillStartConfirmRequest): Promise<NativePreparedTaskSkillStartAck>;
   NativeWorkspaceSkillCandidateReviewAvailable(): Promise<boolean>;
   ReviewWorkspaceSkillCandidateNative(request: NativeWorkspaceSkillCandidateReviewRequest): Promise<WorkspaceSkillCandidateReview>;
+  NativeWorkspaceSkillCandidateInstallAvailable(): Promise<boolean>;
+  InstallWorkspaceSkillCandidateDisabledNative(request: NativeWorkspaceSkillCandidateInstallRequest): Promise<NativeWorkspaceSkillCandidateInstallAck>;
+  ReadWorkspaceSkillCandidateInstallNative(request: NativeWorkspaceSkillCandidateInstallReadRequest): Promise<WorkspaceSkillCandidateInstallObservation>;
   StartPreparedTask(request: PreparedTaskFirstStartRequest): Promise<TaskControlResult>;
   ControlTask(request: TaskControlRequest): Promise<TaskControlResult>;
   ReadTaskRecurringReviewHint(request: TaskRecurringReviewReadRequest): Promise<TaskRecurringReviewReadAck>;
@@ -2119,8 +2126,69 @@ function nativeSkillCandidateReviewResult(value: unknown, request: NativeWorkspa
   return row as unknown as WorkspaceSkillCandidateReview;
 }
 
+const candidateInstallIdentity = ["workspace_hash", "name", "package_digest"];
+const candidateInstallCountKeys = ["package_files", "package_bytes"];
+const candidateInstallReadKeys = ["workspace", ...candidateInstallIdentity];
+const candidateInstallKeys = [...candidateInstallReadKeys, ...candidateInstallCountKeys, "allow_install_disabled"];
+
+function nativeSkillCandidateInstallRequest(args: unknown[], install: boolean): NativeWorkspaceSkillCandidateInstallRequest | NativeWorkspaceSkillCandidateInstallReadRequest | undefined {
+  if (args.length !== 1) return;
+  const row = exactNativeHistoryObject(args[0], install ? candidateInstallKeys : candidateInstallReadKeys);
+  if (!row || !nativeSkillCandidateReviewRequest([{ workspace: row.workspace, name: row.name }])
+      || !nativeDeliveryDigest(row.workspace_hash) || !nativeDeliveryDigest(row.package_digest)) return;
+  if (install && (row.allow_install_disabled !== true || !inNativeRange(row.package_files, 1, 512)
+      || !inNativeRange(row.package_bytes, 1, 8 * 1024 * 1024))) return;
+  return row as unknown as NativeWorkspaceSkillCandidateInstallRequest | NativeWorkspaceSkillCandidateInstallReadRequest;
+}
+
+function nativeSkillCandidateInstallAck(value: unknown, request: NativeWorkspaceSkillCandidateInstallRequest): NativeWorkspaceSkillCandidateInstallAck | undefined {
+  const identity = [...candidateInstallIdentity, ...candidateInstallCountKeys];
+  const keys = ["status", ...identity];
+  const bare = exactNativeHistoryObject(value, keys);
+  const row = bare ?? exactNativeHistoryObject(value, [...keys, "error_code"]);
+  if (!row || !identity.every(key => row[key] === (request as unknown as Record<string, unknown>)[key])) return;
+  if (bare ? row.status !== "installed_disabled" : row.status !== "unconfirmed" || row.error_code !== "workspace_skill_candidate_install_unconfirmed") return;
+  return row as unknown as NativeWorkspaceSkillCandidateInstallAck;
+}
+
+function nativeSkillCandidateInstallObservation(value: unknown, request: NativeWorkspaceSkillCandidateInstallReadRequest): WorkspaceSkillCandidateInstallObservation | undefined {
+  const keys = ["status", ...candidateInstallIdentity];
+  const bare = exactNativeHistoryObject(value, keys);
+  const row = bare ?? exactNativeHistoryObject(value, [...keys, ...candidateInstallCountKeys, "enabled"]);
+  if (!row || !candidateInstallIdentity.every(key => row[key] === (request as unknown as Record<string, unknown>)[key])) return;
+  if (bare) {
+    if (row.status !== "unconfirmed") return;
+  } else if (row.status !== "present" || typeof row.enabled !== "boolean" || !inNativeRange(row.package_files, 1, 512)
+      || !inNativeRange(row.package_bytes, 1, 8 * 1024 * 1024)) return;
+  return row as unknown as WorkspaceSkillCandidateInstallObservation;
+}
+
 const impl: DesktopBindings = new Proxy({} as DesktopBindings, {
   get(_target, prop: string) {
+    if (prop === "NativeWorkspaceSkillCandidateInstallAvailable" || prop === "InstallWorkspaceSkillCandidateDisabledNative" || prop === "ReadWorkspaceSkillCandidateInstallNative") {
+      return async (...args: unknown[]) => {
+        const reject = (detail: string): never => { throw new BridgeUnavailableError(prop, detail); };
+        const available = () => nativeBindingsAvailable("NativeWorkspaceSkillCandidateInstallAvailable", "InstallWorkspaceSkillCandidateDisabledNative", "ReadWorkspaceSkillCandidateInstallNative");
+        if (!available()) return reject("仅真实原生桌面支持明确停用安装及原目标核对");
+        const raw = RawAPI as unknown as DesktopBindings;
+        if (prop === "NativeWorkspaceSkillCandidateInstallAvailable") {
+          if (args.length !== 0) return reject("可用性探测不接收参数");
+          const capability = await raw.NativeWorkspaceSkillCandidateInstallAvailable();
+          if (!available() || typeof capability !== "boolean") return reject("原生候选停用安装能力无法确认");
+          return capability;
+        }
+        const install = prop === "InstallWorkspaceSkillCandidateDisabledNative";
+        const request = nativeSkillCandidateInstallRequest(args, install);
+        if (!request) return reject("原候选身份、明确停用许可或核对字段不合法");
+        // 冻结用户明确选择，绝不自动重装、启用或冷读。
+        if (await raw.NativeWorkspaceSkillCandidateInstallAvailable() !== true || !available()) return reject("当前宿主不支持候选停用安装及原目标核对");
+        const result = install
+          ? nativeSkillCandidateInstallAck(await raw.InstallWorkspaceSkillCandidateDisabledNative(request as NativeWorkspaceSkillCandidateInstallRequest), request as NativeWorkspaceSkillCandidateInstallRequest)
+          : nativeSkillCandidateInstallObservation(await raw.ReadWorkspaceSkillCandidateInstallNative(request), request);
+        if (!available() || !result) return reject("原候选安装或目标核对回执无法确认");
+        return result;
+      };
+    }
     if (prop === "NativeWorkspaceSkillCandidateReviewAvailable" || prop === "ReviewWorkspaceSkillCandidateNative") {
       return async (...args: unknown[]) => {
         const reject = (detail: string): never => { throw new BridgeUnavailableError(prop, detail); };

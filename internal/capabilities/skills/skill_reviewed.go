@@ -296,15 +296,22 @@ func reviewedSkillDestinationAbsent(root *os.Root, name string) bool {
 
 // InstallReviewedDisabled 检查原审阅摘要、在既有锁内生成私有禁用包并冷读。
 // 回调仅核对上层目录冲突，不允许取得同一个锁或写入源包。
-func (store SkillStore) InstallReviewedDisabled(source, expectedDigest string, beforePublish func(name string) error) (report ReviewedSkillPackage, err error) {
+func (store SkillStore) InstallReviewedDisabled(source, expectedDigest string, beforePublish func(name string) error) (ReviewedSkillPackage, error) {
+	return store.installReviewedDisabled(expectedDigest, beforePublish, func(logicalName string) (reviewedSkillSnapshot, error) {
+		return readReviewedSkillSnapshot(source, logicalName, store.openPackage, false)
+	}, nil, nil)
+}
+
+// installReviewedDisabled 复用原发布事务。仅固定候选入口附带完整审阅与源根身份复核。
+func (store SkillStore) installReviewedDisabled(expectedDigest string, beforePublish func(name string) error, readSource func(string) (reviewedSkillSnapshot, error), expected *ReviewedSkillPackage, verifySource func() bool) (report ReviewedSkillPackage, err error) {
 	if !reviewedSkillPublicationSupported() {
 		return ReviewedSkillPackage{}, ErrReviewedSkillInstallUnsupported
 	}
-	if !contract.ValidEvidenceDigest(expectedDigest) || beforePublish == nil {
+	if !contract.ValidEvidenceDigest(expectedDigest) || beforePublish == nil || readSource == nil {
 		return ReviewedSkillPackage{}, errReviewedSkillSource
 	}
-	initial, err := readReviewedSkillSnapshot(source, "", store.openPackage, false)
-	if err != nil || initial.report.PackageDigest != expectedDigest {
+	initial, err := readSource("")
+	if err != nil || initial.report.PackageDigest != expectedDigest || (expected != nil && initial.report != *expected) {
 		return ReviewedSkillPackage{}, errReviewedSkillSource
 	}
 
@@ -326,7 +333,7 @@ func (store SkillStore) InstallReviewedDisabled(source, expectedDigest string, b
 	if err := beforePublish(name); err != nil {
 		return ReviewedSkillPackage{}, err
 	}
-	fresh, err := readReviewedSkillSnapshot(source, name, store.openPackage, false)
+	fresh, err := readSource(name)
 	if err != nil || fresh.report != initial.report || !os.SameFile(initial.info, fresh.info) {
 		return ReviewedSkillPackage{}, errReviewedSkillSource
 	}
@@ -371,7 +378,7 @@ func (store SkillStore) InstallReviewedDisabled(source, expectedDigest string, b
 	if err := beforePublish(name); err != nil {
 		return ReviewedSkillPackage{}, err
 	}
-	finalSource, err := readReviewedSkillSnapshot(source, name, store.openPackage, false)
+	finalSource, err := readSource(name)
 	if err != nil || finalSource.report != initial.report || !os.SameFile(initial.info, finalSource.info) {
 		return ReviewedSkillPackage{}, errReviewedSkillSource
 	}
@@ -385,6 +392,15 @@ func (store SkillStore) InstallReviewedDisabled(source, expectedDigest string, b
 	actualStage, err := root.Lstat(stage)
 	if err != nil || !os.SameFile(stageInfo, actualStage) {
 		return ReviewedSkillPackage{}, errors.New("reviewed skill stage changed before publication")
+	}
+	if verifySource != nil {
+		if !verifySource() || !verifyStore() || !reviewedSkillDestinationAbsent(root, name) {
+			return ReviewedSkillPackage{}, errReviewedSkillSource
+		}
+		actualStage, err = root.Lstat(stage)
+		if err != nil || !os.SameFile(stageInfo, actualStage) {
+			return ReviewedSkillPackage{}, errors.New("reviewed skill stage changed before publication")
+		}
 	}
 	published, err = publishReviewedSkillNoReplace(root, stage, name)
 	if err != nil {

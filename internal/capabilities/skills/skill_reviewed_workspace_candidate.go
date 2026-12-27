@@ -39,74 +39,137 @@ func reviewedCandidateLiteralDirectory(parent *os.Root, name string) bool {
 	return found
 }
 
+// reviewedWorkspaceCandidate 在一次明确审阅操作的每次来源读取中保持三个原物理根句柄。
+type reviewedWorkspaceCandidate struct {
+	workspace, path, name         string
+	identity, parentInfo, pkgInfo os.FileInfo
+	root, parent, pkg             *os.Root
+	factory                       PackageViewFactory
+}
+
+func (c *reviewedWorkspaceCandidate) workspaceCurrent() bool {
+	physical, err := filepath.EvalSymlinks(c.workspace)
+	return err == nil && physical == c.workspace && reviewedSkillRootCurrent(c.root, c.workspace, c.identity)
+}
+
+func (c *reviewedWorkspaceCandidate) parentCurrent() bool {
+	return c.workspaceCurrent() && reviewedChildCurrent(c.root, reviewedWorkspaceCandidateRoot, c.parent, c.parentInfo)
+}
+
+func (c *reviewedWorkspaceCandidate) current() bool {
+	return c.parentCurrent() && reviewedChildCurrent(c.parent, c.name, c.pkg, c.pkgInfo) &&
+		reviewedSkillRootCurrent(c.pkg, c.path, c.pkgInfo)
+}
+
+func (c *reviewedWorkspaceCandidate) exact() bool {
+	return c.current() && reviewedCandidateLiteralDirectory(c.root, reviewedWorkspaceCandidateRoot) &&
+		reviewedCandidateLiteralDirectory(c.parent, c.name) && c.current()
+}
+
+func (c *reviewedWorkspaceCandidate) close() error {
+	var err error
+	for _, root := range []*os.Root{c.pkg, c.parent, c.root} {
+		if root != nil {
+			err = errors.Join(err, root.Close())
+		}
+	}
+	return err
+}
+
+// openReviewedWorkspaceCandidate 不创建目录，并一次固定原工作区、候选父根和选定包。
+func openReviewedWorkspaceCandidate(workspace string, identity os.FileInfo, name string, factory PackageViewFactory) (*reviewedWorkspaceCandidate, error) {
+	if !filepath.IsAbs(workspace) || filepath.Clean(workspace) != workspace || identity == nil || !identity.IsDir() ||
+		!ValidSkillName(name) || string(contract.Redact([]byte(name))) != name || factory == nil {
+		return nil, errReviewedSkillSource
+	}
+	c := &reviewedWorkspaceCandidate{workspace: workspace, identity: identity, name: name, path: filepath.Join(workspace, reviewedWorkspaceCandidateRoot, name), factory: factory}
+	var err error
+	c.root, err = os.OpenRoot(workspace)
+	if err != nil {
+		return nil, errReviewedSkillSource
+	}
+	success := false
+	defer func() {
+		if !success {
+			_ = c.close()
+		}
+	}()
+	if !c.workspaceCurrent() || !reviewedCandidateLiteralDirectory(c.root, reviewedWorkspaceCandidateRoot) {
+		return nil, errReviewedSkillSource
+	}
+	c.parent, c.parentInfo, err = openReviewedChild(c.root, reviewedWorkspaceCandidateRoot, c.workspaceCurrent, false)
+	if err != nil || !c.parentCurrent() || !reviewedCandidateLiteralDirectory(c.parent, name) {
+		return nil, errReviewedSkillSource
+	}
+	c.pkg, c.pkgInfo, err = openReviewedChild(c.parent, name, c.parentCurrent, false)
+	if err != nil || !c.exact() {
+		return nil, errReviewedSkillSource
+	}
+	success = true
+	return c, nil
+}
+
+// read 每次重核固定句柄及实际路径；工厂只提供路径/敏感性校验，绝不另开正文来源。
+func (c *reviewedWorkspaceCandidate) read(logicalName string) (reviewedSkillSnapshot, error) {
+	if logicalName != "" && logicalName != c.name || !c.exact() {
+		return reviewedSkillSnapshot{}, errReviewedSkillSource
+	}
+	view, canonical, err := openPackageView(c.factory, c.path)
+	if err != nil || canonical != c.path || !c.exact() {
+		return reviewedSkillSnapshot{}, errReviewedSkillSource
+	}
+	snapshot, err := readReviewedSkillOpened(c.pkg, c.pkgInfo, view, c.path, c.name, reviewedSkillSourceMode, c.exact, c.current)
+	if err != nil || !c.exact() {
+		return reviewedSkillSnapshot{}, errReviewedSkillSource
+	}
+	return snapshot, nil
+}
+
 // ReviewWorkspaceSkillCandidate 核对固定工作区候选的实际包，不读取任意目录。
 // 两个外层目录只检查有界名称与类型；真正包内容始终经同一固定根有界读取。
 func ReviewWorkspaceSkillCandidate(workspace string, identity os.FileInfo, name string, factory PackageViewFactory) (report ReviewedSkillPackage, err error) {
-	if !filepath.IsAbs(workspace) || filepath.Clean(workspace) != workspace || identity == nil || !identity.IsDir() ||
-		!ValidSkillName(name) || string(contract.Redact([]byte(name))) != name || factory == nil {
-		return ReviewedSkillPackage{}, errReviewedSkillSource
-	}
-	root, err := os.OpenRoot(workspace)
+	c, err := openReviewedWorkspaceCandidate(workspace, identity, name, factory)
 	if err != nil {
-		return ReviewedSkillPackage{}, errReviewedSkillSource
+		return ReviewedSkillPackage{}, err
 	}
 	defer func() {
-		if root.Close() != nil {
+		if c.close() != nil {
 			report, err = ReviewedSkillPackage{}, errReviewedSkillSource
 		}
 	}()
-	workspaceCurrent := func() bool {
-		physical, e := filepath.EvalSymlinks(workspace)
-		return e == nil && physical == workspace && reviewedSkillRootCurrent(root, workspace, identity)
-	}
-	if !workspaceCurrent() || !reviewedCandidateLiteralDirectory(root, reviewedWorkspaceCandidateRoot) {
-		return ReviewedSkillPackage{}, errReviewedSkillSource
-	}
-	parent, parentInfo, err := openReviewedChild(root, reviewedWorkspaceCandidateRoot, workspaceCurrent, false)
+	snapshot, err := c.read(name)
 	if err != nil {
-		return ReviewedSkillPackage{}, errReviewedSkillSource
-	}
-	defer func() {
-		if parent.Close() != nil {
-			report, err = ReviewedSkillPackage{}, errReviewedSkillSource
-		}
-	}()
-	parentCurrent := func() bool {
-		return workspaceCurrent() && reviewedChildCurrent(root, reviewedWorkspaceCandidateRoot, parent, parentInfo)
-	}
-	if !parentCurrent() || !reviewedCandidateLiteralDirectory(parent, name) {
-		return ReviewedSkillPackage{}, errReviewedSkillSource
-	}
-	pkg, pkgInfo, err := openReviewedChild(parent, name, parentCurrent, false)
-	if err != nil {
-		return ReviewedSkillPackage{}, errReviewedSkillSource
-	}
-	defer func() {
-		if pkg.Close() != nil {
-			report, err = ReviewedSkillPackage{}, errReviewedSkillSource
-		}
-	}()
-	path := filepath.Join(workspace, reviewedWorkspaceCandidateRoot, name)
-	current := func() bool {
-		return parentCurrent() && reviewedChildCurrent(parent, name, pkg, pkgInfo) &&
-			reviewedSkillRootCurrent(pkg, path, pkgInfo)
-	}
-	exact := func() bool {
-		return current() && reviewedCandidateLiteralDirectory(root, reviewedWorkspaceCandidateRoot) &&
-			reviewedCandidateLiteralDirectory(parent, name) && current()
-	}
-	if !exact() {
-		return ReviewedSkillPackage{}, errReviewedSkillSource
-	}
-	// 注入的视图只负责路径/敏感性校验。即便打开视图时目录变化，后续不会
-	// 把视图所在的另一份根当成内容来源；实际读取始终固定在原 pkg。
-	view, canonical, err := openPackageView(factory, path)
-	if err != nil || canonical != path || !exact() {
-		return ReviewedSkillPackage{}, errReviewedSkillSource
-	}
-	snapshot, err := readReviewedSkillOpened(pkg, pkgInfo, view, path, name, reviewedSkillSourceMode, exact, current)
-	if err != nil || !exact() {
-		return ReviewedSkillPackage{}, errReviewedSkillSource
+		return ReviewedSkillPackage{}, err
 	}
 	return snapshot.report, nil
+}
+
+// InstallReviewedWorkspaceCandidateDisabled 与目标存储共享同一真实工作区身份。
+// 固定候选全程保持同一源根，预览后的任何不等不允许发布。现有旧CLI仍采用其显式来源合同。
+func (store SkillStore) InstallReviewedWorkspaceCandidateDisabled(name string, expected ReviewedSkillPackage, beforePublish func(name string) error) (report ReviewedSkillPackage, err error) {
+	if !reviewedSkillPublicationSupported() {
+		return ReviewedSkillPackage{}, ErrReviewedSkillInstallUnsupported
+	}
+	anchor := store.reviewedAnchor
+	if anchor == nil || anchor.acquire == nil || store.Root != filepath.Join(anchor.path, ".agent", "skills") ||
+		name != expected.Name || !ValidSkillName(name) || string(contract.Redact([]byte(name))) != name ||
+		!contract.ValidEvidenceDigest(expected.PackageDigest) || expected.PackageFiles <= 0 || expected.PackageFiles > SkillMaxFiles ||
+		expected.PackageBytes <= 0 || expected.PackageBytes > SkillMaxPackageBytes || beforePublish == nil {
+		return ReviewedSkillPackage{}, errReviewedSkillSource
+	}
+	c, err := openReviewedWorkspaceCandidate(anchor.path, anchor.identity, name, store.openPackage)
+	if err != nil {
+		return ReviewedSkillPackage{}, err
+	}
+	defer func() {
+		if closeErr := c.close(); closeErr != nil {
+			// 已成功发布后关闭源失败，也不能补装、回滚或称为明确未安装。
+			if err == nil || errors.Is(err, ErrReviewedSkillInstallUnconfirmed) {
+				report, err = ReviewedSkillPackage{}, ErrReviewedSkillInstallUnconfirmed
+			} else {
+				report, err = ReviewedSkillPackage{}, errors.Join(err, closeErr)
+			}
+		}
+	}()
+	return store.installReviewedDisabled(expected.PackageDigest, beforePublish, c.read, &expected, c.exact)
 }

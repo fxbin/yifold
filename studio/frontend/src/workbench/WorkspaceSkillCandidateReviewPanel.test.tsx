@@ -35,7 +35,7 @@ describe("本机固定目录候选技能仅核对",()=>{
     const p=pending<WorkspaceSkillCandidateReview>();review.mockReturnValueOnce(p.promise);await act(async()=>click());click();expect(review).toHaveBeenCalledTimes(1);
     expect(review).toHaveBeenCalledWith({workspace,name});await act(async()=>p.settle(receipt));
     const shown=await screen.findByRole("region",{name:resultRegion});
-    for(const expected of [name,receipt.package_digest,receipt.workspace_hash,"3 个文件 · 301 字节","仅是内容身份记录","不是实际效果、独立评估、安装或启用的证明","本面板不提供采用或运行"])expect(shown).toHaveTextContent(expected);
+    for(const expected of [name,receipt.package_digest,receipt.workspace_hash,"3 个文件 · 301 字节","仅是内容身份记录","不是实际效果、独立评估、安装或启用的证明","本次核对不安装、启用或运行"])expect(shown).toHaveTextContent(expected);
     expect(desktop.installSkill).not.toHaveBeenCalled();expect(desktop.setSkillEnabled).not.toHaveBeenCalled();expect(desktop.removeSkill).not.toHaveBeenCalled();
   });
   it("严格回执名/摘要/规模/只读标记及精确字段；失败不泄露错误文本或自动重试",async()=>{

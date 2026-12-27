@@ -3088,6 +3088,39 @@ export interface WorkspaceSkillCandidateReview {
   review_only: true;
 }
 
+/** 已核对候选包的确切本机身份；只能明确安装为停用。 */
+export interface NativeWorkspaceSkillCandidateInstallReadRequest extends NativeWorkspaceSkillCandidateReviewRequest {
+  workspace_hash: string;
+  package_digest: string;
+}
+
+export interface NativeWorkspaceSkillCandidateInstallRequest extends NativeWorkspaceSkillCandidateInstallReadRequest {
+  package_files: number;
+  package_bytes: number;
+  allow_install_disabled: true;
+}
+
+interface WorkspaceSkillCandidateInstallIdentity {
+  workspace_hash: string;
+  name: string;
+  package_digest: string;
+}
+
+/** 安装未知保留原身份与原确认规模，不推断目标状态。 */
+export type NativeWorkspaceSkillCandidateInstallAck = WorkspaceSkillCandidateInstallIdentity & {
+  package_files: number;
+  package_bytes: number;
+} & (
+  { status: "installed_disabled"; error_code?: never }
+  | { status: "unconfirmed"; error_code: "workspace_skill_candidate_install_unconfirmed" }
+);
+
+/** 只读当前原目标包，不推断安装操作归属或目标不存在。 */
+export type WorkspaceSkillCandidateInstallObservation = WorkspaceSkillCandidateInstallIdentity & (
+  { status: "present"; package_files: number; package_bytes: number; enabled: boolean }
+  | { status: "unconfirmed"; package_files?: never; package_bytes?: never; enabled?: never }
+);
+
 export interface TaskTimelineRequest extends TaskContextReadRequest {
   cursor?: string;
 }

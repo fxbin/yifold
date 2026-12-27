@@ -1,6 +1,7 @@
 /** 只读核对当前工作区固定候选目录的内容身份；不采用、不启用、不执行。 */
 import {useEffect,useLayoutEffect,useRef,useState} from "react";
 import {desktop} from "../desktop/client";
+import WorkspaceSkillCandidateInstallPanel from "./WorkspaceSkillCandidateInstallPanel";
 import type {NativeWorkspaceSkillCandidateReviewRequest,WorkspaceSkillCandidateReview} from "../desktop/types";
 
 const candidateName=(v:unknown):v is string=>typeof v==="string"&&v.length<=64&&/^[a-z0-9]+(-[a-z0-9]+)*$/.exec(v)?.[0]===v;
@@ -52,7 +53,7 @@ function CandidateOwner({workspace}:{workspace:string}){
   return <section className="wb-settings-section" aria-label="本机候选技能核对" style={{minWidth:0,maxWidth:"100%",overflowWrap:"anywhere"}}>
     <h3 className="wb-settings-section-title">核对本机候选技能（只读）</h3>
     <div className="wb-settings-card wb-settings-card-pad" style={{minWidth:0,maxWidth:"100%",overflowWrap:"anywhere"}}>
-      <p>只核对当前工作区固定的 <code>candidate-skill/&lt;技能名&gt;/</code>，不搜索其他目录，不采用候选，也不安装、启用、运行技能或发送模型请求。</p>
+      <p>本步骤只核对当前工作区固定的 <code>candidate-skill/&lt;技能名&gt;/</code>，不搜索其他目录，不采用候选，也不安装、启用、运行技能或发送模型请求。</p>
       <label>候选技能名称 <input type="text" value={name} maxLength={64} autoComplete="off" spellCheck={false} placeholder="example-query" onChange={e=>change(e.currentTarget.value)} style={{width:"100%",maxWidth:"100%",minWidth:0}}/></label>
       <p>本次固定相对目录：<code>candidate-skill/{candidateName(name)?name:"<技能名>"}/</code></p>
       <button type="button" className="wb-secondary" disabled={busy||!candidateName(name)} onClick={()=>void review()}>核对候选内容身份（只读）</button>
@@ -64,8 +65,9 @@ function CandidateOwner({workspace}:{workspace:string}){
           <dt>完整包摘要（SHA-256）</dt><dd><code>{result.package_digest}</code></dd>
           <dt>文件与字节</dt><dd>{result.package_files} 个文件 · {result.package_bytes} 字节</dd>
           <dt>本机工作区摘要</dt><dd><code>{result.workspace_hash}</code></dd></dl>
-        <p className="wb-hint">这不是实际效果、独立评估、安装或启用的证明，不授予任何执行、文件或网络权限；也不保证此后内容不变。核对与采用是独立操作，本面板不提供采用或运行。</p>
+        <p className="wb-hint">这不是实际效果、独立评估、安装或启用的证明，不授予任何执行、文件或网络权限；也不保证此后内容不变。核对与采用是独立操作，本次核对不安装、启用或运行。</p>
       </section>}
+      <WorkspaceSkillCandidateInstallPanel workspace={workspace} review={result} scopeVersion={generation.current}/>
     </div>
   </section>;
 }

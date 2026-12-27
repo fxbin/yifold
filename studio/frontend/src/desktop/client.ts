@@ -20,6 +20,10 @@ import type {
   NativePreparedTaskSkillStartAck,
   NativeWorkspaceSkillCandidateReviewRequest,
   WorkspaceSkillCandidateReview,
+  NativeWorkspaceSkillCandidateInstallRequest,
+  NativeWorkspaceSkillCandidateInstallReadRequest,
+  NativeWorkspaceSkillCandidateInstallAck,
+  WorkspaceSkillCandidateInstallObservation,
   NativeSignalReviewChoices,
   NativeSignalReviewRequest,
   NativeSignalReview,
@@ -784,6 +788,14 @@ export const desktop = {
       ? call(() => DesktopAPI.NativeWorkspaceSkillCandidateReviewAvailable()) : Promise.resolve(false),
   reviewWorkspaceSkillCandidateNative: (...args: [NativeWorkspaceSkillCandidateReviewRequest]): Promise<WorkspaceSkillCandidateReview> =>
     call(() => DesktopAPI.ReviewWorkspaceSkillCandidateNative(...args)),
+  nativeWorkspaceSkillCandidateInstallAvailable: () => nativeBindingsAvailable("NativeWorkspaceSkillCandidateInstallAvailable", "InstallWorkspaceSkillCandidateDisabledNative", "ReadWorkspaceSkillCandidateInstallNative"),
+  workspaceSkillCandidateInstallAvailable: (): Promise<boolean> =>
+    nativeBindingsAvailable("NativeWorkspaceSkillCandidateInstallAvailable", "InstallWorkspaceSkillCandidateDisabledNative", "ReadWorkspaceSkillCandidateInstallNative")
+      ? call(() => DesktopAPI.NativeWorkspaceSkillCandidateInstallAvailable()) : Promise.resolve(false),
+  installWorkspaceSkillCandidateDisabledNative: (...args: [NativeWorkspaceSkillCandidateInstallRequest]): Promise<NativeWorkspaceSkillCandidateInstallAck> =>
+    call(() => DesktopAPI.InstallWorkspaceSkillCandidateDisabledNative(...args)),
+  readWorkspaceSkillCandidateInstallNative: (...args: [NativeWorkspaceSkillCandidateInstallReadRequest]): Promise<WorkspaceSkillCandidateInstallObservation> =>
+    call(() => DesktopAPI.ReadWorkspaceSkillCandidateInstallNative(...args)),
   startPreparedTask: (request: PreparedTaskFirstStartRequest): Promise<TaskControlResult> =>
     call(() => DesktopAPI.StartPreparedTask(request)),
   nativeDecisionAcceptanceAvailable: () => bridgeMode() === "wails",
