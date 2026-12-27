@@ -40,16 +40,18 @@ type deliveryObject struct {
 
 // deliveryInventory 同步积累有界观察、Git 目录及普通索引条目。
 type deliveryInventory struct {
-	root      *os.Root
-	workspace Workspace
-	remaining int
-	size      int64
-	byteLimit int64
-	entries   []string
-	index     map[string]string
-	objects   map[string]deliveryObject
-	allowed   map[string]projectedTreeEntry
-	modes     map[string]os.FileMode
+	root               *os.Root
+	workspace          Workspace
+	remaining          int
+	size               int64
+	byteLimit          int64
+	entries            []string
+	index              map[string]string
+	objects            map[string]deliveryObject
+	allowed            map[string]projectedTreeEntry
+	modes              map[string]os.FileMode
+	reviewedManual     *reviewedManualGitGuard
+	reviewedManualSeen bool
 }
 
 // deliveryHash 按 Git 原始对象格式计算地址，不读取额外过滤器或属性。
@@ -81,6 +83,14 @@ func (inv *deliveryInventory) directory(ctx context.Context, dir string) (string
 		}
 		rel := filepath.ToSlash(filepath.Join(dir, item.Name()))
 		if rel == ".git" && item.IsDir() {
+			continue
+		}
+		// 专属入口只排除这一个已核原生技能管理目录；普通或投影视图永不进入此分支。
+		if inv.reviewedManual != nil && dir == "." && strings.EqualFold(item.Name(), ".agent") {
+			if item.Name() != ".agent" || !item.IsDir() || inv.reviewedManualSeen || inv.reviewedManual.verify() != nil {
+				return "", errDeliveryLayout
+			}
+			inv.reviewedManualSeen = true
 			continue
 		}
 		switch strings.ToLower(item.Name()) {
@@ -216,13 +226,21 @@ func (workspace Workspace) CheckGitDelivery(ctx context.Context, head string) (L
 		return empty, errDeliveryLayout
 	}
 	defer root.Close()
+	return workspace.checkGitDelivery(ctx, root, head, nil)
+}
+
+func (workspace Workspace) checkGitDelivery(ctx context.Context, root *os.Root, head string, managed *reviewedManualGitGuard) (LocalGitDelivery, error) {
+	var empty LocalGitDelivery
 	if err := deliveryMetadata(root, head); err != nil {
 		return empty, err
 	}
-	inv := deliveryInventory{root: root, workspace: workspace, remaining: 2049, byteLimit: 16 << 20, index: make(map[string]string), objects: make(map[string]deliveryObject)}
+	inv := deliveryInventory{root: root, workspace: workspace, remaining: 2049, byteLimit: 16 << 20, index: make(map[string]string), objects: make(map[string]deliveryObject), reviewedManual: managed}
 	tree, err := inv.directory(ctx, ".")
 	if err != nil {
 		return empty, err
+	}
+	if managed != nil && !inv.reviewedManualSeen {
+		return empty, errDeliveryLayout
 	}
 	if err := inv.checkIndex(); err != nil {
 		return empty, err
@@ -257,5 +275,15 @@ func (workspace Workspace) CheckGitDelivery(ctx context.Context, head string) (L
 			return empty, errDeliveryMismatch
 		}
 	}
-	return LocalGitDelivery{Head: head, Tree: tree, Parent: parent, Observation: observationDigest(inv.entries), Files: len(inv.index), Bytes: inv.size}, nil
+	result := LocalGitDelivery{Head: head, Tree: tree, Parent: parent, Observation: observationDigest(inv.entries), Files: len(inv.index), Bytes: inv.size}
+	if managed != nil {
+		if err := reviewedManualParentTree(ctx, workspace.Root, materialized[0]); err != nil {
+			return empty, err
+		}
+		if err := managed.verify(); err != nil {
+			return empty, err
+		}
+		result.Projection = "reviewed_manual_skill_v1"
+	}
+	return result, nil
 }

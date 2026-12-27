@@ -79,11 +79,19 @@ func (command Command) taskDeliveryCheck(ctx context.Context, arguments []string
 	if flags.jsonOutput {
 		return command.writeJSONOutput("task delivery-check", view)
 	}
-	if view.Projection != "" {
+	command.printTaskDeliveryCheck(view)
+	return ExitOK
+}
+
+func (command Command) printTaskDeliveryCheck(view app.TaskDeliveryCheck) {
+	switch view.Projection {
+	case "reviewed_manual_skill_v1":
+		fmt.Fprintf(command.Stdout, "Managed skill: only the validated selected native skill management subtree is excluded from Git file and byte counts. Omitted tracked files: %d.\n", view.Omitted)
+	case "":
+	default:
 		fmt.Fprintf(command.Stdout, "Projection: %d unchanged tracked files are absent from the checkout; their bodies were not read.\n", view.Omitted)
 	}
 	fmt.Fprintf(command.Stdout, "task=%s workflow=%s seq=%d phase=%s\nhead=%s tree=%s parent=%s\nobservation=%s verification=%s\nLocal candidate matches; human acceptance still required.\n", view.TaskID, view.WorkflowID, view.Sequence, view.Phase, view.Head, view.Tree, view.Parent, view.Observation, view.VerificationDigest)
-	return ExitOK
 }
 
 func validDeliveryOID(value string) bool {

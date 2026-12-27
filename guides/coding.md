@@ -43,7 +43,7 @@
 - **另行明确安装已复验候选**：只有人工批准确切摘要和目标后，才执行 `yifold skills install-reviewed <绝对目录> --expect-package-digest sha256:<已复验摘要> --workspace <已有配置的工作区绝对目录> --json`。候选仍须在实际技能发现根之外，目标为已有 coding 配置且 Skills 已启用的工作区。核对摘要、同名不覆盖，原子发布为停用（`disabled: true`），不运行或激活。仅 Darwin（macOS）/Linux 且底层支持固定目录中原子不替换发布时可用；不支持时拒绝，不退回替换发布。Windows 及其它平台在写入前拒绝本安装入口，`review-source` 仍可只读核对。旧 `skills install` 默认启用的行为不变；也不是跨外部根的原子事务。结果不明时只冷读原目标，不断言未发布，不重新安装或激活。是否启用须另行人工确认，不自动启用。
 - **只读核对原停用/启用状态**：`yifold skills status-reviewed <原包名> --workspace <原工作区绝对目录> --json` 返回原同名工作区包的名称、内容摘要、文件数/字节数及 `disabled`；不读运行配置，不创建或修改注册目录，不证明运行语义或授权执行。安装或启用回执不明时均使用该原号冷读，不自动重试。
 - **另行明确启用已复验的停用包**：用户另行批准确切摘要、同一工作区及包名后，才执行 `yifold skills enable-reviewed <原包名> --expect-package-digest sha256:<已复验摘要> --workspace <原工作区绝对目录> --json`。核对当前原停用包及精确内容，不自动加载或执行；仅 macOS/Linux 实现支持的严格本地路径，Windows 不支持本激活入口，其它平台按实际能力只读核对。成功不是历史安装/审阅来源或独立效果证据，也不保证此后无外部改写。旧 `skills enable` 不绑定摘要、行为不变，不是精确启用路径；失败或回执不明只冷读原状态，不自动启用、重试或改用旧命令。
-- **正式任务明确选择已审手动技能**：先按普通四阶段流程审阅、保存、准入并准备有明确请求上限的本地 Task（`task prepare-reviewed-plan`，尚未启动），确认同一原生工作区 `skills status-reviewed` 为启用。仅支持单个非可执行 `SKILL.md`、明确 `disable-model-invocation: true` 与 `user-invocable: true`、无附加资源的精确包。以原准备任务修订、工作流标识、定义修订、技能名称、包摘要及明确工作区和状态目录运行 `task review-prepared-skill` 只读审阅；另行确认返回的 `review_digest` 后，使用相同参数的 `task start-prepared-with-skill --expect-review-digest <摘要>`。以 `yifold --help` 为参数参考。只让原首 Worker 可明确加载该技能；不会从旧任务正文隐式解锁，也不把正文自动传给程序验证或独立审查。首次新加载复验精确包，旧已落盘的同 Run 说明只作为历史，不自动刷新、不给予新工具或执行权限。若首派发不明，仅冷核原任务或明确停止，不改用普通首启。当前不声称已安装技能的工作区支持 Git 交付核对。
+- **正式任务明确选择已审手动技能**：先按普通四阶段流程审阅、保存、准入并准备有明确请求上限的本地 Task（`task prepare-reviewed-plan`，尚未启动），确认同一原生工作区 `skills status-reviewed` 为启用。仅支持单个非可执行 `SKILL.md`、明确 `disable-model-invocation: true` 与 `user-invocable: true`、无附加资源的精确包。以原准备任务修订、工作流标识、定义修订、技能名称、包摘要及明确工作区和状态目录运行 `task review-prepared-skill` 只读审阅；另行确认返回的 `review_digest` 后，使用相同参数的 `task start-prepared-with-skill --expect-review-digest <摘要>`。以 `yifold --help` 为参数参考。只让原首 Worker 可明确加载该技能；不会从旧任务正文隐式解锁，也不把正文自动传给程序验证或独立审查。首次新加载复验精确包，旧已落盘的同 Run 说明只作为历史，不自动刷新、不给予新工具或执行权限。若首派发不明，仅冷核原任务或明确停止，不改用普通首启。只有下述本地交付核对的精确单包条件满足时，才支持此类工作区的 CLI 交付核对；其它已安装技能的工作区不因此获得支持。
 
 ## 从 Issue 到 PR 的人工验收
 
@@ -58,6 +58,12 @@
 | 离线材料 | `pr-checkout-inspect` 核对四项作业的检出声明。`pr-snapshot-check` 对照本地交付检查独立的 PR 快照。两者从标准输入读取不同的 JSON，不能直接串接。 |
 
 自主任务的 Worker、程序检查与独立审查均在首轮通过时，也可在任务尚未获人工验收的情况下进行本地 `delivery-check`。授权的最大返工次数不是实际次数；成功回执的 JSON 中 `rework_attempts_used` 省略表示实际返工 0 次。首轮通过仍须按原工作流序号重新核验实际运行证据，并与指定 Git 提交的工作区观察一致。此核对不提交验收、不批准远端 PR，也不改变下文的 Issue 与 PR 复核条件。
+
+**已选手动技能的本地候选（仅 CLI）**：原普通四阶段任务已明确审阅并启动同一原生工作区的单个手动技能，且原 Worker 有实际成功加载的精确记录、固定程序与独立审查均通过时，在原工作流待人工验收阶段，仍使用 `yifold task delivery-check <任务ID> --head <完整提交SHA> --expect-seq <原工作流序号> --workspace <原工作区> --state-dir <原状态目录> --json`。无需增加路径豁免参数。成功时 `projection: "reviewed_manual_skill_v1"` 仅表示本次本机候选核对采用该严格管理目录边界。
+
+- 原 `.agent` 中只允许 `skills`，其中只允许原选定的单个已启用技能包（单一非可执行 `SKILL.md`）及既有管理锁 `.yifold-skills.lock`。仍须核对同一份原包身份、完整内容与原加载证据；不允许附加配置（包括 `.agent/config.yaml`）、其他技能、停用标记、额外文件或目录、链接或内容漂移。原技能与锁仅作本地核对，不计入候选源码的文件、字节或工作区观察；Git 候选及索引不得跟踪这些管理路径，不省略任何已跟踪文件。不要为取得回执删除原管理资料或扩大忽略范围；不满足即停止。
+- 这只是当前本机范围的有界双采样，不是永久保证、远端 PR/CI、历史未泄露或部署证明。它不替用户制作或提交候选，也不自动验收、推送、合并或发布。工作流批准与任务验收仍是独立的明确操作。
+- 原无技能选择、Issue、其它投影的交付路径不改变；该投影当前仅通过 CLI 暴露，Studio 本地交付控件不接受此新投影回执。
 
 需要同时对照已复核的工作流内容和同一次 CI 的四项检出制品时，给 `pr-checkout-inspect` 加 `--expect-workflow` 和 `--reviewed-workflow-sha256`。两项都由操作者独立指定：标准输入另外提供工作流 Git 对象、检查记录及原 v2 包。组合模式只报告各份离线证据是否一致，不能当成 GitHub 实际检出的证明。格式见 `yifold --help`。
 

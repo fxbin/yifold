@@ -38,6 +38,9 @@ func (service Service) CheckProjectedTaskDelivery(ctx context.Context, scope Tas
 // checkTaskDelivery 在两次既有采样中分别核对可选的 Issue 锚点，不从另一份任务快照补取来源。
 func (service Service) checkTaskDelivery(ctx context.Context, scope TaskScope, id TaskID, head, base string, sequence uint64, issue *TaskIssueAnchor) (TaskDeliveryCheck, error) {
 	var first, empty TaskDeliveryCheck
+	var firstIntent *workflow.ManualSkillStartIntentV1
+	var firstManaged tools.ReviewedManualGitObservation
+	var firstSelected reviewedWorkspaceSkillSelection
 	scope, hash, err := scope.resolve()
 	if err != nil {
 		return empty, err
@@ -59,12 +62,39 @@ func (service Service) checkTaskDelivery(ctx context.Context, scope TaskScope, i
 		if issue != nil && !issue.matchesFrozenSource(view.Definition.IssueSource, check.IssueSourceDigest) {
 			return empty, errors.New("issue_task_evidence_mismatch")
 		}
+		// 原明示技能首启是唯一允许的管理材料例外；不能由调用者指定忽略路径。
+		intent, selection, err := reviewedManualDeliverySelection(ctx, scope, hash, view, check, base, issue)
+		if err != nil {
+			return empty, err
+		}
+		if pass > 0 && !sameManualSkillStartIntent(firstIntent, intent) {
+			return empty, ErrTaskConflict
+		}
 		var candidate tools.LocalGitDelivery
-		if base == "" {
+		if intent != nil {
+			before, err := service.reviewedManualDeliveryCurrent(ctx, scope, intent, selection)
+			if err != nil {
+				return empty, err
+			}
+			var managed tools.ReviewedManualGitObservation
+			candidate, managed, err = ws.CheckGitDeliveryWithReviewedManualSkill(ctx, head, selection)
+			if err != nil {
+				return empty, err
+			}
+			after, err := service.reviewedManualDeliveryCurrent(ctx, scope, intent, selection)
+			if err != nil {
+				return empty, err
+			}
+			if !sameReviewedManualDeliverySelection(before, after) || !managed.MatchesWorkspacePackage(before.workspaceInfo, before.packageInfo) || !managed.MatchesWorkspacePackage(after.workspaceInfo, after.packageInfo) || (pass > 0 && (!firstManaged.Same(managed) || !sameReviewedManualDeliverySelection(firstSelected, after))) {
+				return empty, ErrTaskConflict
+			}
+			firstManaged, firstSelected = managed, after
+		} else if base == "" {
 			candidate, err = ws.CheckGitDelivery(ctx, head)
 		} else {
 			candidate, err = ws.CheckProjectedGitDelivery(ctx, head, base)
 		}
+		firstIntent = intent
 		if err != nil {
 			return empty, err
 		}
