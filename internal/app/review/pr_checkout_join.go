@@ -27,7 +27,7 @@ func InspectPRCheckoutWithCheckRuns(anchor PRAuditAnchor, observed PRCheckRunObs
 
 // checkPRCheckoutJobLinks 核对固定锚点、同次作业和独立检查关联；具体制品另行逐项匹配。
 func checkPRCheckoutJobLinks(anchor PRAuditAnchor, observed PRCheckRunObservation, jobs []PRCheckoutJobV2, artifactCount int, requireIntegration bool) error {
-	if !validPRCheckoutPullAnchor(anchor) || (requireIntegration && !validPRCheckoutAnchor(anchor)) || anchor.WorkflowID != prReviewWorkflowID ||
+	if !validPRCheckoutPullAnchor(anchor) || (requireIntegration && !validPRCheckoutAnchor(anchor)) || anchor.WorkflowID == 0 ||
 		observed.Repository != anchor.Repository || observed.Pull != anchor.Pull || observed.Workflow != anchor.WorkflowID ||
 		observed.Run != anchor.Run || observed.Attempt != anchor.Attempt || observed.Head != anchor.Head || observed.Base != anchor.Base ||
 		observed.Status != "completed" || observed.Conclusion != "success" || observed.TestedCheckoutVerified ||

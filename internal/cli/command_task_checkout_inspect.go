@@ -1,4 +1,4 @@
-// [INPUT]: 通过 App 审阅用例核对。独立指定的 PR、运行、尝试和三个提交，可选复核摘要和制品目录或完整观察及按编号提供的归档，均限有界标准输入。
+// [INPUT]: 通过 App 审阅用例核对。独立指定的仓库、PR、运行、尝试和三个提交，可选复核摘要和制品目录或完整观察及按编号提供的归档，均限有界标准输入。
 // [OUTPUT]: 仅报告未经认证的 v2 或组合证据一致性，不返回原始输入。
 // [POS]: 命令边界不读取凭据、文件路径或远端，不进入任务验收。
 
@@ -18,6 +18,7 @@ import (
 
 	"github.com/fxbin/yifold/internal/app/review"
 	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 const checkoutZIPLimit = 16 << 10
@@ -54,8 +55,11 @@ type checkoutArtifact struct {
 
 // checkoutFlags 只接受一组完整且不重复的外部锚点，不能由输入包自行决定。
 func checkoutFlags(args []string) (review.PRAuditAnchor, string, bool, bool, bool) {
-	a := review.PRAuditAnchor{Repository: "fxbin/yifold", BaseBranch: "main", Policy: "yifold-pr-v1"}
-	numbers := map[string]*uint64{"--pr": &a.Pull, "--run": &a.Run, "--attempt": &a.Attempt}
+	a := review.PRAuditAnchor{BaseBranch: "main", Policy: "yifold-pr-v1"}
+	numbers := map[string]*uint64{
+		"--pr": &a.Pull, "--run": &a.Run, "--attempt": &a.Attempt,
+		"--expect-workflow": &a.WorkflowID, "--expect-repository-id": &a.RepositoryID,
+	}
 	commits := map[string]*string{"--expect-head": &a.Head, "--expect-base": &a.Base, "--expect-integration": &a.ExpectedIntegration}
 	var asJSON, requireCatalog bool
 	var approvedDigest string
@@ -77,7 +81,7 @@ func checkoutFlags(args []string) (review.PRAuditAnchor, string, bool, bool, boo
 		args = args[1:]
 		if dst := numbers[flag]; dst != nil {
 			n, err := strconv.ParseUint(v, 10, 63)
-			if err != nil || n == 0 || v[0] == '0' {
+			if err != nil || n == 0 || strconv.FormatUint(n, 10) != v {
 				return a, "", false, false, false
 			}
 			*dst = n
@@ -85,19 +89,16 @@ func checkoutFlags(args []string) (review.PRAuditAnchor, string, bool, bool, boo
 		} else if dst := commits[flag]; dst != nil && validDeliveryOID(v) && strings.Trim(v, "0") != "" {
 			*dst = v
 			delete(commits, flag)
-		} else if flag == "--expect-workflow" && a.WorkflowID == 0 {
-			n, err := strconv.ParseUint(v, 10, 63)
-			if err != nil || n == 0 || strconv.FormatUint(n, 10) != v {
-				return a, "", false, false, false
-			}
-			a.WorkflowID = n
+		} else if flag == "--expect-repository" && a.Repository == "" && contract.ValidRepositoryName(v) {
+			a.Repository = v
 		} else if flag == "--reviewed-workflow-sha256" && approvedDigest == "" && validCheckoutWorkflowDigest(v) {
 			approvedDigest = v
 		} else {
 			return a, "", false, false, false
 		}
 	}
-	return a, approvedDigest, asJSON, requireCatalog, len(numbers) == 0 && len(commits) == 0 &&
+	return a, approvedDigest, asJSON, requireCatalog, a.Repository != "" && requireCatalog == (a.RepositoryID != 0) &&
+		a.Pull != 0 && a.Run != 0 && a.Attempt != 0 && len(commits) == 0 &&
 		(!requireCatalog || a.Attempt == 1 && approvedDigest != "") &&
 		a.Head != a.Base && a.ExpectedIntegration != a.Base && a.ExpectedIntegration != a.Head &&
 		(a.WorkflowID != 0) == (approvedDigest != "")
@@ -141,7 +142,7 @@ func (command Command) taskPRCheckoutInspect(args []string) int {
 	const label = "task pr-checkout-inspect"
 	anchor, approvedDigest, asJSON, requireCatalog, ok := checkoutFlags(args)
 	if !ok {
-		fmt.Fprintln(command.Stderr, label+" requires six exact anchors; see yifold help")
+		fmt.Fprintln(command.Stderr, label+" requires independent repository and checkout anchors, see yifold help")
 		return ExitUsage
 	}
 	if approvedDigest != "" {

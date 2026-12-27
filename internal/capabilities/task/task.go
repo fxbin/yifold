@@ -1,4 +1,4 @@
-// [INPUT]: 依赖运行标识、固定 GitHub 仓库身份与共享脱敏合同。
+// [INPUT]: 依赖运行标识、显式声明的仓库身份与共享脱敏合同。
 // [OUTPUT]: 提供任务生命周期、独立版本的可选 Issue 创建来源、分配、工作流绑定与完成证据锚点。
 // [POS]: 定义任务事实；新批准备、挂接与验收形态冷读严格校验，不改变旧 Task schema。应用层交叉核验 Run Journal 与工作流证据。
 
@@ -8,7 +8,7 @@ package task
 import (
 	"errors"
 	"fmt"
-	"regexp"
+
 	"slices"
 	"strings"
 	"time"
@@ -59,8 +59,6 @@ type IssueSource struct {
 	IssueID       uint64 `json:"issue_id"`
 	IssueRevision string `json:"issue_revision"`
 }
-
-var issueRevisionDigest = regexp.MustCompile("^sha256:[a-f0-9]{64}$")
 
 // taskSchemaVersion 只为显式带来源的任务选择新信封，不改变旧任务的序列化结果。
 func (source *IssueSource) taskSchemaVersion() int {
@@ -117,17 +115,13 @@ func (current Task) ValidateSchema() error {
 	return nil
 }
 
-// Validate 保留无来源的旧任务；有来源时只接受指定仓库、确切身份和规范的非零摘要。
+// Validate 保留无来源的旧任务；有来源时只检查本地声明的格式，不认证远端。
 func (source *IssueSource) Validate() error {
 	if source == nil {
 		return nil
 	}
-	if contract.GitHubRepositoryID == 0 {
-		return errors.New("YiFold GitHub repository identity is not bound")
-	}
-	if source.Repository != contract.GitHubRepository || source.RepositoryID != contract.GitHubRepositoryID ||
-		source.Issue == 0 || source.IssueID == 0 || !issueRevisionDigest.MatchString(source.IssueRevision) ||
-		strings.Trim(strings.TrimPrefix(source.IssueRevision, "sha256:"), "0") == "" {
+	if !contract.ValidRepositoryName(source.Repository) || source.RepositoryID == 0 ||
+		source.Issue == 0 || source.IssueID == 0 || !contract.ValidEvidenceDigest(source.IssueRevision) {
 		return errors.New("invalid task issue source")
 	}
 	return nil

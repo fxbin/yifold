@@ -1,6 +1,6 @@
-// [INPUT]: 通过 App 审阅用例核对。本地候选、可选的独立交付摘要与离线 PR 快照，或单次指定的 PR、运行编号及源提交。
-// [OUTPUT]: 离线快照标识、可选的只读复查命令或显式 CI 观测结果。
-// [POS]: 仅显式 CI 观测访问 GitHub，不提交或签发授权。
+// [INPUT]: 通过 App 审阅用例核对。本地候选、可选的独立交付摘要与离线 PR 快照及独立指定的仓库名。
+// [OUTPUT]: 离线快照一致性与人工复核提示。
+// [POS]: 不查询远端，不提交或签发授权。
 
 package cli
 
@@ -18,6 +18,7 @@ import (
 	"github.com/fxbin/yifold/internal/app"
 	"github.com/fxbin/yifold/internal/app/review"
 	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 type pullSnapshotInput struct {
@@ -37,10 +38,12 @@ func (command Command) taskPRSnapshotCheckWithEvidence(ctx context.Context, args
 	checkDelivery func(context.Context, app.TaskScope, app.TaskID, string, uint64) (app.TaskDeliveryCheck, error),
 ) int {
 	const label = "task pr-snapshot-check"
-	flags := command.appFlags(label, "<task-id> --head <full-sha1> --expect-seq <n> [independent frozen-Issue/PR/CI anchor flags]")
+	flags := command.appFlags(label, "<task-id> --head <full-sha1> --expect-seq <n> (--expect-repository <namespace/repo> | independent frozen-Issue/PR/CI anchor flags)")
 	var sourceFlags taskCreateSourceFlags
 	sourceFlags.register(flags)
 	var expected review.PRAuditAnchor
+	var repositories stringListFlag
+	flags.Var(&repositories, "expect-repository", "independent repository for a snapshot without a frozen source")
 	var taskDigests stringListFlag
 	flags.Var(&taskDigests, "expect-task-digest", "strict mode only: independently retained task_digest from Issue-bound delivery-check")
 	positive := func(name string, dst *uint64) {
@@ -102,8 +105,19 @@ func (command Command) taskPRSnapshotCheckWithEvidence(ctx context.Context, args
 		fmt.Fprintln(command.Stderr, label+" strict mode requires all five Issue source flags and --expect-pull, --expect-workflow, --expect-run, --expect-attempt, --expect-integration")
 		return ExitUsage
 	}
-	if observed != nil && !uniqueSnapshotFlags(args, flags) {
-		fmt.Fprintln(command.Stderr, label+" strict mode forbids repeated flags")
+	if observed != nil {
+		if len(repositories) != 0 {
+			fmt.Fprintln(command.Stderr, label+" strict mode uses --issue-repository only")
+			return ExitUsage
+		}
+		repositories = append(repositories, observed.Repository)
+	}
+	if len(repositories) != 1 || !contract.ValidRepositoryName(repositories[0]) {
+		fmt.Fprintln(command.Stderr, label+" requires an independent repository")
+		return ExitUsage
+	}
+	if !uniqueSnapshotFlags(args, flags) {
+		fmt.Fprintln(command.Stderr, label+" forbids repeated flags")
 		return ExitUsage
 	}
 	data, err := io.ReadAll(io.LimitReader(stdin, 64<<10+1))
@@ -114,7 +128,7 @@ func (command Command) taskPRSnapshotCheckWithEvidence(ctx context.Context, args
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()
 	var input pullSnapshotInput
-	if decoder.Decode(&input) != nil || decoder.Decode(new(struct{})) != io.EOF || input.Anchor.Head != head {
+	if decoder.Decode(&input) != nil || decoder.Decode(new(struct{})) != io.EOF || input.Anchor.Head != head || input.Anchor.Repository != repositories[0] {
 		fmt.Fprintln(command.Stderr, "invalid or mismatched PR snapshot")
 		return ExitUsage
 	}
@@ -152,6 +166,10 @@ func (command Command) taskPRSnapshotCheckWithEvidence(ctx context.Context, args
 	// CheckTaskDelivery 已前后采样比较。离线输入在取证开始前已完整冻结于内存。
 	var report review.PRAuditReport
 	if observed == nil {
+		if local.IssueSourceDigest != "" {
+			fmt.Fprintln(command.Stderr, label+" requires strict mode for a task with a frozen Issue source")
+			return ExitUsage
+		}
 		report, err = review.ReviewPullEvidence(input.Anchor, local, local, input.Pull, input.Run)
 	} else {
 		view, readErr := getTask(ctx, scope, id)
@@ -176,8 +194,6 @@ func (command Command) taskPRSnapshotCheckWithEvidence(ctx context.Context, args
 	fmt.Fprintln(command.Stdout, report.Status, "(offline inputs, no GitHub authority)")
 	fmt.Fprintf(command.Stdout, "Snapshot: issue #%d, PR #%d, run %d, attempt %d; task digest %s\n",
 		report.Issue, report.Pull, report.Run, report.Attempt, report.TaskDigest)
-	fmt.Fprintf(command.Stdout, "Optional read-only GitHub check (not run):\n  yifold task pr-ci-observe --pr %d --run %d --expect-head %s --check-runs --expect-base %s --expect-attempt %d --premerge\n",
-		report.Pull, report.Run, local.Head, local.Parent, report.Attempt)
 	return ExitOK
 }
 
@@ -222,177 +238,4 @@ func uniqueSnapshotFlags(args []string, flags *appCommandFlags) bool {
 		}
 	}
 	return true
-}
-
-// taskPRCIObserve 只在显式指定 PR、运行及源提交时发出只读请求。
-func (command Command) taskPRCIObserve(ctx context.Context, args []string) int {
-	const label = "task pr-ci-observe"
-	flags := command.appFlags(label, "--pr <n> --run <n> --expect-head <full-sha1> [--check-runs --expect-base <full-sha1> --expect-attempt <n> [--premerge] [--checkout-catalog [--checkout-evidence --json]]]")
-	var checkRuns, seenCheckRuns bool
-	flags.BoolFunc("check-runs", "match only public Actions job and check-run metadata; no checkout or approval proof", func(value string) error {
-		enabled, err := strconv.ParseBool(value)
-		if seenCheckRuns || err != nil {
-			return errors.New("specify --check-runs at most once with a valid boolean value")
-		}
-		checkRuns, seenCheckRuns = enabled, true
-		return nil
-	})
-	var premerge, seenPremerge bool
-	flags.BoolFunc("premerge", "require an open, non-draft PR targeting main and explicit run/suite association", func(value string) error {
-		enabled, err := strconv.ParseBool(value)
-		if seenPremerge || err != nil {
-			return errors.New("specify --premerge at most once with a valid boolean value")
-		}
-		premerge, seenPremerge = enabled, true
-		return nil
-	})
-	var checkoutCatalog, seenCheckoutCatalog bool
-	flags.BoolFunc("checkout-catalog", "match all four artifact catalog entries for attempt 1 without downloading", func(value string) error {
-		enabled, err := strconv.ParseBool(value)
-		if seenCheckoutCatalog || err != nil {
-			return errors.New("specify --checkout-catalog at most once with a valid boolean value")
-		}
-		checkoutCatalog, seenCheckoutCatalog = enabled, true
-		return nil
-	})
-	var checkoutEvidence, seenCheckoutEvidence bool
-	flags.BoolFunc("checkout-evidence", "include only the five v2 evidence steps per job in the catalog JSON", func(value string) error {
-		enabled, err := strconv.ParseBool(value)
-		if seenCheckoutEvidence || err != nil {
-			return errors.New("specify --checkout-evidence at most once with a valid boolean value")
-		}
-		checkoutEvidence, seenCheckoutEvidence = enabled, true
-		return nil
-	})
-	var pull, run, attempt uint64
-	var head, base string
-	number := func(dst *uint64) func(string) error {
-		return func(value string) error {
-			n, err := strconv.ParseUint(value, 10, 64)
-			if err != nil || n == 0 || *dst != 0 || strconv.FormatUint(n, 10) != value {
-				return errors.New("one positive decimal number is required")
-			}
-			*dst = n
-			return nil
-		}
-	}
-	flags.Func("pr", "exact YiFold PR number", number(&pull))
-	flags.Func("run", "exact Actions run ID", number(&run))
-	flags.Func("expect-attempt", "exact Actions run attempt for --check-runs", number(&attempt))
-	flags.Func("expect-base", "expected base SHA-1 for --check-runs", func(value string) error {
-		if base != "" || !validDeliveryOID(value) {
-			return errors.New("one exact lowercase Git SHA-1 commit is required")
-		}
-		base = value
-		return nil
-	})
-	flags.Func("expect-head", "expected source SHA-1", func(value string) error {
-		if head != "" || !validDeliveryOID(value) {
-			return errors.New("one exact lowercase Git SHA-1 commit is required")
-		}
-		head = value
-		return nil
-	})
-	if !flags.parse(args, 0) {
-		return ExitUsage
-	}
-	if pull == 0 || run == 0 || head == "" {
-		fmt.Fprintln(command.Stderr, label+" requires all three exact anchors")
-		return ExitUsage
-	}
-	if seenPremerge && !checkRuns {
-		fmt.Fprintln(command.Stderr, label+" --premerge requires --check-runs")
-		return ExitUsage
-	}
-	if seenCheckoutCatalog && !checkRuns {
-		fmt.Fprintln(command.Stderr, label+" --checkout-catalog requires --check-runs")
-		return ExitUsage
-	}
-	if seenCheckoutEvidence && (!checkoutCatalog || !checkRuns || !flags.jsonOutput) {
-		fmt.Fprintln(command.Stderr, label+" --checkout-evidence requires --checkout-catalog, --check-runs and --json")
-		return ExitUsage
-	}
-	if checkRuns {
-		if base == "" || base == head || attempt == 0 {
-			fmt.Fprintln(command.Stderr, label+" --check-runs requires a distinct --expect-base and --expect-attempt")
-			return ExitUsage
-		}
-		if checkoutCatalog {
-			if attempt != 1 {
-				fmt.Fprintln(command.Stderr, label+" --checkout-catalog requires --expect-attempt 1")
-				return ExitUsage
-			}
-			return command.taskPRCheckoutCatalogObserve(ctx, label, pull, run, attempt, head, base, premerge, checkoutEvidence, flags.jsonOutput)
-		}
-		observe := review.ObserveYiFoldPRCheckRuns
-		if premerge {
-			observe = review.ObserveYiFoldPRPremerge
-		}
-		obs, err := observe(ctx, pull, run, attempt, head, base)
-		if err != nil {
-			fmt.Fprintln(command.Stderr, label+" check-runs failed:", err)
-			return ExitFailed
-		}
-		if flags.jsonOutput {
-			return command.writeJSONOutput(label, obs)
-		}
-		fmt.Fprintf(command.Stdout, "PR #%d run=%d attempt=%d: %d public job/check-run links matched; PR association verified=%t; tested checkout unverified; no approval or merge authorization\n",
-			obs.Pull, obs.Run, obs.Attempt, len(obs.Checks), obs.RunAssociationVerified)
-		return ExitOK
-	}
-	if base != "" || attempt != 0 {
-		fmt.Fprintln(command.Stderr, label+" --expect-base and --expect-attempt are only valid with --check-runs")
-		return ExitUsage
-	}
-	obs, err := review.ObserveYiFoldPRCI(ctx, pull, run, head)
-	if err != nil {
-		fmt.Fprintln(command.Stderr, label+" failed:", err)
-		return ExitFailed
-	}
-	if flags.jsonOutput {
-		return command.writeJSONOutput(label, obs)
-	}
-	writeYiFoldPRCIObservation(command.Stdout, obs)
-	return ExitOK
-}
-
-// taskPRCheckoutCatalogObserve 只显示同次比对过的目录信息，不推断归档内容或授予权限。
-func (command Command) taskPRCheckoutCatalogObserve(ctx context.Context, label string, pull, run, attempt uint64, head, base string, premerge, checkoutEvidence, jsonOutput bool) int {
-	observe := review.ObserveYiFoldPRCheckoutCatalog
-	if checkoutEvidence {
-		observe = review.ObserveYiFoldPRCheckoutEvidence
-	}
-	obs, err := observe(ctx, pull, run, attempt, head, base, premerge)
-	if err != nil {
-		fmt.Fprintln(command.Stderr, label+" checkout-catalog failed:", err)
-		return ExitFailed
-	}
-	if jsonOutput {
-		return command.writeJSONOutput(label, obs)
-	}
-	fmt.Fprintf(command.Stdout, "PR #%d run=%d attempt=%d: %d public checkout catalog entries matched; PR association verified=%t; no archive downloaded; tested checkout unverified; no approval or merge authorization\n",
-		obs.CheckRuns.Pull, obs.CheckRuns.Run, obs.CheckRuns.Attempt, len(obs.Artifacts), obs.CheckRuns.RunAssociationVerified)
-	for _, entry := range obs.Artifacts {
-		fmt.Fprintf(command.Stdout, "  artifact %s: %d %s (%d bytes)\n", entry.Name, entry.ID, entry.Digest, entry.SizeInBytes)
-	}
-	return ExitOK
-}
-
-// writeYiFoldPRCIObservation 在只读摘要后定位已结束的非成功作业，不改变证据或授权判定。
-func writeYiFoldPRCIObservation(out io.Writer, obs review.PRCIObservation) {
-	fmt.Fprintf(out, "PR #%d run=%d attempt=%d: %s/%s; PR association verified=%t; tested checkout unverified; no merge authorization\n",
-		obs.Pull, obs.Run, obs.Attempt, obs.Status, obs.Conclusion, obs.RunAssociationVerified)
-	if obs.Status != "completed" || obs.Conclusion == "success" {
-		return
-	}
-	for _, job := range obs.Jobs {
-		if job.Status != "completed" {
-			continue
-		}
-		switch job.Conclusion {
-		case "failure", "timed_out", "startup_failure", "cancelled", "action_required":
-			fmt.Fprintf(out, "  job %s: %s https://github.com/fxbin/yifold/actions/runs/%d/job/%d\n",
-				job.Name, job.Conclusion, obs.Run, job.ID)
-		}
-	}
 }

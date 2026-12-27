@@ -13,7 +13,18 @@
 
 用户配置、凭据、技能与全局规约使用 `~/.yifold/`。个人助手和桌面端采用独立的 YiFold 状态目录。工作区配置仍使用 `.agent/config.yaml`。
 
-GitHub 观察仅适用于 `fxbin/yifold`。仓库和 CI 工作流的数字 ID 核验并绑定前，不开放远端 Issue、PR 观察和依赖该绑定的操作。本地普通任务、个人助手和离线简报不依赖 GitHub。
+## 用外部工具访问 GitHub
+
+让编码 Agent 在允许执行命令的环境里按需使用 GitHub CLI。可以直接说「用 gh 查看 owner/repo 的 PR 17，核对头提交和 CI，只读，给出链接」。本地任务无需安装 gh。
+
+[GitHub CLI 技能](skills/github-cli/SKILL.md)提供可选操作指引。先检查内容，需要时再安装到目标工作区。在 YiFold 源码目录运行以下命令，并替换工作区路径。
+
+```bash
+./yifold skills inspect-source guides/skills/github-cli --json
+./yifold skills install guides/skills/github-cli --scope workspace --workspace /path/to/project
+```
+
+技能不携带凭据，也不会开放命令或网络。受控环境可能无法使用终端里的登录态。缺少权限时先报告限制。旧的 `task issue-observe` 和 `task pr-ci-observe` 会以用法错误退出。改用 `gh issue view`、`gh pr checks` 或 `gh run view`，每次指定 `--repo`。远端写入仍需单独授权。
 
 ## 编码时的项目规约
 
@@ -32,9 +43,9 @@ GitHub 观察仅适用于 `fxbin/yifold`。仓库和 CI 工作流的数字 ID �
 
 | 要核对什么 | 命令与边界 |
 | --- | --- |
-| 公开记录 | `issue-observe` 只读查询 `fxbin/yifold` 的 Issue 元数据，不证明正文版本。`pr-ci-observe` 按 PR、运行编号和预期头提交查询 CI 状态。 |
+| 冻结来源 | 创建任务时可指定仓库名、仓库数字 ID、Issue 编号、Issue 数字 ID 和修订摘要。五项必须齐全，不能与 `--autonomous` 同用。 |
 | 本地计划 | `plan` 预览，`save-plan` **写入本地计划**，`plan-ready` 按修订号和摘要复核。`plan-admission` 仅预检，不启动执行。 |
-| 计划来源 | 对尚未分配且已保存计划的任务，`issue-plan-check` 用创建时的五项来源和已审计划参数，匿名复查公开 Issue 元数据。须指定工作区和状态目录；匹配不证明历史正文，也不触发执行。 |
+| 计划来源 | `issue-plan-check --offline` 比对未分配任务的五项来源与已保存的计划。明确指定工作区、状态目录、任务修订、模板修订和计划摘要。只报告本地一致性。 |
 | 本地交付 | `delivery-check` 按完整提交 SHA 和工作流序号，对照待人工验收的任务、程序检查和独立审查记录。 |
 | 离线材料 | `pr-checkout-inspect` 核对四项作业的检出声明。`pr-snapshot-check` 对照本地交付检查独立的 PR 快照。两者从标准输入读取不同的 JSON，不能直接串接。 |
 
@@ -42,17 +53,15 @@ GitHub 观察仅适用于 `fxbin/yifold`。仓库和 CI 工作流的数字 ID �
 
 需要同时对照已复核的工作流内容和同一次 CI 的四项检出制品时，给 `pr-checkout-inspect` 加 `--expect-workflow` 和 `--reviewed-workflow-sha256`。两项都由操作者独立指定：标准输入另外提供工作流 Git 对象、检查记录及原 v2 包。组合模式只报告各份离线证据是否一致，不能当成 GitHub 实际检出的证明。格式见 `yifold --help`。
 
-CI 失败或取消时，用普通 `pr-ci-observe` 查看运行状态。已结束的失败、超时、启动失败、取消或需人工处理的作业会附 GitHub 直达链接；跳过的作业不会列成故障。链接供人工排查，不证明失败原因。只有核对成功运行中的作业关联时才加 `--check-runs`。合并前如须同时确认 PR 未关闭、非草稿、目标是 main，且运行和检查套件均明确关联该 PR，再加 `--premerge`。该模式不认证 CI 实际检出的提交，也不授予合并权限。
+`pr-checkout-inspect` 需要 `--expect-repository owner/repo`。使用 `--require-catalog` 时还须独立指定 `--expect-repository-id`。这些离线命令仍检查 YiFold 原有的 main 分支、CI 工作流和四项作业格式。普通 gh 输出不能直接作为检出包或快照。
 
-查看成功运行中四项检出制品的编号和摘要时，在 `--check-runs` 之外加 `--checkout-catalog`（只支持 `--expect-attempt 1`，也可加 `--premerge`）。此模式对照公开作业步骤与完整目录，多余、过期或身份不符的条目会使核对失败。它不下载归档，也不能证明实际检出。`--json` 输出 `check_runs` 和 `artifacts` 两部分，不能直接用作离线归档输入。需要留存同次作业步骤时，再显式加 `--checkout-evidence`（要求 `--checkout-catalog --json`），输出会增加与离线 v2 的 `checkout.jobs` 兼容的四项作业记录，每项只含原始前五步和相应的检查编号，无额外网络读取。仍须另行取得四份原始 ZIP，并从独立记录固定 PR、运行、尝试、两端与集成提交；组合核对另需已复核的工作流对象和摘要。
+需要连同制品目录一起核对时，组合模式仅接受首次尝试。使用 `catalog` 与 `checkout`，或提供留存的 `capture` 和按编号配对的四份归档。两种输入都须包含工作流 Git 对象。多余、过期或身份不符的条目会使核对失败。目录只反映采集时的声明。
 
-要把留存的目录也纳入离线核对，给组合模式加 `--require-catalog`。可以直接把完整的 `--checkout-evidence --json` 输出放进 `capture`，再单独提供四份 ZIP（只需编号和 Base64 字节）以及已复核的工作流 Git 对象，不必手工拆分作业和目录或重抄名称、摘要。原 `catalog` + `checkout` 格式继续支持。两种格式都按编号匹配，不按顺序，也不把离线目录当作最新状态。
+`task create` 接受 `--issue-repository owner/repo --issue-repository-id 123 --issue 42 --issue-id 456 --issue-revision <摘要>`。两个数字 ID 与 Issue 编号分开填写。修订摘要使用独立留存的材料计算，格式为 `sha256:` 加 64 位小写十六进制字符，不能全零。保留原始材料和计算方式以便复核。来源只代表操作者声明。
 
-需要连同任务创建时冻结的 Issue 来源一起核对时，使用 `pr-snapshot-check` 的严格模式（完整参数见 `yifold --help`）。Issue 修订摘要、PR、工作流、运行、尝试次数和集成提交须从独立可信记录取得，不能从待核对的 JSON 反填。省略全部严格参数只核对交付快照，不核对冻结来源。
+在 `delivery-check` 中先保存离线候选的 `binding_digest`。要复核完整冻结来源，另加 `--offline --issue-repository-id 123 --issue-id 456 --expect-binding <候选摘要>`。缺少 `--offline` 的旧复查请求会被拒绝。该检查不查询 Issue 当前状态，不能与 `--projected-base` 同用。
 
-如果任务创建时已冻结公开 Issue 的来源，可以先用 `delivery-check` 的离线 Issue 绑定留存候选摘要。之后在同一组参数加入 `--issue-repository-id`、`--issue-id` 和 `--expect-binding`，才会匿名向 GitHub 复查当前元数据。它只报告复查时是否与冻结来源一致，不证明历史正文，也不建立或核实 PR 链接；不能与 `--projected-base` 同用。
-
-要确认 PR 复核的仍是先前那份交付，在任务已冻结 Issue 来源时，先用带 Issue 参数的 `delivery-check --json` 独立留存 `task_digest`（不是 `binding_digest`）。把这个值作为 `--expect-task-digest` 加到 `pr-snapshot-check` 的完整严格参数中，不要从待验快照抄取。快照中的任务摘要和从本地交付重新计算的摘要都必须与它相同。该选项不替代冻结来源、当前人工门检查或 GitHub 关联证明；省略时仍按原规则核对。
+未冻结来源时，`pr-snapshot-check` 需要 `--expect-repository owner/repo`。任务已冻结来源时，使用严格模式的五项来源和全部 PR、CI 参数，仓库由 `--issue-repository` 指定。还可从先前 `delivery-check --json` 的结果独立留存 `task_digest`，作为 `--expect-task-digest` 提交。不要从待验快照抄取，或混用 `binding_digest`。
 
 投影计划仅适用于受保护文件从未落盘的独立副本。预览和保存时须指定同一 `--projected-base`。复核后在此停止：投影执行尚未开放，当前副本也不能证明过去的执行环境。
 

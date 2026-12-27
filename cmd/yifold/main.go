@@ -1,6 +1,6 @@
 // [INPUT]: 进程参数和系统信号。
 // [OUTPUT]: CLI 退出码和取消上下文。
-// [POS]: 个人助手跳过工作区凭据预加载。
+// [POS]: 个人助手和离线证据核对跳过凭据预加载。
 
 // Package main 提供 YiFold CLI 进程入口：建立可取消根上下文，并将两次中断
 // 分别映射为优雅取消和强制退出；只读观察、离线核对及居留握手入口不预加载本地凭据。
@@ -21,7 +21,7 @@ func main() {
 	if handled, code := app.LaunchTrustedEvaluationChild(os.Args[1:]); handled {
 		os.Exit(code)
 	}
-	// 公开观察、本机冷查与居留握手前不加载凭据，其余保持原顺序。
+	// 离线核对、本机冷查与居留握手前不加载凭据，其余保持原顺序。
 	if !credentialFreeCommand(os.Args[1:]) {
 		app.LoadLocalCredentials()
 	}
@@ -63,6 +63,14 @@ func credentialFreeCommand(args []string) bool {
 	if len(args) >= 3 && args[0] == "runtime-host" && (args[1] == "service" || args[1] == "recovery") && args[2] == "status" {
 		return true
 	}
-	return len(args) >= 2 && args[0] == "task" &&
-		(args[1] == "issue-observe" || args[1] == "pr-checkout-inspect" || args[1] == "pr-ci-observe" || args[1] == "draft-goal-next-batch" || args[1] == "review-prepared-goal-worker-memory")
+	if len(args) >= 2 && args[0] == "task" {
+		switch args[1] {
+		case "issue-observe", "pr-ci-observe": // 旧命令只输出迁移提示。
+			return true
+		case "issue-plan-check", "pr-checkout-inspect", "pr-snapshot-check", "delivery-check",
+			"draft-goal-next-batch", "review-prepared-goal-worker-memory":
+			return true
+		}
+	}
+	return false
 }

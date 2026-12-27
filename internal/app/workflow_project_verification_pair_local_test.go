@@ -126,7 +126,7 @@ func TestProjectVerificationPairLocalAdmission(t *testing.T) {
 		}
 	}
 	issue := definition
-	issue.IssueSource = &TaskIssueSource{Repository: contract.GitHubRepository, RepositoryID: contract.GitHubRepositoryID, Issue: 999999999, IssueID: 999999999, IssueRevision: projectVerificationPairSHA([]byte("synthetic declaration"))}
+	issue.IssueSource = &TaskIssueSource{Repository: "example/project", RepositoryID: 123, Issue: 999999999, IssueID: 999999999, IssueRevision: projectVerificationPairSHA([]byte("synthetic declaration"))}
 	if _, err := service.CreateLocalProjectVerificationPairTask(ctx, scope, issue, base); err == nil {
 		t.Fatal("local create accepted Issue source")
 	}

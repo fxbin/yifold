@@ -7,7 +7,6 @@ package task
 
 import (
 	"reflect"
-	"strings"
 
 	"github.com/fxbin/yifold/internal/contract"
 )
@@ -55,7 +54,7 @@ func (binding *WorkflowBinding) HasGoalParallelBatchV1() bool {
 }
 
 func validGoalParallelBatchDigestV1(value string) bool {
-	return issueRevisionDigest.MatchString(value) && strings.Trim(strings.TrimPrefix(value, "sha256:"), "0") != ""
+	return contract.ValidEvidenceDigest(value)
 }
 
 // ValidateGoalParallelBatchV1 不变更旧绑定；只允许原第一项精确有限额及专属原批挂接。

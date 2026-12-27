@@ -263,6 +263,10 @@ func TestPackageDependencyGuard(t *testing.T) {
 			continue
 		}
 		for _, importedPath := range pkg.Imports {
+			// 审阅包仅比较外部证据，不能直接访问网络或启动外部命令。
+			if importer == "internal/app/review" && (importedPath == "os/exec" || importedPath == "net" || strings.HasPrefix(importedPath, "net/")) {
+				t.Errorf("离线审阅包直接依赖 %s", importedPath)
+			}
 			imported := strings.TrimPrefix(importedPath, modulePath+"/")
 			if imported == importedPath {
 				continue

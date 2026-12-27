@@ -1,5 +1,5 @@
 // [INPUT]: 依赖任务作用域、用户指定的精确 HEAD、工作流序号和可选 Issue 锚点。
-// [OUTPUT]: 只读候选一致性、独立 Issue 绑定候选或显式选用的公开 Issue 元数据复核。
+// [OUTPUT]: 只读候选一致性、独立 Issue 绑定候选或冻结来源复核。
 // [POS]: 不执行 Git 写入，不提交验收，不重新运行任务。
 
 // 本文件提供交付前核对入口。
@@ -50,8 +50,8 @@ func (command Command) taskDeliveryCheck(ctx context.Context, arguments []string
 		fmt.Fprintln(command.Stderr, "task delivery-check requires --head and --expect-seq")
 		return ExitUsage
 	}
-	if issue.live && (projectedBase != "" || !issue.complete() || issue.repositoryID == 0 || issue.issueID == 0 || issue.expected == "") {
-		fmt.Fprintln(command.Stderr, "GitHub Issue recheck requires the full offline binding flags plus one each of --issue-repository-id, --issue-id and --expect-binding, without --projected-base")
+	if (issue.withIDs || issue.offline) && (!issue.offline || issue.repositoryID == 0 || issue.issueID == 0 || issue.expected == "") {
+		fmt.Fprintln(command.Stderr, "frozen source comparison requires --offline, the binding flags and one each of --issue-repository-id, --issue-id and --expect-binding, without --projected-base")
 		return ExitUsage
 	}
 	if issue.enabled && (projectedBase != "" || !issue.complete()) {

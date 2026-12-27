@@ -2,7 +2,7 @@
 // [OUTPUT]: 仅报告元数据与已保存计划一致、已过期或无法核对；不回显来源或路径。
 // [POS]: 只读复核，不改变 plan-ready、执行准入或人工验收。
 
-// 本文件提供已保存计划的公开 Issue 来源复核入口。
+// 本文件提供已保存计划的离线 Issue 来源复核入口。
 package cli
 
 import (
@@ -18,15 +18,16 @@ import (
 // taskIssuePlanCheck 仅在所有审阅锚点和范围均明确时请求应用层核对，不从当前任务回填。
 func (command Command) taskIssuePlanCheck(ctx context.Context, args []string) int {
 	const label = "task issue-plan-check"
-	const usage = "<task-id> --workspace <path> --state-dir <path> --task-revision <n> --definition-revision <n> --plan-digest <sha256:...> --issue-repository fxbin/yifold --issue-repository-id <repository-id> --issue <n> --issue-id <id> --issue-revision <sha256:...> [--config <path>] [--json]"
+	const usage = "<task-id> --offline --workspace <path> --state-dir <path> --task-revision <n> --definition-revision <n> --plan-digest <sha256:...> --issue-repository <namespace/repo> --issue-repository-id <repository-id> --issue <n> --issue-id <id> --issue-revision <sha256:...> [--config <path>] [--json]"
 	flags := command.appFlags(label, usage)
 	flags.SetOutput(io.Discard)
+	offline := flags.Bool("offline", false, "compare local declarations only")
 	var sourceFlags taskCreateSourceFlags
 	sourceFlags.register(flags)
 	task := flags.String("task-revision", "", "reviewed task revision")
 	definition := flags.String("definition-revision", "", "saved definition revision")
 	digest := flags.String("plan-digest", "", "reviewed plan digest")
-	if !flags.parse(args, 1) || !uniqueSnapshotFlags(args, flags) {
+	if !flags.parse(args, 1) || !*offline || !uniqueSnapshotFlags(args, flags) {
 		fmt.Fprintln(command.Stderr, "Usage: yifold "+label+" "+usage)
 		return ExitUsage
 	}
@@ -59,7 +60,7 @@ func (command Command) taskIssuePlanCheck(ctx context.Context, args []string) in
 			return exit
 		}
 	} else {
-		fmt.Fprintln(command.Stdout, status, "(metadata only; no content history, execution or approval)")
+		fmt.Fprintln(command.Stdout, status, "(offline declarations only, no remote check, execution or approval)")
 	}
 	if status != app.TaskIssuePlanMatched {
 		return ExitFailed

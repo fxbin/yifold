@@ -61,7 +61,7 @@ func (service Service) CheckTaskIssueBinding(ctx context.Context, scope TaskScop
 // checkTaskIssueBinding 可额外要求已审任务的完整来源摘要；缺省只保留原有离线候选语义。
 func (service Service) checkTaskIssueBinding(ctx context.Context, scope TaskScope, id TaskID, head string, seq uint64, anchor TaskIssueAnchor, expected, requiredSourceDigest string) (TaskIssueObservation, error) {
 	var empty TaskIssueObservation
-	if anchor.Repository != review.Repository || anchor.Issue == 0 || anchor.TaskRevision == 0 ||
+	if !contract.ValidRepositoryName(anchor.Repository) || anchor.Issue == 0 || anchor.TaskRevision == 0 ||
 		!validIssueDigest(anchor.IssueRevision) || !validIssueDigest(anchor.ReviewedPlanDigest) ||
 		(expected != "" && !validIssueDigest(expected)) || !review.ValidGitObject(head) || seq == 0 || id == "" {
 		return empty, errors.New("invalid_issue_binding_anchor")
@@ -95,4 +95,13 @@ func (service Service) checkTaskIssueBinding(ctx context.Context, scope TaskScop
 		status = "offline_issue_binding_matches_human_review_required"
 	}
 	return TaskIssueObservation{TaskIssueCandidate: candidate, BindingDigest: digest, Status: status}, nil
+}
+
+// CheckFrozenIssueBinding 额外比对创建时的完整来源摘要，禁止以缺少来源的任务通过。
+func (service Service) CheckFrozenIssueBinding(ctx context.Context, scope TaskScope, id TaskID, head string, seq uint64, anchor TaskIssueAnchor, source TaskIssueSource, expected string) (TaskIssueObservation, error) {
+	digest, err := taskPlanIssueDigest(&source)
+	if err != nil || !validIssueDigest(digest) || !validIssueDigest(expected) || !anchor.matchesFrozenSource(&source, digest) {
+		return TaskIssueObservation{}, errors.New("invalid_issue_delivery_anchor")
+	}
+	return service.checkTaskIssueBinding(ctx, scope, id, head, seq, anchor, expected, digest)
 }

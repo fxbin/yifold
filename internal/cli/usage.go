@@ -118,7 +118,7 @@ Usage:
   yifold session side merge-status <target-run> <receipt-id> [scope flags] [--json]
   yifold task create <goal> --accept <condition> [--check <id>] [--autonomous --rework-attempts <n>] [scope flags] [--json]
     Instead of --autonomous, optionally supply all five source flags exactly once:
-    --issue-repository fxbin/yifold --issue-repository-id <repository-id> --issue <number> --issue-id <id> --issue-revision <sha256:...>
+    --issue-repository <namespace/repo> --issue-repository-id <repository-id> --issue <number> --issue-id <id> --issue-revision <sha256:...>
     Operator-provided metadata only; no fetch, execution, verification or authorization.
   yifold task list [--limit <n>] [--cursor <cursor>] [scope flags] [--json]
   yifold task get <task-id> [--memory-status] [scope flags] [--json]
@@ -156,28 +156,17 @@ Usage:
     No untracked/ignored inputs, links or filters. Projected mode checks that excluded files
     are currently absent and their committed entries unchanged from the specified parent.
     Reports current materialization only; does not prove historical HEAD or grant acceptance.
-    Optional offline Issue binding: --issue-repository fxbin/yifold --issue <n> --issue-revision <sha256:...>
+    Optional offline Issue binding: --issue-repository <namespace/repo> --issue <n> --issue-revision <sha256:...>
     --task-revision <n> --plan-digest <sha256:...> [--expect-binding <sha256:...>], without --projected-base.
-    Add both --issue-repository-id <repository-id> and --issue-id <database-id> and require --expect-binding
-    to recheck current public Issue metadata anonymously. No proof of prior content or a PR link.
-  yifold task issue-plan-check <task-id> --workspace <path> --state-dir <path> --task-revision <n>
-    --definition-revision <n> --plan-digest <sha256:...> --issue-repository fxbin/yifold
+    With both database IDs, explicitly add --offline --issue-repository-id <id> --issue-id <id> and
+    --expect-binding <sha256:...> to compare the complete frozen source locally. Never queries a remote.
+  yifold task issue-plan-check <task-id> --offline --workspace <path> --state-dir <path> --task-revision <n>
+    --definition-revision <n> --plan-digest <sha256:...> --issue-repository <namespace/repo>
     --issue-repository-id <repository-id> --issue <n> --issue-id <id> --issue-revision <sha256:...> [--config <path>] [--json]
-    Anonymously recheck current public Issue metadata against an unassigned task and its saved plan.
-    Exit 0 for source_metadata_matches_plan, 4 for stale or blocked. No execution or approval.
-  yifold task issue-observe --issue <n> [--json]
-    Requires a pinned YiFold repository ID. Reads public Issue metadata anonymously. No content proof, task creation or approval.
-  yifold task pr-ci-observe --pr <n> --run <n> --expect-head <full-sha1> [--json]
-  yifold task pr-ci-observe --pr <n> --run <n> --expect-head <full-sha1> --check-runs --expect-base <full-sha1> --expect-attempt <n> [--premerge] [--checkout-catalog [--checkout-evidence]] [--json]
-    Read anonymous public check-run links only; does not verify checkout identity or authorize approval/merge.
-    --checkout-catalog also compares the complete four-entry artifact catalog against attempt 1 job steps.
-    With --checkout-catalog --json, --checkout-evidence includes the five v2 job steps for later offline use.
-    Separately obtain the exact ZIPs and freeze independent anchors; this output does not prove execution.
-    Requires --expect-attempt 1; missing, extra, expired or mismatched entries fail. No downloads.
-    JSON contains check_runs and artifacts; does not replace the offline checkout bundle.
-    Reads public YiFold CI metadata only; never proves the checkout or authorizes a merge.
-  yifold task pr-checkout-inspect --pr <n> --run <n> --attempt <n> --expect-base <sha1> --expect-head <sha1> --expect-integration <sha1> [--json]
-    Offline fxbin/yifold main only. Supply independent full lowercase SHA-1 anchors.
+    Compare declarations against an unassigned task and its saved plan. No remote check or execution.
+    Exit 0 for offline_source_matches_plan, 4 for stale or blocked.
+  yifold task pr-checkout-inspect --expect-repository <namespace/repo> --pr <n> --run <n> --attempt <n> --expect-base <sha1> --expect-head <sha1> --expect-integration <sha1> [--json]
+    Offline YiFold receipt format, main branch only. Supply independent full lowercase SHA-1 anchors.
     Stdin: one JSON object (256 KiB max), schema="yifold-pr-checkout-bundle-v2", jobs[4], artifacts[4].
     Job: id, run_id, run_attempt, head_sha, name, status, conclusion, check_run_id, steps.
     Step: number, name, status, conclusion. Artifact: id, name, digest, zip_base64 (16 KiB decoded).
@@ -185,20 +174,20 @@ Usage:
     Combined mode adds --expect-workflow <id> and --reviewed-workflow-sha256 <sha256:...> (both required).
     Supply the approved SHA-256 independently, not from the evidence. Stdin then uses one JSON object
     (2 MiB max), schema="yifold-pr-checkout-source-v1", with checkout (the v2 object above),
-    check_runs (the JSON object from pr-ci-observe --check-runs --json, 16 KiB max),
+    check_runs (saved PRCheckRunObservation JSON, 16 KiB max),
     and workflow_proof (commit_base64, root_tree_base64, github_tree_base64, workflows_tree_base64,
     workflow_blob_base64; raw Git object bodies, padding required, 64 KiB for commit and 256 KiB each for others).
-    --require-catalog: combined mode with attempt 1 only; schema="yifold-pr-checkout-source-catalog-v1".
+    --require-catalog --expect-repository-id <id>: combined mode with attempt 1 only; schema="yifold-pr-checkout-source-catalog-v1".
     Replace top-level check_runs with catalog (saved check_runs and artifacts, 32 KiB max); keep checkout
     and workflow_proof. The four ZIPs must match catalog IDs, names, lengths and digests.
     Direct alternative schema="yifold-pr-checkout-source-capture-v1": capture (unmodified
-    --checkout-evidence JSON, 32 KiB max), archives (four id and zip_base64 pairs, 128 KiB
+    check_runs, artifacts and jobs JSON, 32 KiB max), archives (four id and zip_base64 pairs, 128 KiB
     total JSON and 16 KiB per decoded ZIP), workflow_proof (same as above). No paths, URLs or copied names/digests.
     All inputs are offline; does not authenticate their origin or prove what GitHub selected or executed.
-  yifold task pr-snapshot-check <task-id> --head <full-sha1> --expect-seq <n> [scope flags] [--json]
+  yifold task pr-snapshot-check <task-id> --expect-repository <namespace/repo> --head <full-sha1> --expect-seq <n> [scope flags] [--json]
     Stdin: one offline Anchor/Pull/Run JSON object (64 KiB max). No remote action or approval.
-    Strict mode adds all flags below with independently obtained values, not copied from the snapshot:
-      --issue-repository fxbin/yifold --issue-repository-id <repository-id> --issue <n> --issue-id <id>
+    Tasks with a frozen Issue source require strict mode. It replaces --expect-repository with all flags below with independently obtained values, not copied from the snapshot:
+      --issue-repository <namespace/repo> --issue-repository-id <repository-id> --issue <n> --issue-id <id>
       --issue-revision <sha256:hex> --expect-pull <n> --expect-workflow <id> --expect-run <id>
       --expect-attempt <n> --expect-integration <full-sha1>
     Optional in strict mode: --expect-task-digest <sha256:hex> pins task_digest retained independently

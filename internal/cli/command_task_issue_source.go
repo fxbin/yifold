@@ -1,4 +1,4 @@
-// [INPUT]: 操作者独立提供的固定仓库、仓库 ID、Issue 编号、Issue ID 和修订摘要。
+// [INPUT]: 操作者独立提供的仓库名、仓库 ID、Issue 编号、Issue ID 和修订摘要。
 // [OUTPUT]: task create 可选的一整组来源；缺失、重复或非规范输入均拒绝，不回显原值。
 // [POS]: 只解析本地元数据，不获取 Issue，不从正文推断来源，不授予执行或验收权限。
 
@@ -17,10 +17,10 @@ type taskCreateSourceFlags struct {
 	repository, repositoryID, issue, issueID, revision stringListFlag
 }
 
-// register 仅为创建入口注册，不能通过更新既有任务补写来源。
+// register 供创建和离线核对共用，不能补写既有任务来源。
 func (f *taskCreateSourceFlags) register(flags *appCommandFlags) {
-	flags.Var(&f.repository, "issue-repository", "exact repository: fxbin/yifold")
-	flags.Var(&f.repositoryID, "issue-repository-id", "exact YiFold repository database ID")
+	flags.Var(&f.repository, "issue-repository", "exact repository (namespace/repo)")
+	flags.Var(&f.repositoryID, "issue-repository-id", "exact repository database ID")
 	flags.Var(&f.issue, "issue", "positive decimal Issue number")
 	flags.Var(&f.issueID, "issue-id", "positive decimal Issue database ID")
 	flags.Var(&f.revision, "issue-revision", "operator-supplied Issue revision (sha256: followed by 64 lowercase hex digits; nonzero)")

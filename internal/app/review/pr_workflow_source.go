@@ -34,7 +34,7 @@ type PRWorkflowSourceObservation struct {
 // 调用方须单独确认锚点与实际 CI 运行的关系，不能据此设置 TestedCheckoutVerified。
 func InspectPRWorkflowSource(anchor PRAuditAnchor, approvedSHA256 string, proof PRWorkflowSourceProof) (PRWorkflowSourceObservation, error) {
 	var zero PRWorkflowSourceObservation
-	if !validPRCheckoutAnchor(anchor) || anchor.WorkflowID != prReviewWorkflowID ||
+	if !validPRCheckoutAnchor(anchor) || anchor.WorkflowID == 0 ||
 		!prAuditDigest.MatchString(approvedSHA256) || strings.Trim(strings.TrimPrefix(approvedSHA256, "sha256:"), "0") == "" {
 		return zero, errors.New("invalid_workflow_source_anchor")
 	}

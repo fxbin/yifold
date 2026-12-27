@@ -1,5 +1,5 @@
 // [INPUT]: 依赖持久任务应用门面、运行身份及任务与周期共用的请求上限解析。
-// [OUTPUT]: 暴露任务定义、会话分配、自主推进、可选请求上限、验收报告、显式 Issue 来源、公开 Issue 观察与计划来源核对、离线检出观测和只读候选核对，及按显式清单预览、准备、续跑或验收确切的当前项，并只读复核下一项及本地多路首启准入。
+// [OUTPUT]: 暴露任务定义、会话分配、自主推进、可选请求上限、验收报告、显式 Issue 来源、离线计划来源核对、离线检出观测和只读候选核对，及按显式清单预览、准备、续跑或验收确切的当前项，并只读复核下一项及本地多路首启准入。
 // [POS]: CLI 仅提交显式修订和身份。状态与证据来自应用层。
 
 // 本文件提供持久任务入口。
@@ -21,7 +21,7 @@ import (
 // taskCommand 分派持久任务查询、分配和生命周期命令。
 func (command Command) taskCommand(ctx context.Context, arguments []string) int {
 	if len(arguments) == 0 {
-		fmt.Fprintln(command.Stderr, "task requires a subcommand: create, list, get, context, delivery-check, issue-observe, issue-plan-check, pr-ci-observe, pr-checkout-inspect, pr-snapshot-check, plan, planner-review, build-goal-sequence, goal-progress, goal-criteria, export-goal-handoff, resume-goal-handoff, review-goal-next, draft-goal-next-batch, prepare-goal-next, goal-fanout-preview, start-goal-next, review-prepared-goal-worker-memory, start-goal-next-with-memory, replan-goal-sequence, next-preview, save-plan, plan-ready, plan-admission, prepare-reviewed-plan, run-reviewed-plan, progress, run, automate, continue, pause, resume, cancel, complete")
+		fmt.Fprintln(command.Stderr, "task requires a subcommand: create, list, get, context, delivery-check, issue-plan-check, pr-checkout-inspect, pr-snapshot-check, plan, planner-review, build-goal-sequence, goal-progress, goal-criteria, export-goal-handoff, resume-goal-handoff, review-goal-next, draft-goal-next-batch, prepare-goal-next, goal-fanout-preview, start-goal-next, review-prepared-goal-worker-memory, start-goal-next-with-memory, replan-goal-sequence, next-preview, save-plan, plan-ready, plan-admission, prepare-reviewed-plan, run-reviewed-plan, progress, run, automate, continue, pause, resume, cancel, complete")
 		return ExitUsage
 	}
 	switch arguments[0] {
@@ -35,12 +35,11 @@ func (command Command) taskCommand(ctx context.Context, arguments []string) int 
 		return command.taskDeliveryCheck(ctx, arguments[1:])
 	case "issue-plan-check":
 		return command.taskIssuePlanCheck(ctx, arguments[1:])
-	case "issue-observe":
-		return command.taskIssueObserve(ctx, arguments[1:])
+	case "issue-observe", "pr-ci-observe":
+		fmt.Fprintln(command.Stderr, "Remote observation removed. Use external gh issue view, gh pr checks or gh run view with an explicit repository and authorization.")
+		return ExitUsage
 	case "pr-checkout-inspect":
 		return command.taskPRCheckoutInspect(arguments[1:])
-	case "pr-ci-observe":
-		return command.taskPRCIObserve(ctx, arguments[1:])
 	case "pr-snapshot-check":
 		return command.taskPRSnapshotCheck(ctx, arguments[1:])
 	case "context":
@@ -116,7 +115,7 @@ func modelRequestLimit(flags *appCommandFlags, name, help string) *uint64 {
 
 // taskCreate 保存用户提供的目标、验收条件和可选的结构化检查绑定。显式 Issue 来源仅供创建，不自动启动。
 func (command Command) taskCreate(ctx context.Context, arguments []string) int {
-	flags := command.appFlags("task create", "<goal> --accept <condition> [--accept <condition> ...] [--check <ids> ... | --coding] [--criterion-id <id> ...] [--autonomous [--rework-attempts <n>] [--max-model-requests <n>] | --issue-repository fxbin/yifold --issue-repository-id <repository-id> --issue <number> --issue-id <id> --issue-revision <sha256:...>]")
+	flags := command.appFlags("task create", "<goal> --accept <condition> [--accept <condition> ...] [--check <ids> ... | --coding] [--criterion-id <id> ...] [--autonomous [--rework-attempts <n>] [--max-model-requests <n>] | --issue-repository <namespace/repo> --issue-repository-id <repository-id> --issue <number> --issue-id <id> --issue-revision <sha256:...>]")
 	var origin taskCreateSourceFlags
 	origin.register(flags)
 	maxRequests := taskRequestLimit(flags)

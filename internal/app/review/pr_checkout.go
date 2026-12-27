@@ -16,6 +16,8 @@ import (
 	"fmt"
 	"hash/crc32"
 	"io"
+
+	"github.com/fxbin/yifold/internal/contract"
 )
 
 const (
@@ -40,7 +42,7 @@ type PRCheckoutObservation struct {
 
 // validPRCheckoutPullAnchor 核对 PR 和同次运行的固定身份；目录诊断不涉及集成提交。
 func validPRCheckoutPullAnchor(anchor PRAuditAnchor) bool {
-	return anchor.Repository == Repository && anchor.BaseBranch == "main" && anchor.Policy == prAuditPolicy &&
+	return contract.ValidRepositoryName(anchor.Repository) && anchor.BaseBranch == "main" && anchor.Policy == prAuditPolicy &&
 		anchor.Pull != 0 && anchor.Run != 0 && anchor.Attempt != 0 && ValidGitObject(anchor.Base) &&
 		ValidGitObject(anchor.Head) && anchor.Base != anchor.Head
 }
@@ -72,7 +74,7 @@ type prCheckoutReceipt struct {
 // expectedPRCheckoutReceipt 从锚点生成共有字段，绝不从制品正文推导预期值。
 func expectedPRCheckoutReceipt(anchor PRAuditAnchor, job, schema string) prCheckoutReceipt {
 	return prCheckoutReceipt{
-		Schema: schema, Repository: Repository, Workflow: prAuditWorkflow, Event: "pull_request",
+		Schema: schema, Repository: anchor.Repository, Workflow: prAuditWorkflow, Event: "pull_request",
 		Pull: anchor.Pull, Run: anchor.Run, Attempt: anchor.Attempt, Job: job,
 		TestedRef: fmt.Sprintf("refs/pull/%d/merge", anchor.Pull), TestedCommit: anchor.ExpectedIntegration,
 		TestedBase: anchor.Base, TestedHead: anchor.Head,

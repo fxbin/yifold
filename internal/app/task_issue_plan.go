@@ -1,5 +1,5 @@
-// [INPUT]: 通过 App 审阅用例核对。独立选定的公开 Issue 五字段、任务和已保存计划审阅锚点。
-// [OUTPUT]: 仅说明本次元数据匹配、已过期或无法核实。
+// [INPUT]: 独立选定的 Issue 五字段、任务和已保存计划审阅锚点。
+// [OUTPUT]: 仅说明本地来源声明匹配、已过期或无法核实。
 // [POS]: 不认证正文或历史，不存储、不执行，不授予审批或合并权限。
 
 package app
@@ -9,7 +9,6 @@ import (
 	"errors"
 	"math"
 
-	"github.com/fxbin/yifold/internal/app/review"
 	tasksqlite "github.com/fxbin/yifold/internal/capabilities/task/sqlite"
 	workflowsqlite "github.com/fxbin/yifold/internal/capabilities/workflow/storage/sqlite"
 )
@@ -24,12 +23,12 @@ type TaskIssuePlanAnchor struct {
 type TaskIssuePlanStatus string
 
 const (
-	TaskIssuePlanMatched TaskIssuePlanStatus = "source_metadata_matches_plan"
+	TaskIssuePlanMatched TaskIssuePlanStatus = "offline_source_matches_plan"
 	TaskIssuePlanStale   TaskIssuePlanStatus = "stale"
 	TaskIssuePlanBlocked TaskIssuePlanStatus = "blocked"
 )
 
-// CheckTaskIssuePlan 在两次本地复核之间匿名复读公开 Issue。计划摘要覆盖任务、
+// CheckTaskIssuePlan 比对显式来源与本地任务和已审计划。计划摘要覆盖任务、
 // 模板、声明来源及可选投影基线；匹配不证明 Issue 正文版本或审阅者身份。
 func (Service) CheckTaskIssuePlan(ctx context.Context, scope TaskScope, id TaskID, anchor TaskIssuePlanAnchor) TaskIssuePlanStatus {
 	plan, source := anchor.Plan, anchor.Source
@@ -42,29 +41,17 @@ func (Service) CheckTaskIssuePlan(ctx context.Context, scope TaskScope, id TaskI
 	if err != nil {
 		return TaskIssuePlanBlocked
 	}
-	first, _, err := readIssuePlan(ctx, scope, id, plan)
+	first, view, err := readIssuePlan(ctx, scope, id, plan)
 	if err != nil {
 		return issuePlanFailure(err)
 	}
 	if !validIssueDigest(first.IssueSourceDigest) || ctx.Err() != nil {
 		return TaskIssuePlanBlocked
 	}
-	if first.IssueSourceDigest != digest {
+	if !view.Definition.IssueSource.Equal(&source) || first.IssueSourceDigest != digest {
 		return TaskIssuePlanStale
 	}
 
-	// 固定观察器已按仓库、Issue、Issue、仓库的顺序复核，不接受外部 URL 或快照。
-	issue, err := review.ObserveYiFoldIssue(ctx, source.Issue)
-	if err != nil {
-		return issuePlanFailure(err)
-	}
-	if issue.State != "open" || issue.Locked {
-		return TaskIssuePlanBlocked
-	}
-	if issue.Repository != source.Repository || issue.RepositoryID != source.RepositoryID ||
-		issue.IssueID != source.IssueID || issue.Number != source.Issue || issue.MetadataSHA256 != source.IssueRevision {
-		return TaskIssuePlanStale
-	}
 	last, _, err := readIssuePlan(ctx, scope, id, plan)
 	if err != nil {
 		return issuePlanFailure(err)
@@ -80,7 +67,7 @@ func (Service) CheckTaskIssuePlan(ctx context.Context, scope TaskScope, id TaskI
 
 // issuePlanFailure 仅将已确证的漂移区分为过期，不暴露内部错误或路径。
 func issuePlanFailure(err error) TaskIssuePlanStatus {
-	if errors.Is(err, ErrTaskConflict) || errors.Is(err, ErrConfigDrift) || errors.Is(err, review.ErrIssueMetadataChanged) {
+	if errors.Is(err, ErrTaskConflict) || errors.Is(err, ErrConfigDrift) {
 		return TaskIssuePlanStale
 	}
 	return TaskIssuePlanBlocked

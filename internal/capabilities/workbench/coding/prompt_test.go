@@ -17,3 +17,16 @@ func TestDefaultPromptExplainsDeterministicPatchBinding(t *testing.T) {
 		}
 	}
 }
+
+func TestExternalToolGuidanceIsDefaultOnly(t *testing.T) {
+	prompt := SystemPrompt("  ")
+	for _, term := range []string{"existing CLIs", "--help", "permissions", "never authorization", "credentials", "uncertain side effects"} {
+		if !strings.Contains(prompt, term) {
+			t.Errorf("missing default guidance: %q", term)
+		}
+	}
+	const custom = " Use local files only. "
+	if SystemPrompt(custom) != custom {
+		t.Fatal("external tool guidance changed an explicit role")
+	}
+}

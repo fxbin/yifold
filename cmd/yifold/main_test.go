@@ -26,3 +26,14 @@ func TestCredentialFreeProjectVerificationNamespace(t *testing.T) {
 		}
 	}
 }
+
+func TestOfflineTaskEvidenceSkipsCredentialPreload(t *testing.T) {
+	for _, name := range []string{"issue-plan-check", "delivery-check", "pr-snapshot-check", "pr-checkout-inspect", "issue-observe", "pr-ci-observe"} {
+		if !credentialFreeCommand([]string{"task", name}) {
+			t.Errorf("%s loaded credentials", name)
+		}
+	}
+	if credentialFreeCommand([]string{"task", "run"}) {
+		t.Fatal("task run must retain its normal credential policy")
+	}
+}

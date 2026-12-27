@@ -42,10 +42,10 @@ func InspectPRCheckoutCatalog(anchor PRAuditAnchor, checks PRCheckRunObservation
 	if err := checkPRCheckoutJobLinks(anchor, checks, jobs, len(catalog.Artifacts), false); err != nil {
 		return nil, err
 	}
-	if yifoldPRRepositoryID == 0 || anchor.Pull > math.MaxInt64 || anchor.Run > math.MaxInt64 || anchor.Attempt > math.MaxInt64 || catalog.TotalCount != prCheckoutJobCount {
+	if anchor.RepositoryID == 0 || anchor.Pull > math.MaxInt64 || anchor.Run > math.MaxInt64 || anchor.Attempt > math.MaxInt64 || catalog.TotalCount != prCheckoutJobCount {
 		return nil, errors.New("invalid_checkout_catalog")
 	}
-	run := PRCheckoutCatalogRun{ID: anchor.Run, RepositoryID: yifoldPRRepositoryID, HeadRepositoryID: yifoldPRRepositoryID, HeadSHA: anchor.Head}
+	run := PRCheckoutCatalogRun{ID: anchor.Run, RepositoryID: anchor.RepositoryID, HeadRepositoryID: anchor.RepositoryID, HeadSHA: anchor.Head}
 	byName := make(map[string]PRCheckoutCatalogEntry, prCheckoutJobCount)
 	seen := make(map[uint64]bool, prCheckoutJobCount)
 	for _, entry := range catalog.Artifacts {

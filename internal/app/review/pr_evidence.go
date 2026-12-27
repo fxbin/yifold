@@ -1,4 +1,4 @@
-// [INPUT]: 固定仓库身份、两次只读任务核对、操作者预先冻结的目标，以及仅含元数据的离线快照。
+// [INPUT]: 独立指定的仓库名、两次只读任务核对、操作者预先冻结的目标，以及仅含元数据的离线快照。
 // [OUTPUT]: 仅当所有身份、版本、门禁一致时，返回未认证的人工复核提示。
 // [POS]: 独立候选规范；不是远端事实源，不签发合并或发布权限。
 
@@ -19,11 +19,9 @@ import (
 )
 
 const (
-	Repository           = contract.GitHubRepository
-	yifoldPRRepositoryID = contract.GitHubRepositoryID
-	prAuditPolicy        = "yifold-pr-v1"
-	prAuditWorkflow      = ".github/workflows/ci.yml"
-	prAuditManualOnly    = "offline_snapshot_consistent_human_review_required"
+	prAuditPolicy     = "yifold-pr-v1"
+	prAuditWorkflow   = ".github/workflows/ci.yml"
+	prAuditManualOnly = "offline_snapshot_consistent_human_review_required"
 )
 
 var (
@@ -33,6 +31,8 @@ var (
 
 // PRAuditAnchor 由外部控制器从已授权的任务绑定和二次确认的 PR 选择构建，不能从证据包自行生成。
 type PRAuditAnchor struct {
+	// 仅目录核对使用该独立输入，快照不得自行指定。
+	RepositoryID                                                                uint64 `json:"-"`
 	Repository, BaseBranch, Policy, IssueRevision, TaskDigest, Base, Head, Tree string
 	ExpectedIntegration                                                         string
 	Issue, Pull, WorkflowID, Run, Attempt                                       uint64
@@ -109,7 +109,7 @@ func checkedPRAuditJobs(run PRAuditRunSnapshot) bool {
 // ReviewPullEvidence 比较两次现查 M1 证据和冻结锚点。仅支持普通一次性待人工验收任务。
 func ReviewPullEvidence(anchor PRAuditAnchor, first, last delivery.TaskDeliveryCheck, pr PRAuditPullSnapshot, run PRAuditRunSnapshot) (PRAuditReport, error) {
 	var empty PRAuditReport
-	if anchor.Repository != Repository || anchor.Policy != prAuditPolicy || anchor.BaseBranch != "main" ||
+	if !contract.ValidRepositoryName(anchor.Repository) || anchor.Policy != prAuditPolicy || anchor.BaseBranch != "main" ||
 		anchor.Issue == 0 || anchor.Pull == 0 || anchor.Pull == anchor.Issue || anchor.WorkflowID == 0 || anchor.Run == 0 || anchor.Attempt == 0 ||
 		!contract.ValidEvidenceDigest(anchor.IssueRevision) || !contract.ValidEvidenceDigest(anchor.TaskDigest) ||
 		!ValidGitObject(anchor.Base) || !ValidGitObject(anchor.Head) || !ValidGitObject(anchor.Tree) ||
@@ -124,7 +124,7 @@ func ReviewPullEvidence(anchor PRAuditAnchor, first, last delivery.TaskDeliveryC
 		first.Head != anchor.Head || first.Parent != anchor.Base || first.Tree != anchor.Tree {
 		return empty, errors.New("local_evidence_mismatch")
 	}
-	if !pr.Complete || pr.Repository != Repository || pr.HeadRepository != Repository || pr.BaseBranch != anchor.BaseBranch || pr.Issue != anchor.Issue ||
+	if !pr.Complete || pr.Repository != anchor.Repository || pr.HeadRepository != anchor.Repository || pr.BaseBranch != anchor.BaseBranch || pr.Issue != anchor.Issue ||
 		pr.LinkedIssue != anchor.Issue || pr.IssueRevision != anchor.IssueRevision || pr.Pull != anchor.Pull ||
 		pr.Head != anchor.Head || pr.Base != anchor.Base || pr.Tree != anchor.Tree ||
 		!pr.IssueOpen || !pr.PullOpen || !pr.NonDraft || !pr.Unmerged || !pr.NoBlockingReview || !pr.Mergeable || !pr.CurrentBase {
@@ -134,7 +134,7 @@ func ReviewPullEvidence(anchor PRAuditAnchor, first, last delivery.TaskDeliveryC
 	if run.TestedCommit != anchor.ExpectedIntegration || run.TestedRef != expectedRef || run.TestedBase != anchor.Base || run.TestedHead != anchor.Head {
 		return empty, errors.New("ci_integration_identity_unverified")
 	}
-	if !run.Complete || !run.Latest || run.Repository != Repository || run.Base != anchor.Base || run.Head != anchor.Head ||
+	if !run.Complete || !run.Latest || run.Repository != anchor.Repository || run.Base != anchor.Base || run.Head != anchor.Head ||
 		run.Workflow != prAuditWorkflow || run.WorkflowID != anchor.WorkflowID || run.Event != "pull_request" || run.Pull != anchor.Pull ||
 		run.Run != anchor.Run || run.Attempt != anchor.Attempt || run.Status != "completed" || run.Conclusion != "success" || !checkedPRAuditJobs(run) {
 		return empty, errors.New("ci_evidence_mismatch")
