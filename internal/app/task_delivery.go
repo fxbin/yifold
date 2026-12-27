@@ -150,7 +150,7 @@ func deliveryEvidence(ctx context.Context, scope TaskScope, hash string, view Ta
 // deliveryAcceptanceGate 区分显式工作流人工门和已通过、但还未获任务验收的自主工作流。
 func deliveryAcceptanceGate(binding *task.WorkflowBinding, w *WorkflowStatusView) bool {
 	if binding.ReviewedPlanDigest == "" {
-		return binding.ReworkAttempts > 0 && w.Finished && w.Phase == workflow.RunStateCompleted &&
+		return binding.ReworkAttempts >= 0 && w.Finished && w.Phase == workflow.RunStateCompleted &&
 			w.FinishState == workflow.RunStateCompleted && w.ResumeIndex == -1 && len(w.Steps) == 3
 	}
 	return binding.ReworkAttempts == 0 && !w.Finished && w.Phase == "waiting_human" && len(w.Steps) == 4 &&
@@ -183,12 +183,20 @@ func validateDeliveryPlan(current task.Task, definition *WorkflowDefinition) err
 	return nil
 }
 
-// checkDeliveryRework 仅接纳有界的固定检查失败返工。各尝试的 Run、制品及报告已由 GetTask 重验。
+// checkDeliveryRework 接纳首轮通过或有界的固定检查失败返工。各尝试的 Run、制品及报告已由 GetTask 重验。
 func (execution workflowExecution) checkDeliveryRework(w *WorkflowStatusView, limit int) (int, error) {
 	workers, programs := w.Steps[workflowVerificationWorker].Attempts, w.Steps[workflowVerificationProgram].Attempts
 	count := len(workers) - 1
-	if count < 1 || count > limit || len(programs) != len(workers) || len(w.Steps[workflowVerificationReview].Attempts) != 1 ||
-		w.LastRetry == nil || w.LastRetry.FromStepID != taskWorkerStepID || w.LastRetry.FailedStepID != taskProgramStepID ||
+	if count < 0 || count > limit || len(programs) != len(workers) || len(w.Steps[workflowVerificationReview].Attempts) != 1 {
+		return 0, ErrTaskUnverified
+	}
+	if count == 0 {
+		if w.LastRetry != nil {
+			return 0, ErrTaskUnverified
+		}
+		return 0, nil
+	}
+	if w.LastRetry == nil || w.LastRetry.FromStepID != taskWorkerStepID || w.LastRetry.FailedStepID != taskProgramStepID ||
 		w.LastRetry.FailedAttempt != count {
 		return 0, ErrTaskUnverified
 	}
