@@ -1072,6 +1072,16 @@ export interface NativeTodoReminderControlRequest {
   revision: number;
   action: "pause" | "resume" | "revoke";
 }
+/** 已精确核对本次原控制尚未进入写入，锁等待耗尽；仅控制方法可返回。 */
+export interface NativeTodoReminderControlBusy {
+  mandate_id: string;
+  revision: number;
+  control_action: NativeTodoReminderControlRequest["action"];
+  status: "control_busy";
+}
+
+export type NativeTodoReminderControlResult = NativeTodoReminderView | NativeTodoReminderControlBusy;
+
 export interface NativeTodoReminderView {
   mandate_id: string;
   status: "checked" | "unconfirmed" | "not_found";

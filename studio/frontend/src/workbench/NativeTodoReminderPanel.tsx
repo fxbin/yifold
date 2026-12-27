@@ -215,7 +215,14 @@ export default function NativeTodoReminderPanel({selection,disabled=false,onBusy
     const v=snapshot,a=action;if(!v||!a||v.mandate_id!==id||!allowed(v,a))return;const t=start();if(t===undefined)return;
     actionAttempts.current.add(v.mandate_id+":"+v.revision);clearReview();clearRead();
     try{const n=a==="check"?await desktop.checkPersonalTodoReminderNative({mandate_id:v.mandate_id,revision:v.revision!,allow_local_reminder:true}):await desktop.controlPersonalTodoReminderNative({mandate_id:v.mandate_id,revision:v.revision!,action:a});
-      if(!op.current(t))return;if(!viewOK(n,v.mandate_id))throw Error();
+      if(!op.current(t))return;
+      if(n?.status==="control_busy"){
+        if(a==="check"||!exactHistoryKeys(n,["mandate_id","revision","control_action","status"])||n.mandate_id!==v.mandate_id||n.revision!==v.revision||n.control_action!==a)throw Error();
+        // 原控制尚未写入。只释放这次原修订尝试；原快照已废弃，必须另行冷读并确认。
+        actionAttempts.current.delete(v.mandate_id+":"+v.revision);
+        setMessage("本次未写入；请手动冷读原授权，再明确确认。");return;
+      }
+      if(!viewOK(n,v.mandate_id))throw Error();
       if(n.status==="unconfirmed"&&n.state===undefined){setError("本次结果尚未确认；只读核对原编号，不会重试。");return;}
       if(a==="check"&&n.status==="checked"&&n.state==="armed"&&n.phase==="waiting"&&n.revision===v.revision&&sameScope(v,n)&&dateEqual(v.updated_at,n.updated_at)){actionAttempts.current.delete(v.mandate_id+":"+v.revision);setReceipt(n);setMessage("本机核对尚未逾期，本次没有创建提醒。请到期后重新核对。");return;}
       if(!actionOK(n,v,a))throw Error();setReceipt(n);

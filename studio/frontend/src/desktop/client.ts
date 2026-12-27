@@ -136,6 +136,7 @@ import type {
   NativeTodoReminderPreview,
   NativeTodoReminderCheckRequest,
   NativeTodoReminderControlRequest,
+  NativeTodoReminderControlResult,
   NativeTodoReminderView,
   NativeTodoReminderAckRequest,
   NativeTodoReminderAckView,
@@ -580,7 +581,7 @@ export const desktop = {
     nativePersonalRecordsCall(() => DesktopAPI.ReadPersonalTodoReminderStatusNative(...args)),
   checkPersonalTodoReminderNative: (...args: [NativeTodoReminderCheckRequest]): Promise<NativeTodoReminderView> =>
     nativePersonalRecordsCall(() => DesktopAPI.CheckPersonalTodoReminderNative(...args)),
-  controlPersonalTodoReminderNative: (...args: [NativeTodoReminderControlRequest]): Promise<NativeTodoReminderView> =>
+  controlPersonalTodoReminderNative: (...args: [NativeTodoReminderControlRequest]): Promise<NativeTodoReminderControlResult> =>
     nativePersonalRecordsCall(() => DesktopAPI.ControlPersonalTodoReminderNative(...args)),
   nativePersonalCalendarAvailable: (): boolean => nativeCalendarBindingsAvailable(),
   listPersonalCalendarNative: (...args: []): Promise<NativeCalendarList> =>

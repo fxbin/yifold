@@ -147,3 +147,73 @@ describe("已确证原本机提醒创建的父摘要通知",()=>{
     click("只读核对原提醒授权");await screen.findByText("当前状态 / 修订");vi.mocked(desktop.controlPersonalTodoReminderNative).mockResolvedValueOnce({...v,state:"paused",phase:"paused",revision:2,updated_at:iso(now-1000)});click("暂停提醒授权");click("确认暂停提醒授权（仅本机）");await screen.findByText(/本机控制已生效/);expect(onApplied).not.toHaveBeenCalled();
   });
 });
+
+describe("本机提醒控制锁占用的确定未写入回执",()=>{
+  const noWrite="本次未写入；请手动冷读原授权，再明确确认。";
+  const names={pause:"暂停提醒授权",resume:"恢复提醒授权",revoke:"撤回提醒授权"} as const;
+  type Control=keyof typeof names;
+  const busy=(action:Control)=>({mandate_id:mid,revision:v.revision!,control_action:action,status:"control_busy" as const});
+  // 直接故意提供未核对的宿主回执；即使桥已独立拦截，组件仍不可错误释放尝试。
+  function returnBusy(value:unknown){vi.mocked(desktop.controlPersonalTodoReminderNative).mockResolvedValueOnce(value as Awaited<ReturnType<typeof desktop.controlPersonalTodoReminderNative>>);}
+  function chooseAndConfirm(action:Control){click(names[action]);click("确认"+names[action]+"（仅本机）");}
+  it.each(["pause","resume","revoke"] as const)("合法 %s 未写入，必须重新冷读并独立确认才可控制",async action=>{
+    if(action==="resume")v={...v,revision:2,state:"paused",phase:"paused",updated_at:iso(now-1000)};
+    const q={mandate_id:mid,revision:v.revision!,action},onApplied=vi.fn();
+    returnBusy(busy(action));
+    vi.mocked(desktop.controlPersonalTodoReminderNative).mockResolvedValueOnce({...v,revision:v.revision!+1,state:action==="pause"?"paused":action==="resume"?"armed":"revoked",phase:action==="pause"?"paused":action==="resume"?"due":"revoked",updated_at:iso(now-500)});
+    render(<NativeTodoPanel onApplied={onApplied}/>);await read();chooseAndConfirm(action);
+    expect(await screen.findByText(noWrite)).toBeVisible();
+    expect(screen.getByLabelText("原逾期提醒授权编号")).toHaveValue(mid);
+    expect(screen.queryByRole("button",{name:names[action]})).toBeNull();
+    expect(screen.queryByRole("button",{name:"确认"+names[action]+"（仅本机）"})).toBeNull();
+    expect(desktop.controlPersonalTodoReminderNative).toHaveBeenCalledTimes(1);
+    expect(desktop.controlPersonalTodoReminderNative).toHaveBeenNthCalledWith(1,q);
+    expect(desktop.readPersonalTodoReminderStatusNative).toHaveBeenCalledTimes(1);
+    expect(desktop.checkPersonalTodoReminderNative).not.toHaveBeenCalled();
+    expect(desktop.listPersonalTodosNative).not.toHaveBeenCalled();expect(onApplied).not.toHaveBeenCalled();
+    click("只读核对原提醒授权");await screen.findByText("当前状态 / 修订");
+    expect(btn(names[action])).toBeEnabled();expect(desktop.controlPersonalTodoReminderNative).toHaveBeenCalledTimes(1);
+    click(names[action]);click("取消本次提醒操作");
+    expect(desktop.controlPersonalTodoReminderNative).toHaveBeenCalledTimes(1);
+    chooseAndConfirm(action);await screen.findByText("本机控制已生效；没有执行检查。");
+    expect(desktop.controlPersonalTodoReminderNative).toHaveBeenCalledTimes(2);
+    expect(desktop.controlPersonalTodoReminderNative).toHaveBeenNthCalledWith(2,q);
+    expect(desktop.readPersonalTodoReminderStatusNative).toHaveBeenCalledTimes(2);
+    expect(desktop.checkPersonalTodoReminderNative).not.toHaveBeenCalled();expect(onApplied).not.toHaveBeenCalled();
+  });
+  it.each(["wrong mandate","wrong revision","wrong action","extra field","missing action","transport","unknown"] as const)("非精确 %s 保留原修订未知锁",async variant=>{
+    const q=busy("pause");
+    if(variant==="wrong mandate")returnBusy({...q,mandate_id:"mandate_"+other.slice(5)});
+    else if(variant==="wrong revision")returnBusy({...q,revision:q.revision+1});
+    else if(variant==="wrong action")returnBusy({...q,control_action:"revoke"});
+    else if(variant==="extra field")returnBusy({...q,state:undefined});
+    else if(variant==="missing action")returnBusy({mandate_id:q.mandate_id,revision:q.revision,status:q.status});
+    else if(variant==="transport")vi.mocked(desktop.controlPersonalTodoReminderNative).mockRejectedValueOnce(Error());
+    else returnBusy({mandate_id:mid,status:"unconfirmed"});
+    render(<NativeTodoPanel/>);await read();chooseAndConfirm("pause");
+    expect(await screen.findByRole("alert")).toHaveTextContent(/本次.*结果.*[核确]/);
+    expect(screen.queryByText(noWrite)).toBeNull();
+    expect(desktop.readPersonalTodoReminderStatusNative).toHaveBeenCalledTimes(1);
+    expect(desktop.controlPersonalTodoReminderNative).toHaveBeenCalledTimes(1);
+    click("只读核对原提醒授权");await screen.findByText("当前状态 / 修订");
+    expect(btn("暂停提醒授权")).toBeDisabled();expect(btn("撤回提醒授权")).toBeDisabled();expect(btn("本次手动检查逾期")).toBeDisabled();
+    expect(desktop.controlPersonalTodoReminderNative).toHaveBeenCalledTimes(1);expect(desktop.checkPersonalTodoReminderNative).not.toHaveBeenCalled();
+  });
+  it("检查绝不接收控制占用的未写入回执",async()=>{
+    vi.mocked(desktop.checkPersonalTodoReminderNative).mockResolvedValueOnce(busy("pause") as unknown as NativeTodoReminderView);
+    render(<NativeTodoPanel/>);await read();click("本次手动检查逾期");click("确认本次手动检查逾期（仅本机）");
+    expect(await screen.findByRole("alert")).toHaveTextContent("本次操作结果无法核对");
+    expect(screen.queryByText(noWrite)).toBeNull();expect(desktop.readPersonalTodoReminderStatusNative).toHaveBeenCalledTimes(1);
+    click("只读核对原提醒授权");await screen.findByText("当前状态 / 修订");
+    expect(btn("本次手动检查逾期")).toBeDisabled();expect(btn("撤回提醒授权")).toBeDisabled();
+    expect(desktop.controlPersonalTodoReminderNative).not.toHaveBeenCalled();expect(desktop.checkPersonalTodoReminderNative).toHaveBeenCalledTimes(1);
+  });
+  it("旧面板迟到占用回执不替新面板填写结果或发请求",async()=>{
+    let reply!:(r:Awaited<ReturnType<typeof desktop.controlPersonalTodoReminderNative>>)=>void;
+    vi.mocked(desktop.controlPersonalTodoReminderNative).mockImplementationOnce(()=>new Promise(resolve=>{reply=resolve;}));
+    const first=render(<NativeTodoPanel/>);await read();chooseAndConfirm("pause");first.unmount();
+    render(<NativeTodoPanel/>);await act(async()=>reply(busy("pause") as unknown as Awaited<ReturnType<typeof desktop.controlPersonalTodoReminderNative>>));
+    expect(screen.queryByText(noWrite)).toBeNull();expect(screen.getByLabelText("原逾期提醒授权编号")).toHaveValue("");
+    expect(desktop.readPersonalTodoReminderStatusNative).toHaveBeenCalledTimes(1);expect(desktop.controlPersonalTodoReminderNative).toHaveBeenCalledTimes(1);
+  });
+});

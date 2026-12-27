@@ -59,6 +59,7 @@ type NativeTodoReminderControlRequest struct {
 type NativeTodoReminderView struct {
 	MandateID           string     `json:"mandate_id"`
 	Status              string     `json:"status"`
+	ControlAction       string     `json:"control_action,omitempty"` // 仅明确控制在进入写入前确认锁竞争超时；不表示当前委托状态。
 	RecordID            string     `json:"record_id,omitempty"`
 	ReminderID          string     `json:"reminder_id,omitempty"`
 	Revision            uint64     `json:"revision,omitempty"`

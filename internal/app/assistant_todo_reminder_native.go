@@ -294,12 +294,27 @@ func (s Service) ControlNativeTodoReminder(ctx context.Context, state string, q 
 	return s.controlNativeTodoReminder(ctx, state, q, time.Now)
 }
 func (s Service) controlNativeTodoReminder(ctx context.Context, state string, q NativeTodoReminderControlRequest, clock func() time.Time) (NativeTodoReminderView, error) {
-	if !personal.ValidMandateID(q.MandateID) || q.Revision == 0 || clock == nil || (q.Action != "pause" && q.Action != "resume" && q.Action != "revoke") {
+	if ctx == nil || !personal.ValidMandateID(q.MandateID) || q.Revision == 0 || q.Revision >= nativeTodoReminderMaxRevision || clock == nil || (q.Action != "pause" && q.Action != "resume" && q.Action != "revoke") {
 		return NativeTodoReminderView{}, errNativeTodoReminder
 	}
-	attempted := false
-	c, e := withNativeTodoReminderMutation(ctx, state, q.MandateID, q.Revision, clock, func(m nativeTodoReminderCheckpoint, save func(nativeTodoReminderCheckpoint) error, verify func() error, _ *os.Root, _ string) error {
+	// Keep every clock sample across the original lock acquisition and
+	// publication monotonic. A regressed clock cannot regain eligibility.
+	var last time.Time
+	regressed := false
+	tracked := func() time.Time {
 		now := clock().UTC()
+		if now.IsZero() || !last.IsZero() && now.Before(last) {
+			regressed = true
+		}
+		if regressed {
+			return time.Time{}
+		}
+		last = now
+		return now
+	}
+	attempted := false
+	c, e := withNativeTodoReminderControlMutation(ctx, state, q.MandateID, q.Revision, q.Action, tracked, func(m nativeTodoReminderCheckpoint, save func(nativeTodoReminderCheckpoint) error, verify func() error, _ *os.Root, _ string) error {
+		now := tracked()
 		if !nativeTodoReminderControlOK(m, q.Action, now) || verify() != nil || ctx.Err() != nil {
 			return errNativeTodoReminder
 		}
@@ -320,9 +335,14 @@ func (s Service) controlNativeTodoReminder(ctx context.Context, state string, q 
 		if attempted {
 			return nativeTodoReminderUnknown(q.MandateID), nil
 		}
+		// Only the exact, known pre-mutation lock cap may release the
+		// caller's one-attempt ledger. Joined cleanup errors are unknown.
+		if e == errNativeTodoReminderControlBusy && ctx.Err() == nil && !regressed {
+			return NativeTodoReminderView{MandateID: q.MandateID, Revision: q.Revision, Status: "control_busy", ControlAction: q.Action}, nil
+		}
 		return NativeTodoReminderView{}, errNativeTodoReminder
 	}
-	return nativeTodoReminderView(c, clock().UTC()), nil
+	return nativeTodoReminderView(c, tracked()), nil
 }
 
 // CheckNativeTodoReminder 只有原待办到期后一次明确的本机检查；没有定时器、

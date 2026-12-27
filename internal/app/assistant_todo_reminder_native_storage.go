@@ -355,10 +355,112 @@ func nativeTodoReminderMutationAllowed(before, next nativeTodoReminderCheckpoint
 	return false
 }
 
+const nativeTodoReminderControlLockWait = 250 * time.Millisecond
+const nativeTodoReminderControlLockPoll = 10 * time.Millisecond
+
+// Only this exact unjoined sentinel proves the control callback was never
+// reached due to a short wait on the same still-eligible original lock.
+var errNativeTodoReminderControlBusy = errors.New("native todo reminder original control lock busy")
+
+// On Windows the existing lock helper can return errors.Join(ErrHeld,
+// closeErr). Retry only a sole held cause (including a sole wrapper),
+// never a combined cleanup or other failure.
+func nativeTodoReminderControlHeld(err error) bool {
+	if err == lock.ErrHeld {
+		return true
+	}
+	if many, ok := err.(interface{ Unwrap() []error }); ok {
+		causes := many.Unwrap()
+		return len(causes) == 1 && nativeTodoReminderControlHeld(causes[0])
+	}
+	if one, ok := err.(interface{ Unwrap() error }); ok {
+		return nativeTodoReminderControlHeld(one.Unwrap())
+	}
+	return false
+}
+
+// Retry acquisition only, not a mutation. The invoked verification is
+// pinned to the original snapshot and action; no new lock or preimage is
+// discovered. The monotonic retry window starts on actual ErrHeld, not on
+// an injectable wall clock. No new acquire is issued after its deadline.
+func acquireNativeTodoReminderControlLease(ctx context.Context, path string, info os.FileInfo, verify func() error) (*lock.Lock, error) {
+	if e := verify(); e != nil {
+		return nil, e
+	}
+	lease, e := lock.AcquireExistingPinned(path, info)
+	if !nativeTodoReminderControlHeld(e) {
+		return lease, e
+	}
+	deadline := time.Now().Add(nativeTodoReminderControlLockWait)
+	for {
+		if e = verify(); e != nil {
+			return nil, e
+		}
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		remaining := time.Until(deadline)
+		if remaining <= 0 {
+			return nil, errNativeTodoReminderControlBusy
+		}
+		timer := time.NewTimer(min(remaining, nativeTodoReminderControlLockPoll))
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return nil, ctx.Err()
+		case <-timer.C:
+			timer.Stop()
+		}
+		if e = verify(); e != nil {
+			return nil, e
+		}
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		if !time.Now().Before(deadline) {
+			return nil, errNativeTodoReminderControlBusy
+		}
+		lease, e = lock.AcquireExistingPinned(path, info)
+		if e == nil {
+			if time.Now().Before(deadline) {
+				return lease, nil
+			}
+			// Even if the kernel acquisition straddled the deadline, no
+			// callback may run once this bounded wait has elapsed.
+			if releaseErr := lease.Release(); releaseErr != nil {
+				return nil, releaseErr
+			}
+			if e = verify(); e != nil {
+				return nil, e
+			}
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			return nil, errNativeTodoReminderControlBusy
+		}
+		if !nativeTodoReminderControlHeld(e) {
+			return nil, e
+		}
+	}
+}
+
+func withNativeTodoReminderMutation(ctx context.Context, state, id string, revision uint64, clock func() time.Time, run func(nativeTodoReminderCheckpoint, func(nativeTodoReminderCheckpoint) error, func() error, *os.Root, string) error) (nativeTodoReminderCheckpoint, error) {
+	return withNativeTodoReminderMutationControlMode(ctx, state, id, revision, "", clock, run)
+}
+
+func withNativeTodoReminderControlMutation(ctx context.Context, state, id string, revision uint64, action string, clock func() time.Time, run func(nativeTodoReminderCheckpoint, func(nativeTodoReminderCheckpoint) error, func() error, *os.Root, string) error) (nativeTodoReminderCheckpoint, error) {
+	if ctx == nil || clock == nil || (action != "pause" && action != "resume" && action != "revoke") {
+		return nativeTodoReminderCheckpoint{}, ErrTaskConflict
+	}
+	return withNativeTodoReminderMutationControlMode(ctx, state, id, revision, action, trackedNativeTodoReminderBackgroundClock(clock), run)
+}
+
 // Run one precise authorized mutation under the original deterministic lock.
-// The callback may publish up to two checkpoints only for pending→created
-// within the very same invocation. A cold pending receipt cannot be replayed.
-func withNativeTodoReminderMutation(ctx context.Context, state, id string, revision uint64, clock func() time.Time, run func(nativeTodoReminderCheckpoint, func(nativeTodoReminderCheckpoint) error, func() error, *os.Root, string) error) (out nativeTodoReminderCheckpoint, err error) {
+// The old empty control mode may publish up to two checkpoints only for
+// pending→created in that very same invocation. The dedicated control mode
+// may wait briefly for the original lock and may publish only its precise
+// one action, never pending/created or a second write.
+func withNativeTodoReminderMutationControlMode(ctx context.Context, state, id string, revision uint64, controlAction string, clock func() time.Time, run func(nativeTodoReminderCheckpoint, func(nativeTodoReminderCheckpoint) error, func() error, *os.Root, string) error) (out nativeTodoReminderCheckpoint, err error) {
 	if !personal.ValidMandateID(id) || revision == 0 || revision > 1<<53-1 || clock == nil || run == nil {
 		return out, ErrTaskConflict
 	}
@@ -403,7 +505,47 @@ func withNativeTodoReminderMutation(ctx context.Context, state, id string, revis
 	if e != nil || !nativeTodoReminderOwnLock(lockInfo) {
 		return out, ErrStateCorrupt
 	}
-	lease, e := lock.AcquireExistingPinned(filepath.Join(path, lockName), lockInfo)
+	var lease *lock.Lock
+	if controlAction == "" {
+		lease, e = lock.AcquireExistingPinned(filepath.Join(path, lockName), lockInfo)
+	} else {
+		// During the wait retain the exact old record inode, complete raw
+		// bytes and original revision. Releasing another lock holder cannot
+		// authorize a different checkpoint, even one with equal contents.
+		eligibleOriginal := func() error {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			checkOriginal := func() error {
+				ni, ne := root.Lstat(name)
+				li, le := root.Lstat(lockName)
+				if ne != nil || le != nil || !os.SameFile(recordInfo, ni) || !nativeTodoReminderOwnLock(li) || !os.SameFile(lockInfo, li) || !current() {
+					return ErrStateCorrupt
+				}
+				c, got, re := readNativeTodoReminderPinned(root, canonical, seed.Agent, id, recordInfo)
+				last, la := root.Lstat(lockName)
+				if re != nil || la != nil || !nativeTodoReminderOwnLock(last) || !os.SameFile(lockInfo, last) || !reflect.DeepEqual(c, initial) ||
+					!bytes.Equal(got, raw) || !current() {
+					return ErrStateCorrupt
+				}
+				return nil
+			}
+			if !nativeTodoReminderControlOK(initial, controlAction, clock().UTC()) {
+				return ErrTaskConflict
+			}
+			if e := checkOriginal(); e != nil {
+				return e
+			}
+			if !nativeTodoReminderControlOK(initial, controlAction, clock().UTC()) {
+				return ErrTaskConflict
+			}
+			if e := checkOriginal(); e != nil {
+				return e
+			}
+			return ctx.Err()
+		}
+		lease, e = acquireNativeTodoReminderControlLease(ctx, filepath.Join(path, lockName), lockInfo, eligibleOriginal)
+	}
 	if e != nil {
 		return out, e
 	}
@@ -432,6 +574,29 @@ func withNativeTodoReminderMutation(ctx context.Context, state, id string, revis
 	if err = verify(); err != nil {
 		return out, err
 	}
+	if controlAction != "" && (!nativeTodoReminderControlOK(initial, controlAction, clock().UTC()) || ctx.Err() != nil) {
+		return out, ErrTaskConflict
+	}
+	allowed := func(before, next nativeTodoReminderCheckpoint, writes int, now time.Time) bool {
+		if !nativeTodoReminderMutationAllowed(before, next, writes, now) {
+			return false
+		}
+		if controlAction == "" {
+			return true
+		}
+		if writes != 0 || !nativeTodoReminderControlOK(before, controlAction, now) {
+			return false
+		}
+		switch controlAction {
+		case "pause":
+			return next.State == "paused"
+		case "resume":
+			return next.State == "armed"
+		case "revoke":
+			return next.State == "revoked"
+		}
+		return false
+	}
 	save := func(next nativeTodoReminderCheckpoint) (e error) {
 		defer func() {
 			if e != nil {
@@ -445,7 +610,7 @@ func withNativeTodoReminderMutation(ctx context.Context, state, id string, revis
 		if e != nil {
 			return e
 		}
-		if !nativeTodoReminderMutationAllowed(before, next, writes, clock().UTC()) {
+		if !allowed(before, next, writes, clock().UTC()) {
 			return ErrTaskConflict
 		}
 		// Only the existing receipt can be settled after a cancellation;
@@ -460,11 +625,21 @@ func withNativeTodoReminderMutation(ctx context.Context, state, id string, revis
 		if e = verify(); e != nil {
 			return e
 		}
-		if !nativeTodoReminderMutationAllowed(before, next, writes, clock().UTC()) {
+		if !allowed(before, next, writes, clock().UTC()) {
 			return ErrTaskConflict
 		}
 		if writes == 0 && ctx.Err() != nil {
 			return ctx.Err()
+		}
+		if controlAction != "" {
+			// Keep the final exact preimage check after the control-only
+			// action/clock sample as well as before it.
+			if e = verify(); e != nil {
+				return e
+			}
+			if e = ctx.Err(); e != nil {
+				return e
+			}
 		}
 		if e = writeAssistantData(root, name, raw); e != nil {
 			return e

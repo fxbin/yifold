@@ -143,6 +143,7 @@ import type {
   NativeTodoReminderPreview,
   NativeTodoReminderCheckRequest,
   NativeTodoReminderControlRequest,
+  NativeTodoReminderControlResult,
   NativeTodoReminderView,
   NativeTodoReminderAckRequest,
   NativeTodoReminderAckView,
@@ -435,7 +436,7 @@ interface DesktopBindings {
   ConfirmPersonalTodoReminderNative(request: NativeTodoReminderConfirmRequest): Promise<NativeTodoReminderView>;
   ReadPersonalTodoReminderStatusNative(id: string): Promise<NativeTodoReminderView>;
   CheckPersonalTodoReminderNative(request: NativeTodoReminderCheckRequest): Promise<NativeTodoReminderView>;
-  ControlPersonalTodoReminderNative(request: NativeTodoReminderControlRequest): Promise<NativeTodoReminderView>;
+  ControlPersonalTodoReminderNative(request: NativeTodoReminderControlRequest): Promise<NativeTodoReminderControlResult>;
   ListPersonalCalendarNative(): Promise<NativeCalendarList>;
   ReadPersonalCalendarStatusNative(id: string): Promise<NativeCalendarStatusView>;
   PreviewPersonalCalendarAddNative(request: NativeCalendarAddRequest): Promise<NativeCalendarAddPreview>;
@@ -2720,6 +2721,45 @@ function nativeBackgroundWaitHistory(value: unknown, mandateID: string): NativeT
   return { ...row, items: projected, gaps } as unknown as NativeTodoReminderBackgroundWaitHistory;
 }
 
+// 本机控制等待上限耗尽可返回确定未写入的窄回执；它不是通用状态。
+const reminderControlResultMethods = new Set(["ControlPersonalTodoReminderNative", "ReadPersonalTodoReminderStatusNative",
+  "CheckPersonalTodoReminderNative", "ConfirmPersonalTodoReminderNative", "PreviewPersonalTodoReminderNative",
+  "StartPersonalTodoReminderWaitNative", "ReadPersonalTodoReminderWaitStatusNative", "RequestPersonalTodoReminderWaitStopNative"]);
+
+function nativeReminderControlResult(method: string, args: unknown[], value: unknown): unknown {
+  const reject = (): never => { throw new BridgeUnavailableError(method, "本机提醒控制回执无法核对"); };
+  const guard = (v: unknown, canBusy: boolean): unknown => {
+    // 保留旧普通回执行为；新特定回执必须来自规范自有字段，不能通过原型或 getter 伪装。
+    if (typeof v !== "object" || v === null) return v;
+    const proto = Object.getPrototypeOf(v);
+    if (proto !== Object.prototype && proto !== null) return reject();
+    const status = Object.getOwnPropertyDescriptor(v, "status");
+    if (status && (!status.enumerable || !("value" in status))) return reject();
+    if (status?.value === "control_busy" || Object.prototype.hasOwnProperty.call(v, "control_action")) {
+      if (!canBusy) return reject();
+      const q = args[0] as NativeTodoReminderControlRequest;
+      const row = exactNativeHistoryObject(v, ["mandate_id", "revision", "status", "control_action"]);
+      if (!row || row.status !== "control_busy" || row.mandate_id !== q.mandate_id || row.revision !== q.revision
+          || row.control_action !== q.action) return reject();
+      return row;
+    }
+    return v;
+  };
+  const result = guard(value, method === "ControlPersonalTodoReminderNative");
+  // 旧已登记预览、前台等待的嵌套提醒View仍保持旧形状，但不得携带这个专属控制回执。
+  const nestedKey = method === "PreviewPersonalTodoReminderNative" ? "existing"
+    : method === "StartPersonalTodoReminderWaitNative" || method === "ReadPersonalTodoReminderWaitStatusNative"
+      || method === "RequestPersonalTodoReminderWaitStopNative" ? "result" : undefined;
+  if (nestedKey && typeof result === "object" && result !== null) {
+    const nested = Object.getOwnPropertyDescriptor(result, nestedKey);
+    if (nested) {
+      if (!nested.enumerable || !("value" in nested)) return reject();
+      guard(nested.value, false);
+    }
+  }
+  return result;
+}
+
 const impl: DesktopBindings = new Proxy({} as DesktopBindings, {
   get(_target, prop: string) {
     if (prop === "ListACPAgentsNative" || prop === "StartACPNative" || prop === "ReadACPNative" || prop === "StopACPNative") {
@@ -3102,7 +3142,8 @@ const impl: DesktopBindings = new Proxy({} as DesktopBindings, {
         return history ? nativeTodoReminderHistoryResult(prop, checked, result)
           : ack ? nativeTodoReminderAckResult(prop, checked, result)
             : calendar ? nativeCalendarResult(prop, checked, result)
-            : todoRecordMethods.has(prop) ? nativeTodoResult(prop, checked, result) : result;
+            : todoRecordMethods.has(prop) ? nativeTodoResult(prop, checked, result)
+              : reminderControlResultMethods.has(prop) ? nativeReminderControlResult(prop, checked, result) : result;
       };
     }
     const bindings = resolveBindings() as unknown as Record<string, unknown>;

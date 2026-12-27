@@ -364,18 +364,47 @@ func TestNativeTodoReminderBackgroundHistoryActualRevisions(t *testing.T) {
 		defer func() { must(lease.Release()) }()
 		raw, e := os.ReadFile(originalPath)
 		must(e)
+		// The separately explicit pre-due manual Check is still the old
+		// checked waiting observation. It does not obtain the control wait
+		// policy or create a reminder even while this test holds the lock.
+		manual, e := svc.CheckPersonalTodoReminderNative(ctx, app.NativeTodoReminderCheckRequest{
+			MandateID: target.MandateID, Revision: target.Revision, AllowLocalReminder: true,
+		})
+		if e != nil || manual.Status != "checked" || manual.State != "armed" || manual.Phase != "waiting" || manual.Revision != target.Revision {
+			t.Fatal("old manual check changed under actual contention", manual, e)
+		}
+		started := time.Now()
 		blocked, e := svc.ControlPersonalTodoReminderNative(ctx, app.NativeTodoReminderControlRequest{
 			MandateID: target.MandateID, Revision: target.Revision, Action: "pause",
 		})
-		if e == nil || !reflect.DeepEqual(blocked, app.NativeTodoReminderView{}) {
-			t.Fatal("known original lock contention must reject before any mutation", blocked, e)
+		elapsed := time.Since(started)
+		wantBusy := app.NativeTodoReminderView{MandateID: target.MandateID, Revision: target.Revision, Status: "control_busy", ControlAction: "pause"}
+		if e != nil || !reflect.DeepEqual(blocked, wantBusy) {
+			t.Fatal("known unchanged original lock cap must return exact typed control_busy before any mutation", blocked, e)
+		}
+		wire, e := json.Marshal(blocked)
+		must(e)
+		var fields map[string]json.RawMessage
+		must(json.Unmarshal(wire, &fields))
+		if len(fields) != 4 {
+			t.Fatal("typed busy widened", len(fields))
+		}
+		for _, name := range []string{"mandate_id", "revision", "control_action", "status"} {
+			if _, ok := fields[name]; !ok {
+				t.Fatal("missing exact busy field", name)
+			}
+		}
+		// The storage-clock tests check the exact 250ms monotonic retry
+		// budget/polls; the physical syscall/scheduling wall isn't real-time.
+		if elapsed < 225*time.Millisecond || elapsed > 2*time.Second {
+			t.Fatal("physical held-lock wait outside generous expected bounds", elapsed)
 		}
 		actual, e := os.ReadFile(originalPath)
 		must(e)
 		if !bytes.Equal(raw, actual) {
-			t.Fatal("lock-denied control changed original bytes")
+			t.Fatal("cap-busy control changed original bytes")
 		}
-		t.Log("actual original reservation lock held by test: public pause rejected, exact checkpoint unchanged")
+		t.Logf("actual original reservation lock remained held: exact control_busy after %s, checkpoint bytes unchanged, old manual check no-op", elapsed)
 	}()
 	// A separately explicit control is considered only after a successful
 	// cold read demonstrates the same unmodified original revision and
@@ -385,7 +414,64 @@ func TestNativeTodoReminderBackgroundHistoryActualRevisions(t *testing.T) {
 		current.Revision != target.Revision || current.RecordID != target.RecordID || current.ReminderID != target.ReminderID {
 		t.Fatal("cannot make new explicit control decision without original current authority", current, e)
 	}
-	target = nextRevision(current)
+	// Separately explicit new decision, after exact cold authority: hold
+	// the old pinned lock briefly *during this one Native invocation*.
+	// It must not immediately deny (old behavior), and must apply exactly
+	// once after release. There is no second call or automatic redispatch.
+	var paused app.NativeTodoReminderView
+	func() {
+		held, e := lock.AcquireExistingPinned(lockPath, lockInfo)
+		must(e)
+		heldOpen := true
+		defer func() {
+			if heldOpen {
+				must(held.Release())
+			}
+		}()
+		before, e := os.ReadFile(originalPath)
+		must(e)
+		type controlResult struct {
+			view    app.NativeTodoReminderView
+			err     error
+			elapsed time.Duration
+		}
+		started := make(chan time.Time, 1)
+		received := make(chan controlResult, 1)
+		request := app.NativeTodoReminderControlRequest{MandateID: current.MandateID, Revision: current.Revision, Action: "pause"}
+		go func() {
+			begin := time.Now()
+			started <- begin
+			v, e := svc.ControlPersonalTodoReminderNative(ctx, request)
+			received <- controlResult{view: v, err: e, elapsed: time.Since(begin)}
+		}()
+		<-started
+		timer := time.NewTimer(60 * time.Millisecond)
+		defer timer.Stop()
+		select {
+		case premature := <-received:
+			t.Fatal("one authorized control returned before short exact lock release", premature)
+		case <-timer.C:
+		}
+		still, e := os.ReadFile(originalPath)
+		must(e)
+		if !bytes.Equal(before, still) {
+			t.Fatal("short-held lock mutated before release")
+		}
+		must(held.Release())
+		heldOpen = false
+		select {
+		case done := <-received:
+			if done.err != nil || done.view.Status != "checked" || done.view.State != "paused" ||
+				done.view.MandateID != current.MandateID || done.view.RecordID != current.RecordID || done.view.ReminderID != current.ReminderID ||
+				done.view.Revision != current.Revision+1 || done.view.ControlAction != "" || done.elapsed < 55*time.Millisecond || done.elapsed > 2*time.Second {
+				t.Fatal("single exact control did not apply one revision after short lock release", done)
+			}
+			paused = done.view
+			t.Logf("one separate explicit native pause waited on short-held lock for %s, applied exactly revision %d -> %d without resend", done.elapsed, current.Revision, paused.Revision)
+		case <-time.After(2 * time.Second):
+			t.Fatal("single short-lock control did not settle after real release")
+		}
+	}()
 	b77Until(t, due.Add(-time.Second), func() bool { return cold(b.key).Status == "ended" })
 	if v := cold(b.key); v.Reason != "mandate_changed" || v.CheckAttempted == nil || *v.CheckAttempted {
 		t.Fatal("old revision should finish without a check", v)
@@ -394,6 +480,17 @@ func TestNativeTodoReminderBackgroundHistoryActualRevisions(t *testing.T) {
 	b77Until(t, time.Now().Add(3*time.Second), func() bool { _, e := os.Stat(exitPath); return e == nil })
 	if e := b77ReadJSON[b77ChildExit](t, exitPath); e.Code != 0 {
 		t.Fatal("old original child exit", e)
+	}
+	actualPaused, e := svc.ReadPersonalTodoReminderStatusNative(ctx, paused.MandateID)
+	if e != nil || !reflect.DeepEqual(actualPaused, paused) || actualPaused.Revision != current.Revision+1 {
+		t.Fatal("actual original child termination did not preserve exact one-control revision", actualPaused, e)
+	}
+	actualReminderRows(0)
+	// Another independently explicit control, now that the original child
+	// actually reached its terminal no-check receipt. No automatic resume.
+	target, e = svc.ControlPersonalTodoReminderNative(ctx, app.NativeTodoReminderControlRequest{MandateID: paused.MandateID, Revision: paused.Revision, Action: "resume"})
+	if e != nil || target.Status != "checked" || target.State != "armed" || target.Revision != paused.Revision+1 || target.RecordID != paused.RecordID || target.ReminderID != paused.ReminderID {
+		t.Fatal("independent explicit resume failed", target, e)
 	}
 
 	c := launch(target, false)
