@@ -331,6 +331,13 @@ func (s Service) CheckNativeTodoReminder(ctx context.Context, state string, q Na
 	return s.checkNativeTodoReminder(ctx, state, q, time.Now)
 }
 func (s Service) checkNativeTodoReminder(ctx context.Context, state string, q NativeTodoReminderCheckRequest, clock func() time.Time) (NativeTodoReminderView, error) {
+	return s.checkNativeTodoReminderGuarded(ctx, state, q, clock, nil)
+}
+
+// The optional private wait guard binds one live foreground grant and its
+// shorter absolute deadline to the original 29 lock and publication edges.
+// The ordinary explicit single check continues to use its unchanged nil path.
+func (s Service) checkNativeTodoReminderGuarded(ctx context.Context, state string, q NativeTodoReminderCheckRequest, clock func() time.Time, guard func(*os.Root, string) error) (NativeTodoReminderView, error) {
 	if !personal.ValidMandateID(q.MandateID) || q.Revision == 0 || !q.AllowLocalReminder || clock == nil {
 		return NativeTodoReminderView{}, errNativeTodoReminder
 	}
@@ -356,7 +363,24 @@ func (s Service) checkNativeTodoReminder(ctx context.Context, state string, q Na
 		default:
 			return errNativeTodoReminder
 		}
-		return applyNativeTodoReminder(ctx, state, m, root, canonical, clock, verify, func(next nativeTodoReminderCheckpoint) error {
+		checkedVerify := verify
+		if guard != nil {
+			checkedVerify = func() error {
+				if e := verify(); e != nil {
+					return e
+				}
+				if e := guard(root, canonical); e != nil {
+					return e
+				}
+				return verify()
+			}
+		}
+		return applyNativeTodoReminder(ctx, state, m, root, canonical, clock, checkedVerify, func(next nativeTodoReminderCheckpoint) error {
+			if guard != nil {
+				if e := checkedVerify(); e != nil {
+					return e
+				}
+			}
 			attempted = true
 			return save(next)
 		})

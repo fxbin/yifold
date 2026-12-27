@@ -89,6 +89,11 @@ import type {
   NativeTodoReminderCheckRequest,
   NativeTodoReminderControlRequest,
   NativeTodoReminderView,
+  NativeTodoReminderWaitRequest,
+  NativeTodoReminderWaitPreview,
+  NativeTodoReminderWaitStartRequest,
+  NativeTodoReminderWaitStopRequest,
+  NativeTodoReminderWaitView,
   NativeSignalWatchRequest,
   NativeSignalWatchStartRequest,
   NativeSignalWatchStopRequest,
@@ -330,6 +335,10 @@ interface DesktopBindings {
   ConfirmPersonalChatNative(request: NativePersonalChatConfirmRequest): Promise<NativePersonalChatView>;
   ReadPersonalChatStatusNative(id: string): Promise<NativePersonalChatView>;
   RequestPersonalChatStopNative(request: NativePersonalChatStopRequest): Promise<NativePersonalChatView>;
+  PreviewPersonalTodoReminderWaitNative(request: NativeTodoReminderWaitRequest): Promise<NativeTodoReminderWaitPreview>;
+  StartPersonalTodoReminderWaitNative(request: NativeTodoReminderWaitStartRequest): Promise<NativeTodoReminderWaitView>;
+  ReadPersonalTodoReminderWaitStatusNative(id: string): Promise<NativeTodoReminderWaitView>;
+  RequestPersonalTodoReminderWaitStopNative(request: NativeTodoReminderWaitStopRequest): Promise<NativeTodoReminderWaitView>;
   PreviewPersonalTodoReminderNative(request: NativeTodoReminderRequest): Promise<NativeTodoReminderPreview>;
   ConfirmPersonalTodoReminderNative(request: NativeTodoReminderConfirmRequest): Promise<NativeTodoReminderView>;
   ReadPersonalTodoReminderStatusNative(id: string): Promise<NativeTodoReminderView>;
@@ -763,6 +772,10 @@ const nativeSignalReviewMethods = new Set([
   "ConfirmPersonalChatNative",
   "ReadPersonalChatStatusNative",
   "RequestPersonalChatStopNative",
+  "PreviewPersonalTodoReminderWaitNative",
+  "StartPersonalTodoReminderWaitNative",
+  "ReadPersonalTodoReminderWaitStatusNative",
+  "RequestPersonalTodoReminderWaitStopNative",
   "PreviewPersonalTodoReminderNative",
   "ConfirmPersonalTodoReminderNative",
   "ReadPersonalTodoReminderStatusNative",
@@ -824,7 +837,11 @@ const watchFields = new Set(["mandate_id", "revision", "duration_minutes", "max_
 const todoAddFields = new Set(["base_digest", "text", "due_at"]);
 const todoCompleteFields = new Set(["base_digest", "record_id"]);
 const reminderFields = new Set(["base_digest", "record_id", "duration_hours"]);
+const reminderWaitFields = new Set(["mandate_id", "revision", "duration_minutes"]);
 const todoFields = new Map<string, Set<string>>([
+  ["PreviewPersonalTodoReminderWaitNative", reminderWaitFields],
+  ["StartPersonalTodoReminderWaitNative", new Set([...reminderWaitFields, "wait_id", "created_at", "until", "valid_until", "review_digest", "allow_local_reminder"])],
+  ["RequestPersonalTodoReminderWaitStopNative", new Set(["wait_id", "review_digest"])],
   ["PreviewPersonalTodoReminderNative", reminderFields],
   ["ConfirmPersonalTodoReminderNative", new Set([...reminderFields, "mandate_id", "reminder_id", "record_digest", "review_digest", "created_at", "due_at", "until", "valid_until", "allow_local_reminder"])],
   ["CheckPersonalTodoReminderNative", new Set(["mandate_id", "revision", "allow_local_reminder"])],
@@ -869,6 +886,7 @@ const captureTrackFields = new Map<string, Set<string>>([
 const nativeProbeID = /^probe_[0-9a-f]{32}$/u;
 const nativePersonalChatID = /^chat_[0-9]{1,20}_[A-Za-z0-9_-]{22}$/u;
 const nativePersonalChatRunID = /^run_[0-9]{1,20}_[A-Za-z0-9_-]{22}$/u;
+const nativeTodoReminderWaitID = /^wait_[0-9]{1,20}_[A-Za-z0-9_-]{22}$/u;
 const nativeSignalWatchID = /^watch_[0-9a-f]{64}$/u;
 const nativeMandateID = /^mandate_[0-9]{1,20}_[A-Za-z0-9_-]{22}$/u;
 const nativeTrialName = /^[A-Za-z0-9_-]{1,48}$/u;
@@ -979,6 +997,19 @@ function nativeUTCBefore(a: string, b: string): boolean {
   if (secA !== secB) return secA < secB;
   return a.slice(19, -1).replace(".", "").padEnd(9, "0") < b.slice(19, -1).replace(".", "").padEnd(9, "0");
 }
+// UTC时间均已先做规范校验，毫秒差等于上限时仍须比较完整纳秒余量。
+function nativeUTCAtMostDuration(created: string, until: string, limitMs: number): boolean {
+  const elapsed = Date.parse(until) - Date.parse(created);
+  if (elapsed !== limitMs) return elapsed < limitMs;
+  const fraction = (value: string) => value.slice(19, -1).replace(".", "").padEnd(9, "0");
+  return fraction(until) <= fraction(created);
+}
+function validNativeTodoReminderWaitWindow(created: unknown, until: unknown, validUntil: unknown, minutes: number): boolean {
+  if (!validNativeChatMemoryTime(created) || !validNativeChatMemoryTime(until) || !validNativeChatMemoryTime(validUntil)
+      || !nativeUTCBefore(created, until) || !nativeUTCAtMostDuration(created, until, minutes * 60000)) return false;
+  // 原委托期限可能提前裁剪，审核有效期取等待窗口与5分钟的较早者。
+  return nativeUTCAtMostDuration(created, until, 300000) ? validUntil === until : validNativeChatMemoryWindow(created, validUntil);
+}
 function validNativeTodoReminderWindow(created: unknown, due: unknown, until: unknown, validUntil: unknown, hours: number): boolean {
   return validNativeChatMemoryTime(created) && validNativeChatMemoryTime(due) && validNativeChatMemoryTime(until)
     && validNativeChatMemoryWindow(created, validUntil)
@@ -1019,6 +1050,10 @@ function nativePrivateArgs(method: string, args: unknown[]): unknown[] {
   }
   if (method === "ListPersonalTodosNative") {
     if (args.length !== 0) reject();
+    return args;
+  }
+  if (method === "ReadPersonalTodoReminderWaitStatusNative") {
+    if (args.length !== 1 || !matchesNativePattern(args[0], nativeTodoReminderWaitID)) reject();
     return args;
   }
   if (method === "ReadPersonalTodoReminderStatusNative") {
@@ -1139,6 +1174,19 @@ function nativePrivateArgs(method: string, args: unknown[]): unknown[] {
         || !matchesNativePattern(request.run_id, nativePersonalChatRunID) || !validNativeReviewTime(request.created_at)
         || !validNativeReviewTime(request.valid_until) || !validNativeReportDigest(request.review_digest)
         || request.allow_model_send !== true)) return reject();
+    return [request];
+  }
+  if (todo && ["PreviewPersonalTodoReminderWaitNative", "StartPersonalTodoReminderWaitNative", "RequestPersonalTodoReminderWaitStopNative"].includes(method)) {
+    if ([...todo].some(key => !Object.prototype.hasOwnProperty.call(request, key))) return reject();
+    if (method === "RequestPersonalTodoReminderWaitStopNative") {
+      if (!matchesNativePattern(request.wait_id, nativeTodoReminderWaitID) || !validNativeReportDigest(request.review_digest)) return reject();
+      return [request];
+    }
+    if (!matchesNativePattern(request.mandate_id, nativeMandateID) || !positiveNativeRevision(request.revision)
+        || !inNativeRange(request.duration_minutes, 1, 1440)) return reject();
+    if (method === "StartPersonalTodoReminderWaitNative" && (!matchesNativePattern(request.wait_id, nativeTodoReminderWaitID)
+        || !validNativeReportDigest(request.review_digest) || !validNativeTodoReminderWaitWindow(request.created_at, request.until, request.valid_until, Number(request.duration_minutes))
+        || request.allow_local_reminder !== true)) return reject();
     return [request];
   }
   if (todo && ["CheckPersonalTodoReminderNative", "ControlPersonalTodoReminderNative", "PreviewPersonalTodoReminderNative", "ConfirmPersonalTodoReminderNative"].includes(method)) {

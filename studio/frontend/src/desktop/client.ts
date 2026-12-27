@@ -88,6 +88,11 @@ import type {
   NativeTodoReminderCheckRequest,
   NativeTodoReminderControlRequest,
   NativeTodoReminderView,
+  NativeTodoReminderWaitRequest,
+  NativeTodoReminderWaitPreview,
+  NativeTodoReminderWaitStartRequest,
+  NativeTodoReminderWaitStopRequest,
+  NativeTodoReminderWaitView,
   NativeSignalWatchRequest,
   NativeSignalWatchStartRequest,
   NativeSignalWatchStopRequest,
@@ -444,6 +449,15 @@ export const desktop = {
     nativePersonalChatCall(() => DesktopAPI.ReadPersonalChatStatusNative(...args)),
   requestPersonalChatStopNative: (...args: [NativePersonalChatStopRequest]): Promise<NativePersonalChatView> =>
     nativePersonalChatCall(() => DesktopAPI.RequestPersonalChatStopNative(...args)),
+  nativePersonalTodoReminderWaitAvailable: (): boolean => nativeBindingsAvailable("PreviewPersonalTodoReminderWaitNative", "StartPersonalTodoReminderWaitNative", "ReadPersonalTodoReminderWaitStatusNative", "RequestPersonalTodoReminderWaitStopNative", "ReadPersonalTodoReminderStatusNative"),
+  previewPersonalTodoReminderWaitNative: (...args: [NativeTodoReminderWaitRequest]): Promise<NativeTodoReminderWaitPreview> =>
+    nativePersonalRecordsCall(() => DesktopAPI.PreviewPersonalTodoReminderWaitNative(...args)),
+  startPersonalTodoReminderWaitNative: (...args: [NativeTodoReminderWaitStartRequest]): Promise<NativeTodoReminderWaitView> =>
+    nativePersonalRecordsCall(() => DesktopAPI.StartPersonalTodoReminderWaitNative(...args)),
+  readPersonalTodoReminderWaitStatusNative: (...args: [string]): Promise<NativeTodoReminderWaitView> =>
+    nativePersonalRecordsCall(() => DesktopAPI.ReadPersonalTodoReminderWaitStatusNative(...args)),
+  requestPersonalTodoReminderWaitStopNative: (...args: [NativeTodoReminderWaitStopRequest]): Promise<NativeTodoReminderWaitView> =>
+    nativePersonalRecordsCall(() => DesktopAPI.RequestPersonalTodoReminderWaitStopNative(...args)),
   nativePersonalTodoReminderAvailable: (): boolean => nativeBindingsAvailable("PreviewPersonalTodoReminderNative", "ConfirmPersonalTodoReminderNative", "ReadPersonalTodoReminderStatusNative", "CheckPersonalTodoReminderNative", "ControlPersonalTodoReminderNative", "ListPersonalTodosNative", "ReadPersonalTodoStatusNative"),
   previewPersonalTodoReminderNative: (...args: [NativeTodoReminderRequest]): Promise<NativeTodoReminderPreview> =>
     nativePersonalRecordsCall(() => DesktopAPI.PreviewPersonalTodoReminderNative(...args)),

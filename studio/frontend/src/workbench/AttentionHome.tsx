@@ -60,6 +60,8 @@ type Props = {
   personalChatActive?:boolean;
   firstChatActive?:boolean;
   continuationChatActive?:boolean;
+  todoReminderWaitActive?:boolean;
+  onTodoReminderWaitActiveChange?:(active:boolean)=>void;
   onPersonalChatActiveChange?:(active:boolean)=>void;
   onPersonalChatContinuationActiveChange?:(active:boolean)=>void;
   runs: RunHistoryView[];
@@ -179,8 +181,8 @@ export default function AttentionHome(props: Props) {
   const [checkingReceipt,setCheckingReceipt]=useState("");
   const checkingRef=useRef("");
   const hasInFlight=()=>Array.from(attempts.values()).some(a=>a.pending);
-  const isLocked=()=>!!savingRef.current||hasInFlight()||props.personalChatActive===true;
-  const savingReview=personalSaving||hasInFlight()||props.personalChatActive===true;
+  const isLocked=()=>!!savingRef.current||hasInFlight()||(props.personalChatActive===true||props.todoReminderWaitActive===true);
+  const savingReview=personalSaving||hasInFlight()||props.personalChatActive===true||props.todoReminderWaitActive===true;
   const changedAttempts=()=>{if(mounted.current)setAttemptRevision(n=>n+1);props.onDiscoveryAttemptsChanged?.();};
   useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
   const setPersonalSaving = (owner:symbol,value: boolean) => {
@@ -294,13 +296,15 @@ export default function AttentionHome(props: Props) {
         {incomplete && <p role="alert">工作区记录未能全部更新。请在操作前核对原始状态。</p>}
         <div className="ah-grid">
           <div>
-            {props.personalChatActive && <p role="status">原个人对话调用仍在核对；若在保存本机自述，请等待回执；若为模型运行，可请求停止或按原对话编号核对。原操作完成前不能切换页面或工作区。</p>}
-            {(nativePersonalChat || props.firstChatActive) && <fieldset disabled={props.continuationChatActive===true && !props.firstChatActive} style={{display:"contents"}}>
+            {props.todoReminderWaitActive && <p role="status">原待办前台等候仍在运行或核对；请在原提醒授权区请求停止或只读核对原等候编号。终态前不能切换页面或工作区。</p>}
+            {props.personalChatActive && !props.todoReminderWaitActive && <p role="status">原个人对话调用仍在核对；若在保存本机自述，请等待回执；若为模型运行，可请求停止或按原对话编号核对。原操作完成前不能切换页面或工作区。</p>}
+            {(nativePersonalChat || props.firstChatActive) && <fieldset disabled={props.todoReminderWaitActive===true || props.continuationChatActive===true && !props.firstChatActive} style={{display:"contents"}}>
               <NativePersonalChatPanel onActiveChange={props.onPersonalChatActiveChange??(()=>{})}/>
             </fieldset>}
-            {(nativePersonalChatContinuation || props.continuationChatActive) && <fieldset disabled={props.firstChatActive===true && !props.continuationChatActive} style={{display:"contents"}}>
+            {(nativePersonalChatContinuation || props.continuationChatActive) && <fieldset disabled={props.todoReminderWaitActive===true || props.firstChatActive===true && !props.continuationChatActive} style={{display:"contents"}}>
               <NativePersonalChatContinuePanel onActiveChange={props.onPersonalChatContinuationActiveChange??(()=>{})} memoryAttempts={props.personalChatMemoryAttempts}/>
             </fieldset>}
+            <fieldset disabled={props.todoReminderWaitActive===true} style={{display:"contents"}}>
             <Section title="等你决定" rows={decisions} empty={!props.workspace ? "选择项目后可在这里查看审批。" : incomplete ? "审批状态待核对。" : "当前工作区暂无待审批事项。"} />
             <Section key={`issues-${version}`} title="需要核对" tone="alert" rows={primary} secondary={secondary}
               empty={error || incomplete ? "部分记录不可用。" : busy ? "正在核对…" : secondary.length ? "当前没有优先核对项，仍有已记录选择可展开核对。" : "已读取的记录中没有待处理异常。"} />
@@ -345,11 +349,14 @@ export default function AttentionHome(props: Props) {
                   setReviewNotice("已核对原实验复盘状态；用户自述不代表独立验收，未自动执行任务。");
                 }
               }} />}
+            </fieldset>
           </div>
           <div>
             {view && <Section title="今天的安排" rows={view.agenda} empty="本机暂无已录入的今日事项。" />}
-            {nativePersonalTodos && <NativeTodoPanel />}
-            {nativeWatchHistory && <SignalWatchHistoryPanel />}
+            {(nativePersonalTodos||props.todoReminderWaitActive) && <fieldset disabled={!props.todoReminderWaitActive&&(props.personalChatActive===true||personalSaving||hasInFlight())} style={{display:"contents"}}>
+              <NativeTodoPanel onTodoReminderWaitActiveChange={props.onTodoReminderWaitActiveChange}/>
+            </fieldset>}
+            {nativeWatchHistory && <fieldset disabled={props.todoReminderWaitActive===true} style={{display:"contents"}}><SignalWatchHistoryPanel /></fieldset>}
             {view && <>
               <Section title="长期委托" rows={view.mandates}
                 empty={view.issues.some(row => row.id.startsWith("mandate_")) ? "当前委托均在「需要核对」中显示。" : "尚无委托。创建后可在这里查看检查次数和下次时间。"} />

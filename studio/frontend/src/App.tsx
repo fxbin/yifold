@@ -1068,10 +1068,10 @@ export default function App() {
   const watchActiveRef=useRef(false);
   const [watchActive,setWatchActive]=useState(false);
   const chatActiveRef=useRef(false);
-  const chatOwnersRef=useRef(new Set<"first"|"continue">());
-  const [chatOwners,setChatOwners]=useState<ReadonlySet<"first"|"continue">>(()=>new Set());
+  const chatOwnersRef=useRef(new Set<"first"|"continue"|"todoWait">());
+  const [chatOwners,setChatOwners]=useState<ReadonlySet<"first"|"continue"|"todoWait">>(()=>new Set());
   const chatActive=chatOwners.size>0;
-  const changeChatOwner=useCallback((owner:"first"|"continue",active:boolean)=>{
+  const changeChatOwner=useCallback((owner:"first"|"continue"|"todoWait",active:boolean)=>{
     if(active)chatOwnersRef.current.add(owner);
     else chatOwnersRef.current.delete(owner);
     chatActiveRef.current=chatOwnersRef.current.size>0;
@@ -1079,7 +1079,8 @@ export default function App() {
   },[]);
   const onChatActiveChange=useCallback((active:boolean)=>changeChatOwner("first",active),[changeChatOwner]);
   const onChatContinuationActiveChange=useCallback((active:boolean)=>changeChatOwner("continue",active),[changeChatOwner]);
-  // 前台值守与个人对话独立持有防导航状态；页面切换、快捷键及迟到回调都不能隐藏原调用。
+  const onTodoReminderWaitActiveChange=useCallback((active:boolean)=>changeChatOwner("todoWait",active),[changeChatOwner]);
+  // 前台值守、个人对话与待办等候独立持有防导航状态；页面切换、快捷键及迟到回调都不能隐藏原调用。
   const setPage=useCallback((next:SetStateAction<Page>)=>{
     if (!watchActiveRef.current && !chatActiveRef.current) setPageState(next);
   },[]);
@@ -5162,7 +5163,8 @@ export default function App() {
             ))}
           {page === "attention" && (currentBridgeMode === "wails" || chatActive) && (
             <AttentionHome key={workspace} workspace={workspace}
-              personalChatActive={chatActive} firstChatActive={chatOwners.has("first")} continuationChatActive={chatOwners.has("continue")}
+              personalChatActive={chatOwners.has("first")||chatOwners.has("continue")} firstChatActive={chatOwners.has("first")} continuationChatActive={chatOwners.has("continue")}
+              todoReminderWaitActive={chatOwners.has("todoWait")} onTodoReminderWaitActiveChange={onTodoReminderWaitActiveChange}
               onPersonalChatActiveChange={onChatActiveChange} onPersonalChatContinuationActiveChange={onChatContinuationActiveChange}
               discoveryAttempts={discoveryAttempts.current} onDiscoveryAttemptsChanged={onDiscoveryAttemptsChanged}
               personalChatMemoryAttempts={personalChatMemoryAttempts.current}

@@ -2,10 +2,11 @@ import {useEffect,useRef,useState} from "react";
 import {desktop} from "../desktop/client";
 import type {NativeTodoItem,NativeTodoReminderRequest,NativeTodoReminderPreview,NativeTodoReminderView} from "../desktop/types";
 import {digest,itemID,mandateID,line,usePanelOperation} from "./nativeCaptureFields";
+import NativeTodoReminderWaitPanel from "./NativeTodoReminderWaitPanel";
 
 type Selection={base_digest:string;record:NativeTodoItem};
 type Action="check"|"pause"|"resume"|"revoke";
-type Props={selection?:Selection;disabled?:boolean;onBusyChange:(busy:boolean)=>void};
+type Props={selection?:Selection;disabled?:boolean;onBusyChange:(busy:boolean)=>void;onWaitActiveChange?:(active:boolean)=>void};
 const actions:Record<Action,string>={check:"本次手动检查逾期",pause:"暂停提醒授权",resume:"恢复提醒授权",revoke:"撤回提醒授权"};
 const states={armed:"已登记",paused:"已暂停",revoked:"已撤回",pending:"结果待核对",created:"曾创建本机提醒",invalidated:"原待办失效"};
 const phases={waiting:"尚未逾期",due:"已逾期",expired:"授权期限已到",clock_regressed:"本机时钟异常",paused:"暂停",revoked:"撤回",pending:"结果未知",created:"历史已创建",invalidated:"原待办失效"};
@@ -84,10 +85,22 @@ function Snapshot({v}:{v:NativeTodoReminderView}){
     {v.reminder_created_at&&<><dt>{v.state==="pending"?"预先记录的拟创建时间（未确认）":"历史提醒创建时间"}</dt><dd>{v.reminder_created_at}</dd></>}{v.reminder_observation&&<><dt>原提醒观察</dt><dd>{observations[v.reminder_observation]}</dd></>}</>}
   </dl>;
 }
-export default function NativeTodoReminderPanel({selection,disabled=false,onBusyChange}:Props){
+export default function NativeTodoReminderPanel({selection,disabled=false,onBusyChange,onWaitActiveChange}:Props){
   const op=usePanelOperation(),attempts=useRef(new Map<string,string>()),actionAttempts=useRef(new Set<string>());
   const [hours,setHours]=useState("24"),[plan,setPlan]=useState<NativeTodoReminderPreview>(),[consent,setConsent]=useState(false),[id,setID]=useState(""),[reminder,setReminder]=useState(""),[snapshot,setSnapshot]=useState<NativeTodoReminderView>(),[receipt,setReceipt]=useState<NativeTodoReminderView>(),[action,setAction]=useState<Action>(),[message,setMessage]=useState(""),[error,setError]=useState(""),[clock,setClock]=useState(0);
-  const locked=disabled||op.busy;
+  const waitOwner=useRef(false),waitBusyRef=useRef(false);
+  const [waitActive,setWaitActive]=useState(false),[waitBusy,setWaitBusy]=useState(false);
+  const waitAvailable=desktop.nativePersonalTodoReminderWaitAvailable?.()===true;
+  const locked=disabled||op.busy||waitActive||waitBusy;
+  function changeWaitActive(active:boolean){waitOwner.current=active;setWaitActive(active);onWaitActiveChange?.(active);onBusyChange(active||waitBusyRef.current);}
+  function changeWaitBusy(busy:boolean){waitBusyRef.current=busy;setWaitBusy(busy);onBusyChange(waitOwner.current||busy);}
+  function waitAttempt(mandate:string,revision:number){
+    actionAttempts.current.add(mandate+":"+revision);
+    setSnapshot(v=>v?.mandate_id===mandate&&v.revision===revision?undefined:v);
+    setAction(undefined);setPlan(undefined);setConsent(false);
+  }
+  function waitNoAttempt(mandate:string,revision:number){actionAttempts.current.delete(mandate+":"+revision);}
+
   const scope=selection?selection.base_digest+":"+selection.record.id:"";
   useEffect(()=>{setPlan(undefined);setConsent(false);if(selection){
     const due=Date.parse(selection.record.due_at??"");
@@ -98,7 +111,7 @@ export default function NativeTodoReminderPanel({selection,disabled=false,onBusy
   const expiry=Math.min(Date.parse(plan?.valid_until??""),Date.parse(plan?.until??""));
   const stateExpiry=Date.parse(snapshot?.until??"");
   useEffect(()=>{const next=[expiry,stateExpiry].filter(t=>t>Date.now()).sort((a,b)=>a-b)[0];if(next!==undefined){const t=setTimeout(()=>setClock(c=>c+1),Math.min(2147483647,Math.max(1,next-Date.now()+1)));return()=>clearTimeout(t);}},[expiry,stateExpiry,clock]);
-  function start(){if(disabled)return;const t=op.start();if(t!==undefined)onBusyChange(true);return t;}
+  function start(){if(disabled||waitOwner.current||waitBusyRef.current)return;const t=op.start();if(t!==undefined)onBusyChange(true);return t;}
   function finish(t:number){if(op.current(t)){onBusyChange(false);op.finish(t);}}
   function request():NativeTodoReminderRequest|undefined{
     if(!selection||!eligible(selection)||!/^\d{1,4}$/.test(hours)||!num(Number(hours),1,2160)||now()+BigInt(hours)*HOUR<=instant(selection.record.due_at)!||attempts.current.has(expectedID(selection.record.id)))return;
@@ -147,7 +160,7 @@ export default function NativeTodoReminderPanel({selection,disabled=false,onBusy
   }
   const shown=receipt??snapshot;
   return <section className="ah-signal-evidence" aria-label="待办逾期本机提醒" style={{overflowWrap:"anywhere",minWidth:0}}>
-    <h4>待办逾期本机提醒</h4><p>本批仅手动检查，未开启后台。有限授权仅允许在原待办逾期且仍未完成时创建一条本机提醒，不发送外部通知，也不执行工作任务。</p>
+    <h4>待办逾期本机提醒</h4><p>{waitAvailable?"仅明确手动检查或限时前台等候，未开启后台。":"本批仅手动检查，未开启后台。"}有限授权仅允许在原待办逾期且仍未完成时创建一条本机提醒，不发送外部通知，也不执行工作任务。</p>
     {selection&&<><p>已选择原待办：{selection.record.text}<br/>{selection.record.id}<br/>原截止：{selection.record.due_at}</p>
       <label className="ah-signal-field">有限授权时长（小时）<input value={hours} disabled={locked} inputMode="numeric" onChange={e=>{setHours(e.target.value);clearReview();}}/></label>
       <p>授权时长 1–2160 小时，从预览登记时间计算，必须覆盖原截止之后。期限不会自动延长。</p>
@@ -170,5 +183,6 @@ export default function NativeTodoReminderPanel({selection,disabled=false,onBusy
     {snapshot&&action&&<div className="ah-signal-confirm"><h4>请确认：{actions[action]}</h4><p>原授权 {snapshot.mandate_id} · 原修订 {snapshot.revision}。{action==="check"?"只在当前逾期且原待办未完成时创建至多一条本机提醒，不重试。":"仅改变本机授权状态，不触发检查、创建提醒或改变原期限。"}</p>
       <button type="button" disabled={locked||!allowed(snapshot,action)} onClick={()=>void confirmAction()}>确认{actions[action]}（仅本机）</button><button type="button" disabled={locked} onClick={()=>setAction(undefined)}>取消本次提醒操作</button></div>}
     {receipt&&<p>后续操作须手动核对原编号与最新修订。</p>}
+    {(waitAvailable||waitActive||waitBusy)&&<NativeTodoReminderWaitPanel snapshot={snapshot&&!actionAttempts.current.has(snapshot.mandate_id+":"+snapshot.revision)?snapshot:undefined} disabled={disabled||op.busy} onActiveChange={changeWaitActive} onBusyChange={changeWaitBusy} onAttempt={waitAttempt} onNoAttempt={waitNoAttempt} parseTime={instant} validReminder={viewOK}/>}
   </section>;
 }

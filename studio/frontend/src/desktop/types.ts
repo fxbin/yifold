@@ -888,6 +888,52 @@ export interface NativeTodoReminderView {
   reminder_observation?: "found" | "not_found" | "unconfirmed";
 }
 
+export interface NativeTodoReminderWaitRequest {
+  mandate_id: string;
+  revision: number;
+  duration_minutes: number;
+}
+export interface NativeTodoReminderWaitPreview extends NativeTodoReminderWaitRequest {
+  status: "reviewable";
+  wait_id: string;
+  record_id: string;
+  reminder_id: string;
+  review_digest: string;
+  due_at: string;
+  mandate_until: string;
+  created_at: string;
+  until: string;
+  valid_until: string;
+}
+export interface NativeTodoReminderWaitStartRequest extends NativeTodoReminderWaitRequest {
+  wait_id: string;
+  created_at: string;
+  until: string;
+  valid_until: string;
+  review_digest: string;
+  allow_local_reminder: true;
+}
+export interface NativeTodoReminderWaitStopRequest {
+  wait_id: string;
+  review_digest: string;
+}
+export interface NativeTodoReminderWaitView {
+  wait_id: string;
+  status: "running" | "stopping" | "ended" | "unconfirmed" | "not_found";
+  mandate_id?: string;
+  revision?: number;
+  record_id?: string;
+  reminder_id?: string;
+  review_digest?: string;
+  due_at?: string;
+  started_at?: string;
+  until?: string;
+  ended_at?: string;
+  reason?: "created" | "invalidated" | "stopped" | "elapsed" | "mandate_changed" | "todo_changed" | "clock_regressed";
+  check_attempted?: boolean;
+  result?: NativeTodoReminderView;
+}
+
 export interface NativeSignalWatchRequest {
   mandate_id: string;
   revision: number;
