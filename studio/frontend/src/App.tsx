@@ -14,6 +14,7 @@ import {
   useRef,
   useState,
   type ReactNode,
+  type SetStateAction,
 } from "react";
 import ReactMarkdown, { type ExtraProps, type Options as MarkdownOptions } from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -28,6 +29,13 @@ import CapabilitySettings, {
 } from "./workbench/CapabilitySettings";
 import CommandPalette from "./workbench/CommandPalette";
 import ProviderSettings from "./workbench/ProviderSettings";
+import AssistantAdmissionProbePanel from "./workbench/AssistantAdmissionProbePanel";
+import AssistantAdmissionDecisionPanel from "./workbench/AssistantAdmissionDecisionPanel";
+import PersonalMemoryPanel from "./workbench/PersonalMemoryPanel";
+import PublicSourceCapturePanel from "./workbench/PublicSourceCapturePanel";
+import SignalMandateCreatePanel from "./workbench/SignalMandateCreatePanel";
+import NativeSignalControlPanel from "./workbench/NativeSignalControlPanel";
+import NativeSignalWatchPanel from "./workbench/NativeSignalWatchPanel";
 import UsageView from "./workbench/UsageView";
 import OpenLocationIcon from "./workbench/OpenLocationIcon";
 import SessionRow from "./workbench/SessionRow";
@@ -43,7 +51,7 @@ import SidecarWorkbench, {
 } from "./workbench/SidecarWorkbench";
 import WorkflowsView from "./workbench/WorkflowsView";
 import { createSideQuestionDrafts } from "./workbench/sideQuestionDrafts";
-import AttentionHome from "./workbench/AttentionHome";
+import AttentionHome, {type DiscoveryAttemptLedger} from "./workbench/AttentionHome";
 import TaskCenter from "./workbench/TaskCenter";
 import ScheduleCatalog from "./workbench/ScheduleCatalog";
 import WorkflowBuilderReview from "./workbench/WorkflowBuilderReview";
@@ -134,6 +142,7 @@ type SettingsCategory =
   | "general"
   | "appearance"
   | "models"
+  | "personal"
   | "shortcuts"
   | CapabilitySection
   | "usage"
@@ -203,6 +212,14 @@ const SETTINGS_NAV_ITEMS: readonly SettingsNavItem[] = [
     subtitle: "配置模型预设、环境变量密钥引用与两阶段工具往返准入验证。",
     icon: "◈",
     keywords: "provider 模型 供应商 api key deepseek openai anthropic claude gemini ollama 探测 准入 预设 base url",
+  },
+  {
+    id: "personal",
+    group: "foundation",
+    label: "个人资料库",
+    subtitle: "管理用户级助手的明确个人意愿、约束、案例、信号与安排，不依赖当前工作区，不自动向模型发送。",
+    icon: "◇",
+    keywords: "个人资料 意愿 约束 案例 反例 信号 安排 个人记录 用户级 公开来源 公开摘录 信号跟踪 委托检查 暂停 恢复 撤回 前台限时值守 personal records memory explorer organizer",
   },
   {
     id: "shortcuts",
@@ -1046,7 +1063,32 @@ export default function App() {
   const [readOnly, setReadOnly] = useState(false);
   const [colorScheme, setColorScheme] = useState<ColorSchemeMode>(readSavedColorScheme);
   const [fontSize, setFontSize] = useState(readSavedFontSize);
-  const [page, setPage] = useState<Page>(() => bridgeMode() === "wails" ? "attention" : "home");
+  const [page, setPageState] = useState<Page>(() => bridgeMode() === "wails" ? "attention" : "home");
+  const watchActiveRef=useRef(false);
+  const [watchActive,setWatchActive]=useState(false);
+  const chatActiveRef=useRef(false);
+  const chatOwnersRef=useRef(new Set<"first"|"continue">());
+  const [chatOwners,setChatOwners]=useState<ReadonlySet<"first"|"continue">>(()=>new Set());
+  const chatActive=chatOwners.size>0;
+  const changeChatOwner=useCallback((owner:"first"|"continue",active:boolean)=>{
+    if(active)chatOwnersRef.current.add(owner);
+    else chatOwnersRef.current.delete(owner);
+    chatActiveRef.current=chatOwnersRef.current.size>0;
+    setChatOwners(new Set(chatOwnersRef.current));
+  },[]);
+  const onChatActiveChange=useCallback((active:boolean)=>changeChatOwner("first",active),[changeChatOwner]);
+  const onChatContinuationActiveChange=useCallback((active:boolean)=>changeChatOwner("continue",active),[changeChatOwner]);
+  // 前台值守与个人对话独立持有防导航状态；页面切换、快捷键及迟到回调都不能隐藏原调用。
+  const setPage=useCallback((next:SetStateAction<Page>)=>{
+    if (!watchActiveRef.current && !chatActiveRef.current) setPageState(next);
+  },[]);
+  const onWatchActiveChange=useCallback((active:boolean)=>{
+    watchActiveRef.current=active;
+    setWatchActive(active);
+  },[]);
+  const discoveryAttempts = useRef<DiscoveryAttemptLedger>(new Map());
+  const [,setDiscoveryAttemptRevision]=useState(0);
+  const onDiscoveryAttemptsChanged=useCallback(()=>setDiscoveryAttemptRevision(n=>n+1),[]);
   // 原生标记可晚于首帧。用户开始操作后，不再切换默认页。
   useEffect(() => {
     const stop = () => {
@@ -1077,7 +1119,10 @@ export default function App() {
   const [selectedFile, setSelectedFile] = useState("");
   const [evidence, setEvidence] = useState<EvidenceView | null>(null);
   const [timelineKind, setTimelineKind] = useState<TimelineKind>("all");
-  const [settingsTab, setSettingsTab] = useState<SettingsCategory>("general");
+  const [settingsTab, setSettingsTabState] = useState<SettingsCategory>("general");
+  const setSettingsTab=useCallback((next:SetStateAction<SettingsCategory>)=>{
+    if (!watchActiveRef.current && !chatActiveRef.current) setSettingsTabState(next);
+  },[]);
   const [settingsQuery, setSettingsQuery] = useState("");
   const [capabilityCounts, setCapabilityCounts] = useState<CapabilityCounts | null>(null);
   const [showArchivedProjects, setShowArchivedProjects] = useState(false);
@@ -1392,7 +1437,7 @@ export default function App() {
 
   const switchProject = useCallback(
     async (path: string, options?: { preservePage?: boolean }) => {
-      if (!path) return;
+      if (!path || watchActiveRef.current || chatActiveRef.current) return;
       const generation = ++generationRef.current;
       taskEvidenceFocus.current = null;
       setEpoch(generation);
@@ -2427,6 +2472,7 @@ export default function App() {
       !workspace ||
       capabilityCounts !== null ||
       isCapabilitySection(settingsTab) ||
+      settingsTab === "personal" ||
       !desktop.listSkills ||
       !desktop.listHooks ||
       !desktop.listMemories ||
@@ -2595,6 +2641,9 @@ export default function App() {
   shortcutHandlerRef.current = (event: KeyboardEvent) => {
     if (event.isComposing || event.keyCode === 229) return;
     const keyLower = event.key.toLowerCase();
+    if ((watchActiveRef.current || chatActiveRef.current) && (event.key==="Escape" || ((event.metaKey || event.ctrlKey) && (keyLower==="k" || event.key===",")))) {
+      event.preventDefault(); return;
+    }
     if ((event.metaKey || event.ctrlKey) && !event.shiftKey && keyLower === "k") {
       event.preventDefault();
       setCommandPaletteOpen((open) => !open);
@@ -3291,15 +3340,22 @@ export default function App() {
   );
 
   const closeToSession = () => {
+    if(watchActiveRef.current||chatActiveRef.current)return;
     setPage("home");
     if (workspace) {
       refreshPresets(workspace, generationRef.current);
     }
   };
 
+  const personalRecordsAvailable=typeof desktop.nativePersonalRecordsAvailable==="function"&&desktop.nativePersonalRecordsAvailable();
+  const publicSourceAvailable = desktop.nativePublicSourceAvailable?.() === true;
+  const signalMandateAvailable = desktop.nativeSignalMandateAvailable?.() === true;
+  const signalMandateControlAvailable = desktop.nativeSignalMandateControlAvailable?.() === true;
+  const signalWatchAvailable = desktop.nativeSignalWatchAvailable?.() === true;
+  const personalSettingsAvailable = personalRecordsAvailable || publicSourceAvailable || signalMandateAvailable || signalMandateControlAvailable || signalWatchAvailable || watchActive;
   const filteredSettingsItems = useMemo(
-    () => filterSettingsNavItems(SETTINGS_NAV_ITEMS, settingsQuery),
-    [settingsQuery],
+    () => filterSettingsNavItems(SETTINGS_NAV_ITEMS.filter(item=>item.id!=="personal"||personalSettingsAvailable), settingsQuery),
+    [settingsQuery,personalSettingsAvailable],
   );
   const activeSettingsMeta = useMemo(
     () => SETTINGS_NAV_ITEMS.find((item) => item.id === settingsTab) ?? SETTINGS_NAV_ITEMS[0],
@@ -3326,7 +3382,7 @@ export default function App() {
     <div className="wb-settings-shell">
       <nav className="wb-settings-rail" aria-label="设置分类">
         <div className="wb-settings-rail-top">
-          <button type="button" className="wb-settings-back" onClick={closeToSession}>
+          <button type="button" className="wb-settings-back" disabled={watchActive} onClick={closeToSession}>
             ← 返回工作区
           </button>
           <input
@@ -3354,6 +3410,7 @@ export default function App() {
                         key={item.id}
                         className={"wb-settings-nav-item" + (isActive ? " current" : "")}
                         aria-current={isActive ? "page" : undefined}
+                        disabled={watchActive}
                         onClick={() => setSettingsTab(item.id)}
                       >
                         <span className="wb-settings-nav-icon" aria-hidden="true">
@@ -3409,6 +3466,7 @@ export default function App() {
                 className="wb-settings-close"
                 aria-label="关闭设置"
                 title="关闭设置 (Esc)"
+                disabled={watchActive}
                 onClick={closeToSession}
               >
                 ×
@@ -3739,7 +3797,34 @@ export default function App() {
           )}
 
           {settingsTab === "models" && (
-            <ProviderSettings key={workspace} workspace={workspace} notify={onQueueError} />
+            <>
+              {typeof desktop.nativeAssistantProbeAvailable === "function" && desktop.nativeAssistantProbeAvailable() && (
+                <section className="wb-settings-section" aria-label="用户级助手连接诊断">
+                  <p className="wb-settings-footnote">此区域仅使用用户级助手连接，与下方当前工作区的模型设置相互独立。</p>
+                  <AssistantAdmissionProbePanel />
+                </section>
+              )}
+              {typeof desktop.nativeAssistantAdmissionAvailable === "function" && desktop.nativeAssistantAdmissionAvailable() && (
+                <section className="wb-settings-section" aria-label="用户级助手人工准入">
+                  <AssistantAdmissionDecisionPanel />
+                </section>
+              )}
+              <ProviderSettings key={workspace} workspace={workspace} notify={onQueueError} />
+            </>
+          )}
+
+          {settingsTab === "personal" && (
+            <>
+              {watchActive && <p role="status">前台值守期间保持本页。请先请求停止原值守，待原调用返回后才能切换分类或退出设置。</p>}
+              <fieldset disabled={watchActive} style={{border:0,padding:0,margin:0,minWidth:0}}>
+                {personalRecordsAvailable && <PersonalMemoryPanel />}
+                {publicSourceAvailable && <PublicSourceCapturePanel />}
+                {signalMandateAvailable && <SignalMandateCreatePanel />}
+                {signalMandateControlAvailable && <NativeSignalControlPanel />}
+              </fieldset>
+              {(signalWatchAvailable || watchActive) && <NativeSignalWatchPanel onActiveChange={onWatchActiveChange} />}
+              {!personalSettingsAvailable && <p className="wb-hint">个人资料库仅在原生客户端内使用。</p>}
+            </>
           )}
 
           {settingsTab === "shortcuts" && (
@@ -4193,7 +4278,7 @@ export default function App() {
           onClick={() => setSidebarOpen(false)}
         />
       )}
-      <aside className="wb-sidebar" aria-label="项目与会话">
+      <aside className="wb-sidebar" aria-label="项目与会话" aria-disabled={chatActive||undefined} {...(chatActive?{inert:""}:{})}>
         <div className="wb-sidebar-top">
           <div className="wb-traffic">
             <span />
@@ -5072,8 +5157,13 @@ export default function App() {
                 <div className="wb-session-composer">{compose}</div>
               </div>
             ))}
-          {page === "attention" && currentBridgeMode === "wails" && (
+          {page === "attention" && (currentBridgeMode === "wails" || chatActive) && (
             <AttentionHome key={workspace} workspace={workspace}
+              personalChatActive={chatActive} firstChatActive={chatOwners.has("first")} continuationChatActive={chatOwners.has("continue")}
+              onPersonalChatActiveChange={onChatActiveChange} onPersonalChatContinuationActiveChange={onChatContinuationActiveChange}
+              discoveryAttempts={discoveryAttempts.current} onDiscoveryAttemptsChanged={onDiscoveryAttemptsChanged}
+              onOpenPersonalRecords={personalSettingsAvailable?()=>{if(desktop.nativePersonalRecordsAvailable?.()||desktop.nativePublicSourceAvailable?.()||desktop.nativeSignalMandateAvailable?.()||desktop.nativeSignalMandateControlAvailable?.()||desktop.nativeSignalWatchAvailable?.()){setSettingsTab("personal");openSettings();}}:undefined}
+              workspaceReady={Boolean(workspace && workspaceStatus && workspaceStatus.path === workspace && workspaceStatus.exists && workspaceStatus.is_workspace)}
               runs={runs.filter((r) => runNeedsAttention(r) || (!r.archived && r.state === "failed"))}
               instances={workflowInstances} workflowError={Boolean(workflowHistoryError || (workspace && !workspaceStatus))}
               onRun={selectRun} onWorkflow={(id) => {
@@ -5411,7 +5501,7 @@ export default function App() {
         </>
       )}
       <CommandPalette
-        open={commandPaletteOpen}
+        open={commandPaletteOpen && !watchActive && !chatActive}
         workspace={workspace}
         runId={runId}
         batchRunReadOnly={selectedParallelV2}

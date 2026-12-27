@@ -3,13 +3,63 @@
  * [OUTPUT]: 今日决策、异常、承诺、机会与委托的只读首页。
  * [POS]: 复用工作台导航。外部文本按纯文本显示，不解释为链接或指令。
  */
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { desktop } from "../desktop/client";
-import type { AttentionItem, AttentionView, RunHistoryView, WorkflowInstanceView } from "../desktop/types";
+import type { AttentionItem, AttentionView, DiscoveryNativeRunView, RunHistoryView, WorkflowInstanceView } from "../desktop/types";
+import SignalReviewPanel from "./SignalReviewPanel";
+import SignalWatchHistoryPanel from "./SignalWatchHistoryPanel";
+import NativeTodoPanel from "./NativeTodoPanel";
+import NativePersonalChatPanel from "./NativePersonalChatPanel";
+import NativePersonalChatContinuePanel from "./NativePersonalChatContinuePanel";
+import type { DiscoveryRunAnchor, DiscoveryStopState } from "./SelectedDiscoveryModelPlanPanel";
+import DiscoveryStopControl from "./DiscoveryStopControl";
+import DiscoveryNativeResources, {validDiscoveryNativeResources} from "./DiscoveryNativeResources";
+import DiscoveryReportPanel from "./DiscoveryReportPanel";
 import "./attention.css";
+
+export type DiscoveryAttempt = {anchor:DiscoveryRunAnchor;owner:symbol;pending:boolean;state:DiscoveryNativeRunView["state"]|"in_flight";stopState?:DiscoveryStopState;stopToken?:symbol;resources?:DiscoveryNativeRunView["resources"]};
+export type DiscoveryAttemptLedger = Map<string,DiscoveryAttempt>;
+const studyIDPattern=/^study_[0-9a-f]{64}$/;
+const proofDigest=/^sha256:[0-9a-f]{64}$/;
+const runStates = new Set(["not_started","unconfirmed","awaiting_choice","stopped","historical","foreign_receipt"]);
+const runPhases = new Set(["proposal_started","proposal_complete","proposal_stopped","challenge_started","challenge_complete","challenge_stopped","awaiting_choice","dismissed","adopting","adopted"]);
+const runStatusText: Record<DiscoveryAttempt["state"],string> = {
+  in_flight:"原发送请求正在等待结果，不会自动重复发送。",
+  unconfirmed:"原发送结果尚待核对，不表示未发送；不会自动重试。",
+  not_started:"未找到本次领取记录，不能据此推断没有发送或计费。",
+  awaiting_choice:"已核对本次原生探索形成待人工选择报告；尚未采用或执行任务。",
+  stopped:"原探索已停止，保留原报告与回执，不自动重试。",
+  historical:"原编号已有历史状态，不能据此认定为本次新发送。",
+  foreign_receipt:"原编号有其他来源或不匹配的历史回执，不能证明本次发送。",
+};
+function validRunAnchor(a:DiscoveryRunAnchor,id:string){return a.study_id===id&&studyIDPattern.test(id)&&id==="study_"+a.input_digest.slice(7)&&[a.input_digest,a.review_digest,a.plan_review_digest].every(x=>proofDigest.test(x))&&new Set([a.input_digest,a.review_digest,a.plan_review_digest]).size===3;}
+function matchedResources(v:DiscoveryNativeRunView,a:DiscoveryRunAnchor){
+  if(v.review_digest!==a.review_digest||v.plan_review_digest!==a.plan_review_digest||!validDiscoveryNativeResources(v.resources)||a.stage_caps?.length!==2||!v.resources.stages.every((s,i)=>s.input_token_cap===a.stage_caps![i].input&&s.output_token_cap===a.stage_caps![i].output))return undefined;
+  return v.resources;
+}
+function matchingRunView(v:DiscoveryNativeRunView,a:DiscoveryRunAnchor){
+  if(!v||v.study_id!==a.study_id||v.input_digest!==a.input_digest||!runStates.has(v.state)||(v.phase&&!runPhases.has(v.phase))||(v.report_digest&&!proofDigest.test(v.report_digest)))return false;
+  const bound=v.review_digest===a.review_digest&&v.plan_review_digest===a.plan_review_digest;
+  const absent=!v.review_digest&&!v.plan_review_digest;
+  if(v.state==="awaiting_choice")return bound&&v.phase==="awaiting_choice"&&!!v.report_digest;
+  if(v.state==="historical")return bound&&["dismissed","adopting","adopted"].includes(v.phase??"")&&!!v.report_digest;
+  if(v.state==="stopped")return bound&&["proposal_stopped","challenge_stopped"].includes(v.phase??"")&&!v.report_digest;
+  if(v.state==="not_started")return absent&&!v.phase&&!v.report_digest;
+  if(v.state==="foreign_receipt")return absent;
+  return v.state==="unconfirmed"&&(bound||absent)&&!v.report_digest;
+}
 
 type Props = {
   workspace: string;
+  workspaceReady?: boolean;
+  discoveryAttempts?: DiscoveryAttemptLedger;
+  onDiscoveryAttemptsChanged?: ()=>void;
+  onOpenPersonalRecords?: ()=>void;
+  personalChatActive?:boolean;
+  firstChatActive?:boolean;
+  continuationChatActive?:boolean;
+  onPersonalChatActiveChange?:(active:boolean)=>void;
+  onPersonalChatContinuationActiveChange?:(active:boolean)=>void;
   runs: RunHistoryView[];
   instances: WorkflowInstanceView[];
   workflowError: boolean;
@@ -17,7 +67,9 @@ type Props = {
   onWorkflow: (id: string) => void;
   onRefresh: () => Promise<void>;
 };
-type Row = AttentionItem & { open?: () => void };
+type Row = AttentionItem & { open?: () => void; actionLabel?: string; disabled?: boolean };
+type ReviewEntry = {id: string; revision: number; title: string};
+type ReportEntry = {id?: string; serial: number};
 
 const labels: Record<string, string> = {
   conflict: "时间冲突", overdue: "已逾期", scheduled: "已安排", today: "今天到期",
@@ -29,33 +81,48 @@ const labels: Record<string, string> = {
 };
 
 function sourceCommand(id: string) {
+  if (/^followup_[0-9a-f]{64}$/.test(id)) return "yifold assistant mandate follow-up-status --id " + id;
   if (id.startsWith("study_")) return "yifold assistant discover report --id " + id;
   if (id.startsWith("mandate_")) return "yifold assistant mandate status --id " + id;
   return id;
 }
 
-function Section({ title, rows, empty, tone = "neutral" }: {
-  title: string; rows: Row[]; empty: string; tone?: "neutral" | "alert" | "opportunity";
+function isLaterIssue(row: Row) {
+  return row.priority === "later" && row.status === "review" && /^mandate_[0-9]{1,20}_[A-Za-z0-9_-]{22}$/.test(row.id);
+}
+
+function Section({ title, rows, secondary = [], empty, tone = "neutral" }: {
+  title: string; rows: Row[]; secondary?: Row[]; empty: string; tone?: "neutral" | "alert" | "opportunity";
 }) {
+  const renderRows = (items: Row[]) => items.map((row, index) => {
+    const content = <>
+      <span className="ah-text"><strong>{row.title}</strong><small>{row.detail}</small></span>
+      <span className={"ah-label ah-" + row.status}>{labels[row.status] ?? row.status}</span>
+    </>;
+    const key = row.id + "-" + index;
+    return row.open ? (
+      <button key={key} className="ah-row" type="button" onClick={row.open} aria-label={row.actionLabel} disabled={row.disabled}>{content}<span aria-hidden="true">→</span></button>
+    ) : (
+      <details key={key}>
+        <summary className="ah-row">{content}<span className="ah-chevron" aria-hidden="true">⌄</span></summary>
+        <code dir="ltr">{sourceCommand(row.id)}</code>
+      </details>
+    );
+  });
   return (
     <section className={"ah-section ah-" + tone} aria-label={title}>
-      <h2>{title} <span>{rows.length}</span></h2>
+      <h2>{title} <span>{rows.length + secondary.length}</span></h2>
       {rows.length === 0 && <p className="ah-empty">{empty}</p>}
-      {rows.map((row, index) => {
-        const content = <>
-          <span className="ah-text"><strong>{row.title}</strong><small>{row.detail}</small></span>
-          <span className={"ah-label ah-" + row.status}>{labels[row.status] ?? row.status}</span>
-        </>;
-        const key = row.id + "-" + index;
-        return row.open ? (
-          <button key={key} className="ah-row" type="button" onClick={row.open}>{content}<span aria-hidden="true">→</span></button>
-        ) : (
-          <details key={key}>
-            <summary className="ah-row">{content}<span className="ah-chevron" aria-hidden="true">⌄</span></summary>
-            <code dir="ltr">{sourceCommand(row.id)}</code>
-          </details>
-        );
-      })}
+      {renderRows(rows)}
+      {secondary.length > 0 && <details className="ah-later">
+        <summary className="ah-row">
+          <span className="ah-text"><strong>已记录选择，仍可核对</strong></span>
+          <span className="ah-label">{secondary.length}</span>
+          <span className="ah-chevron" aria-hidden="true">⌄</span>
+        </summary>
+        <p className="ah-empty">仅降低展示优先级，不会自动确认变化或推进比较基准，也不是行动授权。刷新后会按当前资料重新核对。</p>
+        {renderRows(secondary)}
+      </details>}
     </section>
   );
 }
@@ -96,15 +163,78 @@ export default function AttentionHome(props: Props) {
   const [workspaceError, setWorkspaceError] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [busy, setBusy] = useState(true);
+  const [reviewEntry, setReviewEntry] = useState<ReviewEntry>();
+  const [reportEntry, setReportEntry] = useState<ReportEntry>();
+  const [personalSaving, setSavingReview] = useState(false);
+  const savingRef = useRef<symbol>();
+  const reviewOwner=useMemo(()=>Symbol("attention-signal"),[reviewEntry]);
+  const reportOwner=useMemo(()=>Symbol("attention-report"),[reportEntry]);
+  const activeOwners=useRef({reviewOwner,reportOwner});activeOwners.current={reviewOwner,reportOwner};
+  const mounted=useRef(true);
+  const localAttempts=useRef<DiscoveryAttemptLedger>(new Map());
+  const attempts=props.discoveryAttempts??localAttempts.current;
+  const [,setAttemptRevision]=useState(0);
+  const [checkingReceipt,setCheckingReceipt]=useState("");
+  const checkingRef=useRef("");
+  const hasInFlight=()=>Array.from(attempts.values()).some(a=>a.pending);
+  const isLocked=()=>!!savingRef.current||hasInFlight()||props.personalChatActive===true;
+  const savingReview=personalSaving||hasInFlight()||props.personalChatActive===true;
+  const changedAttempts=()=>{if(mounted.current)setAttemptRevision(n=>n+1);props.onDiscoveryAttemptsChanged?.();};
+  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
+  const setPersonalSaving = (owner:symbol,value: boolean) => {
+    if(value){if(!mounted.current||isLocked()||!Object.values(activeOwners.current).includes(owner))return false;savingRef.current=owner;if(mounted.current)setSavingReview(true);return true;}
+    if(savingRef.current!==owner)return false;savingRef.current=undefined;if(mounted.current)setSavingReview(false);return true;
+  };
+  const beginDiscovery=(owner:symbol,id:string,anchor:DiscoveryRunAnchor)=>{
+    if(owner!==activeOwners.current.reviewOwner||attempts.has(id)||!validRunAnchor(anchor,id)||!setPersonalSaving(owner,true))return false;
+    attempts.set(id,{anchor,owner,pending:true,state:"in_flight"});changedAttempts();return true;
+  };
+  const recordDiscovery=(owner:symbol,value:DiscoveryNativeRunView)=>{
+    const attempt=attempts.get(value.study_id);
+    if(!mounted.current||owner!==activeOwners.current.reviewOwner||attempt?.owner!==owner||!matchingRunView(value,attempt.anchor))return;
+    attempts.set(value.study_id,{...attempt,state:value.state,resources:matchedResources(value,attempt.anchor)});changedAttempts();
+  };
+  const endDiscovery=(owner:symbol,id:string)=>{
+    const attempt=attempts.get(id);if(attempt?.owner!==owner)return;
+    if(attempt.pending){attempts.set(id,{...attempt,pending:false,state:attempt.state==="in_flight"?"unconfirmed":attempt.state});changedAttempts();}
+    setPersonalSaving(owner,false);
+  };
+  // Stop完全独立于确认发送Promise。两个UI入口共享同一App ledger，先占用原号stop意图，最多一次。
+  const stopDiscovery=async(id:string,planReviewDigest:string)=>{
+    const attempt=attempts.get(id);
+    if(!attempt?.pending||attempt.stopState||attempt.anchor.plan_review_digest!==planReviewDigest||!proofDigest.test(planReviewDigest)||
+      typeof desktop.nativeSelectedDiscoveryRunAvailable!=="function"||!desktop.nativeSelectedDiscoveryRunAvailable())return;
+    const token=Symbol("one-stop");attempts.set(id,{...attempt,stopState:"requesting",stopToken:token});changedAttempts();
+    let stopState:DiscoveryStopState="unknown";
+    try{
+      const result=await desktop.requestSelectedDiscoveryRunStopNative({study_id:id,plan_review_digest:planReviewDigest});
+      if(result?.study_id===id&&result.plan_review_digest===planReviewDigest&&(result.state==="stop_requested"||result.state==="not_running"))stopState=result.state;
+    }catch{/* Unknown: do not retry or treat as stopped. */}
+    const original=attempts.get(id);
+    if(original?.stopToken===token&&original.owner===attempt.owner&&original.anchor.plan_review_digest===planReviewDigest){
+      attempts.set(id,{...original,stopState});changedAttempts();
+    }
+  };
+  const lookupDiscovery=async(id:string)=>{
+    const attempt=attempts.get(id);if(!attempt||isLocked()||checkingRef.current||typeof desktop.nativeSelectedDiscoveryRunAvailable!=="function"||!desktop.nativeSelectedDiscoveryRunAvailable())return;
+    checkingRef.current=id;setCheckingReceipt(id);
+    try{const result=await desktop.readSelectedDiscoveryRunStatusNative(id);if(mounted.current&&checkingRef.current===id&&attempts.get(id)===attempt){if(matchingRunView(result,attempt.anchor)){attempts.set(id,{...attempt,state:result.state,resources:matchedResources(result,attempt.anchor)});changedAttempts();}else{setReviewNotice("原探索发送回执无法核对，不会自动重试。");}}}
+    catch{if(mounted.current&&checkingRef.current===id)setReviewNotice("原探索发送回执目前无法核对，不会自动重试。");}
+    finally{if(checkingRef.current===id){checkingRef.current="";if(mounted.current)setCheckingReceipt("");}}
+  };
+  const [reviewNotice, setReviewNotice] = useState("");
   useEffect(() => {
     let current = true;
     setBusy(true);
     setError(false);
     setView(undefined);
     void desktop.readAttention().then((next) => {
-      if (current) setView(next);
+      if (current) {
+        setView(next);
+        setReviewEntry(entry => entry && next.issues.some(row => row.id === entry.id && row.status === "review" && row.review_revision === entry.revision) ? entry : undefined);
+      }
     }).catch(() => {
-      if (current) setError(true);
+      if (current) { setError(true); setReviewEntry(undefined); }
     }).finally(() => {
       if (current) setBusy(false);
     });
@@ -112,8 +242,33 @@ export default function AttentionHome(props: Props) {
   }, [version]);
 
   const { decisions, issues } = workspaceRows(props);
+  const nativeReview = typeof desktop.nativeSignalReviewAvailable === "function" && desktop.nativeSignalReviewAvailable();
+  const nativeDiscovery = typeof desktop.nativeDiscoveryReviewAvailable === "function" && desktop.nativeDiscoveryReviewAvailable();
+  const nativeWatchHistory = desktop.nativeSignalWatchHistoryAvailable?.() === true;
+  const nativePersonalTodos = desktop.nativePersonalTodosAvailable?.() === true;
+  const nativePersonalChat = desktop.nativePersonalChatAvailable?.() === true;
+  const nativePersonalChatContinuation = desktop.nativePersonalChatContinuationAvailable?.() === true;
+  const openReport = (id?: string) => {
+    if (isLocked() || !nativeDiscovery) return;
+    setReviewEntry(undefined); setReviewNotice("");
+    setReportEntry(previous => ({id, serial: (previous?.serial ?? 0) + 1}));
+  };
+  const opportunityRows: Row[] = (view?.opportunities ?? []).map(row => nativeDiscovery && /^study_[0-9a-f]{64}$/.test(row.id) && (row.status === "test" || row.status === "hold")
+    ? {...row, disabled: savingReview, actionLabel: "查看探索报告：" + row.title, open: () => openReport(row.id)} : row);
+  const personalIssues: Row[] = (view?.issues ?? []).map(row => {
+    const revision = row.review_revision;
+    if (!nativeReview || row.status !== "review" || !/^mandate_[0-9]{1,20}_[A-Za-z0-9_-]{22}$/.test(row.id) || revision === undefined || !Number.isSafeInteger(revision) || revision <= 0) return row;
+    return {...row, actionLabel: "核对公开信号：" + row.title, disabled: savingReview, open: () => {
+      if (isLocked()) return;
+      setReviewNotice(""); setReportEntry(undefined); setReviewEntry({id: row.id, revision, title: row.title});
+    }};
+  });
+  const secondary = personalIssues.filter(isLaterIssue);
+  const primary = [...issues, ...personalIssues.filter(row => !isLaterIssue(row))];
   const refreshed = view && new Date(view.at);
   const refresh = () => {
+    if (isLocked()) return;
+    setReviewEntry(undefined); setReportEntry(undefined); setReviewNotice("");
     setVersion((current) => current + 1);
     setRefreshing(true);
     void props.onRefresh().then(() => setWorkspaceError(false)).catch(() => setWorkspaceError(true)).finally(() => setRefreshing(false));
@@ -127,27 +282,78 @@ export default function AttentionHome(props: Props) {
             <div className="ah-date">{(refreshed || new Date()).toLocaleDateString("zh-CN", {month: "long", day: "numeric", weekday: "long"})}</div>
             <h1>今日关注</h1>
           </div>
-          <button type="button" onClick={refresh} disabled={busy || refreshing}>
+          <button type="button" onClick={refresh} disabled={busy || refreshing || savingReview}>
             <svg aria-hidden="true" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"><path d="M17 4v5h-5M3 16v-5h5M16.6 8A7 7 0 0 0 4 6m-.6 6A7 7 0 0 0 16 14"/></svg>
             {busy || refreshing ? "核对中" : "刷新"}
           </button>
         </header>
         {error && <p role="alert">个人清单读取失败。请核对本机资料后刷新。</p>}
+        {reviewNotice && <p role="status" className="ah-review-notice">{reviewNotice}</p>}
         {incomplete && <p role="alert">工作区记录未能全部更新。请在操作前核对原始状态。</p>}
         <div className="ah-grid">
           <div>
+            {props.personalChatActive && <p role="status">原个人对话调用仍在核对；请先请求停止原对话或按原对话编号核对状态，确认不再运行后才能切换页面或工作区。</p>}
+            {(nativePersonalChat || props.firstChatActive) && <fieldset disabled={props.continuationChatActive===true && !props.firstChatActive} style={{display:"contents"}}>
+              <NativePersonalChatPanel onActiveChange={props.onPersonalChatActiveChange??(()=>{})}/>
+            </fieldset>}
+            {(nativePersonalChatContinuation || props.continuationChatActive) && <fieldset disabled={props.firstChatActive===true && !props.continuationChatActive} style={{display:"contents"}}>
+              <NativePersonalChatContinuePanel onActiveChange={props.onPersonalChatContinuationActiveChange??(()=>{})}/>
+            </fieldset>}
             <Section title="等你决定" rows={decisions} empty={!props.workspace ? "选择项目后可在这里查看审批。" : incomplete ? "审批状态待核对。" : "当前工作区暂无待审批事项。"} />
-            <Section title="需要核对" tone="alert" rows={[...issues, ...(view?.issues ?? [])]}
-              empty={error || incomplete ? "部分记录不可用。" : busy ? "正在核对…" : "已读取的记录中没有待处理异常。"} />
-            {view && <Section title="值得探索" tone="opportunity" rows={view.opportunities}
+            <Section key={`issues-${version}`} title="需要核对" tone="alert" rows={primary} secondary={secondary}
+              empty={error || incomplete ? "部分记录不可用。" : busy ? "正在核对…" : secondary.length ? "当前没有优先核对项，仍有已记录选择可展开核对。" : "已读取的记录中没有待处理异常。"} />
+            {reviewEntry && <SignalReviewPanel key={`${reviewEntry.id}:${reviewEntry.revision}`} {...reviewEntry}
+              workspaceContext={JSON.stringify([props.workspace, props.workspaceReady === true])} onSaving={value=>setPersonalSaving(reviewOwner,value)}
+              onBegin={(id,anchor)=>beginDiscovery(reviewOwner,id,anchor)} onResult={receipt=>recordDiscovery(reviewOwner,receipt)} onEnd={id=>endDiscovery(reviewOwner,id)}
+              onStop={stopDiscovery} getStopState={id=>attempts.get(id)?.stopState} onClose={() => setReviewEntry(undefined)} onSaved={(version, keepOpen) => {
+                if (!keepOpen) setReviewEntry(undefined);
+                setReviewNotice(`已保存事件选择（版本 ${version}）。未确认变化，也未执行任务。`); setVersion(current => current + 1);
+              }} onFollowupSaved={receipt => {
+                setReviewNotice(receipt.state === "created" ? "本地跟进写入回执已确认。未执行任务。" : "本地跟进结果仍需核对，不会自动重派。");
+                setVersion(current => current + 1);
+              }} />}
+            {view && <Section title="值得探索" tone="opportunity" rows={opportunityRows}
               empty="暂无待选方案。完成探索审查后，可在这里核对实验和证据缺口。" />}
+            {attempts.size>0&&<section className="ah-section" aria-label="原探索发送回执">
+              <h2>原探索发送回执</h2>
+              {Array.from(attempts.values()).map(a=><div className="ah-signal-confirm" key={a.anchor.study_id}>
+                <p><code>{a.anchor.study_id}</code></p><p>{runStatusText[a.state]}</p>
+                {typeof desktop.nativeSelectedDiscoveryRunAvailable==="function"&&desktop.nativeSelectedDiscoveryRunAvailable()&&<DiscoveryStopControl studyID={a.anchor.study_id} planReviewDigest={a.anchor.plan_review_digest} pending={a.pending} stopState={a.stopState} onStop={stopDiscovery}/>}
+                <DiscoveryNativeResources resources={a.resources}/>
+                {typeof desktop.nativeSelectedDiscoveryRunAvailable==="function"&&desktop.nativeSelectedDiscoveryRunAvailable()&&<button type="button" disabled={savingReview||!!checkingReceipt} onClick={()=>void lookupDiscovery(a.anchor.study_id)}>查询原发送回执</button>}
+                {nativeDiscovery&&<button type="button" disabled={savingReview} onClick={()=>openReport(a.anchor.study_id)}>查看原报告</button>}
+                <p className="ah-empty">历史报告本身不证明本次发送成功，不会自动采用或执行任务。</p>
+              </div>)}
+            </section>}
+            {nativeDiscovery && <button className="ah-report-entry" type="button" onClick={() => openReport()} disabled={savingReview}>按编号查看历史报告</button>}
+            {nativeDiscovery && reportEntry && <DiscoveryReportPanel key={`report-${reportEntry.serial}`} initialID={reportEntry.id}
+              workspace={props.workspace} workspaceReady={props.workspaceReady === true}
+              onClose={() => setReportEntry(undefined)} onSaving={value=>setPersonalSaving(reportOwner,value)} onChanged={report => {
+                setReviewNotice(`已核对探索报告当前状态（选择修订 ${report.choice_revision}）。未执行任务。`); setVersion(current => current + 1);
+              }} onAdoptionChanged={receipt => {
+                const state = receipt.state;
+                setReviewNotice(state === "created" ? "已核对人工试验立项记录，任务未自动启动。" : state === "pending" ? "立项回执待核对，不会自动重派。" : "已核对原报告立项状态，未自动启动或重试任务。");
+                setVersion(current => current + 1);
+                if (state === "created") void props.onRefresh().then(() => setWorkspaceError(false)).catch(() => setWorkspaceError(true));
+              }} onOutcomeChanged={outcome => {
+                if (outcome.saved_record_id) {
+                  setReviewNotice("已记录本次人工复盘（用户自述，未经独立核验）；未改变任务状态或验收，也未执行任务。");
+                  setVersion(current => current + 1);
+                } else {
+                  setReviewNotice("已核对原实验复盘状态；用户自述不代表独立验收，未自动执行任务。");
+                }
+              }} />}
           </div>
           <div>
+            {view && <Section title="今天的安排" rows={view.agenda} empty="本机暂无已录入的今日事项。" />}
+            {nativePersonalTodos && <NativeTodoPanel />}
+            {nativeWatchHistory && <SignalWatchHistoryPanel />}
             {view && <>
-              <Section title="今天的安排" rows={view.agenda} empty="本机暂无已录入的今日事项。" />
-              <Section title="长期委托" rows={view.mandates} empty="尚无委托。创建后可在这里查看检查次数和下次时间。" />
+              <Section title="长期委托" rows={view.mandates}
+                empty={view.issues.some(row => row.id.startsWith("mandate_")) ? "当前委托均在「需要核对」中显示。" : "尚无委托。创建后可在这里查看检查次数和下次时间。"} />
               <aside className="ah-meta">
                 <strong>个人资料 · 本机</strong>
+                {props.onOpenPersonalRecords&&<button type="button" className="ah-report-entry" disabled={savingReview} onClick={()=>{if(!isLocked())props.onOpenPersonalRecords?.();}}>管理个人资料</button>}
                 <span>{refreshed?.toLocaleTimeString("zh-CN", {hour: "2-digit", minute: "2-digit"})} 核对</span>
                 {view.gaps.length > 0 && <p>{view.gaps.join(" · ")}</p>}
               </aside>

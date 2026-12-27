@@ -24,10 +24,11 @@
 .ah-text { display: grid; gap: 4px; flex: 1; min-width: 0; overflow-wrap: anywhere; unicode-bidi: isolate; }
 .ah-text strong { font-size: 14px; line-height: 1.5; font-weight: 600; }
 .ah-row > span:last-child { color: var(--wb-muted); }
-.ah-section details[open] .ah-chevron { transform: rotate(180deg); }
+.ah-section details[open] > summary .ah-chevron { transform: rotate(180deg); }
 .ah-section code { display: block; user-select: text; overflow-wrap: anywhere; font-size: 12px; padding: 12px; border-radius: 8px; background: var(--wb-elev); }
 .ah-label { font-size: 12px; color: var(--wb-muted); background: var(--wb-elev); border-radius: 6px; padding: 4px 7px; white-space: nowrap; }
 .ah-alert .ah-label, .ah-page [role="alert"], .ah-approval, .ah-conflict, .ah-overdue { color: var(--wb-action); background: var(--wb-accent-soft); }
+.ah-later > summary .ah-label { color: var(--wb-muted); background: var(--wb-elev); }
 .ah-page [role="alert"] { border-radius: 8px; padding: 12px; }
 .ah-test, .ah-clear { color: var(--wb-moss); background: var(--wb-moss-soft); }
 .ah-meta { margin-top: 25px; flex-wrap: wrap; justify-content: space-between; gap: 6px; }
@@ -37,3 +38,34 @@
   .ah-header h1 { font-size: 26px; }
   .ah-section { padding: 20px 0 14px; }
 }
+
+/* 显式打开的本机核对区域，与关注摘要保持同一主题和只读视觉层级。 */
+.ah-signal-panel { margin: 18px 0; padding: 18px; border: 1px solid var(--wb-line-strong); border-radius: 12px; background: var(--wb-card); min-width: 0; overflow-wrap: anywhere; }
+.ah-signal-panel > header { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.ah-signal-panel h2 { margin: 0; font-size: 17px; color: var(--wb-title); }
+.ah-signal-panel h3 { margin: 0 0 10px; font-size: 15px; color: var(--wb-title); }
+.ah-signal-panel p, .ah-signal-panel dd, .ah-signal-panel li { font-size: 13px; line-height: 1.65; }
+.ah-signal-panel button { border: 1px solid var(--wb-line-strong); border-radius: 8px; padding: 7px 11px; color: var(--wb-ink); background: var(--wb-elev); font-size: 13px; cursor: pointer; }
+.ah-signal-panel button:disabled, .ah-row:disabled { opacity: .55; cursor: not-allowed; }
+.ah-signal-panel button:focus-visible, .ah-signal-panel select:focus-visible, .ah-signal-panel input:focus-visible { outline: 2px solid var(--wb-action); outline-offset: 2px; }
+.ah-signal-fields { display: grid; gap: 12px; margin: 14px 0; }
+.ah-signal-field { display: grid; gap: 6px; margin: 10px 0; font-size: 13px; color: var(--wb-ink); min-width: 0; }
+.ah-signal-field select, .ah-signal-field input { min-width: 0; width: 100%; box-sizing: border-box; border: 1px solid var(--wb-line-strong); border-radius: 8px; padding: 8px; background: var(--wb-card); color: var(--wb-ink); font: inherit; }
+.ah-signal-evidence { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--wb-line); }
+.ah-signal-evidence dl { margin: 0; }
+.ah-signal-evidence dt { font-size: 13px; font-weight: 600; color: var(--wb-title); }
+.ah-signal-evidence dd { margin: 3px 0 13px; white-space: pre-wrap; }
+.ah-signal-evidence dd small { display: block; color: var(--wb-muted); }
+.ah-signal-confirm { margin-top: 14px; padding: 12px; border: 1px solid var(--wb-line-strong); border-radius: 9px; }
+.ah-signal-confirm button { color: var(--wb-action); font-weight: 600; }
+.ah-review-notice { padding: 10px; border-radius: 8px; background: var(--wb-moss-soft); color: var(--wb-moss); font-size: 13px; }
+
+.ah-source-review dd { overflow-wrap: anywhere; }
+.ah-source-review .ah-signal-confirm p { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* 报告入口不扩大查询范围；本机历史正文仅在独立报告面板内展示。 */
+.ah-report-entry { margin-top: 12px; border: 1px solid var(--wb-line-strong); border-radius: 8px; padding: 7px 11px; background: var(--wb-card); color: var(--wb-ink); font-size: 13px; cursor: pointer; }
+.ah-report-entry:disabled { opacity: .55; cursor: not-allowed; }
+.ah-report-entry:focus-visible, .ah-discovery-panel summary:focus-visible { outline: 2px solid var(--wb-action); outline-offset: 2px; }
+.ah-discovery-panel details > summary { color: var(--wb-action); font-size: 13px; cursor: pointer; }
+.ah-discovery-option { border-top: 1px solid var(--wb-line); padding-top: 14px; margin-top: 14px; }
