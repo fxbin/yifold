@@ -59,7 +59,7 @@ func TestNativeTaskDeliveryCheckRejectsForeignOrStaleCoordinates(t *testing.T) {
 func assertNativeTaskDeliverySelectionRejectsNonordinaryModes(t *testing.T, f *nativeTaskDeliveryIntegrationFixture) {
 	t.Helper()
 	fingerprint := f.scope.Config.Fingerprint()
-	if !nativeTaskDeliverySelectionOK(f.request, f.view, fingerprint) {
+	if !app.MatchesTaskDeliverySelection(f.request.selection(), f.view, fingerprint) {
 		t.Fatal("actual ordinary positive view should be eligible")
 	}
 	cases := []struct {
@@ -110,7 +110,7 @@ func assertNativeTaskDeliverySelectionRejectsNonordinaryModes(t *testing.T, f *n
 			binding, workflow := *v.WorkflowBinding, *v.Workflow
 			v.WorkflowBinding, v.Workflow = &binding, &workflow
 			tc.mutate(&q, &v)
-			if nativeTaskDeliverySelectionOK(q, v, fingerprint) {
+			if app.MatchesTaskDeliverySelection(q.selection(), v, fingerprint) {
 				t.Fatal("special or unavailable workflow accepted by ordinary local delivery preflight")
 			}
 		})
