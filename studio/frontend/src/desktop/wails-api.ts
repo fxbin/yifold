@@ -59,6 +59,10 @@ import type {
   NativePersonalChatStopRequest,
   NativePersonalChatPreview,
   NativePersonalChatView,
+  NativePersonalChatMemoryRequest,
+  NativePersonalChatMemoryPreview,
+  NativePersonalChatMemoryConfirmRequest,
+  NativePersonalChatMemoryReceipt,
   NativePersonalChatHistory,
   NativePersonalChatConversationView,
   NativePersonalChatContinuationRequest,
@@ -303,6 +307,8 @@ interface DesktopBindings {
   PreviewSignalMandateNative(request: NativeSignalTrackRequest): Promise<NativeSignalTrackPreview>;
   ConfirmSignalMandateNative(request: NativeSignalTrackConfirmRequest): Promise<NativeSignalTrackView>;
   ReadSignalMandateStatusNative(id: string): Promise<NativeSignalTrackView>;
+  PreviewPersonalChatMemoryNative(request: NativePersonalChatMemoryRequest): Promise<NativePersonalChatMemoryPreview>;
+  ConfirmPersonalChatMemoryNative(request: NativePersonalChatMemoryConfirmRequest): Promise<NativePersonalChatMemoryReceipt>;
   ListPersonalChatHistoryNative(): Promise<NativePersonalChatHistory>;
   ReadPersonalChatConversationNative(id: string): Promise<NativePersonalChatConversationView>;
   PreviewPersonalChatContinuationNative(request: NativePersonalChatContinuationRequest): Promise<NativePersonalChatContinuationPreview>;
@@ -727,6 +733,8 @@ const nativeSignalReviewMethods = new Set([
   "PreviewSignalMandateNative",
   "ConfirmSignalMandateNative",
   "ReadSignalMandateStatusNative",
+  "PreviewPersonalChatMemoryNative",
+  "ConfirmPersonalChatMemoryNative",
   "ListPersonalChatHistoryNative",
   "ReadPersonalChatConversationNative",
   "PreviewPersonalChatContinuationNative",
@@ -800,7 +808,10 @@ const todoFields = new Map<string, Set<string>>([
 ]);
 const personalChatFields = new Set(["role", "question"]);
 const continuationFields = new Set(["chat_id", "tail_run_id", "question"]);
+const chatMemoryFields = new Set(["chat_id", "run_id", "role", "history_digest"]);
 const chatFields = new Map<string, Set<string>>([
+  ["PreviewPersonalChatMemoryNative", chatMemoryFields],
+  ["ConfirmPersonalChatMemoryNative", new Set([...chatMemoryFields, "base_digest", "record_id", "review_digest", "reviewed_at", "valid_until", "allow_memory_save"])],
   ["PreviewPersonalChatContinuationNative", continuationFields],
   ["ConfirmPersonalChatContinuationNative", new Set([...continuationFields, "run_id", "history_digest", "review_digest", "created_at", "valid_until", "allow_model_send", "allow_history_send"])],
   ["ReadPersonalChatTurnStatusNative", new Set(["chat_id", "run_id"])],
@@ -919,6 +930,18 @@ function validNativePersonalChatQuestion(value: unknown): boolean {
   return new TextEncoder().encode(value).length <= 8192;
 }
 
+// 只接受 Go 序列化的规范 UTC 原时间。五分钟内纳秒部分须完全相同，不用毫秒舍入扩大窗口。
+function validNativeChatMemoryTime(value: unknown): value is string {
+  if (typeof value !== "string" || !matchesNativePattern(value, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{0,8}[1-9])?Z$/u)
+      || !validNativeTodoTime(value)) return false;
+  return new Date(value).toISOString().slice(0, 19) === value.slice(0, 19);
+}
+
+function validNativeChatMemoryWindow(reviewed: unknown, until: unknown): boolean {
+  return validNativeChatMemoryTime(reviewed) && validNativeChatMemoryTime(until)
+    && reviewed.slice(19) === until.slice(19) && Date.parse(until) - Date.parse(reviewed) === 300000;
+}
+
 function validNativeTodoTime(value: unknown): boolean {
   if (!validNativeReviewTime(value) || typeof value !== "string") return false;
   const date = new Date(value);
@@ -1025,6 +1048,15 @@ function nativePrivateArgs(method: string, args: unknown[]): unknown[] {
   }
   if (chat) {
     if ([...chat].some(key => !Object.prototype.hasOwnProperty.call(request, key))) return reject();
+    if (method === "PreviewPersonalChatMemoryNative" || method === "ConfirmPersonalChatMemoryNative") {
+      if (!matchesNativePattern(request.chat_id, nativePersonalChatID) || !matchesNativePattern(request.run_id, nativePersonalChatRunID)
+          || !validNativePersonalRole(request.role) || !validNativeReportDigest(request.history_digest)) return reject();
+      if (method === "ConfirmPersonalChatMemoryNative" && (!validNativeReportDigest(request.base_digest)
+          || !matchesNativePattern(request.record_id, nativeMemoryID) || !validNativeReportDigest(request.review_digest)
+          || request.review_digest === request.base_digest || request.review_digest === request.history_digest
+          || !validNativeChatMemoryWindow(request.reviewed_at, request.valid_until) || request.allow_memory_save !== true)) return reject();
+      return [request];
+    }
     if (method === "ReadPersonalChatTurnStatusNative" || method === "RequestPersonalChatTurnStopNative") {
       if (!matchesNativePattern(request.chat_id, nativePersonalChatID) || !matchesNativePattern(request.run_id, nativePersonalChatRunID)
           || (method === "RequestPersonalChatTurnStopNative" && !validNativeReportDigest(request.review_digest))) return reject();

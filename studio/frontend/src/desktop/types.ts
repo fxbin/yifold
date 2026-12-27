@@ -637,6 +637,46 @@ export interface NativePersonalChatView {
   };
 }
 
+export interface NativePersonalChatMemoryRequest {
+  chat_id: string;
+  run_id: string;
+  role: "organizer" | "explorer";
+  history_digest: string;
+}
+export interface NativePersonalChatMemoryCandidate {
+  kind: "preference" | "intent" | "constraint";
+  text: string;
+  source: string;
+  ttl_hours: 720;
+}
+export interface NativePersonalChatMemoryPreview extends NativePersonalChatMemoryRequest {
+  status: "reviewable" | "blocked";
+  reason?: "history_invalid" | "not_statement" | "role_drift" | "already_reviewed" | "state_unavailable" | "limit";
+  base_digest?: string;
+  record_id?: string;
+  review_digest?: string;
+  reviewed_at?: string;
+  valid_until?: string;
+  candidate?: NativePersonalChatMemoryCandidate;
+}
+export interface NativePersonalChatMemoryConfirmRequest extends NativePersonalChatMemoryRequest {
+  base_digest: string;
+  record_id: string;
+  review_digest: string;
+  reviewed_at: string;
+  valid_until: string;
+  allow_memory_save: true;
+}
+export interface NativePersonalChatMemoryReceipt extends NativePersonalChatMemoryRequest {
+  base_digest: string;
+  record_id: string;
+  review_digest: string;
+  state: "applied" | "unconfirmed";
+  new_digest?: string;
+  created_at?: string;
+  expires_at?: string;
+}
+
 /** 会话目录只证明原始领取元数据，不能据此判断任何一轮已完成。 */
 export interface NativePersonalChatHistoryItem {
   chat_id: string;

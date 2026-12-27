@@ -4,7 +4,9 @@
 package app
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -12,6 +14,7 @@ import (
 	"time"
 
 	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/capabilities/personal"
 	"github.com/fxbin/yifold/internal/capabilities/workbench/assistant"
 	"github.com/fxbin/yifold/internal/config"
 	"github.com/fxbin/yifold/internal/contract"
@@ -198,10 +201,96 @@ func validNativePersonalChange(before, after []PersonalRecord, changed PersonalR
 	}
 }
 
+// nativeStatementAdoption is private to the selected verified user-statement
+// flow. Its only extra state transition is marking the exact original turn as
+// reviewed in the same partition write that adds the one new record.
+type nativeStatementAdoption struct {
+	ctx                    context.Context
+	recordID               string
+	entry                  PersonalEntry
+	reviewedAt, validUntil time.Time
+	verify                 func(time.Time) error
+}
+
+func (a *nativeStatementAdoption) timely(now time.Time) bool {
+	return a != nil && a.ctx.Err() == nil && a.verify != nil && !a.reviewedAt.IsZero() && !now.Before(a.reviewedAt) && a.validUntil.Equal(a.reviewedAt.Add(5*time.Minute)) && now.Before(a.validUntil)
+}
+func (a *nativeStatementAdoption) available(f personalFile) bool {
+	if len(f.Records) >= personal.MaxRecords || len(f.Reviewed) >= maxReviewedTurns || slices.Contains(f.Reviewed, turnKey(a.entry.Source)) {
+		return false
+	}
+	for _, old := range f.Records {
+		if old.Source == a.entry.Source || old.ID == a.recordID {
+			return false
+		}
+	}
+	return true
+}
+
+// withNativeStatementAdoption appends exactly one reviewed user self-statement.
+// The caller already holds the selected conversation lock; verification must be
+// a read-only proof, not another memory operation, model call or session lock.
+func withNativeStatementAdoption(ctx context.Context, state, role, expected, chatID, runID, recordID string, entry PersonalEntry, reviewedAt, validUntil time.Time, verify func(time.Time) error) (personalFile, PersonalRecord, string, error) {
+	fail := func(e error) (personalFile, PersonalRecord, string, error) {
+		return personalFile{}, PersonalRecord{}, "", e
+	}
+	if e := ctx.Err(); e != nil {
+		return fail(e)
+	}
+	if !assistantSessionID.MatchString(chatID) || !nativePersonalChatRunID.MatchString(runID) || !decisionRecordID.MatchString(recordID) ||
+		entry.Source != fmt.Sprintf("用户自述 %s / %s", chatID, runID) || entry.At != nil || entry.Until != nil || !nativeSourceText(entry.Text, 1024) {
+		return fail(ErrTaskConflict)
+	}
+	switch entry.Kind {
+	case "preference", "intent", "constraint":
+	default:
+		return fail(ErrTaskConflict)
+	}
+	parsed, e := selfStatement(entry.Text)
+	if e != nil || parsed.Kind != entry.Kind || parsed.Text != entry.Text {
+		return fail(ErrTaskConflict)
+	}
+	scope, seed, e := nativePersonalMemoryScope(state, role)
+	if e != nil || !slices.Contains(nativePersonalMemoryKinds(scope), entry.Kind) {
+		return fail(ErrTaskConflict)
+	}
+	a := &nativeStatementAdoption{ctx: ctx, recordID: recordID, entry: entry, reviewedAt: reviewedAt, validUntil: validUntil, verify: verify}
+	if !a.timely(time.Now()) {
+		return fail(ErrTaskConflict)
+	}
+	return withNativePersonalMutationInternal(state, seed, expected, a, func(f *personalFile, now time.Time) (PersonalRecord, error) {
+		if !a.timely(now) || !a.available(*f) {
+			return PersonalRecord{}, ErrTaskConflict
+		}
+		// Recheck while holding the original memory partition lock.
+		if e := verify(now); e != nil {
+			return PersonalRecord{}, e
+		}
+		now = time.Now().UTC()
+		if !a.timely(now) {
+			return PersonalRecord{}, ErrTaskConflict
+		}
+		_, r, e := personal.Add(nil, seed.Category, entry, personal.DefaultTTL, now)
+		if e != nil {
+			return PersonalRecord{}, e
+		}
+		r.ID = recordID
+		if r.Validate() != nil {
+			return PersonalRecord{}, ErrTaskConflict
+		}
+		f.Records = append(slices.Clone(f.Records), r)
+		return r, nil
+	})
+}
+
 // withNativePersonalMutation shares the exact original per-memory-file lock
 // (CLI uses flock/LockFileEx on the same inode). The caller's callback computes
 // one validated change under that lock and must check cancellation before return.
-func withNativePersonalMutation(state string, seed personalFile, expected string, apply func(*personalFile, time.Time) (PersonalRecord, error)) (out personalFile, record PersonalRecord, newDigest string, err error) {
+func withNativePersonalMutation(state string, seed personalFile, expected string, apply func(*personalFile, time.Time) (PersonalRecord, error)) (personalFile, PersonalRecord, string, error) {
+	return withNativePersonalMutationInternal(state, seed, expected, nil, apply)
+}
+
+func withNativePersonalMutationInternal(state string, seed personalFile, expected string, adoption *nativeStatementAdoption, apply func(*personalFile, time.Time) (PersonalRecord, error)) (out personalFile, record PersonalRecord, newDigest string, err error) {
 	fail := func(e error) (personalFile, PersonalRecord, string, error) {
 		return personalFile{}, PersonalRecord{}, "", e
 	}
@@ -217,9 +306,12 @@ func withNativePersonalMutation(state string, seed personalFile, expected string
 		return fail(e)
 	}
 	// Reject stale/malformed previews before creating even a lock file.
-	_, digest, e := readNativePersonalFile(state, seed)
+	pre, digest, e := readNativePersonalFile(state, seed)
 	if e != nil {
 		return fail(e)
+	}
+	if adoption != nil && (!adoption.timely(time.Now()) || !adoption.available(pre)) {
+		return fail(ErrTaskConflict)
 	}
 	if digest != expected {
 		return fail(ErrTaskConflict)
@@ -288,6 +380,20 @@ func withNativePersonalMutation(state string, seed personalFile, expected string
 		return fail(ErrTaskConflict)
 	}
 	next.markRemoved(before)
+	if adoption != nil {
+		// Only the exact add is allowed. Never evict an old reviewed key or
+		// silently prune an expired/unrelated record to make room.
+		if !adoption.timely(time.Now()) || !adoption.available(first.file) || len(next.Records) != len(first.file.Records)+1 ||
+			changed.ID != adoption.recordID || changed.Entry != adoption.entry || changed.Replaces != "" ||
+			changed.Expires == nil || !changed.Expires.Equal(changed.Created.Add(personal.DefaultTTL)) || !reflect.DeepEqual(next.Reviewed, first.file.Reviewed) {
+			return fail(ErrTaskConflict)
+		}
+		expectedReviewed := append(slices.Clone(first.file.Reviewed), turnKey(adoption.entry.Source))
+		next.markReviewed(turnKey(adoption.entry.Source))
+		if !reflect.DeepEqual(next.Reviewed, expectedReviewed) {
+			return fail(ErrStateCorrupt)
+		}
+	}
 	raw, e := next.prepareWrite()
 	if e != nil {
 		return fail(e)
@@ -299,6 +405,27 @@ func withNativePersonalMutation(state string, seed personalFile, expected string
 	latest, e := readNativePersonalPinned(root, canonical, seed)
 	if e != nil || !nativePersonalSnapshotsEqual(first, latest) || !nativePersonalRootCurrent(root, path, canonical, info) {
 		return fail(errors.Join(ErrStateCorrupt, e))
+	}
+	if adoption != nil {
+		now := time.Now().UTC()
+		if !adoption.timely(now) {
+			return fail(ErrTaskConflict)
+		}
+		if e = adoption.verify(now); e != nil {
+			return fail(e)
+		}
+		if !adoption.timely(time.Now()) {
+			return fail(ErrTaskConflict)
+		}
+		// Verification might have taken time. Re-read the pinned preimage
+		// once more so an ignored or replaced partition cannot be overwritten.
+		latest, e = readNativePersonalPinned(root, canonical, seed)
+		if e != nil || !nativePersonalSnapshotsEqual(first, latest) || !nativePersonalRootCurrent(root, path, canonical, info) {
+			return fail(ErrStateCorrupt)
+		}
+		if !adoption.timely(time.Now()) {
+			return fail(ErrTaskConflict)
+		}
 	}
 	if e = writeAssistantData(root, seed.name(), raw); e != nil {
 		return fail(e)

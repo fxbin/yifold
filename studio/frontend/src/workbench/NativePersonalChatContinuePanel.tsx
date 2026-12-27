@@ -1,10 +1,11 @@
-import {useEffect,useRef,useState} from "react";
+import {useCallback,useEffect,useRef,useState} from "react";
 import {desktop} from "../desktop/client";
 import type {NativePersonalChatConversationView,NativePersonalChatContinuationRequest,NativePersonalChatContinuationPreview,NativePersonalChatTurnView} from "../desktop/types";
 import {digest,line,usePanelOperation} from "./nativeCaptureFields";
 import NativePersonalChatHistoryPicker from "./NativePersonalChatHistoryPicker";
+import NativePersonalChatMemoryPanel,{type PersonalChatMemoryAttempt} from "./NativePersonalChatMemoryPanel";
 
-type Props={onActiveChange:(active:boolean)=>void};
+type Props={onActiveChange:(active:boolean)=>void;memoryAttempts?:Map<string,PersonalChatMemoryAttempt>};
 const roles:Record<string,string>={organizer:"日程整理助手",explorer:"探索助手"};
 const chatID=/^chat_[0-9]{1,20}_[A-Za-z0-9_-]{22}$/,runID=/^run_[0-9]{1,20}_[A-Za-z0-9_-]{22}$/;
 const protocols=new Set(["openai-chat-completions","anthropic-messages","openai-responses","gemini-generate-content"]);
@@ -83,8 +84,12 @@ function Turn({v}:{v:NativePersonalChatTurnView}){
       <p>实际在档 Token：输入 {v.usage!.prompt_tokens} · 输出 {v.usage!.completion_tokens} · 合计 {v.usage!.total_tokens}。</p></>}
   </div>;
 }
-export default function NativePersonalChatContinuePanel({onActiveChange}:Props){
+export default function NativePersonalChatContinuePanel({onActiveChange,memoryAttempts:sharedMemoryAttempts}:Props){
   const op=usePanelOperation(),alive=useRef(true),active=useRef(false),stopBusy=useRef(false),activeID=useRef("");
+  const memoryBusyRef=useRef(false),ownMemoryAttempts=useRef(new Map<string,PersonalChatMemoryAttempt>());
+  const memoryAttempts=sharedMemoryAttempts??ownMemoryAttempts.current;
+  const [memoryBusy,setMemoryBusy]=useState(false);
+  const onMemoryBusyChange=useCallback((value:boolean)=>{const changed=memoryBusyRef.current!==value;memoryBusyRef.current=value;setMemoryBusy(value);if(changed&&!active.current)onActiveChange(value);},[onActiveChange]);
   const [chat,setChat]=useState(""),[conversation,setConversation]=useState<NativePersonalChatConversationView>(),[question,setQuestion]=useState(""),[plan,setPlan]=useState<NativePersonalChatContinuationPreview>(),
     [historyConsent,setHistoryConsent]=useState(false),[modelConsent,setModelConsent]=useState(false),[current,setCurrent]=useState<NativePersonalChatContinuationPreview>(),[live,setLive]=useState<NativePersonalChatTurnView>(),
     [result,setResult]=useState<NativePersonalChatTurnView>(),[error,setError]=useState(""),[stopMessage,setStopMessage]=useState(""),[sending,setSending]=useState(false),[stopping,setStopping]=useState(false),[requested,setRequested]=useState(false),
@@ -92,12 +97,12 @@ export default function NativePersonalChatContinuePanel({onActiveChange}:Props){
   useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
   const expiry=at(plan?.valid_until);
   useEffect(()=>{if(expiry>Date.now()){const t=setTimeout(()=>setClock(c=>c+1),Math.min(2147483647,Math.max(1,expiry-Date.now()+1)));return()=>clearTimeout(t);}},[expiry,clock]);
-  const busy=op.busy||sending||stopping,locked=busy||!!live;
+  const busy=op.busy||sending||stopping,locked=busy||!!live||memoryBusy;
   function reset(){setPlan(undefined);setHistoryConsent(false);setModelConsent(false);setError("");}
-  function selectChat(id:string){if(locked)return;reset();setConversation(undefined);setQuestion("");setChat(id);}
+  function selectChat(id:string){if(locked||memoryBusyRef.current)return;reset();setConversation(undefined);setQuestion("");setChat(id);}
   function key(chat:string,run:string){return chat+":"+run;}
   async function read(){
-    if(!chatID.test(chat)||locked||!!unresolved[chat])return;const t=op.start();if(t===undefined)return;
+    if(!chatID.test(chat)||locked||memoryBusyRef.current||!!unresolved[chat])return;const t=op.start();if(t===undefined)return;
     reset();setConversation(undefined);
     try{
       const h=await desktop.readPersonalChatConversationNative(chat);if(!op.current(t))return;
@@ -110,7 +115,7 @@ export default function NativePersonalChatContinuePanel({onActiveChange}:Props){
     return {chat_id:chat,tail_run_id:h.tail_run_id,question};
   }
   async function preview(){
-    const q=request(),h=conversation;if(!q||!h||locked)return;const t=op.start();if(t===undefined)return;reset();
+    const q=request(),h=conversation;if(!q||!h||locked||memoryBusyRef.current)return;const t=op.start();if(t===undefined)return;reset();
     try{
       const v=await desktop.previewPersonalChatContinuationNative(q);if(!op.current(t))return;
       if(!validPlan(v,q,h))throw new Error();
@@ -119,7 +124,7 @@ export default function NativePersonalChatContinuePanel({onActiveChange}:Props){
     finally{op.finish(t);}
   }
   async function send(){
-    const p=plan,q=request(),h=conversation;if(!q||!h||!p||p.status!=="reviewable"||!historyConsent||!modelConsent||locked||active.current||!validPlan(p,q,h))return;
+    const p=plan,q=request(),h=conversation;if(!q||!h||!p||p.status!=="reviewable"||!historyConsent||!modelConsent||locked||memoryBusyRef.current||active.current||!validPlan(p,q,h))return;
     const t=op.start();if(t===undefined)return;
     active.current=true;setCurrent(p);setManualChat(q.chat_id);setManualRun(p.run_id!);activeID.current=key(q.chat_id,p.run_id!);
     setUnresolved(u=>({...u,[q.chat_id]:p.run_id!}));setConversation(undefined);reset();setResult(undefined);setStopMessage("");setRequested(false);setSending(true);onActiveChange(true);
@@ -135,7 +140,7 @@ export default function NativePersonalChatContinuePanel({onActiveChange}:Props){
     finally{active.current=false;if(alive.current){setSending(false);if(!terminal)setLive({chat_id:q.chat_id,run_id:p.run_id!,review_digest:p.review_digest!,status:"unconfirmed"});}op.finish(t);if(terminal)onActiveChange(false);}
   }
   async function cold(){
-    if(!chatID.test(manualChat)||!runID.test(manualRun)||live&&key(manualChat,manualRun)!==key(live.chat_id,live.run_id!))return;
+    if(memoryBusyRef.current||!chatID.test(manualChat)||!runID.test(manualRun)||live&&key(manualChat,manualRun)!==key(live.chat_id,live.run_id!))return;
     const t=op.start();if(t===undefined)return;const pair={chat_id:manualChat,run_id:manualRun};activeID.current=key(pair.chat_id,pair.run_id);
     setError("");setResult(undefined);setStopMessage("");setRequested(false);setPlan(undefined);setHistoryConsent(false);setModelConsent(false);setConversation(undefined);
     const bound=current?.chat_id===pair.chat_id&&current?.run_id===pair.run_id?current:undefined;if(!bound)setCurrent(undefined);
@@ -169,6 +174,7 @@ export default function NativePersonalChatContinuePanel({onActiveChange}:Props){
     {conversation&&<><h4>已核验的原对话</h4><p>{conversation.role?roles[conversation.role]:"角色未核对"} · 已证实 {conversation.turns.length} 轮</p>
       {conversation.status==="verified"?<p>当前可续尾轮：{conversation.tail_run_id}</p>:<p role="alert">当前不可续问：{conversation.reason?reasonLabels[conversation.reason]:conversation.status==="not_found"?"未找到原对话":"原链尚未核对"}。以下仅显示已证实的前缀，不代表完整历史。</p>}
       <details open><summary>原对话已核验问答（{conversation.turns.length} 轮）</summary>{conversation.turns.map(t=><Turn key={t.run_id} v={t}/>)}</details>
+      {conversation.status==="verified"&&desktop.nativePersonalChatMemoryAvailable?.()===true&&<NativePersonalChatMemoryPanel chat_id={conversation.chat_id} role={conversation.role!} history_digest={conversation.history_digest!} turns={conversation.turns.map(t=>({run_id:t.run_id!,question:t.question!}))} disabled={busy||!!live} attempts={memoryAttempts} onBusyChange={onMemoryBusyChange}/>}
       {conversation.status==="verified"&&<><label className="ah-signal-field">本次续问<textarea rows={4} style={{width:"100%",boxSizing:"border-box",resize:"vertical",border:"1px solid var(--wb-line-strong)",borderRadius:8,padding:8,color:"var(--wb-ink)",background:"var(--wb-card)",font:"inherit"}} disabled={locked} value={question} onChange={e=>{if(locked)return;reset();setQuestion(e.target.value);}}/></label>
         <p>最多 8192 UTF-8 字节，保留原换行、空格与制表符。完整历史若超出预算会阻断，不会裁切或摘要替换。</p><button type="button" disabled={locked||!request()} onClick={()=>void preview()}>预览续问发送计划</button></>}
     </>}
@@ -191,6 +197,6 @@ export default function NativePersonalChatContinuePanel({onActiveChange}:Props){
       {result.status==="completed"?<><Turn v={result}/><p>如需下一轮，重新明确读取原对话完整历史。不会自动续问。</p></>:<p>未核对不代表未发送，不能推断回答或计费。</p>}</div>}
     <label className="ah-signal-field">续问原对话编号（只读核对）<input value={manualChat} disabled={locked} onChange={e=>{if(locked)return;setManualChat(e.target.value);activeID.current=key(e.target.value,manualRun);setResult(undefined);setStopMessage("");}}/></label>
     <label className="ah-signal-field">原续问运行编号（只读核对）<input value={manualRun} disabled={locked} onChange={e=>{if(locked)return;setManualRun(e.target.value);activeID.current=key(manualChat,e.target.value);setResult(undefined);setStopMessage("");}}/></label>
-    <button type="button" disabled={busy||!chatID.test(manualChat)||!runID.test(manualRun)||!!live&&key(manualChat,manualRun)!==key(live.chat_id,live.run_id!)} onClick={()=>void cold()}>只读核对原续问状态</button>
+    <button type="button" disabled={busy||memoryBusy||!chatID.test(manualChat)||!runID.test(manualRun)||!!live&&key(manualChat,manualRun)!==key(live.chat_id,live.run_id!)} onClick={()=>void cold()}>只读核对原续问状态</button>
   </section>;
 }

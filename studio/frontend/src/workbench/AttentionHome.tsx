@@ -11,6 +11,7 @@ import SignalWatchHistoryPanel from "./SignalWatchHistoryPanel";
 import NativeTodoPanel from "./NativeTodoPanel";
 import NativePersonalChatPanel from "./NativePersonalChatPanel";
 import NativePersonalChatContinuePanel from "./NativePersonalChatContinuePanel";
+import type {PersonalChatMemoryAttempt} from "./NativePersonalChatMemoryPanel";
 import type { DiscoveryRunAnchor, DiscoveryStopState } from "./SelectedDiscoveryModelPlanPanel";
 import DiscoveryStopControl from "./DiscoveryStopControl";
 import DiscoveryNativeResources, {validDiscoveryNativeResources} from "./DiscoveryNativeResources";
@@ -53,6 +54,7 @@ type Props = {
   workspace: string;
   workspaceReady?: boolean;
   discoveryAttempts?: DiscoveryAttemptLedger;
+  personalChatMemoryAttempts?: Map<string,PersonalChatMemoryAttempt>;
   onDiscoveryAttemptsChanged?: ()=>void;
   onOpenPersonalRecords?: ()=>void;
   personalChatActive?:boolean;
@@ -292,12 +294,12 @@ export default function AttentionHome(props: Props) {
         {incomplete && <p role="alert">工作区记录未能全部更新。请在操作前核对原始状态。</p>}
         <div className="ah-grid">
           <div>
-            {props.personalChatActive && <p role="status">原个人对话调用仍在核对；请先请求停止原对话或按原对话编号核对状态，确认不再运行后才能切换页面或工作区。</p>}
+            {props.personalChatActive && <p role="status">原个人对话调用仍在核对；若在保存本机自述，请等待回执；若为模型运行，可请求停止或按原对话编号核对。原操作完成前不能切换页面或工作区。</p>}
             {(nativePersonalChat || props.firstChatActive) && <fieldset disabled={props.continuationChatActive===true && !props.firstChatActive} style={{display:"contents"}}>
               <NativePersonalChatPanel onActiveChange={props.onPersonalChatActiveChange??(()=>{})}/>
             </fieldset>}
             {(nativePersonalChatContinuation || props.continuationChatActive) && <fieldset disabled={props.firstChatActive===true && !props.continuationChatActive} style={{display:"contents"}}>
-              <NativePersonalChatContinuePanel onActiveChange={props.onPersonalChatContinuationActiveChange??(()=>{})}/>
+              <NativePersonalChatContinuePanel onActiveChange={props.onPersonalChatContinuationActiveChange??(()=>{})} memoryAttempts={props.personalChatMemoryAttempts}/>
             </fieldset>}
             <Section title="等你决定" rows={decisions} empty={!props.workspace ? "选择项目后可在这里查看审批。" : incomplete ? "审批状态待核对。" : "当前工作区暂无待审批事项。"} />
             <Section key={`issues-${version}`} title="需要核对" tone="alert" rows={primary} secondary={secondary}

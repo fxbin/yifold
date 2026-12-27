@@ -58,6 +58,10 @@ import type {
   NativePersonalChatStopRequest,
   NativePersonalChatPreview,
   NativePersonalChatView,
+  NativePersonalChatMemoryRequest,
+  NativePersonalChatMemoryPreview,
+  NativePersonalChatMemoryConfirmRequest,
+  NativePersonalChatMemoryReceipt,
   NativePersonalChatHistory,
   NativePersonalChatConversationView,
   NativePersonalChatContinuationRequest,
@@ -398,6 +402,11 @@ export const desktop = {
     nativeAssistantAdmissionCall(() => DesktopAPI.ReadAssistantAdmissionStatusNative(...args)),
   nativePublicSourceAvailable: (): boolean => nativeBindingsAvailable("PreviewPublicSourceNative", "ConfirmPublicSourceNative"),
   nativeSignalMandateAvailable: (): boolean => nativeBindingsAvailable("PreviewSignalMandateNative", "ConfirmSignalMandateNative", "ReadSignalMandateStatusNative"),
+  nativePersonalChatMemoryAvailable: (): boolean => nativeBindingsAvailable("PreviewPersonalChatMemoryNative", "ConfirmPersonalChatMemoryNative"),
+  previewPersonalChatMemoryNative: (...args: [NativePersonalChatMemoryRequest]): Promise<NativePersonalChatMemoryPreview> =>
+    nativePersonalChatCall(() => DesktopAPI.PreviewPersonalChatMemoryNative(...args)),
+  confirmPersonalChatMemoryNative: (...args: [NativePersonalChatMemoryConfirmRequest]): Promise<NativePersonalChatMemoryReceipt> =>
+    nativePersonalChatCall(() => DesktopAPI.ConfirmPersonalChatMemoryNative(...args)),
   nativePersonalChatHistoryAvailable: (): boolean => nativeBindingsAvailable("ListPersonalChatHistoryNative"),
   listPersonalChatHistoryNative: (...args: []): Promise<NativePersonalChatHistory> =>
     nativePersonalChatCall(() => DesktopAPI.ListPersonalChatHistoryNative(...args)),
