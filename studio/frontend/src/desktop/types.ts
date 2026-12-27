@@ -3121,6 +3121,22 @@ export type WorkspaceSkillCandidateInstallObservation = WorkspaceSkillCandidateI
   | { status: "unconfirmed"; package_files?: never; package_bytes?: never; enabled?: never }
 );
 
+/** 用户另行确认原已停用候选的实际包身份，仅启用、不调用技能。 */
+export interface NativeWorkspaceSkillCandidateEnableRequest extends NativeWorkspaceSkillCandidateInstallReadRequest {
+  package_files: number;
+  package_bytes: number;
+  allow_enable: true;
+}
+
+/** 启用未知保留原确认字段，只能由用户冷读原目标；不代表技能已执行。 */
+export type NativeWorkspaceSkillCandidateEnableAck = WorkspaceSkillCandidateInstallIdentity & {
+  package_files: number;
+  package_bytes: number;
+} & (
+  { status: "enabled"; error_code?: never }
+  | { status: "unconfirmed"; error_code: "workspace_skill_candidate_enable_unconfirmed" }
+);
+
 export interface TaskTimelineRequest extends TaskContextReadRequest {
   cursor?: string;
 }

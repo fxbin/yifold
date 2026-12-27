@@ -106,6 +106,13 @@ func (service Service) ReadReviewedWorkspaceSkill(ctx context.Context, workspace
 // EnableReviewedWorkspaceSkill 仅在本次原配置范围内启用原已停用包，不安装或调用技能。
 // 外部根未参与同一排他锁，前置观测和锁内复核不能保证未来无名称冲突。
 func (service Service) EnableReviewedWorkspaceSkill(ctx context.Context, workspace string, cfg config.Config, name, expectedDigest string) (skills.ReviewedSkillPackage, error) {
+	return service.enableReviewedWorkspaceSkill(ctx, workspace, cfg, name, expectedDigest, nil)
+}
+
+// enableReviewedWorkspaceSkill preserves the old explicit CLI source behavior
+// when original is nil. The native candidate flow supplies the original
+// workspace and installed package identities from before its cold review.
+func (service Service) enableReviewedWorkspaceSkill(ctx context.Context, workspace string, cfg config.Config, name, expectedDigest string, original *reviewedWorkspaceSkillSelection) (skills.ReviewedSkillPackage, error) {
 	if err := ctx.Err(); err != nil {
 		return skills.ReviewedSkillPackage{}, err
 	}
@@ -114,9 +121,18 @@ func (service Service) EnableReviewedWorkspaceSkill(ctx context.Context, workspa
 	}
 	selection := *cfg.Skills
 	selection.ExtraDirs = append([]string(nil), selection.ExtraDirs...)
+	if original != nil && !reviewedWorkspaceCandidateEnableSelectionCurrent(workspace, *original) {
+		return skills.ReviewedSkillPackage{}, errReviewedSkillRoot
+	}
 	selected, err := service.reviewedExistingWorkspaceSkill(workspace, name)
 	if err != nil {
 		return skills.ReviewedSkillPackage{}, err
+	}
+	// Do not accept another same-content package in an aliased/replaced
+	// workspace. Compare before the store opens its actual original lock.
+	if original != nil && (!sameWorkspaceCandidateEnableSelection(*original, selected) ||
+		!reviewedWorkspaceCandidateEnableSelectionCurrent(workspace, *original)) {
+		return skills.ReviewedSkillPackage{}, errReviewedSkillRoot
 	}
 	homePath, err := os.UserHomeDir()
 	if err != nil {
@@ -146,6 +162,9 @@ func (service Service) EnableReviewedWorkspaceSkill(ctx context.Context, workspa
 			return err
 		}
 		if actualName != name || !reviewedSkillSameDirectory(selected.workspace, selected.workspaceInfo) || !reviewedSkillSameDirectory(selected.packagePath, selected.packageInfo) || !reviewedSkillSameDirectory(home, homeInfo) {
+			return errReviewedSkillRoot
+		}
+		if original != nil && !reviewedWorkspaceCandidateEnableSelectionCurrent(workspace, *original) {
 			return errReviewedSkillRoot
 		}
 		for index, previous := range observations {

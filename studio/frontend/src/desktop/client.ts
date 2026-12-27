@@ -24,6 +24,8 @@ import type {
   NativeWorkspaceSkillCandidateInstallReadRequest,
   NativeWorkspaceSkillCandidateInstallAck,
   WorkspaceSkillCandidateInstallObservation,
+  NativeWorkspaceSkillCandidateEnableRequest,
+  NativeWorkspaceSkillCandidateEnableAck,
   NativeSignalReviewChoices,
   NativeSignalReviewRequest,
   NativeSignalReview,
@@ -796,6 +798,12 @@ export const desktop = {
     call(() => DesktopAPI.InstallWorkspaceSkillCandidateDisabledNative(...args)),
   readWorkspaceSkillCandidateInstallNative: (...args: [NativeWorkspaceSkillCandidateInstallReadRequest]): Promise<WorkspaceSkillCandidateInstallObservation> =>
     call(() => DesktopAPI.ReadWorkspaceSkillCandidateInstallNative(...args)),
+  nativeWorkspaceSkillCandidateEnableAvailable: () => nativeBindingsAvailable("NativeWorkspaceSkillCandidateEnableAvailable", "EnableWorkspaceSkillCandidateNative", "ReadWorkspaceSkillCandidateInstallNative"),
+  workspaceSkillCandidateEnableAvailable: (): Promise<boolean> =>
+    nativeBindingsAvailable("NativeWorkspaceSkillCandidateEnableAvailable", "EnableWorkspaceSkillCandidateNative", "ReadWorkspaceSkillCandidateInstallNative")
+      ? call(() => DesktopAPI.NativeWorkspaceSkillCandidateEnableAvailable()) : Promise.resolve(false),
+  enableWorkspaceSkillCandidateNative: (...args: [NativeWorkspaceSkillCandidateEnableRequest]): Promise<NativeWorkspaceSkillCandidateEnableAck> =>
+    call(() => DesktopAPI.EnableWorkspaceSkillCandidateNative(...args)),
   startPreparedTask: (request: PreparedTaskFirstStartRequest): Promise<TaskControlResult> =>
     call(() => DesktopAPI.StartPreparedTask(request)),
   nativeDecisionAcceptanceAvailable: () => bridgeMode() === "wails",

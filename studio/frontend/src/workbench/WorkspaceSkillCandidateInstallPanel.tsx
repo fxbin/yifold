@@ -1,6 +1,7 @@
 /** 仅本机候选的明确停用安装及原证明冷读；不会启用、运行、刷新其他列表或重派。 */
 import {useEffect,useLayoutEffect,useRef,useState} from "react";
 import {desktop} from "../desktop/client";
+import WorkspaceSkillCandidateEnablePanel from "./WorkspaceSkillCandidateEnablePanel";
 import type {NativeWorkspaceSkillCandidateInstallRequest,NativeWorkspaceSkillCandidateInstallReadRequest,WorkspaceSkillCandidateReview,WorkspaceSkillCandidateInstallObservation} from "../desktop/types";
 
 type Attempt={request:NativeWorkspaceSkillCandidateInstallRequest;state:"installed_disabled"|"unconfirmed"};
@@ -35,17 +36,18 @@ function exactObservation(v:unknown,q:NativeWorkspaceSkillCandidateInstallReques
 }
 type Props={workspace:string;review:WorkspaceSkillCandidateReview|null;scopeVersion:number};
 export default function WorkspaceSkillCandidateInstallPanel(props:Props){
-  return desktop.nativeWorkspaceSkillCandidateInstallAvailable?.()===true?<InstallAvailability key={props.workspace} {...props}/>:null;
+  return desktop.nativeWorkspaceSkillCandidateInstallAvailable?.()===true?<InstallAvailability key={props.workspace} {...props}/>:<WorkspaceSkillCandidateEnablePanel key={props.scopeVersion} workspace={props.workspace}/>;
 }
 function InstallAvailability(props:Props){
-  const [available,setAvailable]=useState(false);
+  const [available,setAvailable]=useState<boolean|null>(null);
   useEffect(()=>{let current=true;void desktop.workspaceSkillCandidateInstallAvailable().then(v=>{if(current)setAvailable(v===true);},()=>{if(current)setAvailable(false);});return()=>{current=false;};},[]);
-  return available?<InstallOwner key={props.scopeVersion} {...props}/>:null;
+  return available===null?null:available?<InstallOwner key={props.scopeVersion} {...props}/>:<WorkspaceSkillCandidateEnablePanel key={props.scopeVersion} workspace={props.workspace}/>;
 }
 function InstallOwner({workspace,review}:Props){
   const [allow,setAllow]=useState(false),[busy,setBusy]=useState(false),[selected,setSelected]=useState("");
   const [reading,setReading]=useState(false),[observation,setObservation]=useState<WorkspaceSkillCandidateInstallObservation|null>(null);
   const [readFailed,setReadFailed]=useState(false);
+  const [enableBusy,setEnableBusy]=useState(false),[enableGeneration,setEnableGeneration]=useState(0);
   const mount=useRef(false),installOwner=useRef<symbol|null>(null),coldOwner=useRef<symbol|null>(null);
   useLayoutEffect(()=>{mount.current=true;return()=>{mount.current=false;installOwner.current=null;coldOwner.current=null;};},[]);
   const actual=()=>desktop.nativeWorkspaceSkillCandidateInstallAvailable?.()===true;
@@ -54,9 +56,9 @@ function InstallOwner({workspace,review}:Props){
   const owned=[...attempts].filter(([,a])=>a.request.workspace===workspace);
   const chosen=selected?attempts.get(selected):undefined;
   const chosenHere=chosen?.request.workspace===workspace?chosen:undefined;
-  const select=(value:string)=>{coldOwner.current=null;setReading(false);setObservation(null);setReadFailed(false);setSelected(value);};
+  const select=(value:string)=>{setEnableBusy(false);setEnableGeneration(v=>v+1);coldOwner.current=null;setReading(false);setObservation(null);setReadFailed(false);setSelected(value);};
   const install=async()=>{
-    if(!review||!allow||!actual()||!originalKey||attempts.has(originalKey)||attempts.size>=maxAttempts||installOwner.current||busy)return;
+    if(!review||!allow||!actual()||!originalKey||attempts.has(originalKey)||attempts.size>=maxAttempts||installOwner.current||busy||enableBusy)return;
     const q:NativeWorkspaceSkillCandidateInstallRequest={workspace,workspace_hash:review.workspace_hash,name:review.name,package_digest:review.package_digest,package_files:review.package_files,package_bytes:review.package_bytes,allow_install_disabled:true};
     const attempt:Attempt={request:q,state:"unconfirmed"};
     attempts.set(originalKey,attempt); // 原证明先占据本会话账位；未知也绝不重派。
@@ -71,7 +73,8 @@ function InstallOwner({workspace,review}:Props){
     finally{if(mount.current&&installOwner.current===token){installOwner.current=null;setBusy(false);}}
   };
   const read=async()=>{
-    if(!chosenHere||!actual()||coldOwner.current||busy||reading)return;
+    if(!chosenHere||!actual()||coldOwner.current||busy||reading||enableBusy)return;
+    setEnableGeneration(v=>v+1);
     const original=chosenHere.request,q:NativeWorkspaceSkillCandidateInstallReadRequest={workspace,workspace_hash:original.workspace_hash,name:original.name,package_digest:original.package_digest};
     const token=Symbol();coldOwner.current=token;setReading(true);setObservation(null);setReadFailed(false);
     try{
@@ -83,7 +86,8 @@ function InstallOwner({workspace,review}:Props){
     }catch{if(mount.current&&coldOwner.current===token)setReadFailed(true);}
     finally{if(mount.current&&coldOwner.current===token){coldOwner.current=null;setReading(false);}}
   };
-  if(!review&&!owned.length)return null;
+  const enablePanel=<WorkspaceSkillCandidateEnablePanel key={enableGeneration} workspace={workspace} original={chosenHere?.request} observed={observation} otherBusy={busy||reading} onConsumeOriginalObservation={()=>setObservation(null)} onBusyChange={setEnableBusy}/>;
+  if(!review&&!owned.length)return enablePanel;
   return <section aria-label="明确停用安装候选技能" style={{minWidth:0,maxWidth:"100%",overflowWrap:"anywhere",marginTop:16,borderTop:"1px solid var(--wb-line)",paddingTop:14}}>
     <h4>单独批准停用安装</h4>
     <p>独立于上面的只读核对。仅把完全相同的候选包安装到当前工作区并保持停用；已有同名不得替换。内容摘要不证明实际效果或独立评估。不会启用、执行或发送模型请求，也不授予其他权限。</p>
@@ -93,7 +97,7 @@ function InstallOwner({workspace,review}:Props){
         <input type="checkbox" checked={allow} onChange={e=>setAllow(e.currentTarget.checked)} style={{width:"auto",flexShrink:0,marginTop:3}}/>
         <span>明确允许将上面这一个原摘要候选安装到当前工作区且保持停用</span>
       </label>
-      <button type="button" className="wb-secondary" disabled={!allow||busy} onClick={()=>void install()}>确认停用安装本次候选</button>
+      <button type="button" className="wb-secondary" disabled={!allow||busy||enableBusy} onClick={()=>void install()}>确认停用安装本次候选</button>
     </div>}
     {review&&prior&&<p role="status">本应用会话已提交该原候选的停用安装请求，不能重复派发。{prior.state==="installed_disabled"?"原直接回执确认停用安装。":"原回执尚未核实，不证明未安装。"}请明确选择原证明冷读当前事实。</p>}
     {review&&!prior&&attempts.size>=maxAttempts&&<p role="alert">本应用会话已有过多安装核对记录；为避免遗失未知记录，不再提交新安装。</p>}
@@ -108,7 +112,7 @@ function InstallOwner({workspace,review}:Props){
       {chosenHere&&<div style={{minWidth:0,maxWidth:"100%",overflowWrap:"anywhere"}}>
         <p>原工作区摘要：<code>{chosenHere.request.workspace_hash}</code><br/>原技能：<code>{chosenHere.request.name}</code><br/>原完整包摘要：<code>{chosenHere.request.package_digest}</code><br/>{chosenHere.request.package_files} 个文件 · {chosenHere.request.package_bytes} 字节</p>
         <p>原直接安装回执：{chosenHere.state==="installed_disabled"?"停用安装已确认（历史事实，非当前状态）。":"尚未核实，不能认定未安装或失败。"}</p>
-        <button className="wb-secondary" type="button" disabled={reading||busy} onClick={()=>void read()}>手动核对原安装证明的当前状态（只读）</button>
+        <button className="wb-secondary" type="button" disabled={reading||busy||enableBusy} onClick={()=>void read()}>手动核对原安装证明的当前状态（只读）</button>
         {reading&&<p role="status">正在冷读原摘要的当前事实…</p>}
         {readFailed&&<p role="alert">原摘要当前状态无法核对；这不证明缺失或未安装。不得据此重复安装。</p>}
         {observation&&<section aria-label="原候选安装当前核对结果" style={{minWidth:0,maxWidth:"100%",overflowWrap:"anywhere"}}>
@@ -117,5 +121,6 @@ function InstallOwner({workspace,review}:Props){
         </section>}
       </div>}
     </div>}
+    {enablePanel}
   </section>;
 }
