@@ -12,6 +12,10 @@ import type {
   NativeGoalWorkerMemoryReceiptRequest,
   GoalWorkerMemoryReceipt,
   GoalWorkerMemoryReceiptReference,
+  NativeGoalWorkerMemoryStartRequest,
+  NativeGoalWorkerMemoryStartConfirmRequest,
+  GoalWorkerMemoryStartReview,
+  NativeGoalWorkerMemoryStartAck,
   NativeSignalReviewChoices,
   NativeSignalReviewRequest,
   NativeSignalReview,
@@ -524,6 +528,9 @@ interface DesktopBindings {
   CheckTaskDeliveryNative(request: NativeTaskDeliveryCheckRequest): Promise<NativeTaskDeliveryCheck>;
   NativeGoalWorkerMemoryReceiptAvailable(): Promise<boolean>;
   ReadGoalWorkerMemoryReceiptNative(request: NativeGoalWorkerMemoryReceiptRequest): Promise<GoalWorkerMemoryReceipt>;
+  NativeGoalWorkerMemoryStartAvailable(): Promise<boolean>;
+  PreviewGoalWorkerMemoryStartNative(request: NativeGoalWorkerMemoryStartRequest): Promise<GoalWorkerMemoryStartReview>;
+  ConfirmGoalWorkerMemoryStartNative(request: NativeGoalWorkerMemoryStartConfirmRequest): Promise<NativeGoalWorkerMemoryStartAck>;
   StartPreparedTask(request: PreparedTaskFirstStartRequest): Promise<TaskControlResult>;
   ControlTask(request: TaskControlRequest): Promise<TaskControlResult>;
   ReadTaskRecurringReviewHint(request: TaskRecurringReviewReadRequest): Promise<TaskRecurringReviewReadAck>;
@@ -1929,8 +1936,126 @@ function nativeGoalMemoryReceiptResult(value: unknown, q: NativeGoalWorkerMemory
   return { ...row, reference: ref as unknown as GoalWorkerMemoryReceiptReference } as unknown as GoalWorkerMemoryReceipt;
 }
 
+const goalMemoryStartKeys = ["workspace", "handoff", "predecessor_handoff", "criterion_id"];
+const goalMemoryStartProofKeys = ["workspace_hash", "task_id", "prepared_revision", "workflow_id", "definition_revision",
+  "sequence_digest", "reference_digest", "material_sha256", "review_digest"];
+const goalMemoryStartConfirmKeys = [...goalMemoryStartKeys, ...goalMemoryStartProofKeys, "allow_memory_send", "allow_model_send"];
+const goalMemoryCriterion = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/u;
+const bareGoalMemoryHash = /^[0-9a-f]{64}$/u;
+
+function goalMemoryString(value: unknown, limit: number): value is string {
+  if (typeof value !== "string" || value.length === 0 || new TextEncoder().encode(value).length > limit) return false;
+  for (const ch of value) if (ch.length === 1 && ch.charCodeAt(0) >= 0xd800 && ch.charCodeAt(0) <= 0xdfff) return false;
+  return true;
+}
+function goalMemoryHandoff(value: unknown): value is string {
+  if (!goalMemoryString(value, 16384)) return false;
+  try { const decoded = JSON.parse(value); return !!decoded && typeof decoded === "object" && !Array.isArray(decoded); }
+  catch { return false; }
+}
+function nativeGoalMemoryStartRequest(args:unknown[], confirm:boolean): NativeGoalWorkerMemoryStartRequest | NativeGoalWorkerMemoryStartConfirmRequest | undefined {
+  if (args.length !== 1) return;
+  const row = exactNativeHistoryObject(args[0], confirm ? goalMemoryStartConfirmKeys : goalMemoryStartKeys);
+  if (!row || !nativeDeliveryWorkspace(row.workspace) || !goalMemoryHandoff(row.handoff)
+      || !goalMemoryHandoff(row.predecessor_handoff) || row.handoff === row.predecessor_handoff
+      || !matchesNativePattern(row.criterion_id, goalMemoryCriterion)) return;
+  if (confirm && (!matchesNativePattern(row.task_id, nativeTaskID) || !nativeDeliveryWorkflowID(row.workflow_id)
+      || !inNativeRange(row.prepared_revision, 2, Number.MAX_SAFE_INTEGER) || !positiveNativeRevision(row.definition_revision)
+      || !["workspace_hash","sequence_digest","reference_digest","material_sha256","review_digest"].every(k=>nativeDeliveryDigest(row[k]))
+      || row.allow_memory_send !== true || row.allow_model_send !== true)) return;
+  return row as unknown as NativeGoalWorkerMemoryStartRequest | NativeGoalWorkerMemoryStartConfirmRequest;
+}
+function goalMemoryBareHash(value: unknown): boolean {
+  return matchesNativePattern(value, bareGoalMemoryHash) && value !== "0".repeat(64);
+}
+function goalMemoryProviderOrigin(value: unknown): boolean {
+  if (!validNativePersonalText(value, 4096) || !/^https?:\/\/[^\s/?#@]+$/u.test(value)) return false;
+  try { const u = new URL(value); return !!u.hostname && !u.username && !u.password && u.pathname === "/" && !u.search && !u.hash; } catch { return false; }
+}
+function nativeGoalMemoryStartPreview(value: unknown, q: NativeGoalWorkerMemoryStartRequest): GoalWorkerMemoryStartReview | undefined {
+  const row = exactNativeHistoryObject(value, ["review_digest","review_only","workspace_hash","reference","material_sha256","material_bytes",
+    "guidance","max_model_requests","provider_origin","provider_model","provider_protocol","provider_admission",
+    "provider_admission_status","max_input_tokens","max_output_tokens","max_wall_time"]);
+  if (!row || row.review_only !== true || !["review_digest","workspace_hash","material_sha256"].every(k=>nativeDeliveryDigest(row[k]))
+      || !inNativeRange(row.material_bytes,1,16384) || !positiveNativeRevision(row.max_model_requests)
+      || !positiveNativeRevision(row.max_input_tokens) || !positiveNativeRevision(row.max_output_tokens)
+      || !goalMemoryProviderOrigin(row.provider_origin) || !validNativePersonalText(row.provider_model,256)
+      || typeof row.provider_protocol !== "string" || !["openai-chat-completions","openai-responses","anthropic-messages","gemini-generate-content"].includes(row.provider_protocol)
+      || typeof row.provider_admission !== "string" || !["required","optional"].includes(row.provider_admission)
+      || typeof row.provider_admission_status !== "string" || !["admitted","not_admitted"].includes(row.provider_admission_status)
+      || (row.provider_admission === "required" && row.provider_admission_status !== "admitted")
+      || !matchesNativePattern(row.max_wall_time,/^(?:(?:\d+(?:\.\d+)?)(?:h|m|s|ms|µs|ns))+$/u)
+      || !/[1-9]/u.test(row.max_wall_time)) return;
+  const ref = exactNativeHistoryObject(row.reference, ["digest","lineage","source","candidate_id","expires_at","source_reference_digest",
+    "criterion_id","statement_sha256","target_task_id","target_prepared_revision","target_workflow_id","target_plan",
+    "target_definition_sha256","target_acceptance_digest","target_config_fingerprint"]);
+  if (!ref || !["digest","source_reference_digest","statement_sha256","target_definition_sha256","target_acceptance_digest",
+    "target_config_fingerprint"].every(k=>nativeDeliveryDigest(ref[k])) || ref.criterion_id !== q.criterion_id
+    || !matchesNativePattern(ref.candidate_id,/^mem_[0-9a-f]{64}$/u) || ref.candidate_id==="mem_"+"0".repeat(64)
+    || !validNativeChatMemoryTime(ref.expires_at) || !matchesNativePattern(ref.target_task_id,nativeTaskID)
+    || !inNativeRange(ref.target_prepared_revision,2,Number.MAX_SAFE_INTEGER) || !nativeDeliveryWorkflowID(ref.target_workflow_id)) return;
+  const plan = exactNativeHistoryObject(ref.target_plan,["task_revision","definition_revision","digest"]);
+  if (!plan || !positiveNativeRevision(plan.task_revision) || plan.task_revision+1 !== ref.target_prepared_revision
+      || !positiveNativeRevision(plan.definition_revision) || !nativeDeliveryDigest(plan.digest)) return;
+  const lineage = exactNativeHistoryObject(ref.lineage,["previous_sequence_digest","current_sequence_digest","accepted_prefix","predecessor"]);
+  if (!lineage || !nativeDeliveryDigest(lineage.previous_sequence_digest) || !nativeDeliveryDigest(lineage.current_sequence_digest)
+      || lineage.previous_sequence_digest === lineage.current_sequence_digest || !inNativeRange(lineage.accepted_prefix,1,31)) return;
+  const common = ["task_id","task_revision","review_run_id","review_sequence","review_event_hash","acceptance_digest","evidence_sha256"];
+  const source = exactNativeHistoryObject(ref.source,["workspace_hash","criterion_id",...common]);
+  const predecessor = exactNativeHistoryObject(lineage.predecessor,["workflow_id",...common]);
+  if (!source || !predecessor || source.workspace_hash !== row.workspace_hash || source.criterion_id !== q.criterion_id
+      || !common.every(k=>source[k]===predecessor[k]) || !matchesNativePattern(source.task_id,nativeTaskID) || source.task_id === ref.target_task_id
+      || !positiveNativeRevision(source.task_revision) || !matchesNativePattern(source.review_run_id,nativePersonalChatRunID)
+      || !positiveNativeRevision(source.review_sequence) || !goalMemoryBareHash(source.review_event_hash)
+      || !nativeDeliveryDigest(source.acceptance_digest) || !nativeDeliveryDigest(source.evidence_sha256)
+      || !nativeDeliveryWorkflowID(predecessor.workflow_id) || predecessor.workflow_id === ref.target_workflow_id) return;
+  const guidance = exactNativeHistoryObject(row.guidance,["criterion_id","statement","check_ids","required"]);
+  const checks = guidance && exactNativeHistoryArray(guidance.check_ids,32);
+  if (!guidance || guidance.criterion_id !== q.criterion_id || typeof guidance.required !== "boolean" ||
+      !goalMemoryString(guidance.statement,2048) || guidance.statement.trim() !== guidance.statement ||
+      /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/u.test(guidance.statement) ||
+      !checks || checks.length===0 || new Set(checks).size !== checks.length || !checks.every(k=>matchesNativePattern(k,goalMemoryCriterion))) return;
+  return {...row,reference:{...ref,target_plan:plan,source,lineage:{...lineage,predecessor}},guidance:{...guidance,check_ids:checks}} as unknown as GoalWorkerMemoryStartReview;
+}
+const goalMemoryStartErrorCodes = new Set(["invalid_request","waiting_approval","waiting_reconcile","config_drift","state_corrupt",
+  "session_continuation","active_run","policy_denied","cancelled","conflict","workflow_control_required","not_found","unavailable",
+  "provider","budget","internal","reconcile_busy","workflow_approval_stale","workflow_approval_busy","legacy_verification_unfinished",
+  "goal_worker_memory_first_dispatch_unconfirmed"]);
+function nativeGoalMemoryStartResult(value: unknown,q:NativeGoalWorkerMemoryStartConfirmRequest):NativeGoalWorkerMemoryStartAck|undefined {
+  const keys=["status",...goalMemoryStartProofKeys];
+  const bare=exactNativeHistoryObject(value,keys);
+  const row=bare??exactNativeHistoryObject(value,[...keys,"error_code"]);
+  if (!row || !goalMemoryStartProofKeys.every(k=>row[k]===(q as unknown as Record<string,unknown>)[k]) ||
+      (row.status!=="returned" && row.status!=="unconfirmed") ||
+      (!bare && (typeof row.error_code!=="string" || !goalMemoryStartErrorCodes.has(row.error_code))) ||
+      (row.status==="unconfirmed" && row.error_code!=="goal_worker_memory_first_dispatch_unconfirmed")) return;
+  return row as unknown as NativeGoalWorkerMemoryStartAck;
+}
+
 const impl: DesktopBindings = new Proxy({} as DesktopBindings, {
   get(_target, prop: string) {
+    if (prop === "NativeGoalWorkerMemoryStartAvailable" || prop === "PreviewGoalWorkerMemoryStartNative" || prop === "ConfirmGoalWorkerMemoryStartNative") {
+      return async (...args:unknown[]) => {
+        const reject=(detail:string):never=>{throw new BridgeUnavailableError(prop,detail);};
+        const available=()=>nativeBindingsAvailable("NativeGoalWorkerMemoryStartAvailable","PreviewGoalWorkerMemoryStartNative","ConfirmGoalWorkerMemoryStartNative");
+        if(!available()) return reject("仅真实原生桌面可审阅明确历史参考首启");
+        const raw=RawAPI as unknown as DesktopBindings;
+        if(prop==="NativeGoalWorkerMemoryStartAvailable"){
+          if(args.length!==0) return reject("可用性探测不接收参数");
+          const availableResult=await raw.NativeGoalWorkerMemoryStartAvailable();
+          if(!available()||typeof availableResult!=="boolean") return reject("原生历史参考首启能力无法核对");
+          return availableResult;
+        }
+        const confirm=prop==="ConfirmGoalWorkerMemoryStartNative";
+        const q=nativeGoalMemoryStartRequest(args,confirm);
+        if(!q) return reject("原交接、准备身份或发送许可无法核对");
+        if(await raw.NativeGoalWorkerMemoryStartAvailable()!==true||!available()) return reject("当前宿主不支持历史参考首启");
+        const value=confirm?nativeGoalMemoryStartResult(await raw.ConfirmGoalWorkerMemoryStartNative(q as NativeGoalWorkerMemoryStartConfirmRequest),q as NativeGoalWorkerMemoryStartConfirmRequest)
+          :nativeGoalMemoryStartPreview(await raw.PreviewGoalWorkerMemoryStartNative(q),q);
+        if(!available()||!value) return reject("原历史参考首启回执无法核对");
+        return value;
+      };
+    }
     if (prop === "NativeGoalWorkerMemoryReceiptAvailable" || prop === "ReadGoalWorkerMemoryReceiptNative") {
       return async (...args: unknown[]) => {
         const reject = (detail: string): never => { throw new BridgeUnavailableError(prop, detail); };

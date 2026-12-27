@@ -21,7 +21,7 @@ type Counts={listed:number;verified_accepted:number;review_required:number;block
 const emptyCounts=():Counts=>({listed:0,verified_accepted:0,review_required:0,blocked:0,not_evaluated:0});
 
 /** 拒绝跨版本、坏位置、重复任务或覆盖不一致；不用未核验的后缀推断当前项。 */
-export function ordinaryGoalTaskTarget(view:GoalHandoffInspection):OrdinaryGoalTaskTarget|undefined{
+function verifiedGoalCurrent(view:GoalHandoffInspection){
   const raw:unknown=view;
   if(!rec(raw)||!rec(raw.progress)||!rec(raw.coverage)||!rec(raw.progress.preview)||!Array.isArray(raw.progress.items))return undefined;
   const p=raw.progress.preview,c=raw.coverage,items:unknown[]=raw.progress.items;
@@ -56,6 +56,26 @@ export function ordinaryGoalTaskTarget(view:GoalHandoffInspection):OrdinaryGoalT
   }
   if(!required||uncovered!==c.uncovered_criteria||uncoveredRequired!==c.uncovered_required_criteria||[...counts.keys()].some(k=>!criteria.has(k)))return undefined;
   const identity:Identity={taskId:p.task_id,goalTaskId:p.goal_task_id,goalRevision:p.goal_revision,sequenceDigest:p.sequence_digest,sequenceVersion:1,position,criterionId:p.criterion_id};
+  return {identity,current,preview:p,items};
+}
+
+/** 只允许本次原生已核普通准备目标，返回绑定和最近已验收前驱，不开放新的导航路由。 */
+export function preparedGoalMemoryTarget(view:GoalHandoffInspection){
+  const v=verifiedGoalCurrent(view);
+  if(!v||v.preview.status!=="blocked"||!pos(v.preview.accepted_prefix))return undefined;
+  const b=v.current.blocker;
+  if(!rec(b)||b.reason!=="workflow_not_attached"||b.task_state!=="active"||!workflowID(b.workflow_id)||
+    !rec(b.next_review)||b.next_review.kind!=="locate_prepared_start"||own(b.next_review,"run_id")||own(b.next_review,"step_id"))return undefined;
+  const previous=v.items[v.preview.accepted_prefix-1];
+  if(!rec(previous)||!taskID(previous.task_id)||previous.status!=="accepted")return undefined;
+  return {...v.identity,acceptedPrefix:v.preview.accepted_prefix,predecessorTaskId:previous.task_id,workflowId:b.workflow_id};
+}
+export type PreparedGoalMemoryTarget=NonNullable<ReturnType<typeof preparedGoalMemoryTarget>>;
+
+export function ordinaryGoalTaskTarget(view:GoalHandoffInspection):OrdinaryGoalTaskTarget|undefined{
+  const v=verifiedGoalCurrent(view);
+  if(!v)return undefined;
+  const {identity,current,preview:p}=v;
   if(p.status==="review_required")return own(current,"blocker")?undefined:{...identity,kind:"review_required"};
   const b=current.blocker;
   if(!rec(b)||b.reason!=="workflow_requires_follow_up"||b.task_state!=="active"||!workflowID(b.workflow_id)||!rec(b.next_review))return undefined;

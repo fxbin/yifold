@@ -133,7 +133,13 @@ func (g *preparedGoalMemoryReferenceE2E) accept(t *testing.T, id app.TaskID, fil
 // 另一测试可在该自然窗口真实撤销候选，不需要伪造数据库记录。
 func prepareGoalMemoryReferenceE2E(t *testing.T) *preparedGoalMemoryReferenceE2E {
 	t.Helper()
-	f := newGoalMemoryReferenceFixture(t)
+	return prepareGoalMemoryReferenceWithFixtureE2E(t, newGoalMemoryReferenceFixture(t))
+}
+
+// 新的原生宿主验收可在任何任务/运行前选择临时 HOME 内的默认状态根及用户配置。
+// 原 B51 包装入口、准备、审批、物理请求与证据断言保持不变。
+func prepareGoalMemoryReferenceWithFixtureE2E(t *testing.T, f *goalMemoryReferenceFixture) *preparedGoalMemoryReferenceE2E {
+	t.Helper()
 	t.Setenv("YIFOLD_E2E_SIGNAL_KEY", "e2e-task-fixture")
 	g := &preparedGoalMemoryReferenceE2E{f: f, scope: f.scope, criterion: goalMemorySharedCriterionID}
 	ctx := t.Context()

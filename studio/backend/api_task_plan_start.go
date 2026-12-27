@@ -35,8 +35,15 @@ func (api *API) StartPreparedTask(ctx context.Context, request PreparedTaskFirst
 	if err != nil {
 		return TaskControlAck{}, err
 	}
+	owner := nativeGoalMemoryOwner(scope, request.TaskID, request.WorkflowID, request.Revision, request.DefinitionRevision)
+	if err := api.goalMemoryStart.beginOrdinary(owner); err != nil {
+		cancel()
+		body := MapError(err)
+		return TaskControlAck{Error: &body}, nil
+	}
 	result := make(chan TaskControlAck, 1)
 	if err := api.controller.launch(func() {
+		defer api.goalMemoryStart.endOrdinary(owner)
 		defer cancel()
 		stream := newDesktopRunStream(api.controller, runScope{origin, scope.StateDir, scope.Config}, cancel, request.WorkflowID, "")
 		view, runErr := api.service.StartPreparedTaskWorkflow(runCtx, app.TaskScope(scope), app.TaskID(request.TaskID), app.PreparedTaskFirstStartOptions{
@@ -53,6 +60,7 @@ func (api *API) StartPreparedTask(ctx context.Context, request PreparedTaskFirst
 		}
 		result <- ack
 	}); err != nil {
+		api.goalMemoryStart.endOrdinary(owner)
 		cancel()
 		return TaskControlAck{}, err
 	}

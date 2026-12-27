@@ -44,6 +44,7 @@ import SessionRecallRail, {
   makeHeadingRecallId,
 } from "./workbench/SessionRecallRail";
 import { goalWorkerMemoryCreationFor } from "./workbench/goalWorkerMemoryCreation";
+import type {GoalFirstStartAttempts} from "./workbench/goalFirstStartAttempts";
 import SidecarWorkbench, {
   buildBuiltinSidecarTab,
   buildFileSidecarTab,
@@ -1102,6 +1103,9 @@ export default function App() {
   const todoReminderAckAttempts = useRef<Map<string, "pending"|"closed">>(new Map());
   const nativeCalendarAttempts = useRef<Map<string, NativeCalendarAttempt>>(new Map());
   const nativeTodoAttempts = useRef<Map<string, NativeTodoAttempt>>(new Map());
+  const goalFirstStartAttempts = useRef<GoalFirstStartAttempts>(new Map());
+  const [,setGoalFirstStartRevision]=useState(0);
+  const onGoalFirstStartAttemptsChanged=useCallback(()=>setGoalFirstStartRevision(n=>n+1),[]);
   const [,setDiscoveryAttemptRevision]=useState(0);
   const onDiscoveryAttemptsChanged=useCallback(()=>setDiscoveryAttemptRevision(n=>n+1),[]);
   // 原生标记可晚于首帧。用户开始操作后，不再切换默认页。
@@ -5252,6 +5256,7 @@ export default function App() {
                 <TaskCenter
                   key={workspace}
                   workspace={workspace}
+                  firstStartAttempts={goalFirstStartAttempts.current} onFirstStartAttemptsChanged={onGoalFirstStartAttemptsChanged}
                   runs={runs}
                   instances={workflowInstances}
                   historyError={workflowHistoryError}

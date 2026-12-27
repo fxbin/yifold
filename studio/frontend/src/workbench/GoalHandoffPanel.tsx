@@ -6,7 +6,9 @@
 import { useEffect, useRef, useState } from "react";
 import { desktop } from "../desktop/client";
 import type { GoalBatchDraftView, GoalHandoffInspection, GoalHandoffRemainingView } from "../desktop/types";
-import { ordinaryGoalTaskTarget, type OrdinaryGoalTaskTarget } from "./ordinaryGoalTaskTarget";
+import { ordinaryGoalTaskTarget, preparedGoalMemoryTarget, type OrdinaryGoalTaskTarget } from "./ordinaryGoalTaskTarget";
+import GoalWorkerMemoryStartPanel from "./GoalWorkerMemoryStartPanel";
+import type {GoalFirstStartAttempts} from "./goalFirstStartAttempts";
 
 // 与 App 的 GoalHandoffMaxBytes 一致；宿主再次独立校验。
 const maxHandoffBytes = 16 * 1024;
@@ -70,17 +72,20 @@ export interface GoalReconcileTarget {
 }
 
 /** 选取文件后仅在用户确认时读取。换文件或工作区后作废此前请求。 */
-export default function GoalHandoffPanel({ workspace, onInspectReconcile, onResetReconcile, onOpenCurrentTask }: {
+export default function GoalHandoffPanel({ workspace, onInspectReconcile, onResetReconcile, onOpenCurrentTask, firstStartAttempts, onFirstStartAttemptsChanged, onOpenOriginalTask }: {
   workspace: string;
   onInspectReconcile?: (target: GoalReconcileTarget) => void;
   onResetReconcile?: () => void;
   onOpenCurrentTask?: (target: OrdinaryGoalTaskTarget) => void;
+  firstStartAttempts?: GoalFirstStartAttempts;
+  onFirstStartAttemptsChanged?: () => void;
+  onOpenOriginalTask?: (taskId:string) => void;
 }) {
   const [file, setFile] = useState<File | null>(null);
   const [view, setView] = useState<GoalHandoffInspection | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [verification, setVerification] = useState<{ workspace: string; handoff: string } | null>(null);
+  const [verification, setVerification] = useState<{ workspace: string; handoff: string; exactCurrentFile: boolean } | null>(null);
   const verifiedHandoff = verification?.workspace === workspace ? verification.handoff : "";
   const [remaining, setRemaining] = useState<GoalHandoffRemainingView["remaining_plan_checks"] | null>(null);
   const [remainingError, setRemainingError] = useState("");
@@ -130,11 +135,14 @@ export default function GoalHandoffPanel({ workspace, onInspectReconcile, onRese
     clearDraft();
     clearRemaining();
     try {
-      const handoff = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
+      const bytes = await file.arrayBuffer();
+      const handoff = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+      // 保留原只读解析的 BOM 兼容，但发送预览/首启必须绑定完整原文件字节，不能静默去 BOM。
+      const exactCurrentFile = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes) === handoff;
       if (id !== generation.current) return;
       const result = await desktop.inspectGoalHandoff({ workspace, handoff });
       if (id === generation.current) {
-        setVerification({ workspace, handoff });
+        setVerification({ workspace, handoff, exactCurrentFile });
         setView(result);
       }
     } catch {
@@ -145,6 +153,7 @@ export default function GoalHandoffPanel({ workspace, onInspectReconcile, onRese
   }
 
   const preview = view?.progress.preview;
+  const memoryTarget = view && verifiedHandoff && !busy && !remainingBusy && !draftBusy && firstStartAttempts && onFirstStartAttemptsChanged ? preparedGoalMemoryTarget(view) : undefined;
   const canCheckRemaining = desktop.nativeGoalRemainingCheckAvailable?.() === true && verifiedHandoff !== "" &&
     preview?.review_only === true && !!preview.sequence_digest && !!preview.task_id &&
     (preview.status === "review_required" || preview.status === "blocked") && preview.total > preview.accepted_prefix + 1 &&
@@ -202,10 +211,10 @@ export default function GoalHandoffPanel({ workspace, onInspectReconcile, onRese
   }
 
   return (
-    <details className="wb-wf-history-record">
+    <details className="wb-wf-history-record" style={{minWidth:0,maxWidth:"100%",gridTemplateColumns:"minmax(0, 1fr)",overflowWrap:"anywhere"}}>
       <summary>目标任务与验收标准</summary>
-      <p>选取由 <code>yifold task export-goal-handoff</code> 导出的 JSON。只核验当前工作区的记录，不启动或批准任务。</p>
-      <label>目标交接文件 <input type="file" accept=".json,application/json" onChange={(event) => select(event.currentTarget.files?.[0] ?? null)} /></label>
+      <p>选取由 <code>yifold task export-goal-handoff</code> 导出的 JSON。只核验当前工作区的记录，不启动或批准任务。若原生端核实原准备绑定，可在独立预览后另行明确确认首次启动。</p>
+      <label>目标交接文件 <input type="file" accept=".json,application/json" style={{minWidth:0,maxWidth:"100%"}} onChange={(event) => select(event.currentTarget.files?.[0] ?? null)} /></label>
       <button type="button" disabled={!file || !workspace} aria-disabled={busy || undefined} onClick={() => void inspect()}>{busy ? "正在核验…" : view ? "重新核验" : "读取进度"}</button>
       <p role="status" aria-atomic="true" className={preview ? undefined : "wb-sr-only"}>
         {busy ? "正在核验目标交接文件。" : preview ? `${statuses[preview.status] ?? preview.status}；连续已验收 ${preview.accepted_prefix}/${preview.total} 项。不代表目标已验收。` : ""}
@@ -213,6 +222,12 @@ export default function GoalHandoffPanel({ workspace, onInspectReconcile, onRese
       {error && <p role="alert">{error}</p>}
       {view && <GoalFacts view={view} onInspectReconcile={onInspectReconcile}
         onOpenCurrentTask={verifiedHandoff && !busy && !remainingBusy && !draftBusy ? onOpenCurrentTask : undefined} />}
+      {memoryTarget && verification?.exactCurrentFile === false && desktop.nativeGoalWorkerMemoryStartAvailable?.() === true &&
+        <p role="status">当前交接可用于原只读核验，但文件包含 UTF-8 BOM。历史参考首次启动需绑定完整原文件；请重新选择不含 BOM 的 UTF-8 交接文件。</p>}
+      {memoryTarget && verification?.exactCurrentFile === true && firstStartAttempts && onFirstStartAttemptsChanged &&
+        <GoalWorkerMemoryStartPanel workspace={workspace} handoff={verifiedHandoff} target={memoryTarget}
+          attempts={firstStartAttempts} onAttemptsChanged={onFirstStartAttemptsChanged} onOpenOriginalTask={onOpenOriginalTask}/>}
+
       {canCheckRemaining && <section aria-label="后续计划锚点">
         <button type="button" disabled={remainingBusy || busy} onClick={() => void inspectRemaining()}>
           {remainingBusy ? "正在核对后续计划…" : "核对后续冻结计划"}
@@ -274,7 +289,7 @@ export function GoalFacts({ view, onInspectReconcile, onOpenCurrentTask }: {
     ? { taskId: current.task_id, workflowId: blocker.workflow_id, stepId: pending.step_id, runId: pending.run_id }
     : undefined;
   return (
-    <section aria-label="目标核验结果">
+    <section aria-label="目标核验结果" style={{minWidth:0,maxWidth:"100%",overflowWrap:"anywhere"}}>
       <h3>目标 <code>{p.goal_task_id}</code> · 修订 {p.goal_revision}</h3>
       <ol aria-label="有序子任务">
         {progress.items.map((item) => <li key={item.position}>

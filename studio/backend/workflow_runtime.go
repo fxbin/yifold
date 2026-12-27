@@ -297,6 +297,8 @@ type desktopRunStream struct {
 	registered map[string]bool
 	completed  []string
 	closed     bool
+	// 只对有明确狭窄授权的调用关闭独立桌面偏好完成钩子，事件和注销仍照常。
+	suppressCompletionHooks bool
 }
 
 // newDesktopRunStream 建立一次 App 调用的运行通知桥。
@@ -368,7 +370,9 @@ func (stream *desktopRunStream) close() {
 	for runID := range registered {
 		stream.controller.unregisterRun(runID)
 	}
-	for _, runID := range completed {
-		stream.controller.dispatchHooks("run_finished", runID, stream.scope)
+	if !stream.suppressCompletionHooks {
+		for _, runID := range completed {
+			stream.controller.dispatchHooks("run_finished", runID, stream.scope)
+		}
 	}
 }

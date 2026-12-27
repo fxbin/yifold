@@ -10,6 +10,10 @@ import type {
   NativeTaskDeliveryCheck,
   NativeGoalWorkerMemoryReceiptRequest,
   GoalWorkerMemoryReceipt,
+  NativeGoalWorkerMemoryStartRequest,
+  NativeGoalWorkerMemoryStartConfirmRequest,
+  GoalWorkerMemoryStartReview,
+  NativeGoalWorkerMemoryStartAck,
   NativeSignalReviewChoices,
   NativeSignalReviewRequest,
   NativeSignalReview,
@@ -752,6 +756,14 @@ export const desktop = {
       ? call(() => DesktopAPI.NativeGoalWorkerMemoryReceiptAvailable()) : Promise.resolve(false),
   readGoalWorkerMemoryReceiptNative: (...args: [NativeGoalWorkerMemoryReceiptRequest]): Promise<GoalWorkerMemoryReceipt> =>
     call(() => DesktopAPI.ReadGoalWorkerMemoryReceiptNative(...args)),
+  nativeGoalWorkerMemoryStartAvailable: () => nativeBindingsAvailable("NativeGoalWorkerMemoryStartAvailable", "PreviewGoalWorkerMemoryStartNative", "ConfirmGoalWorkerMemoryStartNative"),
+  goalWorkerMemoryStartAvailable: (): Promise<boolean> =>
+    nativeBindingsAvailable("NativeGoalWorkerMemoryStartAvailable", "PreviewGoalWorkerMemoryStartNative", "ConfirmGoalWorkerMemoryStartNative")
+      ? call(() => DesktopAPI.NativeGoalWorkerMemoryStartAvailable()) : Promise.resolve(false),
+  previewGoalWorkerMemoryStartNative: (...args:[NativeGoalWorkerMemoryStartRequest]): Promise<GoalWorkerMemoryStartReview> =>
+    call(() => DesktopAPI.PreviewGoalWorkerMemoryStartNative(...args)),
+  confirmGoalWorkerMemoryStartNative: (...args:[NativeGoalWorkerMemoryStartConfirmRequest]): Promise<NativeGoalWorkerMemoryStartAck> =>
+    call(() => DesktopAPI.ConfirmGoalWorkerMemoryStartNative(...args)),
   startPreparedTask: (request: PreparedTaskFirstStartRequest): Promise<TaskControlResult> =>
     call(() => DesktopAPI.StartPreparedTask(request)),
   nativeDecisionAcceptanceAvailable: () => bridgeMode() === "wails",

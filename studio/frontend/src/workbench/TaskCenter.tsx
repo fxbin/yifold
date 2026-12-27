@@ -15,6 +15,7 @@ import type {
 } from "../desktop/types";
 import type { RecurringTaskTarget } from "./RecurringAutomationPanel";
 import GoalHandoffPanel, { type GoalReconcileTarget } from "./GoalHandoffPanel";
+import {claimGoalFirstStartAttempt,findGoalFirstStartAttempt,settleGoalFirstStartAttempt,goalFirstStartAttemptLimit,type GoalFirstStartAttempts,type GoalFirstStartIdentity} from "./goalFirstStartAttempts";
 import type { OrdinaryGoalTaskTarget } from "./ordinaryGoalTaskTarget";
 import GoalHandoffBuilder from "./GoalHandoffBuilder";
 import PreparedTaskBindingPanel from "./PreparedTaskBindingPanel";
@@ -57,6 +58,8 @@ interface TaskCenterProps {
   onControlWorkflow: WorkflowControl;
   onOpenRun: (id: string) => void;
   onOpenEvidence: (id: string, keyboard: boolean) => void;
+  firstStartAttempts?: GoalFirstStartAttempts;
+  onFirstStartAttemptsChanged?:()=>void;
 }
 
 function stopLabel(view: RunHistoryView | WorkflowInstanceView | undefined): string {
@@ -141,6 +144,10 @@ async function readCatalog(workspace: string, current: () => boolean): Promise<T
 
 /** 加载当前工作区所有 Catalog 页面。关注标签由已加载的运行事实更新。 */
 export default function TaskCenter(props: TaskCenterProps) {
+  const ownFirstStartAttempts=useRef<GoalFirstStartAttempts>(new Map());
+  const firstStartAttempts=props.firstStartAttempts??ownFirstStartAttempts.current;
+  const [,setFirstStartAttemptRevision]=useState(0);
+  const onFirstStartAttemptsChanged=()=>{setFirstStartAttemptRevision(n=>n+1);props.onFirstStartAttemptsChanged?.();};
   const { workspace, runs, instances, historyError } = props;
   const [catalog, setCatalog] = useState<TaskListItem[] | null>(null);
   const [catalogError, setCatalogError] = useState("");
@@ -381,7 +388,8 @@ export default function TaskCenter(props: TaskCenterProps) {
       {desktop.nativeInitialGoalHandoffAvailable?.() && <GoalHandoffBuilder key={"initial-goal:" + workspace} workspace={workspace} catalog={catalog} />}
       {desktop.nativeDecisionAcceptanceAvailable?.() && <DecisionThroughReviewAcceptancePanel key={"decision-acceptance:" + workspace} workspace={workspace} />}
       {desktop.nativeBoundedConsentAvailable?.() && <DecisionBoundedConsentPanel key={"native-bounded-consent:" + workspace} workspace={workspace} />}
-      <GoalHandoffPanel key={workspace} workspace={workspace} onInspectReconcile={openGoalReconcile} onOpenCurrentTask={openGoalCurrentTask} onResetReconcile={resetGoalReconcile} />
+      <GoalHandoffPanel key={workspace} workspace={workspace} onInspectReconcile={openGoalReconcile} onOpenCurrentTask={openGoalCurrentTask} onResetReconcile={resetGoalReconcile}
+        firstStartAttempts={firstStartAttempts} onFirstStartAttemptsChanged={onFirstStartAttemptsChanged} onOpenOriginalTask={chooseTask}/>
       {historyError && <p role="alert">工作流来源暂不可核验。待关注及待人工验收计数暂不可用。{historyError}</p>}
       {catalogError && <p role="alert">无法读取任务目录。{catalogError}</p>}
       {!catalog && !catalogError && <p role="status">正在读取任务目录</p>}
@@ -429,6 +437,7 @@ export default function TaskCenter(props: TaskCenterProps) {
             <TaskCenterDetail
               key={JSON.stringify([workspace, selected.item.id, goalTarget ? [goalTarget.workflowId, goalTarget.stepId, goalTarget.runId, refresh] : goalCurrentTarget ? [goalCurrentTarget, refresh] : null])}
               {...props}
+              firstStartAttempts={firstStartAttempts} onFirstStartAttemptsChanged={onFirstStartAttemptsChanged}
               item={selected.item}
               liveInstance={selected.instance}
               liveRun={selected.run}
@@ -463,6 +472,8 @@ export default function TaskCenter(props: TaskCenterProps) {
 }
 
 interface DetailProps extends TaskCenterProps {
+  firstStartAttempts: GoalFirstStartAttempts;
+  onFirstStartAttemptsChanged:()=>void;
   item: TaskListItem;
   liveInstance?: WorkflowInstanceView;
   liveRun?: RunHistoryView;
@@ -750,6 +761,7 @@ function matchesOrdinaryGoalCurrent(detail: TaskDetail, live: WorkflowInstanceVi
 function TaskCenterDetail({
   workspace, item, liveInstance, liveRun, historyError, approvalsInFlight, onControlWorkflow,
   onOpenRun, onOpenEvidence, refresh, refreshCatalog, recurringTarget, goalTarget, goalCurrentTarget, onOpenRecurringTask,
+  firstStartAttempts,onFirstStartAttemptsChanged,
 }: DetailProps) {
   const [detail, setDetail] = useState<TaskDetail | null>(null);
   const [detailError, setDetailError] = useState("");
@@ -880,23 +892,33 @@ function TaskCenterDetail({
   const firstStartKey = !parallelV2 && active && binding && !binding.attached && binding.reviewed_plan_digest &&
     binding.definition_revision && !binding.workflow_id.startsWith("wf_schedule_")
     ? `${binding.workflow_id}:${detail.revision}:${binding.definition_revision}` : "";
+  const firstStartIdentity:GoalFirstStartIdentity|undefined=firstStartKey&&binding?.definition_revision?{
+    workspace,workspaceHash:detail.workspace_hash,taskId:detail.id,workflowId:binding.workflow_id,preparedRevision:detail.revision,definitionRevision:binding.definition_revision
+  }:undefined;
+  const firstStartAttempt=firstStartIdentity?findGoalFirstStartAttempt(firstStartAttempts,firstStartIdentity):undefined;
+  const firstStartLimited=firstStartAttempts.size>=goalFirstStartAttemptLimit;
   const startPrepared = async () => {
     if (submitting.current || !fresh || !firstStartKey || firstStartConfirmation !== firstStartKey ||
-        attemptedFirstStart === firstStartKey || !binding?.definition_revision) return;
+        attemptedFirstStart === firstStartKey || !binding?.definition_revision || !firstStartIdentity ||
+        !claimGoalFirstStartAttempt(firstStartAttempts,firstStartIdentity,"ordinary")) return;
+    onFirstStartAttemptsChanged();
     submitting.current = true;
     setBusy(true);
     setFirstStartConfirmation("");
     setAttemptedFirstStart(firstStartKey);
     setActionError("");
+    let receiptState:"returned"|"unconfirmed"="unconfirmed";
     try {
       const result = await desktop.startPreparedTask({
         workspace, task_id: detail.id, revision: detail.revision,
         workflow_id: binding.workflow_id, definition_revision: binding.definition_revision,
       });
+      receiptState="returned";
       if (result.error) setActionError(result.error.message);
     } catch {
       setActionError("未收到首次启动回执。请刷新任务并检查工作流状态，不要重复启动。");
     } finally {
+      settleGoalFirstStartAttempt(firstStartAttempts,firstStartIdentity,receiptState);onFirstStartAttemptsChanged();
       submitting.current = false;
       setRefreshing(true);
       setBusy(false);
@@ -982,7 +1004,8 @@ function TaskCenterDetail({
               fresh={fresh}
             />
           )}
-          {firstStartKey && attemptedFirstStart !== firstStartKey && (
+          {firstStartKey && (firstStartAttempt||firstStartLimited) && <p role="status">本应用会话中原工作流已有首次启动记录或记录上限已达。请核对原任务，不重复启动或改用另一种首次启动。</p>}
+          {firstStartKey && !firstStartAttempt && !firstStartLimited && attemptedFirstStart !== firstStartKey && (
             firstStartConfirmation === firstStartKey ? (
               <div>
                 <p>开始后会使用当前配置的模型执行已审阅的计划，仍保留审批与人工验收。</p>

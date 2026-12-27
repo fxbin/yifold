@@ -2941,6 +2941,85 @@ export interface GoalWorkerMemoryReceipt {
   reference?: GoalWorkerMemoryReceiptReference;
 }
 
+/** 原生明确历史参考首启：两份用户选定交接原字节和一个历史标准。 */
+export interface NativeGoalWorkerMemoryStartRequest {
+  workspace: string;
+  handoff: string;
+  predecessor_handoff: string;
+  criterion_id: string;
+}
+
+export interface GoalWorkerMemoryReference {
+  digest: string;
+  lineage: {
+    previous_sequence_digest: string; current_sequence_digest: string; accepted_prefix: number;
+    predecessor: { task_id:string; task_revision:number; workflow_id:string; review_run_id:string; review_sequence:number;
+      review_event_hash:string; acceptance_digest:string; evidence_sha256:string };
+  };
+  source: { workspace_hash:string; task_id:string; task_revision:number; criterion_id:string; review_run_id:string;
+    review_sequence:number; review_event_hash:string; acceptance_digest:string; evidence_sha256:string };
+  candidate_id:string;
+  expires_at:string;
+  source_reference_digest:string;
+  criterion_id:string;
+  statement_sha256:string;
+  target_task_id:string;
+  target_prepared_revision:number;
+  target_workflow_id:string;
+  target_plan:{ task_revision:number; definition_revision:number; digest:string };
+  target_definition_sha256:string;
+  target_acceptance_digest:string;
+  target_config_fingerprint:string;
+}
+
+export interface GoalWorkerMemoryStartReview {
+  review_digest:string;
+  review_only:true;
+  workspace_hash:string;
+  reference:GoalWorkerMemoryReference;
+  material_sha256:string;
+  material_bytes:number;
+  guidance:{criterion_id:string; statement:string; required:boolean; check_ids:string[]};
+  max_model_requests:number;
+  provider_origin:string;
+  provider_model:string;
+  provider_protocol:string;
+  provider_admission:"required"|"optional";
+  provider_admission_status:"admitted"|"not_admitted";
+  max_input_tokens:number;
+  max_output_tokens:number;
+  max_wall_time:string;
+}
+
+export interface NativeGoalWorkerMemoryStartConfirmRequest extends NativeGoalWorkerMemoryStartRequest {
+  workspace_hash:string;
+  task_id:string;
+  prepared_revision:number;
+  workflow_id:string;
+  definition_revision:number;
+  sequence_digest:string;
+  reference_digest:string;
+  material_sha256:string;
+  review_digest:string;
+  allow_memory_send:true;
+  allow_model_send:true;
+}
+
+/** 原调用回执，与执行成功、模型送达或任务验收无关。 */
+export interface NativeGoalWorkerMemoryStartAck {
+  status:"returned"|"unconfirmed";
+  workspace_hash:string;
+  task_id:string;
+  prepared_revision:number;
+  workflow_id:string;
+  definition_revision:number;
+  sequence_digest:string;
+  reference_digest:string;
+  material_sha256:string;
+  review_digest:string;
+  error_code?:string;
+}
+
 export interface TaskTimelineRequest extends TaskContextReadRequest {
   cursor?: string;
 }
