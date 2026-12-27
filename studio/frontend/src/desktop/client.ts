@@ -716,8 +716,24 @@ export const desktop = {
       : Promise.reject(new Error("当前连接不支持创建持久任务。")),
   listTasks: (request: TaskListRequest): Promise<TaskListPage> =>
     call(() => DesktopAPI.ListTasks(request)),
-  getTask: (request: TaskContextReadRequest): Promise<TaskDetail> =>
-    call(() => DesktopAPI.GetTask(request)),
+  getTask: (request: TaskContextReadRequest): Promise<TaskDetail> => {
+    // 保留发出请求时的原编号和路径。工作区规范路径只由 App 解析，
+    // 此处不对路径猜测哈希，也不把合法的新修订当成错对象。
+    const original = { ...request };
+    const expectedID = original.task_id;
+    return call(async () => {
+      const detail = await DesktopAPI.GetTask(original);
+      if (!detail || typeof detail !== "object" || typeof detail.id !== "string" ||
+          !expectedID || detail.id !== expectedID ||
+          !Number.isSafeInteger(detail.revision) || detail.revision < 1 ||
+          (Object.prototype.hasOwnProperty.call(detail, "workspace_hash") &&
+            (typeof detail.workspace_hash !== "string" || detail.workspace_hash.length !== 71 ||
+              !/^sha256:[a-f0-9]{64}$/u.test(detail.workspace_hash)))) {
+        throw new Error("任务回执与原编号不一致或格式无法核对。");
+      }
+      return detail;
+    });
+  },
   startPreparedTask: (request: PreparedTaskFirstStartRequest): Promise<TaskControlResult> =>
     call(() => DesktopAPI.StartPreparedTask(request)),
   nativeDecisionAcceptanceAvailable: () => bridgeMode() === "wails",

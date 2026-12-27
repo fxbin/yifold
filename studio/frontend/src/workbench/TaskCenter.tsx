@@ -633,6 +633,32 @@ function matchesGoalReconcile(workflow: WorkflowInstanceView | undefined, target
     workflow.pending_reconcile?.run_id === target.runId && workflow.pending_reconcile.operation_id);
 }
 
+/** 目录和详情是两次独立采样；旧宿主可缺部分摘要，但不能凭缺失字段推定同一工作流。 */
+function usableTaskRevision(value: number | undefined): value is number {
+  return Number.isSafeInteger(value) && (value ?? 0) > 0;
+}
+
+function taskWorkflowScope(detail: TaskDetail, view: WorkflowInstanceView, requireTask: boolean): boolean {
+  const binding = detail.workflow_binding;
+  return Boolean(binding?.attached && binding.workflow_id && view.workflow_id === binding.workflow_id &&
+    (requireTask ? view.task_id === detail.id : view.task_id === undefined || view.task_id === detail.id) &&
+    (!detail.workspace_hash || !view.workspace_hash || detail.workspace_hash === view.workspace_hash) &&
+    Array.isArray(view.steps));
+}
+
+function matchesTaskDetail(item: TaskListItem, detail: TaskDetail): boolean {
+  if (!detail || detail.id !== item.id || !usableTaskRevision(detail.revision) ||
+    typeof detail.definition?.goal !== "string" || !Array.isArray(detail.definition.acceptance) ||
+    !Array.isArray(detail.assignments) || !Object.prototype.hasOwnProperty.call(taskLabels, detail.state) ||
+    (typeof item.goal === "string" && detail.definition.goal.split("\n", 1)[0] !== item.goal)) return false;
+  if (detail.workflow && (!taskWorkflowScope(detail, detail.workflow, false) ||
+    (detail.workflow.task_state !== undefined && detail.workflow.task_state !== detail.state))) return false;
+  // 任务修订推进后可合法改变状态、绑定；仅同修订的独立采样必须完全相符。
+  return detail.revision !== item.revision ||
+    ((item.state === undefined || detail.state === item.state) &&
+      (detail.workflow_binding?.workflow_id ?? "") === (item.workflow_id ?? ""));
+}
+
 /** 在真实任务修订与当前 Workflow 链头上提供用户动作。 */
 function TaskCenterDetail({
   workspace, item, liveInstance, liveRun, historyError, approvalsInFlight, onControlWorkflow,
@@ -645,27 +671,56 @@ function TaskCenterDetail({
   const [actionError, setActionError] = useState("");
   const [busy, setBusy] = useState(false);
   const [refreshing, setRefreshing] = useState(true);
+  const [settledRead, setSettledRead] = useState("");
+  const [waitingCatalog, setWaitingCatalog] = useState(false);
   const runRequest = useRef<{ revision: number; assignment_id: string; session_id: string } | null>(null);
   const submitting = useRef(false);
   const heading = useRef<HTMLHeadingElement | null>(null);
   const sequence = liveInstance?.sequence;
   const runPhase = liveRun?.phase;
   const runState = liveRun?.state;
+  const catalogRevision = item.revision;
+  const readKey = JSON.stringify([workspace, item.id, catalogRevision, item.goal, item.state, item.workflow_id, refresh,
+    sequence, liveInstance?.workflow_id, liveInstance?.task_id, liveInstance?.workspace_hash, liveInstance?.task_state, runPhase, runState]);
+  // 即使刷新 effect 尚未执行，也不允许用上一请求的结果提交新决定。
+  const reading = refreshing || readKey !== settledRead;
+  const current = !reading && !waitingCatalog && usableTaskRevision(catalogRevision) && detail?.revision === catalogRevision;
+  const identityMatches = Boolean(detail && matchesTaskDetail(item, detail));
 
   useEffect(() => {
     let live = true;
     setRefreshing(true);
     setDetailError("");
+    setWaitingCatalog(false);
     void desktop.getTask({ workspace, task_id: item.id }).then(
-      (value) => { if (live) { setDetail(value); setRefreshing(false); } },
-      (error: unknown) => { if (live) { setDetail(null); setDetailError(errorMessage(error)); setRefreshing(false); } },
+      (value) => {
+        if (!live) return;
+        if (!matchesTaskDetail(item, value) || (usableTaskRevision(catalogRevision) && value.revision < catalogRevision)) {
+          setDetail(null);
+          setDetailError("任务详情与当前目录的身份或修订不一致。请刷新任务后核对。");
+        } else if (usableTaskRevision(catalogRevision) && value.revision > catalogRevision) {
+          // 新修订与旧目录尚无共同证据；只保留此前已核的旧详情，不引入新绑定和证据。
+          setWaitingCatalog(true);
+        } else {
+          setDetail(value);
+        }
+        setSettledRead(readKey);
+        setRefreshing(false);
+      },
+      (error: unknown) => {
+        if (!live) return;
+        setDetail(null);
+        setDetailError(errorMessage(error));
+        setSettledRead(readKey);
+        setRefreshing(false);
+      },
     );
     return () => { live = false; };
-  }, [workspace, item.id, item.revision, refresh, sequence, runPhase, runState]);
+  }, [readKey]);
 
-  const reachedTarget = Boolean(recurringTarget && detail?.id === recurringTarget.taskId &&
+  const reachedTarget = Boolean(identityMatches && recurringTarget && detail?.id === recurringTarget.taskId &&
     (!recurringTarget.workflowId || detail.workflow_binding?.workflow_id === recurringTarget.workflowId));
-  const reachedGoal = Boolean(goalTarget && !refreshing && detail?.id === goalTarget.taskId &&
+  const reachedGoal = Boolean(identityMatches && goalTarget && current && detail?.id === goalTarget.taskId &&
     detail.revision === item.revision && detail.workflow_binding?.attached &&
     detail.workflow_binding.workflow_id === goalTarget.workflowId && matchesGoalReconcile(detail.workflow, goalTarget));
   useEffect(() => {
@@ -673,7 +728,7 @@ function TaskCenterDetail({
   }, [reachedTarget, reachedGoal]);
 
   if (goalTarget) {
-    if (refreshing) return <p role="status">正在核对关联的待对账运行。</p>;
+    if (reading || waitingCatalog) return <p role="status">正在核对关联的待对账运行。</p>;
     const workflow = detail?.workflow;
     const pending = workflow?.pending_reconcile;
     if (!reachedGoal || !detail || !workflow || !pending) {
@@ -695,18 +750,25 @@ function TaskCenterDetail({
   if (recurringTarget && detail && !reachedTarget) {
     return <p role="alert">时隙回执与当前任务不一致。请刷新后核对。</p>;
   }
-  if (!detail) {
+  if (!detail || !identityMatches) {
     return <article className="wb-wf-history-record">
-      {detailError ? <p role="alert">任务详情不可用。{detailError}</p> : <p role="status">正在读取任务详情</p>}
+      {detail && !identityMatches ? <p role="alert">任务详情与当前目录的身份或修订不一致。请刷新任务后核对。</p>
+        : reading ? <p role="status">正在读取任务详情</p>
+        : waitingCatalog ? <p role="status">任务详情修订已更新，等待任务目录同步。同步前不提供任务操作。</p>
+        : detailError ? <p role="alert">任务详情不可用。{detailError}</p> : <p role="status">正在读取任务详情</p>}
     </article>;
   }
 
-  const instance = detail.workflow_binding?.workflow_id === liveInstance?.workflow_id ? liveInstance : undefined;
-  const workflow = instance ?? detail.workflow;
+  const instance = liveInstance && taskWorkflowScope(detail, liveInstance, true) &&
+    liveInstance.task_state === detail.state ? liveInstance : undefined;
+  // 未核实的新 live 采样不能替换旧详情的证据。
+  const workflow = current ? instance ?? detail.workflow : detail.workflow;
   const parallelBatch = isParallelBatchV1Binding(detail.workflow_binding) || isParallelBatchV1Workflow(workflow) || isParallelBatchV1Workflow(item);
   const parallelV2 = parallelBatch || isParallelV2Binding(detail.workflow_binding) || isParallelV2Workflow(workflow) || isParallelV2Workflow(item);
   const parallelMismatch = item.id !== detail.id || item.workflow_id !== detail.workflow_binding?.workflow_id;
-  const fresh = !refreshing && !busy && detail.revision === item.revision;
+  // 已附挂任务不能仅凭 embedded 的旧快照执行，尤其是缺旧 task_id 时。
+  const fresh = current && !busy && (!liveInstance || Boolean(instance)) &&
+    (!detail.workflow_binding?.attached || Boolean(instance));
   const latest = parallelBatch ? undefined : detail.assignments[detail.assignments.length - 1];
   const settled = !parallelBatch && detail.assignments.every((assignment) => terminal.has(assignment.run_state ?? ""));
   const active = detail.state === "active";
@@ -787,11 +849,12 @@ function TaskCenterDetail({
         <span className="wb-badge">{taskLabels[detail.state]}</span>
       </div>
       {parallelBatch ? <ParallelBatchV1StatusPanel task={detail} instance={workflow}
-        stale={Boolean(historyError) || refreshing || detail.revision !== item.revision || parallelMismatch} />
+        stale={Boolean(historyError) || !current || parallelMismatch || Boolean(liveInstance && !instance)} />
       : parallelV2 ? <ParallelV2StatusPanel instance={workflow} binding={binding} taskState={detail.state} taskId={detail.id} workspaceHash={detail.workspace_hash}
-        stale={Boolean(historyError) || refreshing || detail.revision !== item.revision || parallelMismatch} onOpenRun={onOpenRun} />
-      : <TaskProgressSummary task={detail} item={item} workflow={workflow} liveWorkflow={instance} run={liveRun} current={!refreshing && detail.revision === item.revision} missingHistory={Boolean(historyError)}
+        stale={Boolean(historyError) || !current || parallelMismatch || Boolean(liveInstance && !instance)} onOpenRun={onOpenRun} />
+      : <TaskProgressSummary task={detail} item={item} workflow={workflow} liveWorkflow={current ? instance : undefined} run={liveRun} current={current} missingHistory={Boolean(historyError || liveInstance && !instance)}
         verificationFailed={Boolean(item.latest_run?.verification_failed && latest?.run_id === item.latest_run.run_id)} />}
+      {!current && <p role="status">任务详情待核对，等待任务目录同步。当前仅展示已读取的记录，不提供任务操作。</p>}
       <details className="wb-task-disclosure">
         <summary>验收条件与任务标识</summary>
         <div className="wb-task-disclosure-body">
@@ -848,11 +911,12 @@ function TaskCenterDetail({
               workspace={workspace}
               instance={workflow}
               onControl={async (request) => {
+                if (!fresh || !instance) return;
                 await onControlWorkflow(request);
                 refreshCatalog();
               }}
               onOpenRun={onOpenRun}
-              approvalInFlight={approvalInFlight || !instance || Boolean(historyError) || !active || instance.task_state !== "active" || busy}
+              approvalInFlight={approvalInFlight || !fresh || !instance || Boolean(historyError) || !active || instance.task_state !== "active"}
             />
           )}
         </section>
