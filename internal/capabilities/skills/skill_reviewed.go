@@ -138,7 +138,6 @@ func readReviewedSkillSnapshot(source, logicalName string, factory PackageViewFa
 // readReviewedSkillSnapshotWithMode 在有界物理目录内读取规范清单；已发布包权限始终独立核对。
 func readReviewedSkillSnapshotWithMode(source, logicalName string, factory PackageViewFactory, mode reviewedSkillSnapshotMode) (reviewedSkillSnapshot, error) {
 	var zero reviewedSkillSnapshot
-	installed := mode != reviewedSkillSourceMode
 	abs, err := filepath.Abs(source)
 	if err != nil || strings.TrimSpace(source) == "" {
 		return zero, errReviewedSkillSource
@@ -156,7 +155,21 @@ func readReviewedSkillSnapshotWithMode(source, logicalName string, factory Packa
 		return zero, errReviewedSkillSource
 	}
 	defer root.Close()
-	if !reviewedSkillRootCurrent(root, abs, before) || !reviewedSkillRootCurrent(root, canonical, before) {
+	current := func() bool {
+		return reviewedSkillRootCurrent(root, abs, before) && reviewedSkillRootCurrent(root, canonical, before)
+	}
+	if !current() {
+		return zero, errReviewedSkillSource
+	}
+	return readReviewedSkillOpened(root, before, view, canonical, logicalName, mode, current, nil)
+}
+
+// readReviewedSkillOpened 复用原清单编码及受限根读取。仅新固定候选路径额外提供
+// 父根的读取边界复核；旧显式来源和已安装包的读取合同保持原样。
+func readReviewedSkillOpened(root *os.Root, before os.FileInfo, view PackageView, canonical, logicalName string, mode reviewedSkillSnapshotMode, current, beforeRead func() bool) (reviewedSkillSnapshot, error) {
+	var zero reviewedSkillSnapshot
+	installed := mode != reviewedSkillSourceMode
+	if beforeRead != nil && !beforeRead() {
 		return zero, errReviewedSkillSource
 	}
 	if logicalName == "" {
@@ -168,7 +181,10 @@ func readReviewedSkillSnapshotWithMode(source, logicalName string, factory Packa
 	result := reviewedSkillSnapshot{info: before}
 	seen := []string{}
 	var instructions []byte
-	err = walkSkillPackage(root.FS(), func(path string, entry fs.DirEntry) error {
+	err := walkSkillPackage(root.FS(), func(path string, entry fs.DirEntry) error {
+		if beforeRead != nil && !beforeRead() {
+			return errReviewedSkillSource
+		}
 		if !reviewedSkillPathOK(path) || slices.ContainsFunc(seen, func(existing string) bool { return strings.EqualFold(existing, path) }) {
 			return errReviewedSkillSource
 		}
@@ -187,6 +203,9 @@ func readReviewedSkillSnapshotWithMode(source, logicalName string, factory Packa
 		}
 		physical, rel, err := view.Resolve(path)
 		if err != nil || rel != path || physical != filepath.Join(canonical, filepath.FromSlash(path)) || view.Ignore(path) || view.Ignore(rel) || view.Ignore(strings.ToLower(path)) {
+			return errReviewedSkillSource
+		}
+		if beforeRead != nil && !beforeRead() {
 			return errReviewedSkillSource
 		}
 		if entry.IsDir() {
@@ -225,7 +244,7 @@ func readReviewedSkillSnapshotWithMode(source, logicalName string, factory Packa
 		}
 		return nil
 	})
-	if err != nil || !reviewedSkillRootCurrent(root, abs, before) || !reviewedSkillRootCurrent(root, canonical, before) || (mode == reviewedSkillInstalledDisabled && !result.marker) {
+	if err != nil || !current() || (mode == reviewedSkillInstalledDisabled && !result.marker) {
 		return zero, errReviewedSkillSource
 	}
 	if _, _, err := parseSkill(instructions, logicalName); err != nil {

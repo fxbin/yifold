@@ -4,6 +4,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { desktop } from "../desktop/client";
+import WorkspaceSkillCandidateReviewPanel from "./WorkspaceSkillCandidateReviewPanel";
 
 /**
  * Agent 能力治理的六个子面板标识，供外层设置导航与独立标签页共用。
@@ -259,6 +260,7 @@ export default function CapabilitySettings({
 
         {activeTab === "skills" && (
           <>
+            <WorkspaceSkillCandidateReviewPanel workspace={workspace} />
             <section className="wb-settings-section">
               <h3 className="wb-settings-section-title">安装技能</h3>
               <div className="wb-settings-card wb-settings-card-pad">

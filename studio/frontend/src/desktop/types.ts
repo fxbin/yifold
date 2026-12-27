@@ -3072,6 +3072,22 @@ export interface NativePreparedTaskSkillStartAck extends Omit<NativePreparedTask
   error_code?: string;
 }
 
+/** 仅读取当前工作区固定 candidate-skill 下明确名称的候选，不接受任意来源路径。 */
+export interface NativeWorkspaceSkillCandidateReviewRequest {
+  workspace: string;
+  name: string;
+}
+
+/** 候选包的结构及内容身份，只读核对不是安装、启用、效果验收或执行许可。 */
+export interface WorkspaceSkillCandidateReview {
+  workspace_hash: string;
+  name: string;
+  package_digest: string;
+  package_files: number;
+  package_bytes: number;
+  review_only: true;
+}
+
 export interface TaskTimelineRequest extends TaskContextReadRequest {
   cursor?: string;
 }

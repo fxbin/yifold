@@ -20,6 +20,8 @@ import type {
   PreparedTaskSkillStartReview,
   NativePreparedTaskSkillStartConfirmRequest,
   NativePreparedTaskSkillStartAck,
+  NativeWorkspaceSkillCandidateReviewRequest,
+  WorkspaceSkillCandidateReview,
   NativeSignalReviewChoices,
   NativeSignalReviewRequest,
   NativeSignalReview,
@@ -538,6 +540,8 @@ interface DesktopBindings {
   NativePreparedTaskSkillStartAvailable(): Promise<boolean>;
   PreviewPreparedTaskSkillStartNative(request: NativePreparedTaskSkillStartRequest): Promise<PreparedTaskSkillStartReview>;
   ConfirmPreparedTaskSkillStartNative(request: NativePreparedTaskSkillStartConfirmRequest): Promise<NativePreparedTaskSkillStartAck>;
+  NativeWorkspaceSkillCandidateReviewAvailable(): Promise<boolean>;
+  ReviewWorkspaceSkillCandidateNative(request: NativeWorkspaceSkillCandidateReviewRequest): Promise<WorkspaceSkillCandidateReview>;
   StartPreparedTask(request: PreparedTaskFirstStartRequest): Promise<TaskControlResult>;
   ControlTask(request: TaskControlRequest): Promise<TaskControlResult>;
   ReadTaskRecurringReviewHint(request: TaskRecurringReviewReadRequest): Promise<TaskRecurringReviewReadAck>;
@@ -2098,8 +2102,45 @@ function nativePreparedSkillAck(value: unknown, request: NativePreparedTaskSkill
   return row as unknown as NativePreparedTaskSkillStartAck;
 }
 
+// 只接受明确的 portable name；原生 App 将其绑定到固定候选目录。
+function nativeSkillCandidateReviewRequest(args: unknown[]): NativeWorkspaceSkillCandidateReviewRequest | undefined {
+  if (args.length !== 1) return;
+  const row = exactNativeHistoryObject(args[0], ["workspace", "name"]);
+  if (!row || !nativeDeliveryWorkspace(row.workspace)
+      || !matchesNativePattern(row.name, preparedSkillName) || row.name.length > 64 || /^sk-[a-z0-9_-]{12,}$/u.test(row.name)) return;
+  return row as unknown as NativeWorkspaceSkillCandidateReviewRequest;
+}
+
+function nativeSkillCandidateReviewResult(value: unknown, request: NativeWorkspaceSkillCandidateReviewRequest): WorkspaceSkillCandidateReview | undefined {
+  const row = exactNativeHistoryObject(value, ["workspace_hash", "name", "package_digest", "package_files", "package_bytes", "review_only"]);
+  if (!row || row.name !== request.name || row.review_only !== true
+      || !nativeDeliveryDigest(row.workspace_hash) || !nativeDeliveryDigest(row.package_digest)
+      || !inNativeRange(row.package_files, 1, 512) || !inNativeRange(row.package_bytes, 1, 8 * 1024 * 1024)) return;
+  return row as unknown as WorkspaceSkillCandidateReview;
+}
+
 const impl: DesktopBindings = new Proxy({} as DesktopBindings, {
   get(_target, prop: string) {
+    if (prop === "NativeWorkspaceSkillCandidateReviewAvailable" || prop === "ReviewWorkspaceSkillCandidateNative") {
+      return async (...args: unknown[]) => {
+        const reject = (detail: string): never => { throw new BridgeUnavailableError(prop, detail); };
+        const available = () => nativeBindingsAvailable("NativeWorkspaceSkillCandidateReviewAvailable", "ReviewWorkspaceSkillCandidateNative");
+        if (!available()) return reject("仅真实原生桌面可核对本机候选技能");
+        const raw = RawAPI as unknown as DesktopBindings;
+        if (prop === "NativeWorkspaceSkillCandidateReviewAvailable") {
+          if (args.length !== 0) return reject("可用性探测不接收参数");
+          const capability = await raw.NativeWorkspaceSkillCandidateReviewAvailable();
+          if (!available() || typeof capability !== "boolean") return reject("原生候选核对能力无法确认");
+          return capability;
+        }
+        const request = nativeSkillCandidateReviewRequest(args);
+        if (!request) return reject("原工作区或明确候选名称不合法");
+        if (await raw.NativeWorkspaceSkillCandidateReviewAvailable() !== true || !available()) return reject("当前宿主不支持候选技能只读核对");
+        const result = nativeSkillCandidateReviewResult(await raw.ReviewWorkspaceSkillCandidateNative(request), request);
+        if (!available() || !result) return reject("原候选技能只读回执无法核对");
+        return result;
+      };
+    }
     if (prop === "NativePreparedTaskSkillStartAvailable" || prop === "PreviewPreparedTaskSkillStartNative" || prop === "ConfirmPreparedTaskSkillStartNative") {
       return async (...args: unknown[]) => {
         const reject = (detail: string): never => { throw new BridgeUnavailableError(prop, detail); };
