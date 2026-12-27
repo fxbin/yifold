@@ -1719,8 +1719,11 @@ function nativeCalendarItemResult(value: unknown): NativeCalendarItem | undefine
   const keys = ["id", "created_at", "start_at", "end_at", "state", "displayable", "can_cancel", "conflicts"];
   if (displayable) keys.push("text");
   if (state === "cancelled") keys.push("cancelled_at");
+  const hasIdentity = Object.prototype.hasOwnProperty.call(value, "identity_digest");
+  if (hasIdentity) keys.push("identity_digest");
   const item = exactNativeHistoryObject(value, keys);
   if (!item || !matchesNativePattern(item.id, nativeMemoryID) || (displayable && !validNativePersonalText(item.text, 1024))
+      || (hasIdentity && !validNativeReportDigest(item.identity_digest))
       || typeof item.can_cancel !== "boolean" || !validNativeChatMemoryTime(item.created_at)
       || !validNativeChatMemoryTime(item.start_at) || !validNativeChatMemoryTime(item.end_at)
       || !nativeUTCBefore(item.start_at, item.end_at)) return;

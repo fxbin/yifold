@@ -143,3 +143,38 @@ describe("本机手工日程",()=>{
     vi.mocked(desktop.readPersonalCalendarStatusNative).mockResolvedValueOnce({record_id:aID,status:"found",base_digest:base,record:open});click("只读核对原日程");const detail=await screen.findByRole("region",{name:"原日程只读状态"});expect(within(detail).getByText(/不单独证明先前/)).toBeVisible();
   });
 });
+
+describe("原日程不可展示记录的完整身份核对",()=>{
+  it("旧opaque缺摘要，取消unknown后即使同元数据cancelled也不能结算",async()=>{
+    const attempts=new Map<string,NativeCalendarAttempt>();cancel={...cancel,record_id:hiddenID,record:hidden};vi.mocked(desktop.confirmPersonalCalendarCancelNative).mockRejectedValueOnce(Error());
+    render(<NativeCalendarPanel calendarAttempts={attempts}/>);await read();click(select(hiddenID));await screen.findByText("请核对这条原日程");confirmCancel();await screen.findByRole("alert");
+    vi.mocked(desktop.readPersonalCalendarStatusNative).mockResolvedValueOnce({record_id:hiddenID,status:"found",base_digest:newBase,record:cancelled().record});click("只读核对原日程");await screen.findByRole("region",{name:"原日程只读状态"});
+    expect(attempts.get(hiddenID)?.state).toBe("pending");expect(screen.getByText(/缺少完整身份摘要/)).toBeVisible();
+    vi.mocked(desktop.readPersonalCalendarStatusNative).mockResolvedValueOnce({record_id:hiddenID,status:"found",base_digest:newBase,record:{...cancelled().record!,identity_digest:sha("e")}});click("只读核对原日程");await screen.findByRole("region",{name:"原日程只读状态"});expect(attempts.get(hiddenID)?.state).toBe("pending");expect(desktop.confirmPersonalCalendarCancelNative).toHaveBeenCalledTimes(1);
+  });
+  it("新主机opaque合法原身份摘要进入预览，冷读摘要漂移不能结算，原摘要匹配才可",async()=>{
+    Object.assign(hidden,{identity_digest:sha("e")});cancel={...cancel,record_id:hiddenID,record:hidden};const attempts=new Map<string,NativeCalendarAttempt>();vi.mocked(desktop.confirmPersonalCalendarCancelNative).mockRejectedValueOnce(Error());
+    render(<NativeCalendarPanel calendarAttempts={attempts}/>);await read();click(select(hiddenID));await screen.findByText("请核对这条原日程");confirmCancel();await screen.findByRole("alert");
+    vi.mocked(desktop.readPersonalCalendarStatusNative).mockResolvedValueOnce({record_id:hiddenID,status:"found",base_digest:newBase,record:Object.assign({...cancelled().record!},{identity_digest:sha("f")})});click("只读核对原日程");expect(await screen.findByRole("alert")).toHaveTextContent("无法核对原日程编号");expect(attempts.get(hiddenID)?.state).toBe("pending");
+    vi.mocked(desktop.readPersonalCalendarStatusNative).mockResolvedValueOnce({record_id:hiddenID,status:"found",base_digest:newBase,record:cancelled().record});click("只读核对原日程");await screen.findByRole("region",{name:"原日程只读状态"});expect(attempts.get(hiddenID)?.state).toBe("closed");
+  });
+
+  it("有摘要的opaque旧候选，直接明确取消成功仍可安全派生已取消清单",async()=>{
+    hidden.identity_digest=sha("e");cancel={...cancel,record_id:hiddenID,record:hidden};const attempts=new Map<string,NativeCalendarAttempt>();
+    render(<NativeCalendarPanel calendarAttempts={attempts}/>);await read();click(select(hiddenID));await screen.findByText("请核对这条原日程");confirmCancel();await screen.findByText("原本机日程已取消");
+    expect(attempts.get(hiddenID)?.state).toBe("closed");expect(attempts.get(hiddenID)?.identity.identity_digest).toBe(sha("e"));expect(btn(select(aID))).toBeEnabled();expect(screen.queryByRole("button",{name:select(hiddenID)})).toBeNull();expect(desktop.listPersonalCalendarNative).toHaveBeenCalledTimes(1);
+  });
+  it("旧opaque无摘要直接明确取消成功，实际回执已结算但不派生完整清单",async()=>{
+    cancel={...cancel,record_id:hiddenID,record:hidden};const attempts=new Map<string,NativeCalendarAttempt>();render(<NativeCalendarPanel calendarAttempts={attempts}/>);await read();click(select(hiddenID));await screen.findByText("请核对这条原日程");confirmCancel();await screen.findByText("原本机日程已取消");
+    expect(attempts.get(hiddenID)?.state).toBe("closed");expect(screen.queryByLabelText("日程内容")).toBeNull();expect(btn("读取本机日程")).toBeEnabled();expect(desktop.listPersonalCalendarNative).toHaveBeenCalledTimes(1);
+  });
+  it.each(["missing","changed"] as const)("新原摘要%s的直接应用回执仍未知，不显示成功",async mode=>{
+    open.identity_digest=sha("e");cancel={...cancel,record_id:aID,record:open};
+    const r=cancelled();if(mode==="missing")delete r.record!.identity_digest;else r.record!.identity_digest=sha("f");
+    vi.mocked(desktop.confirmPersonalCalendarCancelNative).mockResolvedValueOnce(r);const attempts=new Map<string,NativeCalendarAttempt>();render(<NativeCalendarPanel calendarAttempts={attempts}/>);await read();click(select(aID));await screen.findByText("请核对这条原日程");confirmCancel();expect(await screen.findByRole("alert")).toHaveTextContent("结果无法核对");expect(attempts.get(aID)?.state).toBe("pending");expect(screen.queryByText("原本机日程已取消")).toBeNull();
+  });
+  it("原新增成功后重新读同ID但身份摘要漂移，禁止取消新出现的记录",async()=>{
+    add.candidate!.identity_digest=sha("e");const attempts=new Map<string,NativeCalendarAttempt>();render(<NativeCalendarPanel calendarAttempts={attempts}/>);await prepare();confirmAdd();await screen.findByText("本机日程已新增");expect(btn(select(newID))).toBeEnabled();
+    list={base_digest:newBase,status:"checked",items:[{...open,conflicts:[newID]},{...add.candidate!,identity_digest:sha("f")},hidden,closed]};click("重新读取本机日程");await screen.findByRole("button",{name:select(newID)});expect(btn(select(newID))).toBeDisabled();expect(btn(select(aID))).toBeEnabled();expect(desktop.previewPersonalCalendarCancelNative).not.toHaveBeenCalled();
+  });
+});

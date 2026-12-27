@@ -67,14 +67,21 @@ export function projectTodoReceipt(before:NativeTodoList,r:NativeTodoChangeRecei
 
 function calendarTimeOK(v:NativeCalendarItem){
   return instant(v.created_at)!==undefined&&instant(v.start_at)!==undefined&&instant(v.end_at)!==undefined&&cmp(v.start_at,v.end_at)<0&&
-    (v.state==="open"?v.cancelled_at===undefined:v.state==="cancelled"&&instant(v.cancelled_at)!==undefined&&!v.can_cancel&&cmp(v.cancelled_at,v.created_at)>=0)&&Array.isArray(v.conflicts)&&v.conflicts.every(validID);
+    (v.state==="open"?v.cancelled_at===undefined:v.state==="cancelled"&&instant(v.cancelled_at)!==undefined&&!v.can_cancel&&cmp(v.cancelled_at,v.created_at)>=0)&&
+    (v.identity_digest===undefined||validDigest(v.identity_digest))&&Array.isArray(v.conflicts)&&v.conflicts.every(validID);
 }
 function immutableCalendar(a:NativeCalendarItem,b:NativeCalendarItem){
-  return a.id===b.id&&a.displayable===b.displayable&&a.text===b.text&&sameTime(a.created_at,b.created_at)&&sameTime(a.start_at,b.start_at)&&sameTime(a.end_at,b.end_at);
+  return a.id===b.id&&a.displayable===b.displayable&&a.text===b.text&&sameTime(a.created_at,b.created_at)&&sameTime(a.start_at,b.start_at)&&sameTime(a.end_at,b.end_at)&&
+    (b.identity_digest!==undefined?a.identity_digest===b.identity_digest&&validDigest(b.identity_digest):b.displayable);
 }
-function calendarConflicts(row:NativeCalendarItem,all:NativeCalendarItem[]){
+type CalendarInterval={id:string;start:bigint;end:bigint};
+function openIntervals(rows:NativeCalendarItem[]):CalendarInterval[]{
+  return rows.filter(v=>v.state==="open").map(v=>({id:v.id,start:instant(v.start_at)!,end:instant(v.end_at)!}));
+}
+function calendarConflicts(row:NativeCalendarItem,open:CalendarInterval[]){
   if(row.state!=="open")return [];
-  return all.filter(other=>other.id!==row.id&&other.state==="open"&&cmp(row.start_at,other.end_at)<0&&cmp(other.start_at,row.end_at)<0).map(other=>other.id).sort(strCmp);
+  const start=instant(row.start_at)!,end=instant(row.end_at)!;
+  return open.filter(other=>other.id!==row.id&&start<other.end&&other.start<end).map(other=>other.id).sort(strCmp);
 }
 function sameIDs(a:string[],b:string[]){return a.length===b.length&&a.every((id,index)=>id===b[index]);}
 function calendarSort(a:NativeCalendarItem,b:NativeCalendarItem){
@@ -86,8 +93,13 @@ function calendarSort(a:NativeCalendarItem,b:NativeCalendarItem){
 /** An applied event changes reciprocal conflict edges, not other stored records. */
 export function projectCalendarReceipt(before:NativeCalendarList,r:NativeCalendarChangeReceipt):NativeCalendarList|undefined{
   const record=r.record;
-  if(!validAnchor(before,r)||!record||record.id!==r.record_id||!calendarTimeOK(record)||!before.items.every(calendarTimeOK)||
-    !before.items.every(v=>sameIDs(v.conflicts,calendarConflicts(v,before.items))))return;
+  if(!validAnchor(before,r)||!record||record.id!==r.record_id||!calendarTimeOK(record))return;
+  // Over-capacity append cannot be projected at all, so do not rescan a
+  // quadratic conflict graph before returning to explicit manual reading.
+  if(r.action==="add"&&before.items.length>=256)return;
+  if(!before.items.every(calendarTimeOK))return;
+  const oldOpen=openIntervals(before.items);
+  if(!before.items.every(v=>sameIDs(v.conflicts,calendarConflicts(v,oldOpen))))return;
   const old=before.items.find(v=>v.id===record.id);
   if(r.action==="add"){
     if(old||record.state!=="open"||!record.displayable||!record.can_cancel||before.items.length>=256)return;
@@ -95,8 +107,10 @@ export function projectCalendarReceipt(before:NativeCalendarList,r:NativeCalenda
     if(!old||old.state!=="open"||record.state!=="cancelled"||!immutableCalendar(record,old))return;
   }else return;
   const all=old?before.items.map(v=>v.id===record.id?record:v):[...before.items,record];
-  if(!unique(all)||!sameIDs(record.conflicts,calendarConflicts(record,all)))return;
+  if(!unique(all))return;
+  const currentOpen=openIntervals(all);
+  if(!sameIDs(record.conflicts,calendarConflicts(record,currentOpen)))return;
   const now=BigInt(Date.now())*NS;
-  const rows=all.map(v=>({...v,can_cancel:v.state==="open"&&v.can_cancel&&instant(v.created_at)!<=now,conflicts:calendarConflicts(v,all)}));
+  const rows=all.map(v=>({...v,can_cancel:v.state==="open"&&v.can_cancel&&instant(v.created_at)!<=now,conflicts:calendarConflicts(v,currentOpen)}));
   return {status:"checked",base_digest:r.new_digest!,items:rows.sort(calendarSort)};
 }

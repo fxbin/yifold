@@ -18,16 +18,17 @@ import (
 // NativeCalendarItem represents a saved, uncancelled or cancelled local
 // appointment; open does not mean that an event has not already happened.
 type NativeCalendarItem struct {
-	ID          string     `json:"id"`
-	Text        string     `json:"text,omitempty"`
-	CreatedAt   time.Time  `json:"created_at"`
-	StartAt     time.Time  `json:"start_at"`
-	EndAt       time.Time  `json:"end_at"`
-	CancelledAt *time.Time `json:"cancelled_at,omitempty"`
-	State       string     `json:"state"`
-	Displayable bool       `json:"displayable"`
-	CanCancel   bool       `json:"can_cancel"`
-	Conflicts   []string   `json:"conflicts"`
+	ID             string     `json:"id"`
+	IdentityDigest string     `json:"identity_digest,omitempty"` // 原日程身份，取消与冲突投影不改变摘要。
+	Text           string     `json:"text,omitempty"`
+	CreatedAt      time.Time  `json:"created_at"`
+	StartAt        time.Time  `json:"start_at"`
+	EndAt          time.Time  `json:"end_at"`
+	CancelledAt    *time.Time `json:"cancelled_at,omitempty"`
+	State          string     `json:"state"`
+	Displayable    bool       `json:"displayable"`
+	CanCancel      bool       `json:"can_cancel"`
+	Conflicts      []string   `json:"conflicts"`
 }
 
 type NativeCalendarList struct {
@@ -168,9 +169,17 @@ func nativeCalendarConflicts(r PersonalRecord, rows []PersonalRecord) []string {
 	sort.Strings(out)
 	return out
 }
+func nativeCalendarIdentity(r PersonalRecord) (string, error) {
+	r.Closed = nil
+	return canonicaljson.Fingerprint("yifold-native-calendar-identity-v1", r)
+}
 func nativeCalendarItem(r PersonalRecord, rows []PersonalRecord, now time.Time) NativeCalendarItem {
+	identity, err := nativeCalendarIdentity(r)
+	if err != nil || !contract.ValidEvidenceDigest(identity) {
+		return NativeCalendarItem{}
+	}
 	visible := nativeSourceText(r.Text, 1024)
-	v := NativeCalendarItem{ID: r.ID, CreatedAt: r.Created.UTC(), StartAt: r.At.UTC(), EndAt: r.Until.UTC(), State: "open",
+	v := NativeCalendarItem{ID: r.ID, IdentityDigest: identity, CreatedAt: r.Created.UTC(), StartAt: r.At.UTC(), EndAt: r.Until.UTC(), State: "open",
 		Displayable: visible, CanCancel: !now.Before(r.Created), Conflicts: nativeCalendarConflicts(r, rows)}
 	if visible {
 		v.Text = r.Text
@@ -190,7 +199,11 @@ func (Service) ListNativePersonalCalendar(ctx context.Context, state string) (Na
 	now := time.Now().UTC()
 	items := make([]NativeCalendarItem, 0, len(f.Records))
 	for _, r := range f.Records {
-		items = append(items, nativeCalendarItem(r, f.Records, now))
+		item := nativeCalendarItem(r, f.Records, now)
+		if !contract.ValidEvidenceDigest(item.IdentityDigest) {
+			return NativeCalendarList{}, ErrStateCorrupt
+		}
+		items = append(items, item)
 	}
 	sort.Slice(items, func(i, j int) bool {
 		a, b := items[i], items[j]
@@ -231,6 +244,9 @@ func (Service) ReadNativePersonalCalendarStatus(ctx context.Context, state, id s
 		return NativeCalendarStatusView{RecordID: id, Status: "not_found", BaseDigest: base}, nil
 	}
 	item := nativeCalendarItem(r, f.Records, time.Now().UTC())
+	if !contract.ValidEvidenceDigest(item.IdentityDigest) {
+		return NativeCalendarStatusView{RecordID: id, Status: "unconfirmed"}, nil
+	}
 	return NativeCalendarStatusView{RecordID: id, Status: "found", BaseDigest: base, Record: &item}, nil
 }
 
@@ -268,6 +284,9 @@ func prepareNativeCalendarAdd(f personalFile, base string, q NativeCalendarAddRe
 	}
 	if existing != nil {
 		item := nativeCalendarItem(*existing, f.Records, now)
+		if !contract.ValidEvidenceDigest(item.IdentityDigest) {
+			return none, PersonalRecord{}, ErrStateCorrupt
+		}
 		return NativeCalendarAddPreview{BaseDigest: base, Status: "existing", RecordID: existing.ID, Existing: &item}, PersonalRecord{}, nil
 	}
 	if len(f.Records) >= personal.MaxRecords {
@@ -278,6 +297,9 @@ func prepareNativeCalendarAdd(f personalFile, base string, q NativeCalendarAddRe
 		return none, PersonalRecord{}, errNativeCalendarReview
 	}
 	item := nativeCalendarItem(r, f.Records, now)
+	if !contract.ValidEvidenceDigest(item.IdentityDigest) {
+		return none, PersonalRecord{}, ErrStateCorrupt
+	}
 	proof, e := nativeCalendarProof(f.Agent, base, "add", r, item.Conflicts, r.Created, until)
 	if e != nil || !validNativeTodoConfirmation(base, proof) {
 		return none, PersonalRecord{}, errNativeCalendarReview
@@ -295,6 +317,9 @@ func prepareNativeCalendarCancel(f personalFile, base string, q NativeCalendarCa
 		return none, PersonalRecord{}, errNativeCalendarReview
 	}
 	item := nativeCalendarItem(r, f.Records, now)
+	if !contract.ValidEvidenceDigest(item.IdentityDigest) {
+		return none, PersonalRecord{}, ErrStateCorrupt
+	}
 	p := NativeCalendarCancelPreview{NativeCalendarCancelRequest: q, Status: "existing", Record: item}
 	if r.Closed != nil {
 		return p, r, nil
@@ -430,6 +455,9 @@ func commitNativeCalendar(ctx context.Context, state string, seed personalFile, 
 		return unknown, nil
 	}
 	item := nativeCalendarItem(saved, f.Records, last)
+	if !contract.ValidEvidenceDigest(item.IdentityDigest) {
+		return unknown, nil
+	}
 	out := unknown
 	out.Status, out.NewDigest, out.Record = "applied", newBase, &item
 	return out, nil

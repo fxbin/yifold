@@ -71,6 +71,15 @@ describe("confirmed local receipt snapshot projection",()=>{
       expect(projectCalendarReceipt(before,calReceipt({...done,start_at:"2032-02-01T10:00:00.000000001Z"},"cancel"))).toBeUndefined();
     }finally{vi.restoreAllMocks();}
   });
+  it("does not project an opaque calendar cancellation with drifted/missing original identity",()=>{
+    const current=event("a",t,later,[],{displayable:false,text:undefined,identity_digest:d("c")});
+    const done={...current,state:"cancelled" as const,can_cancel:false,cancelled_at:end,conflicts:[]};
+    expect(projectCalendarReceipt(calendar([current]),calReceipt({...done,identity_digest:d("e")},"cancel"))).toBeUndefined();
+    expect(projectCalendarReceipt(calendar([current]),calReceipt({...done,identity_digest:undefined},"cancel"))).toBeUndefined();
+    const legacy={...current,identity_digest:undefined};
+    expect(projectCalendarReceipt(calendar([legacy]),calReceipt({...done,identity_digest:undefined},"cancel"))).toBeUndefined();
+    expect(projectCalendarReceipt(calendar([current]),calReceipt(done,"cancel"))?.items[0].identity_digest).toBe(d("c"));
+  });
   it("never upgrades old capability flags as time moves and downgrades on earlier local clock",()=>{
     vi.spyOn(Date,"now").mockReturnValue(Date.parse("2032-02-01T09:00:00Z"));
     try{

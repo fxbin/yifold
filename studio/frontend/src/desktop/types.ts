@@ -767,6 +767,8 @@ export interface NativePersonalChatTurnView extends NativePersonalChatView {
 export interface NativeCalendarItem {
   id: string;
   text?: string;
+  /** 不含取消时间的原记录身份摘要。旧原生绑定可能未返回。 */
+  identity_digest?: string;
   created_at: string;
   start_at: string;
   end_at: string;

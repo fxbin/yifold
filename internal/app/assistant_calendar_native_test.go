@@ -135,7 +135,7 @@ func TestNativeCalendarRealAddOverlapCancel(t *testing.T) {
 	if e != nil || list.Status != "checked" || len(list.Items) != 3 || list.Items[0].ID != a.ID || !reflect.DeepEqual(list.Items[0].Conflicts, []string{b.ID}) || list.Items[1].ID != b.ID || list.Items[2].ID != c.ID {
 		t.Fatal(list, e)
 	}
-	nativeCalendarAssertKeys(t, list.Items[0], "id", "text", "created_at", "start_at", "end_at", "state", "displayable", "can_cancel", "conflicts")
+	nativeCalendarAssertKeys(t, list.Items[0], "id", "text", "created_at", "start_at", "end_at", "state", "displayable", "can_cancel", "conflicts", "identity_digest")
 	before := followupStateSnapshot(t, state)
 	// Offset-equivalent exact duplicate does not create a fresh event.
 	dup, e := s.PreviewNativeCalendarAdd(ctx, state, NativeCalendarAddRequest{BaseDigest: list.BaseDigest, Text: "跨时区合成日程", StartAt: "2027-01-01T23:30:00Z", EndAt: "2027-01-02T00:30:00.000000001Z"})

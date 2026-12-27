@@ -4,7 +4,7 @@ import type {NativeCalendarList,NativeCalendarItem,NativeCalendarAddRequest,Nati
 import {digest,itemID,line,usePanelOperation} from "./nativeCaptureFields";
 import {projectCalendarReceipt} from "./nativeReceiptProjection";
 
-type CalendarIdentity=Pick<NativeCalendarItem,"id"|"text"|"created_at"|"start_at"|"end_at"|"displayable">;
+type CalendarIdentity=Pick<NativeCalendarItem,"id"|"text"|"created_at"|"start_at"|"end_at"|"displayable"|"identity_digest">;
 export type NativeCalendarAttempt={action:"add"|"cancel";state:"pending"|"closed";identity:CalendarIdentity};
 type Props={calendarAttempts?:Map<string,NativeCalendarAttempt>;disabled?:boolean;onBusyChange?:(busy:boolean)=>void};
 const NS=1000000n,now=()=>BigInt(Date.now())*NS;
@@ -25,31 +25,55 @@ function parseTime(value:unknown){
 const at=(v:unknown)=>typeof v==="string"&&v.endsWith("Z")?parseTime(v)?.instant:undefined;
 const sameTime=(a:unknown,b:unknown)=>at(a)!==undefined&&at(a)===parseTime(b)?.instant;
 const sameIDs=(a:string[],b:string[])=>a.length===b.length&&a.every((x,i)=>x===b[i]);
-function validItem(v:NativeCalendarItem){
-  if(!v||typeof v.id!=="string"||!itemID.test(v.id)||typeof v.displayable!=="boolean"||typeof v.can_cancel!=="boolean"||!Array.isArray(v.conflicts)||v.conflicts.length>255||v.conflicts.some((id,i)=>typeof id!=="string"||!itemID.test(id)||id===v.id||i>0&&id<=v.conflicts[i-1])||
-    !Object.keys(v).every(k=>["id","text","created_at","start_at","end_at","cancelled_at","state","displayable","can_cancel","conflicts"].includes(k)))return false;
-  if(v.displayable?!line(v.text,1024):v.text!==undefined&&v.text!=="")return false;
-  const c=at(v.created_at),s=at(v.start_at),e=at(v.end_at),closed=at(v.cancelled_at);
-  if(c===undefined||s===undefined||e===undefined||e<=s)return false;
-  if(v.state==="cancelled")return !v.can_cancel&&closed!==undefined&&closed>=c&&v.conflicts.length===0;
-  return v.state==="open"&&v.cancelled_at===undefined&&(!v.can_cancel||c/NS<=BigInt(Date.now()));
+type CalendarTimes={row:NativeCalendarItem;created:bigint;start:bigint;end:bigint;closed?:bigint};
+function validatedTimes(v:NativeCalendarItem):CalendarTimes|undefined{
+  if(!v||typeof v.id!=="string"||!itemID.test(v.id)||typeof v.displayable!=="boolean"||typeof v.can_cancel!=="boolean"||v.identity_digest!==undefined&&(typeof v.identity_digest!=="string"||!digest.test(v.identity_digest))||!Array.isArray(v.conflicts)||v.conflicts.length>255||v.conflicts.some((id,i)=>typeof id!=="string"||!itemID.test(id)||id===v.id||i>0&&id<=v.conflicts[i-1])||
+    !Object.keys(v).every(k=>["id","text","created_at","start_at","end_at","cancelled_at","state","displayable","can_cancel","conflicts","identity_digest"].includes(k)))return;
+  if(v.displayable?!line(v.text,1024):v.text!==undefined&&v.text!=="")return;
+  const created=at(v.created_at),start=at(v.start_at),end=at(v.end_at),closed=at(v.cancelled_at);
+  if(created===undefined||start===undefined||end===undefined||end<=start)return;
+  if(v.state==="cancelled"){
+    if(v.can_cancel||closed===undefined||closed<created||v.conflicts.length!==0)return;
+  }else if(v.state!=="open"||v.cancelled_at!==undefined||v.can_cancel&&created/NS>BigInt(Date.now()))return;
+  return {row:v,created,start,end,closed};
 }
-function overlaps(a:NativeCalendarItem,b:NativeCalendarItem){return a.id!==b.id&&a.state==="open"&&b.state==="open"&&at(a.start_at)!<at(b.end_at)!&&at(b.start_at)!<at(a.end_at)!;}
-function expectedConflicts(row:NativeCalendarItem,items:NativeCalendarItem[]){return items.filter(i=>overlaps(row,i)).map(i=>i.id).sort();}
-function ordered(a:NativeCalendarItem,b:NativeCalendarItem){
-  if(a.state!==b.state)return a.state==="open";
-  if(a.state==="cancelled"&&at(a.cancelled_at) !== at(b.cancelled_at))return at(a.cancelled_at)!>at(b.cancelled_at)!;
-  if(at(a.start_at) !== at(b.start_at))return at(a.start_at)!<at(b.start_at)!;
-  if(at(a.end_at) !== at(b.end_at))return at(a.end_at)!<at(b.end_at)!;
-  return a.id<b.id;
+function validItem(v:NativeCalendarItem){return validatedTimes(v)!==undefined;}
+function expectedConflicts(row:NativeCalendarItem,items:NativeCalendarItem[]){
+  if(row.state!=="open")return [];
+  const start=at(row.start_at)!,end=at(row.end_at)!;
+  return items.filter(i=>i.id!==row.id&&i.state==="open"&&start<at(i.end_at)!&&at(i.start_at)!<end).map(i=>i.id).sort();
+}
+function ordered(a:CalendarTimes,b:CalendarTimes){
+  if(a.row.state!==b.row.state)return a.row.state==="open";
+  if(a.row.state==="cancelled"&&a.closed!==b.closed)return a.closed!>b.closed!;
+  if(a.start!==b.start)return a.start<b.start;
+  if(a.end!==b.end)return a.end<b.end;
+  return a.row.id<b.row.id;
 }
 function validList(v:NativeCalendarList){
-  return !!v&&exact(v,["base_digest","status","items"])&&digest.test(v.base_digest)&&["checked","missing"].includes(v.status)&&Array.isArray(v.items)&&v.items.length<=256&&(v.status!=="missing"||!v.items.length)&&
-    new Set(v.items.map(i=>i?.id)).size===v.items.length&&v.items.every(validItem)&&v.items.every(i=>sameIDs(i.conflicts,expectedConflicts(i,v.items)))&&v.items.every((i,n)=>n===0||ordered(v.items[n-1],i));
+  if(!v||!exact(v,["base_digest","status","items"])||!digest.test(v.base_digest)||!["checked","missing"].includes(v.status)||!Array.isArray(v.items)||v.items.length>256||(v.status==="missing"&&v.items.length!==0)||
+    new Set(v.items.map(i=>i?.id)).size!==v.items.length)return false;
+  const parsed=v.items.map(validatedTimes);
+  if(parsed.some(i=>i===undefined))return false;
+  const rows=parsed as CalendarTimes[];
+  if(!rows.every((r,i)=>i===0||ordered(rows[i-1],r)))return false;
+  // Compare each half-open pair once, with already validated nanosecond
+  // endpoints. Both reciprocal edges must match the complete received list.
+  const edges:string[][]=rows.map(()=>[]);
+  for(let i=0;i<rows.length;i++){
+    const a=rows[i];if(a.row.state!=="open")continue;
+    for(let j=i+1;j<rows.length;j++){
+      const b=rows[j];
+      if(b.row.state==="open"&&a.start<b.end&&b.start<a.end){
+        edges[i].push(b.row.id);edges[j].push(a.row.id);
+      }
+    }
+  }
+  return rows.every((r,i)=>sameIDs(r.row.conflicts,edges[i].sort()));
 }
-function identity(row:NativeCalendarItem):CalendarIdentity{return {id:row.id,text:row.displayable?row.text:undefined,created_at:row.created_at,start_at:row.start_at,end_at:row.end_at,displayable:row.displayable};}
+function identity(row:NativeCalendarItem):CalendarIdentity{return {id:row.id,text:row.displayable?row.text:undefined,created_at:row.created_at,start_at:row.start_at,end_at:row.end_at,displayable:row.displayable,identity_digest:row.identity_digest};}
 function sameOriginal(a:CalendarIdentity,b:CalendarIdentity){
-  return a.id===b.id&&a.displayable===b.displayable&&(a.text??"")===(b.text??"")&&sameTime(a.created_at,b.created_at)&&sameTime(a.start_at,b.start_at)&&sameTime(a.end_at,b.end_at);
+  return a.id===b.id&&a.displayable===b.displayable&&(a.text??"")===(b.text??"")&&sameTime(a.created_at,b.created_at)&&sameTime(a.start_at,b.start_at)&&sameTime(a.end_at,b.end_at)&&(b.identity_digest===undefined||a.identity_digest===b.identity_digest);
 }
 function proofWindow(reviewed:unknown,until:unknown,base:string,proof:unknown){
   const r=at(reviewed),u=at(until);return r!==undefined&&u!==undefined&&r/NS<=BigInt(Date.now())&&u>now()&&u-r===300000000000n&&typeof proof==="string"&&digest.test(proof)&&proof!==base;
@@ -112,7 +136,7 @@ export default function NativeCalendarPanel({calendarAttempts,disabled=false,onB
   }
   function canCancel(row:NativeCalendarItem){
     const old=attempts.get(row.id);
-    return row.state==="open"&&row.can_cancel&&availableCapacity(row.id)&&old?.state!=="pending"&&old?.action!=="cancel";
+    return row.state==="open"&&row.can_cancel&&availableCapacity(row.id)&&old?.state!=="pending"&&old?.action!=="cancel"&&(!old||sameOriginal(row,old.identity));
   }
   async function previewAdd(){
     const q=addRequest(),s=list;if(!q||!s)return;const t=begin();if(t===undefined)return;reset();
@@ -140,7 +164,7 @@ export default function NativeCalendarPanel({calendarAttempts,disabled=false,onB
       if(r.status==="unconfirmed"&&exact(r,["action","record_id","base_digest","review_digest","status"])){setError("本次写入结果尚未确认；只读核对原日程编号，不会重复确认。");return;}
       if(!receiptMatch(r,f))throw Error();attempts.set(f.row.id,{action:f.kind,state:"closed",identity:identity(f.row)});setReceipt(r);
       // A verified applied receipt is settled even if the optional display projection is unsafe.
-      const projected=projectCalendarReceipt(before,r);if(projected&&validList(projected)){setList(projected);setProjectedBase(projected.base_digest);}
+      try{const projected=projectCalendarReceipt(before,r);if(projected&&validList(projected)){setList(projected);setProjectedBase(projected.base_digest);}}catch{/* 保留已核对成功回执，仅手动重新读取完整清单。 */}
       if(f.kind==="add"){setText("");setStartAt("");setEndAt("");}
     }catch{if(op.current(t))setError("本次日程写入结果无法核对；保留原编号，只读核对，不会重复确认。");}
     finally{finish(t);}
@@ -154,7 +178,7 @@ export default function NativeCalendarPanel({calendarAttempts,disabled=false,onB
         if(!exact(v,["record_id","status","base_digest","record"])||!v.base_digest||!digest.test(v.base_digest)||!v.record||!validItem(v.record)||v.record.id!==original)throw Error();
         const prior=attempts.get(original);
         if(prior&&(!prior.identity||!sameOriginal(v.record,prior.identity)||prior.action==="cancel"&&prior.state==="closed"&&v.record.state==="open"))throw Error();
-        if(prior?.state==="pending"&&(prior.action==="add"||v.record.state==="cancelled"))attempts.set(original,{...prior,state:"closed"});
+        if(prior?.state==="pending"&&(prior.identity.displayable||prior.identity.identity_digest!==undefined)&&(prior.action==="add"||v.record.state==="cancelled"))attempts.set(original,{...prior,state:"closed"});
       }else if(v.status==="not_found"){
         if(!exact(v,["record_id","status","base_digest"])||!v.base_digest||!digest.test(v.base_digest))throw Error();
       }else if(v.status==="unconfirmed"){
@@ -194,6 +218,6 @@ export default function NativeCalendarPanel({calendarAttempts,disabled=false,onB
     {unresolved.length>0&&<div><h4>原日程写入待核对</h4><p>本应用会话保留原编号与必要核对信息；选择仅填写原编号，不自动读取或重试。</p>{unresolved.slice(page*24,(page+1)*24).map(([id,v])=><div key={id}><p>{id} · {v.action==="add"?"新增":"取消"}结果待核对</p><button type="button" aria-label={"选择待核对原日程编号："+id} disabled={locked} onClick={()=>chooseCold(id)}>选择原日程编号</button></div>)}{pageCount>1&&<><p>共 {unresolved.length} 条待核对，当前第 {page+1} / {pageCount} 页。</p><button type="button" disabled={locked||page===0} onClick={()=>setPendingPage(page-1)}>上一页待核对日程</button><button type="button" disabled={locked||page>=pageCount-1} onClick={()=>setPendingPage(page+1)}>下一页待核对日程</button></>}</div>}
     <label className="ah-signal-field">原日程编号（只读核对）<input value={coldID} disabled={locked} onChange={e=>chooseCold(e.target.value)}/></label>
     <button type="button" disabled={locked||!itemID.test(coldID)} onClick={()=>void cold()}>只读核对原日程</button>
-    {coldResult&&<section className="ah-signal-evidence" aria-label="原日程只读状态"><h4>原日程只读状态</h4><p>原编号：{coldResult.record_id}</p>{coldResult.status==="found"&&coldResult.record?<><CalendarRecord v={coldResult.record}/><p>这是当前本机记录，不单独证明先前是哪次操作写入。</p></>:<p>{coldResult.status==="not_found"?"本次未找到原编号；不会重建或推断先前写入未执行。":"原日程状态尚未确认，不会重复写入。"}</p>}{attempts.get(coldResult.record_id)?.state==="pending"&&<p>原写入结果仍未知；不重新确认。</p>}</section>}
+    {coldResult&&<section className="ah-signal-evidence" aria-label="原日程只读状态"><h4>原日程只读状态</h4><p>原编号：{coldResult.record_id}</p>{coldResult.status==="found"&&coldResult.record?<><CalendarRecord v={coldResult.record}/><p>这是当前本机记录，不单独证明先前是哪次操作写入。</p></>:<p>{coldResult.status==="not_found"?"本次未找到原编号；不会重建或推断先前写入未执行。":"原日程状态尚未确认，不会重复写入。"}</p>}{attempts.get(coldResult.record_id)?.state==="pending"&&<p>原写入结果仍未知；不重新确认。{!attempts.get(coldResult.record_id)!.identity.displayable&&!attempts.get(coldResult.record_id)!.identity.identity_digest&&"旧记录缺少完整身份摘要，仅凭元数据不能结算旧写入。"}</p>}</section>}
   </section>;
 }
