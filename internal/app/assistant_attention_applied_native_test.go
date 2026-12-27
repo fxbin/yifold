@@ -1,6 +1,8 @@
 package app
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -77,6 +79,21 @@ func TestNativeAttentionAfterAppliedLocalAgendaChanges(t *testing.T) {
 		if e != nil {
 			t.Fatal(e)
 		}
+		// Add 保留调用者的 time.Location，而 JSON 冷读会把零偏移时间
+		// 规范化为 UTC。先核对完整持久化记录及原时间点，再用冷读快照
+		// 作为所有后续不变性断言的基线，不把 Location 表示差异当作改写。
+		persistedReminders, e := reminders.All()
+		if e != nil || len(persistedReminders) != 1 {
+			t.Fatal("original reminder was not persisted", persistedReminders, e)
+		}
+		written, writeErr := json.Marshal(futureRem)
+		persisted, readErr := json.Marshal(persistedReminders[0])
+		if writeErr != nil || readErr != nil || !bytes.Equal(written, persisted) ||
+			persistedReminders[0].At == nil || !persistedReminders[0].At.Equal(futureRemAt) ||
+			!persistedReminders[0].Created.Equal(futureRem.Created) {
+			t.Fatal("persisted original reminder differs from Add result", persistedReminders, writeErr, readErr)
+		}
+		futureRem = persistedReminders[0]
 		explorer, _, e := nativePersonalMemoryScope(state, "explorer")
 		if e != nil {
 			t.Fatal(e)
