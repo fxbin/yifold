@@ -833,6 +833,61 @@ export interface NativeTodoStatusView {
   record?: NativeTodoItem;
 }
 
+export interface NativeTodoReminderRequest {
+  base_digest: string;
+  record_id: string;
+  duration_hours: number;
+}
+export interface NativeTodoReminderConfirmRequest extends NativeTodoReminderRequest {
+  mandate_id: string;
+  reminder_id: string;
+  record_digest: string;
+  review_digest: string;
+  created_at: string;
+  due_at: string;
+  until: string;
+  valid_until: string;
+  allow_local_reminder: true;
+}
+export interface NativeTodoReminderPreview extends NativeTodoReminderRequest {
+  status: "reviewable" | "existing";
+  mandate_id?: string;
+  reminder_id?: string;
+  record_digest?: string;
+  review_digest?: string;
+  created_at?: string;
+  due_at?: string;
+  until?: string;
+  valid_until?: string;
+  record?: NativeTodoItem;
+  existing?: NativeTodoReminderView;
+}
+export interface NativeTodoReminderCheckRequest {
+  mandate_id: string;
+  revision: number;
+  allow_local_reminder: true;
+}
+export interface NativeTodoReminderControlRequest {
+  mandate_id: string;
+  revision: number;
+  action: "pause" | "resume" | "revoke";
+}
+export interface NativeTodoReminderView {
+  mandate_id: string;
+  status: "checked" | "unconfirmed" | "not_found";
+  record_id?: string;
+  reminder_id?: string;
+  revision?: number;
+  created_at?: string;
+  due_at?: string;
+  until?: string;
+  updated_at?: string;
+  reminder_created_at?: string;
+  state?: "armed" | "paused" | "revoked" | "pending" | "created" | "invalidated";
+  phase?: "waiting" | "due" | "expired" | "clock_regressed" | "paused" | "revoked" | "pending" | "created" | "invalidated";
+  reminder_observation?: "found" | "not_found" | "unconfirmed";
+}
+
 export interface NativeSignalWatchRequest {
   mandate_id: string;
   revision: number;

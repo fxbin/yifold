@@ -2,6 +2,7 @@ import {useEffect,useState} from "react";
 import {desktop} from "../desktop/client";
 import type {NativeTodoList,NativeTodoItem,NativeTodoAddRequest,NativeTodoAddPreview,NativeTodoCompleteRequest,NativeTodoCompletePreview,NativeTodoChangeReceipt,NativeTodoStatusView} from "../desktop/types";
 import {digest,itemID,line,usePanelOperation} from "./nativeCaptureFields";
+import NativeTodoReminderPanel from "./NativeTodoReminderPanel";
 
 const at=(v:unknown)=>typeof v==="string"?Date.parse(v):NaN;
 function parseDue(s:string):string|undefined{
@@ -59,11 +60,14 @@ function TodoRecord({v}:{v:NativeTodoItem}){
 }
 export default function NativeTodoPanel(){
   const op=usePanelOperation();
+  const [reminderRow,setReminderRow]=useState<string>(),[reminderBusy,setReminderBusy]=useState(false);
+  const reminderAvailable=desktop.nativePersonalTodoReminderAvailable?.()===true;
+  const blocked=op.busy||reminderBusy;
   const [list,setList]=useState<NativeTodoList>(),[text,setText]=useState(""),[due,setDue]=useState(""),[review,setReview]=useState<Review>(),[existing,setExisting]=useState<NativeTodoItem>(),
     [receipt,setReceipt]=useState<NativeTodoChangeReceipt>(),[error,setError]=useState(""),[coldID,setColdID]=useState(""),[coldResult,setColdResult]=useState<NativeTodoStatusView>(),[clock,setClock]=useState(0);
   const deadline=at(review?.p.valid_until);
   useEffect(()=>{if(deadline>Date.now()){const timer=setTimeout(()=>setClock(c=>c+1),Math.min(2147483647,Math.max(1,deadline-Date.now()+1)));return()=>clearTimeout(timer);}},[deadline,clock]);
-  function reset(){setReview(undefined);setExisting(undefined);setReceipt(undefined);setError("");}
+  function reset(){setReminderRow(undefined);setReview(undefined);setExisting(undefined);setReceipt(undefined);setError("");}
   async function read(){
     const token=op.start();if(token===undefined)return;reset();setList(undefined);setColdResult(undefined);
     try{
@@ -114,7 +118,7 @@ export default function NativeTodoPanel(){
     finally{op.finish(token);}
   }
   async function cold(){
-    if(!itemID.test(coldID))return;const token=op.start();if(token===undefined)return;setColdResult(undefined);setReview(undefined);setList(undefined);setError("");
+    if(!itemID.test(coldID))return;setReminderRow(undefined);const token=op.start();if(token===undefined)return;setColdResult(undefined);setReview(undefined);setList(undefined);setError("");
     try{
       const v=await desktop.readPersonalTodoStatusNative(coldID);if(!op.current(token))return;
       if(!v||v.record_id!==coldID)throw new Error();
@@ -129,29 +133,31 @@ export default function NativeTodoPanel(){
     }catch{if(op.current(token))setError("无法核对原待办编号，不能判断为已存在、已完成或不存在。");}
     finally{op.finish(token);}
   }
+  const reminderRecord=list?.items.find(r=>r.id===reminderRow&&r.state==="open"&&r.displayable&&r.can_complete&&r.due_at);
   const available=list?.items.filter(r=>r.state==="open")??[],closed=list?.items.filter(r=>r.state==="closed")??[];
   return <section className="ah-signal-evidence" aria-label="本机手工待办" style={{overflowWrap:"anywhere",minWidth:0}}>
     <h3>本机手工待办</h3><p>固定本机日程整理助手的待办清单；明确新增或标记完成。完成只记录本机完成时间，不执行工作任务、不创建提醒或删除历史。</p>
-    <button type="button" disabled={op.busy} onClick={()=>void read()}>{list?"重新读取本机待办":"读取本机待办"}</button>
+    <button type="button" disabled={blocked} onClick={()=>void read()}>{list?"重新读取本机待办":"读取本机待办"}</button>
     {op.busy&&<p role="status">正在核对本机待办…</p>}{error&&<p role="alert">{error}</p>}
     {list&&<><p>{list.status==="missing"?"待办清单尚未创建。":"本机待办清单已核对。"} 未完成 {available.length} 条；已标记完成 {closed.length} 条。</p>
-      <h4>未完成待办</h4>{available.length?available.map(row=><div key={row.id} className="ah-signal-evidence"><TodoRecord v={row}/><button type="button" aria-label={"预览完成待办："+row.id} disabled={op.busy||!row.can_complete} onClick={()=>void previewComplete(row)}>预览完成待办</button></div>):<p>当前无未完成项。</p>}
+      <h4>未完成待办</h4>{available.length?available.map(row=><div key={row.id} className="ah-signal-evidence"><TodoRecord v={row}/><button type="button" aria-label={"预览完成待办："+row.id} disabled={blocked||!row.can_complete} onClick={()=>void previewComplete(row)}>预览完成待办</button>{reminderAvailable&&row.displayable&&row.can_complete&&row.due_at&&<button type="button" aria-label={"设置逾期本机提醒："+row.id} disabled={blocked} onClick={()=>{reset();setReminderRow(row.id);}}>设置逾期本机提醒</button>}</div>):<p>当前无未完成项。</p>}
       <details><summary>已完成历史（{closed.length}）</summary>{closed.map(row=><div key={row.id}><TodoRecord v={row}/></div>)}</details>
-      <h4>手工新增待办</h4><label className="ah-signal-field">待办内容<input value={text} disabled={op.busy} onChange={e=>{reset();setText(e.target.value);}}/></label>
-      <label className="ah-signal-field">截止时间（可选，带时区）<input placeholder="2027-01-03T09:00+08:00" value={due} disabled={op.busy} onChange={e=>{reset();setDue(e.target.value);}}/></label>
+      <h4>手工新增待办</h4><label className="ah-signal-field">待办内容<input value={text} disabled={blocked} onChange={e=>{reset();setText(e.target.value);}}/></label>
+      <label className="ah-signal-field">截止时间（可选，带时区）<input placeholder="2027-01-03T09:00+08:00" value={due} disabled={blocked} onChange={e=>{reset();setDue(e.target.value);}}/></label>
       <p>只接受单行文字（最多 1024 UTF-8 字节）。截止可留空；若填写，须带明确时区（例如 2027-01-03T09:00+08:00 或 Z）。已过去的时间会显示为逾期。</p>
       {due&&!parseDue(due)&&<p>截止时间须为真实日期，并且含时区。</p>}
-      <button type="button" disabled={op.busy||!addRequest()} onClick={()=>void previewAdd()}>预览新增待办</button>
+      <button type="button" disabled={blocked||!addRequest()} onClick={()=>void previewAdd()}>预览新增待办</button>
     </>}
     {existing&&<div className="ah-signal-confirm"><h4>已有相同未完成待办</h4><TodoRecord v={existing}/><p>不重复新增，也不改变原截止时间。</p></div>}
     {review&&<div className="ah-signal-confirm"><h4>{review.kind==="add"?"请核对新增待办":"请核对这条原待办"}</h4><TodoRecord v={review.candidate}/>
       {review.kind==="add"&&due&&<p>你填写的带时区截止：{due}</p>}
       <p>确认期限：{review.p.valid_until}。{review.kind==="add"?"仅新增这条本机待办。":"仅写入实际完成标记时间；原编号、正文、创建时间、截止均不变。"}</p>
-      <button type="button" disabled={op.busy||at(review.p.valid_until)<=Date.now()} onClick={()=>void confirm()}>{review.kind==="add"?"确认新增待办":"确认标记完成"}</button><button type="button" disabled={op.busy} onClick={()=>setReview(undefined)}>取消本次待办预览</button>
+      <button type="button" disabled={blocked||at(review.p.valid_until)<=Date.now()} onClick={()=>void confirm()}>{review.kind==="add"?"确认新增待办":"确认标记完成"}</button><button type="button" disabled={blocked} onClick={()=>setReview(undefined)}>取消本次待办预览</button>
     </div>}
     {receipt?.record&&<div className="ah-signal-confirm"><h4>{receipt.action==="add"?"本机待办已新增":"原待办已标记完成"}</h4><TodoRecord v={receipt.record}/><p>原清单版本已更新，请手动重新读取待办；没有执行工作任务或创建提醒。</p></div>}
-    <label className="ah-signal-field">原待办编号（只读核对）<input value={coldID} disabled={op.busy} onChange={e=>{setColdID(e.target.value);setColdResult(undefined);}}/></label>
-    <button type="button" disabled={op.busy||!itemID.test(coldID)} onClick={()=>void cold()}>只读核对原待办</button>
+    <label className="ah-signal-field">原待办编号（只读核对）<input value={coldID} disabled={blocked} onChange={e=>{setColdID(e.target.value);setColdResult(undefined);}}/></label>
+    <button type="button" disabled={blocked||!itemID.test(coldID)} onClick={()=>void cold()}>只读核对原待办</button>
     {coldResult&&<div className="ah-signal-evidence" aria-label="原待办只读状态"><h4>原待办只读状态</h4><p>原编号：{coldResult.record_id}</p>{coldResult.status==="found"&&coldResult.record?<><TodoRecord v={coldResult.record}/><p>这是当前本机记录，不单独证明先前是哪次操作写入。</p></>:<p>{coldResult.status==="not_found"?"本次未找到原编号，不会重建。":"原记录状态尚未确认，不会重试写入。"}</p>}</div>}
+    {reminderAvailable&&<NativeTodoReminderPanel selection={list&&reminderRecord?{base_digest:list.base_digest,record:reminderRecord}:undefined} disabled={op.busy} onBusyChange={setReminderBusy}/>}
   </section>;
 }
