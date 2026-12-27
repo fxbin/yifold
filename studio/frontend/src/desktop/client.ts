@@ -67,6 +67,12 @@ import type {
   DiscoveryNativeRunView,
   NativeSelectedDiscoveryStopRequest,
   DiscoveryNativeStopView,
+  NativeAssistantUserSetupRequest,
+  NativeAssistantUserSetupConfirmRequest,
+  NativeAssistantUserSetupStatusRequest,
+  AssistantUserSetupPreview,
+  AssistantUserSetupReceipt,
+  AssistantUserSetupStatus,
   AssistantProbePlan,
   AssistantProbeReceipt,
   NativeAssistantProbeConfirmRequest,
@@ -451,6 +457,16 @@ export const desktop = {
     nativeDiscoveryReviewCall(() => DesktopAPI.ReadSelectedDiscoveryRunStatusNative(...args)),
   requestSelectedDiscoveryRunStopNative: (...args: [NativeSelectedDiscoveryStopRequest]): Promise<DiscoveryNativeStopView> =>
     nativeDiscoveryReviewCall(() => DesktopAPI.RequestSelectedDiscoveryRunStopNative(...args)),
+  nativeAssistantUserSetupAvailable: (): boolean => nativeBindingsAvailable("NativeAssistantUserSetupAvailable", "PreviewAssistantUserSetupNative", "ConfirmAssistantUserSetupNative", "ReadAssistantUserSetupStatusNative"),
+  assistantUserSetupAvailable: (): Promise<boolean> =>
+    nativeBindingsAvailable("NativeAssistantUserSetupAvailable", "PreviewAssistantUserSetupNative", "ConfirmAssistantUserSetupNative", "ReadAssistantUserSetupStatusNative")
+      ? call(() => DesktopAPI.NativeAssistantUserSetupAvailable()) : Promise.resolve(false),
+  previewAssistantUserSetupNative: (...args: [NativeAssistantUserSetupRequest]): Promise<AssistantUserSetupPreview> =>
+    call(() => DesktopAPI.PreviewAssistantUserSetupNative(...args)),
+  confirmAssistantUserSetupNative: (...args: [NativeAssistantUserSetupConfirmRequest]): Promise<AssistantUserSetupReceipt> =>
+    call(() => DesktopAPI.ConfirmAssistantUserSetupNative(...args)),
+  readAssistantUserSetupStatusNative: (...args: [string]): Promise<AssistantUserSetupStatus> =>
+    call(() => DesktopAPI.ReadAssistantUserSetupStatusNative(...args.map(config_digest => ({ config_digest })) as [NativeAssistantUserSetupStatusRequest])),
   nativeAssistantProbeAvailable: (): boolean => bridgeMode() === "wails",
   previewAssistantProbeNative: (...args: []): Promise<AssistantProbePlan> =>
     nativeAssistantProbeCall(() => DesktopAPI.PreviewAssistantProbeNative(...args)),

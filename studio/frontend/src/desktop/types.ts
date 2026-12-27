@@ -455,6 +455,48 @@ export interface DiscoveryNativeRunView {
   resources?: DiscoveryNativeResources;
 }
 
+/** 明确创建一次本机用户级模型配置。仅记录环境变量名，不读取凭据或探测模型。 */
+export interface NativeAssistantUserSetupRequest {
+  base_url: string;
+  model: string;
+  protocol: "openai-chat-completions" | "openai-responses" | "anthropic-messages" | "gemini-generate-content";
+  api_key_env: string;
+  max_input_tokens: number;
+  max_output_tokens: number;
+  max_wall_seconds: number;
+  max_cost_usd: number;
+  input_usd_per_million: number;
+  output_usd_per_million: number;
+}
+
+export interface NativeAssistantUserSetupConfirmRequest extends NativeAssistantUserSetupRequest {
+  config_digest: string;
+  review_digest: string;
+  reviewed_at: string;
+  valid_until: string;
+  allow_local_setup: true;
+}
+
+export interface NativeAssistantUserSetupStatusRequest {
+  config_digest: string;
+}
+
+export type AssistantUserSetupPreview =
+  | { status: "blocked"; reason: "existing" | "invalid" | "unsupported" }
+  | { status: "reviewable"; config_digest: string; review_digest: string; reviewed_at: string; valid_until: string; endpoint_origin: string };
+
+/** 仅本机配置创建回执，不是凭据可用或模型准入。 */
+export interface AssistantUserSetupReceipt {
+  status: "created" | "unconfirmed";
+  config_digest: string;
+}
+
+/** 按原摘要手动核对当前观察，不推定创建者或准入状态。 */
+export interface AssistantUserSetupStatus {
+  status: "matching" | "other" | "absent" | "unconfirmed";
+  config_digest: string;
+}
+
 /** 用户级合成探测的独立预览；不读取个人材料或隐式准入。 */
 export interface AssistantProbePlan {
   probe_id: string;

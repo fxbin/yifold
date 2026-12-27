@@ -770,6 +770,10 @@ export default function ProviderSettings({
   const [keyEnv, setKeyEnv] = useState("");
   const [presetName, setPresetName] = useState("");
   const [userScope, setUserScope] = useState(false);
+  const newAssistantSetup = desktop.nativeAssistantUserSetupAvailable?.()===true;
+  const useDedicatedAssistantSetup = userScope && newAssistantSetup;
+  // 首次用户级连接无工作区时仅使用内置目录，除非用户明确点击同步。
+  const offlineFirstAssistantSetup = newAssistantSetup && !workspace;
   const [overwriteConfig, setOverwriteConfig] = useState(false);
 
   const [reason, setReason] = useState("");
@@ -809,7 +813,7 @@ export default function ProviderSettings({
   }, [workspace]);
 
   useEffect(() => {
-    if (typeof desktop.listProviderPresets !== "function") {
+    if (offlineFirstAssistantSetup || typeof desktop.listProviderPresets !== "function") {
       return;
     }
     let alive = true;
@@ -829,10 +833,11 @@ export default function ProviderSettings({
     return () => {
       alive = false;
     };
-  }, [workspace, revision, notify]);
+  }, [workspace, revision, notify, offlineFirstAssistantSetup]);
 
   useEffect(() => {
-    if (typeof desktop.listModelCatalog !== "function") {
+    if (offlineFirstAssistantSetup || typeof desktop.listModelCatalog !== "function") {
+      setCatalogLoading(false);
       return;
     }
     let alive = true;
@@ -867,7 +872,7 @@ export default function ProviderSettings({
     return () => {
       alive = false;
     };
-  }, [workspace]);
+  }, [workspace, offlineFirstAssistantSetup]);
 
   const fetchProviderCatalog = (
     providerId: string,
@@ -875,7 +880,9 @@ export default function ProviderSettings({
     nextQuery: string,
   ) => {
     cancelCatalogQuery();
-    if (typeof desktop.listModelCatalog !== "function") {
+    if (offlineFirstAssistantSetup || typeof desktop.listModelCatalog !== "function") {
+      ++catalogReqSeqRef.current;
+      setCatalogLoading(false);
       const fallback = filterBuiltinModels(providerId, nextQuery, nextToolCallOnly);
       setCatalogModels(fallback);
       setTotalModels(fallback.length);
@@ -1027,6 +1034,10 @@ export default function ProviderSettings({
   const handleCatalogQueryChange = (nextValue: string) => {
     setCatalogQuery(nextValue);
     cancelCatalogQuery();
+    if (offlineFirstAssistantSetup) {
+      fetchProviderCatalog(selectedProviderId, toolCallOnly, nextValue);
+      return;
+    }
     if (typeof desktop.listModelCatalog !== "function") {
       setCatalogModels(filterBuiltinModels(selectedProviderId, nextValue, toolCallOnly));
       return;
@@ -1382,6 +1393,7 @@ export default function ProviderSettings({
                   ) : (
                     <span className="wb-badge is-muted">内置精选目录</span>
                   )}
+                  {offlineFirstAssistantSetup && <span className="wb-badge is-muted">首次连接不自动访问目录；仅在明确同步时联网</span>}
                   {catalogLoading && <span className="wb-badge is-accent">加载中…</span>}
                 </div>
 
@@ -1743,12 +1755,15 @@ export default function ProviderSettings({
               <div className="wb-setting-meta">
                 <strong>生成配置与连接探测</strong>
                 <p>模型连接需先完成真实探测再人工准入；切换或生成配置不改变已冻结运行。</p>
+                {useDedicatedAssistantSetup&&<p>个人助手用户级首次连接请使用上方「个人助手用户级连接」，它只保存本机新配置，不自动探测；已存在配置保留，须另行手工维护。此处的旧生成配置不再用于个人助手。</p>}
+                {offlineFirstAssistantSetup&&userScope&&<p>当前没有工作区，不经旧预设入口创建用户级配置；请先使用上方个人助手用户级连接。</p>}
               </div>
               <div className="wb-actions" style={{ paddingTop: 0 }}>
                 <button
                   type="button"
                   disabled={
                     busy ||
+                    useDedicatedAssistantSetup ||
                     !baseURL.trim() ||
                     !model.trim() ||
                     !validEnv ||
@@ -1756,6 +1771,7 @@ export default function ProviderSettings({
                   }
                   onClick={() =>
                     void perform(async () => {
+                      if (userScope && desktop.nativeAssistantUserSetupAvailable?.()===true) return;
                       const generation = workspaceGeneration.current;
                       const trimmedPreset = presetName.trim();
                       const setupRequest: ProviderSetupRequest = {
@@ -1788,6 +1804,7 @@ export default function ProviderSettings({
                     type="button"
                     disabled={
                       busy ||
+                      (offlineFirstAssistantSetup && userScope) ||
                       !presetName.trim() ||
                       !baseURL.trim() ||
                       !model.trim() ||
@@ -1796,7 +1813,8 @@ export default function ProviderSettings({
                     }
                     onClick={() =>
                       void perform(async () => {
-                        if (typeof desktop.saveProviderPreset !== "function") return;
+                        if ((!workspace && userScope && desktop.nativeAssistantUserSetupAvailable?.()===true) ||
+                            typeof desktop.saveProviderPreset !== "function") return;
                         await desktop.saveProviderPreset({
                           workspace,
                           name: presetName.trim(),
@@ -1824,7 +1842,7 @@ export default function ProviderSettings({
                     }, "探测已完成，请根据回执判定是否准入。")
                   }
                 >
-                  探测当前 Provider
+                  {useDedicatedAssistantSetup?"探测当前工作区 Provider（非个人助手）":"探测当前 Provider"}
                 </button>
               </div>
             </div>

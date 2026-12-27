@@ -72,6 +72,12 @@ import type {
   DiscoveryNativeRunView,
   NativeSelectedDiscoveryStopRequest,
   DiscoveryNativeStopView,
+  NativeAssistantUserSetupRequest,
+  NativeAssistantUserSetupConfirmRequest,
+  NativeAssistantUserSetupStatusRequest,
+  AssistantUserSetupPreview,
+  AssistantUserSetupReceipt,
+  AssistantUserSetupStatus,
   AssistantProbePlan,
   AssistantProbeReceipt,
   NativeAssistantProbeConfirmRequest,
@@ -363,6 +369,10 @@ interface DesktopBindings {
   ConfirmSelectedDiscoveryRunNative(request: NativeSelectedDiscoveryRunRequest): Promise<DiscoveryNativeRunView>;
   ReadSelectedDiscoveryRunStatusNative(studyID: string): Promise<DiscoveryNativeRunView>;
   RequestSelectedDiscoveryRunStopNative(request: NativeSelectedDiscoveryStopRequest): Promise<DiscoveryNativeStopView>;
+  NativeAssistantUserSetupAvailable(): Promise<boolean>;
+  PreviewAssistantUserSetupNative(request: NativeAssistantUserSetupRequest): Promise<AssistantUserSetupPreview>;
+  ConfirmAssistantUserSetupNative(request: NativeAssistantUserSetupConfirmRequest): Promise<AssistantUserSetupReceipt>;
+  ReadAssistantUserSetupStatusNative(request: NativeAssistantUserSetupStatusRequest): Promise<AssistantUserSetupStatus>;
   PreviewAssistantProbeNative(): Promise<AssistantProbePlan>;
   ConfirmAssistantProbeNative(request: NativeAssistantProbeConfirmRequest): Promise<AssistantProbeReceipt>;
   ReadAssistantProbeStatusNative(probeID: string): Promise<AssistantProbeReceipt>;
@@ -2358,8 +2368,131 @@ function nativeDiscoveryHistoryResult(value: unknown, request: NativeDiscoveryAd
   return { ...row, entries: result, gaps: gaps as DiscoveryAdoptionHistoryGap[] } as unknown as DiscoveryAdoptionHistory;
 }
 
+const assistantSetupKeys = ["base_url", "model", "protocol", "api_key_env", "max_input_tokens", "max_output_tokens",
+  "max_wall_seconds", "max_cost_usd", "input_usd_per_million", "output_usd_per_million"] as const;
+const assistantSetupProofKeys = ["config_digest", "review_digest", "reviewed_at", "valid_until", "allow_local_setup"] as const;
+const assistantSetupMethods = ["NativeAssistantUserSetupAvailable", "PreviewAssistantUserSetupNative",
+  "ConfirmAssistantUserSetupNative", "ReadAssistantUserSetupStatusNative"] as const;
+
+// 不规范化用户端点，预览只允许回显原 authority（路径不进入回执）。明文仅接受字面回环 IP。
+function assistantSetupOrigin(value: unknown): string | undefined {
+  if (typeof value !== "string" || value.length > 2048 || /\bsk-[a-zA-Z0-9_-]{12,}/u.test(value)
+      || !matchesNativePattern(value, /^https?:\/\/[A-Za-z0-9.:[\]-]+(?:\/[A-Za-z0-9_./~-]*)?$/u)) return;
+  const raw = /^(https?):\/\/([^/]+)(.*)$/u.exec(value);
+  if (!raw || raw[3].includes("//") || raw[3].split("/").some(part => part === "." || part === "..")) return;
+  const authority = /^(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9.-]+)(?::(\d+))?$/u.exec(raw[2]);
+  if (!authority || (authority[2] !== undefined && !(Number(authority[2]) >= 1 && Number(authority[2]) <= 65535))) return;
+  const host = authority[1];
+  try {
+    const parsed = new URL(value);
+    if (host.startsWith("[")) {
+      if (!parsed.hostname.startsWith("[")) return;
+      if (raw[1] === "http" && parsed.hostname !== "[::1]" && !/^\[::ffff:7f[0-9a-f]{2}:[0-9a-f]{1,4}\]$/u.test(parsed.hostname)) return;
+    } else {
+      const labels = host.split(".");
+      if (host.length > 253 || labels.some(label => !/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/u.test(label))) return;
+      if (raw[1] === "http" && (!/^127\.(?:0|[1-9]\d{0,2})\.(?:0|[1-9]\d{0,2})\.(?:0|[1-9]\d{0,2})$/u.test(host)
+          || parsed.hostname !== host)) return;
+    }
+    return raw[1] + "://" + raw[2];
+  } catch { return; }
+}
+
+function assistantSetupAmount(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 && !Object.is(value, -0);
+}
+
+// 与 App 的持久化每 token 费率比较使用十进制，不用二进制舍入扩大金额授权。
+function assistantSetupCostFits(input: number, output: number, inputRate: number, outputRate: number, budget: number): boolean {
+  const decimal = (value: number): [bigint, number] => {
+    const [mantissa, exp = "0"] = value.toString().split("e");
+    const [whole, fraction = ""] = mantissa.split(".");
+    return [BigInt(whole + fraction), Number(exp) - fraction.length];
+  };
+  const [a, ae] = decimal(inputRate), [b, be] = decimal(outputRate), [c, ce] = decimal(budget);
+  const exponent = Math.min(ae, be, ce);
+  const align = (n: bigint, e: number) => n * 10n ** BigInt(e - exponent);
+  return align(a, ae) * BigInt(2 * Math.min(4096, Math.floor(input / 2)))
+    + align(b, be) * BigInt(2 * Math.min(1024, Math.floor(output / 2))) <= align(c, ce);
+}
+
+function nativeAssistantSetupRequest(args: unknown[], confirm: boolean): NativeAssistantUserSetupRequest | NativeAssistantUserSetupConfirmRequest | undefined {
+  if (args.length !== 1) return;
+  const row = exactNativeHistoryObject(args[0], confirm ? [...assistantSetupKeys, ...assistantSetupProofKeys] : assistantSetupKeys);
+  if (!row || !assistantSetupOrigin(row.base_url)
+      || !matchesNativePattern(row.model, /^[A-Za-z0-9][A-Za-z0-9._:/+@-]{0,255}$/u) || !nativeDiscoveryHistoryTitle(row.model)
+      || !matchesNativePattern(row.api_key_env, /^[A-Za-z_][A-Za-z0-9_]{0,127}$/u) || !nativeDiscoveryHistoryTitle(row.api_key_env)
+      || (row.protocol !== "openai-chat-completions" && row.protocol !== "openai-responses"
+        && row.protocol !== "anthropic-messages" && row.protocol !== "gemini-generate-content")
+      || !inNativeRange(row.max_input_tokens, 2, 1_000_000) || !inNativeRange(row.max_output_tokens, 2, 1_000_000)
+      || !inNativeRange(row.max_wall_seconds, 1, 1800)
+      || !assistantSetupAmount(row.max_cost_usd) || !assistantSetupAmount(row.input_usd_per_million) || !assistantSetupAmount(row.output_usd_per_million)) return;
+  const inputRate = row.input_usd_per_million / 1_000_000, outputRate = row.output_usd_per_million / 1_000_000;
+  if ((row.input_usd_per_million > 0 && inputRate === 0) || (row.output_usd_per_million > 0 && outputRate === 0)) return;
+  if (row.max_cost_usd > 0 && (inputRate <= 0 || outputRate <= 0 || row.max_cost_usd / 2 === 0
+      || !assistantSetupCostFits(row.max_input_tokens as number, row.max_output_tokens as number, inputRate, outputRate, row.max_cost_usd))) return;
+  if (confirm && (!nativeDeliveryDigest(row.config_digest) || !nativeDeliveryDigest(row.review_digest)
+      || row.config_digest === row.review_digest || !validNativeChatMemoryWindow(row.reviewed_at, row.valid_until) || row.allow_local_setup !== true)) return;
+  return row as unknown as NativeAssistantUserSetupRequest | NativeAssistantUserSetupConfirmRequest;
+}
+
+function nativeAssistantSetupPreview(value: unknown, q: NativeAssistantUserSetupRequest): AssistantUserSetupPreview | undefined {
+  const blocked = exactNativeHistoryObject(value, ["status", "reason"]);
+  if (blocked?.status === "blocked" && (blocked.reason === "existing" || blocked.reason === "invalid" || blocked.reason === "unsupported"))
+    return blocked as unknown as AssistantUserSetupPreview;
+  const row = exactNativeHistoryObject(value, ["status", "config_digest", "review_digest", "reviewed_at", "valid_until", "endpoint_origin"]);
+  if (!row || row.status !== "reviewable" || !nativeDeliveryDigest(row.config_digest) || !nativeDeliveryDigest(row.review_digest)
+      || row.config_digest === row.review_digest || !validNativeChatMemoryWindow(row.reviewed_at, row.valid_until)
+      || row.endpoint_origin !== assistantSetupOrigin(q.base_url)) return;
+  return row as unknown as AssistantUserSetupPreview;
+}
+
+function nativeAssistantSetupReceipt(value: unknown, digest: string, cold: boolean): AssistantUserSetupReceipt | AssistantUserSetupStatus | undefined {
+  const row = exactNativeHistoryObject(value, ["status", "config_digest"]);
+  if (!row || row.config_digest !== digest) return;
+  if (cold ? row.status !== "matching" && row.status !== "other" && row.status !== "absent" && row.status !== "unconfirmed"
+    : row.status !== "created" && row.status !== "unconfirmed") return;
+  return row as unknown as AssistantUserSetupReceipt | AssistantUserSetupStatus;
+}
+
 const impl: DesktopBindings = new Proxy({} as DesktopBindings, {
   get(_target, prop: string) {
+    if ((assistantSetupMethods as readonly string[]).includes(prop)) {
+      return async (...args: unknown[]) => {
+        const reject = (detail: string): never => { throw new BridgeUnavailableError(prop, detail); };
+        const available = () => nativeBindingsAvailable(...assistantSetupMethods);
+        if (!available()) return reject("仅真实原生桌面支持初次用户级本机配置");
+        const raw = RawAPI as unknown as DesktopBindings;
+        if (prop === "NativeAssistantUserSetupAvailable") {
+          if (args.length !== 0) return reject("可用性探测不接收参数");
+          const capability = await raw.NativeAssistantUserSetupAvailable();
+          if (!available() || typeof capability !== "boolean") return reject("原生本机配置能力无法确认");
+          return capability;
+        }
+        if (prop === "ReadAssistantUserSetupStatusNative") {
+          const row = args.length === 1 ? exactNativeHistoryObject(args[0], ["config_digest"]) : undefined;
+          if (!row || !nativeDeliveryDigest(row.config_digest)) return reject("原配置摘要不合法");
+          const digest = row.config_digest;
+          if (await raw.NativeAssistantUserSetupAvailable() !== true || !available()) return reject("当前宿主不支持本机配置核对");
+          const result = nativeAssistantSetupReceipt(await raw.ReadAssistantUserSetupStatusNative({ config_digest: digest }), digest, true);
+          if (!available() || !result) return reject("原配置观察无法核对");
+          return result;
+        }
+        const confirm = prop === "ConfirmAssistantUserSetupNative";
+        const request = nativeAssistantSetupRequest(args, confirm);
+        if (!request) return reject("本机配置或原预览授权不合法");
+        if (await raw.NativeAssistantUserSetupAvailable() !== true || !available()) return reject("当前宿主不支持初次用户级本机配置");
+        if (confirm) {
+          const q = request as NativeAssistantUserSetupConfirmRequest;
+          const result = nativeAssistantSetupReceipt(await raw.ConfirmAssistantUserSetupNative(q), q.config_digest, false);
+          if (!available() || !result) return reject("原配置创建回执无法核对");
+          return result;
+        }
+        const result = nativeAssistantSetupPreview(await raw.PreviewAssistantUserSetupNative(request), request);
+        if (!available() || !result) return reject("本机配置预览无法核对");
+        return result;
+      };
+    }
     if (prop === "NativeDiscoveryAdoptionHistoryAvailable" || prop === "ListDiscoveryAdoptionHistoryNative") {
       return async (...args: unknown[]) => {
         const reject = (detail: string): never => { throw new BridgeUnavailableError(prop, detail); };

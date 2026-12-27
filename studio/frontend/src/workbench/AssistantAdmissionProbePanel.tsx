@@ -2,6 +2,7 @@
 import {useEffect,useRef,useState} from "react";
 import {desktop} from "../desktop/client";
 import type {AssistantProbePlan,AssistantProbeReceipt} from "../desktop/types";
+import AssistantUserSetupPanel from "./AssistantUserSetupPanel";
 
 type Props={disabled?:boolean};
 type Attempt={probe_id:string;preview_digest?:string;perInput?:number;perOutput?:number};
@@ -58,12 +59,14 @@ export default function AssistantAdmissionProbePanel({disabled=false}:Props){
   const [operation,setOperation]=useState<Operation>("idle"),[error,setError]=useState("");
   const [plan,setPlan]=useState<AssistantProbePlan>(),[attempt,setAttempt]=useState<Attempt>(),[receipt,setReceipt]=useState<AssistantProbeReceipt>();
   const [lookupID,setLookupID]=useState("");
+  const [setupBusy,setSetupBusy]=useState(false),setupBusyRef=useRef(false);
+  const onSetupBusyChange=(value:boolean)=>{setupBusyRef.current=value;setSetupBusy(value);};
   useEffect(()=>{active.current=true;return()=>{active.current=false;++token.current;};},[]);
   const still=(generation:number)=>active.current&&generation===token.current;
   const start=(op:Operation)=>{busy.current=op;setOperation(op);setError("");return ++token.current;};
   const done=(generation:number)=>{if(still(generation)){busy.current="idle";setOperation("idle");}};
   const prepare=async()=>{
-    if(disabled||busy.current!=="idle")return;
+    if(disabled||setupBusyRef.current||busy.current!=="idle")return;
     const generation=start("preview");setPlan(undefined);
     try{
       const p=await desktop.previewAssistantProbeNative();if(!still(generation))return;
@@ -73,7 +76,7 @@ export default function AssistantAdmissionProbePanel({disabled=false}:Props){
     }catch{if(still(generation))setError("无法读取用户级合成探测计划。请核对本机配置，不会自动重试。");}finally{done(generation);}
   };
   const confirm=async()=>{
-    if(disabled||busy.current!=="idle"||!plan||plan.status!=="reviewable"||!plan.preview_digest||!validPlan(plan)||seen.current.has(plan.probe_id))return;
+    if(disabled||setupBusyRef.current||busy.current!=="idle"||!plan||plan.status!=="reviewable"||!plan.preview_digest||!validPlan(plan)||seen.current.has(plan.probe_id))return;
     const a:Attempt={probe_id:plan.probe_id,preview_digest:plan.preview_digest,perInput:plan.per_request_max_input_tokens,perOutput:plan.per_request_max_output_tokens};
     const generation=start("confirm");seen.current.add(a.probe_id);setPlan(undefined);setAttempt(a);setReceipt(undefined);
     try{
@@ -82,7 +85,7 @@ export default function AssistantAdmissionProbePanel({disabled=false}:Props){
     }catch{if(still(generation))setError("原探测结果尚未明确。请查询原回执，不会重新发送原编号。");}finally{done(generation);}
   };
   const lookup=async(a:Attempt)=>{
-    if(disabled||busy.current!=="idle"||!idPattern.test(a.probe_id))return;
+    if(disabled||setupBusyRef.current||busy.current!=="idle"||!idPattern.test(a.probe_id))return;
     const generation=start("lookup");seen.current.add(a.probe_id);setPlan(undefined);setAttempt(a);setReceipt(undefined);
     try{
       const v=await desktop.readAssistantProbeStatusNative(a.probe_id);if(!still(generation))return;
@@ -90,8 +93,9 @@ export default function AssistantAdmissionProbePanel({disabled=false}:Props){
       setReceipt(v);if(!a.preview_digest&&v.preview_digest)setAttempt({...a,preview_digest:v.preview_digest});
     }catch{if(still(generation))setError("无法核对这一原探测回执；实际结果仍未知，不会自动重新发送。");}finally{done(generation);}
   };
-  const locked=disabled||operation!=="idle";
+  const locked=disabled||setupBusy||operation!=="idle";
   return <section className="wb-settings-section" aria-label="用户级助手合成准入探测">
+    {(desktop.nativeAssistantUserSetupAvailable?.()===true||setupBusy)&&<AssistantUserSetupPanel disabled={disabled||operation!=="idle"} onBusyChange={onSetupBusyChange}/>}
     <h2 className="wb-settings-section-title">用户级助手合成准入探测</h2>
     <div className="wb-settings-card" style={{padding:16}}>
       <p>诊断用户级模型连接，不使用当前项目配置。预览只读本机；确认才发起网络探测，可能消耗模型额度。仅固定合成材料，不发送个人资料、项目内容或文件，不执行真实工具。</p>
