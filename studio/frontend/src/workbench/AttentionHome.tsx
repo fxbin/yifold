@@ -88,6 +88,7 @@ const labels: Record<string, string> = {
 };
 
 function sourceCommand(id: string) {
+  if (/^native-todo-reminder-mandate_[0-9]{1,20}_[A-Za-z0-9_-]{22}$/.test(id)) return "在本机提醒授权区手动核对原编号：" + id.slice("native-todo-reminder-".length);
   if (/^followup_[0-9a-f]{64}$/.test(id)) return "yifold assistant mandate follow-up-status --id " + id;
   if (id.startsWith("study_")) return "yifold assistant discover report --id " + id;
   if (id.startsWith("mandate_")) return "yifold assistant mandate status --id " + id;

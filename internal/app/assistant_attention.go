@@ -59,10 +59,20 @@ func (service Service) Attention(ctx context.Context, state string) (AttentionVi
 	for _, item := range b.Items {
 		detail := names[string(item.Category)]
 		if item.At != nil {
-			detail += " · " + item.At.Local().Format("01/02 15:04")
+			startFormat := "01/02 15:04"
+			if item.Until != nil && item.At.Local().Year() != item.Until.Local().Year() {
+				startFormat = "2006/01/02 15:04"
+			}
+			detail += " · " + item.At.Local().Format(startFormat)
 		}
 		if item.Until != nil {
-			detail += " – " + item.Until.Local().Format("15:04")
+			endFormat := "15:04"
+			if item.At == nil || item.At.Local().Year() != item.Until.Local().Year() {
+				endFormat = "2006/01/02 15:04"
+			} else if item.At.Local().YearDay() != item.Until.Local().YearDay() {
+				endFormat = "01/02 15:04"
+			}
+			detail += " – " + item.Until.Local().Format(endFormat)
 		}
 		status := item.Status
 		if len(item.Conflicts) > 0 {
@@ -90,6 +100,32 @@ func (service Service) Attention(ctx context.Context, state string) (AttentionVi
 	}
 	if err != nil {
 		return v, err
+	}
+	// Original native reminder checkpoints have a separate namespace from
+	// CLI mandates. Report only verified pending checkpoints; a wait grant
+	// alone does not prove interruption or a live process. Never schedule or
+	// try to settle an ambiguous result from today's read-only view.
+	reminders, coverage, _, err := listNativeTodoReminderHistory(ctx, state)
+	if err != nil {
+		return v, err
+	}
+	if coverage != "complete" {
+		v.Gaps = append(v.Gaps, "本机提醒授权暂无法完整核对")
+	}
+	sort.Slice(reminders, func(i, j int) bool {
+		if !reminders[i].UpdatedAt.Equal(reminders[j].UpdatedAt) {
+			return reminders[i].UpdatedAt.After(reminders[j].UpdatedAt)
+		}
+		return reminders[i].MandateID < reminders[j].MandateID
+	})
+	for _, reminder := range reminders {
+		if reminder.State == "pending" {
+			v.Issues = append(v.Issues, AttentionItem{
+				ID: "native-todo-reminder-" + reminder.MandateID, Title: "本机提醒结果待核对",
+				Detail: "原授权 " + reminder.MandateID + " · 请在本机提醒授权区手动核对原编号，不重复检查",
+				Status: "check_host",
+			})
+		}
 	}
 	var studies, followups []os.DirEntry
 	for _, e := range entries {
