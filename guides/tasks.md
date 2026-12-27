@@ -1,0 +1,54 @@
+# 任务交接与恢复
+
+[← 返回 YiFold 首页](../README.md)
+
+如果任务意外中断，先看[如何判断能否重发](#恢复首次派发前中断的任务)。核对计划和 GitHub 记录请看[人工验收](coding.md#从-issue-到-pr-的人工验收)。
+
+## 查看任务顺序
+
+下列预览仅读取本地证据。请显式指定工作区和状态目录。
+
+- **查看下一项**：`yifold task next-preview <目标任务 ID> <清单.json> --task-revision <目标修订> --workspace <目录> --state-dir <目录> --json`。清单是 `{"candidates":[...]}`，最多 8 项，依操作者指定的顺序。每项填写 `task_id`、目标的 `criterion_id`，以及 `plan` 的 `task_revision`、`definition_revision`、`digest`，使用已留存的计划审阅值。仅跳过能重验原计划的已验收项。返回 `review_required`、`blocked` 或 `listed_tasks_accepted`；最后一种不等于目标已完成，也不授权调度。保存一次 `--json` 输出，新进程以同一目标修订、工作区和清单加 `--resume-from <上次输出.json>`，重查证据并拒绝清单或已验收进度漂移。
+
+- **为单事项明确分工**：`yifold workflow builder-agent-template case-assignment --roles <roles.json> --intent <一行事项目标> --workspace <目录> --state-dir <目录> --json`。文件最多 4 KiB，格式为 `{"roles":[{"name":"接口复核","responsibility":"查接口字段和错误码","deliverable":"接口兼容清单"},{"name":"上线复核","responsibility":"查回滚前提和配置变动","deliverable":"发布注意事项"}]}`。恰好两个不同角色及职责，只预览这次分工；不保存角色表，不派发或调用模型。核对候选以后，才可通过现有 `builder-save --from-agent-candidate`，以同一目标和明确确认的 `review.digest` 冻结草案。
+- `task build-goal-sequence` 依据指定任务和定义修订生成有序清单。若要跨进程续查，可在组批时加 `--handoff`，直接把输出保存为交接 JSON，再交给 `task resume-goal-handoff`，不用保存中间清单或再次输入目标修订。把输出重定向到文件后，`task goal-progress` 可查看已验收、当前待复核或阻塞、后续尚未检查的各项。当前阻塞项会给出原因，以及可供只读检查的工作流 ID（若已保存）。
+
+## 交接与复核
+
+- `task export-goal-handoff` 把同一工作区的有序清单与当前已核验位置输出为一个 JSON 文件；用 `task resume-goal-handoff` 打开时重验现有证据。加 `--progress` 可直接查看逐项状态与首个阻塞原因，不必另找原始清单和目标修订。加 `--criteria` 检查清单漏列的目标标准；即使所有已列子任务通过，也不等于整个目标获验收。文件不是审批或执行授权，也不代表可换到另一工作区继续。
+- `task prepare-goal-next` 只准备交接文件当前可复核且由操作者明确选中的一项。用 `task review-goal-next <交接.json> --workspace <目录> --state-dir <目录>` 一次只读核对当前可审项的位置、任务、清单与计划摘要、配置指纹和请求上限。仍须由操作者独立审阅所选计划；核对不授予准备或执行权限。确认后，将任务 ID、清单摘要、计划摘要和配置指纹分别传入 `--task-id`、`--sequence-digest`、`--plan-digest`、`--config-fingerprint`。准备完成不会创建运行，也不会代为验收。 重启后如需找回尚未挂接或已挂接、尚未派发的首启参数，使用 `task resume-goal-handoff <handoff.json> --locate-prepared --workspace <path> --state-dir <path>`；这一步只读。
+
+## 启动和监督任务
+
+- **本机单任务 Host**：在独立终端用 `yifold runtime-host run <任务ID> --revision <已准备修订> --workflow-id <工作流ID> --definition-revision <定义修订> --workspace <路径> --state-dir <路径>`，显式首启一个已审阅、已准备且有模型请求上限的本地任务。此入口要求现有模型准入模式为 `required`，Worker 和独立审查角色都须已准入。它独立于 Studio 运行，只到既有终态或人工门；用 Ctrl+C 或 SIGTERM 请求停止。另开终端，用相同的工作区、状态目录和配置运行 `yifold workflow status <工作流ID> --workspace <路径> --state-dir <路径>`；从 `current run` 取得经核验的当前编号后，再用同一作用域运行 `yifold inspect --host-observation --workspace <路径> --state-dir <路径> <Run ID>`。若启动时用了 `--config`，这两条也传同一个配置，且 `inspect` 的 Run ID 放在最后。如没有已核验的当前编号，不把历史或预留编号当作当前运行；进程失联不等于执行结束。中断后也不要把重新输入首启命令当成续跑。这个入口不安装系统服务、不接收其他任务、不代办审批或重派。
+- **可选前台启动记录**：只在单任务 `yifold runtime-host service run` 显式加 `--record-launch` 时，在原工作流创建事件内附上本次启动摘要与准备修订。默认关闭，不补写旧实例。中断后先在同一工作区、状态目录查 `runtime-host service status <控制ID>`，再查原 `workflow status <工作流ID> --json`（沿用原作用域和配置）。只见私有选择但未读到创建事件，只能确认曾选择；工作流存在但无 `host_launch_v1` 表示创建来源未记录。若有记录，须同时匹配工作区、任务、工作流、定义修订、`prepared_revision` 和 `launch_sha256`：后者为 `sha256:` 加上 `printf 'yifold-host-launch-v1:%s' "$HOST_ID" | shasum -a 256` 给出的哈希（控制 ID 不含换行）。不匹配就不能归给这次启动。匹配也仅证明创建事件已提交，不证明挂接、首步执行、外部效果、所有权或可重派。
+- **独立进程启停（macOS/Linux）**：将单任务命令改为 `yifold runtime-host service run`，仍提供同样的已准备锚点和作用域。它可以由操作者直接启动或由外部监督器前台启动，只运行已明确选定的一项；可在另一个终端，用同样的工作区、状态目录与原进程显示的控制 ID 执行 `yifold runtime-host service stop <控制ID> --workspace <路径> --state-dir <路径>`。单任务首启前会同步检查已写入的停止请求。之后，停止回执仅表示已提交请求，不证明任务已终止。若宿主无法记录自己的关闭回执，即使任务成功也不返回成功；原有取消、待审批或待对账退出码不被覆盖。若只记得控制 ID，可用同一作用域的 `yifold runtime-host service status <控制ID> --workspace <路径> --state-dir <路径>` 查新宿主登记的原任务、工作流与修订；只表示原选择，不证明启动或终止，旧记录可能未登记。不会通过 PID 强杀、不安装系统服务，也不自动接管或重派。
+- **手动监督小批次**：`yifold runtime-host service supervise --workspace <路径> --state-dir <路径> --task <任务ID:已准备修订:工作流ID:定义修订>`，可重复提供最多四个明确已准备的任务。可先加 `--check-only`：只读检查整批任务的绑定、原工作流是否已创建和模型准入，列出每项请求上限，不开宿主、不调模型。预检不授予执行许可。实际运行也先核对同一整批，已知不可首启的后项会挡住整批，不会先启动前项；通过后仍在每项首启锁内重核，不读取待办目录、不会重派；不确定结果或停止请求会挡住下一项。各任务仍保有原有独立人工验收。
+- **保持单进程处理新任务**：在本机交互终端运行 `yifold runtime-host attend --workspace <路径> --state-dir <路径>`。每次按屏幕显示的新票号和原准备锚点显式输入 `start <票号> <任务ID> <已准备修订> <工作流ID> <定义修订>`；一次只处理一个任务。有明确结果才发下一张票；未决状态应结束本次会话并先核对原记录。输入 `quit` 或发出中断信号停止。此模式不接受管道、网络或后台队列，不自动重跑，不随系统登录启动。
+
+## 继续执行与验收
+
+- 只首次运行已经准备的当前项，用 `task start-goal-next <任务ID> --goal-handoff <交接.json> --sequence-digest <清单摘要> --revision <准备后的任务修订> --workflow-id <工作流ID> --definition-revision <定义修订> --workspace <路径> --state-dir <路径>`。从定位结果读取这些值。命令须与原计划和原配置匹配；不会创建另一项计划，也不代为审批或启动下一项。
+- 中断后续跑已起跑的当前项，用 `task continue <任务ID> --goal-handoff <交接.json> --sequence-digest <已核对的清单摘要> --workspace <路径> --state-dir <路径>`。它只进入原工作流，不作首次启动、不代为审批、不推进下一任务；已结束的工作流按验收或终态处理。
+- 多个目标并行时，把验收限定在手上的交接文件：`task complete <任务ID> --revision <当前任务修订> --run <独立审查Run> --goal-handoff <交接.json> --sequence-digest <已核对的清单摘要> --workspace <路径> --state-dir <路径>`。与普通验收一样，须先由人批准工作流；即便另一个任务的修订与 Run 都真实，只要不是本清单当前项就拒绝，也不会启动下一项。
+- `task replan-goal-sequence` 从旧交接文件重新核验已经验收的前缀，再用明确的同工作区任务修订替换未启动的后缀。命令输出新的交接文件，不覆盖旧文件，不改变验收标准或启动任务。已有验收前缀时，可用 `--match-plan <任务:任务修订:定义修订>` 按原顺序为整个未启动后缀逐项匹配同一冻结验收标准，替代手填标准映射。新旧任何后缀计划已准备、起跑、修订变化或匹配不唯一时均拒绝。
+- `task goal-criteria` 显示哪些验收标准仍未列进清单，以及每个标准对应的子项进度。子项验收不等同于标准或目标已验收。
+
+## 恢复首次派发前中断的任务
+
+如果目标任务已挂接、Worker 还没开始就退出，可在同一工作区和状态目录重发原来的 `task start-goal-next`，保留原交接文件。如不记得原参数，用 `task resume-goal-handoff <handoff.json> --locate-prepared --workspace <目录> --state-dir <目录>` 只读找回清单摘要、首启所用任务修订、工作流 ID 与定义修订。不要换清单，也不要把当前任务修订填成原准备修订。只有原目标摘要与工作流的创建链头仍完全匹配、尚无启动记录时，才会接回同一个工作流。
+
+Worker 已起跑则走原目标的显式继续入口；若有待对账操作，先核对已有操作记录，不重发首启。这个恢复不跳过人工验收，不会自动开始下一项。缺少原目标摘要的旧绑定、换目标，以及已创建但未完成挂接的实例，都不适用。
+
+## 周期任务
+
+- 对已经确认的顺序周期，`workflow recurring-run --first-only` 仅运行第一个未来时隙并返回前台。验收第一期任务后，再按已冻结的时隙用 `workflow recurring-continue --slot 2` 显式续跑；不守候或补跑逾期时隙。
+- `workflow recurring-next` 查看首个阻塞或下一可审阅的已授权周期时隙，只读提示，不启动任务。显式加 `--for-continue --json` 时，有完整的前序 Task 验收且下一有限时隙仍在未来、未观察到领取，才输出 `wake`。可按 `event_key` 合并同一作用域、同一窗口、同一验收证据的重复观察；这是审阅提醒，不是已接入的事件源、领取凭据或原子执行保证。
+- **原生 Studio 前台审阅提示试点**：在当前周期子任务的验收控件手动打开（默认关闭、离页失效）。仅原手动验收成功并先收到回执后，才单独复核同系列下一未来时隙；只读提示不授予领取、启动或恢复权限。离页、过时或核验失败均省略提示，不改变验收结果。复核沿用 SQLite 只读打开方式，可能维护辅助文件，不写任务、领取或工作流记录。
+- `workflow recurring-cycle-export` 导出操作者选定的已验收周期；任一指定周期无法核实则不输出部分交接。
+
+## 双轮续跑验收（隔离工作区）
+
+1. 用同一目标和固定顺序保存两项独立计划，分别记录任务修订、定义修订和计划摘要。用 `task next-preview` 确认第一项待复核；只有操作者另行确认时，才用 `task plan-admission` 核对配置，然后用交接文件依次执行 `task prepare-goal-next` 和 `task start-goal-next`。不要混用通用单任务准备或启动入口；预览不作授权。
+2. 停在第一项待验收时退出进程。用新进程、同一工作区和状态目录重跑预览，必须仍在第一项 `blocked`。真实验收由操作者按 `workflow status` 显示的步骤和序号完成；只有工作流批准、但还未用准确任务修订和独立审查 Run 执行 `task complete` 时，预览也必须继续阻塞。
+3. 第一项验收完成后，再次从新进程读取同一份清单，预期第二项 `review_required`。按相同边界执行并验收第二项后，最终预览应显示 `listed_tasks_accepted`。保留两次任务验收证据和四次以上预览输出，分别记录程序退出和重启；不能用单一任务的重复执行替代，也不把清单状态当成目标验收。
