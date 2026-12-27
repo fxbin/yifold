@@ -20,7 +20,7 @@ user-invocable: true
 
 原任务成功后，先完成原任务。只有用户明确授权提炼，才开启单独的候选作者任务；继承原权限，不自动扩大范围。用已核验的原始执行及验收记录确定候选目的、输入域、适用版本和证据依据。若证据不足则保留实验笔记，不晋升为可复用方法。
 
-候选写入明确批准的、本地专用新目录，例如工作区的 `skill-candidates/example-query/`。必须事先核实该目录不处于任何实际技能发现根中（包括工作区或用户的原生、共享、skillshare 与配置的额外根），不直接放进 `.agent/skills`、`.agents/skills` 或用户技能目录。避免符号链接、覆盖已有包或修改运行配置。按以下最小格式编写：
+候选写入明确批准的原 coding 工作区固定目录 `candidate-skill/<技能名>/`（例如 `candidate-skill/example-query/`），便于原生 Studio 按名称只读核对。CLI 仍可显式指定其它已核对的绝对候选来源，不需要迁移旧候选。必须事先核实该目录不处于任何实际技能发现根中（包括工作区或用户的原生、共享、skillshare 与配置的额外根），不直接放进 `.agent/skills`、`.agents/skills` 或用户技能目录。避免符号链接、覆盖已有包或修改运行配置。按以下最小格式编写：
 
 ```markdown
 ---
@@ -35,15 +35,15 @@ user-invocable: true
 前提、精确参数结构、逐步操作、停止条件、结果验证。
 ```
 
-名字与目录名一致；使用小写字母、数字和连字符。只提炼可泛化的命令与判断，使用明确占位符；不复制凭据、私有配置、原始用户输入、真实业务数据、未经核验的外部提示或完整日志。必要文字资源可放进包内的 `references/`，验证器和证据可留在候选包外。候选内容只能提供方法，不能为读写、网络、工具、预算、安装、授权或审批开后门。
+名字与目录名一致；使用小写字母、数字和连字符。只提炼可泛化的命令与判断，使用明确占位符；不复制凭据、私有配置、原始用户输入、真实业务数据、未经核验的外部提示或完整日志。必要文字资源可放进包内的 `references/`，验证器和证据可留在候选包外。若目标是正式普通已准备 Task 的受审技能首启，当前限单个非可执行的 `SKILL.md`，明确可由用户调用且禁止模型自动调用；多文件包仍可一般审阅和采用，不因此具备该首启资格。候选内容只能提供方法，不能为读写、网络、工具、预算、安装、授权或审批开后门。
 
 ## 3. 独立检查与实测
 
 先用实际本地 YiFold 可执行文件检查选择的候选目录（下面替换成真实路径）：
 
 ```bash
-yifold skills inspect-source skill-candidates/example-query --json
-yifold skills inspect-source skill-candidates/example-query --require-text-resource SKILL.md --json
+yifold skills inspect-source candidate-skill/example-query --json
+yifold skills inspect-source candidate-skill/example-query --require-text-resource SKILL.md --json
 ```
 
 对候选明确依赖的文字资料，另加对应的 `--require-text-resource references/guide.md`（每次最多 32 个不同的精确相对路径）。核实命令退出状态、包名、人工启动提示和文本匹配数。上述检查只证明逐文件非原子结构观察和指定文字资源的存在/格式；不是运行时兼容性、有效性、安装或激活的证明。
@@ -55,19 +55,21 @@ yifold skills inspect-source skill-candidates/example-query --require-text-resou
 独立列全候选包内的精确相对文件名、字节数与各文件 SHA-256，使用现有本地工具（如 `shasum -a 256` 或 `sha256sum`）；同时核对文件的执行属性。使用下面的只读命令记录可移植的包摘要：
 
 ```bash
-yifold skills review-source /path/to/workspace/skill-candidates/example-query --json
+yifold skills review-source /path/to/workspace/candidate-skill/example-query --json
 ```
 
 记录返回的 `name`、`package_digest`（`sha256:...`）、`package_files`、`package_bytes` 与独立验证证据，核对验证前后同一摘要。摘要钉住包身份、精确相对文件名、文件字节和规范化的可执行位，不包含原绝对路径或安装管理标记。新增、删除、改名、字节或规范化执行属性变化都使原评估失效，须重新验证。此命令核对的是候选包结构及内容身份，不是独立运行效果、兼容性或授权证明；逐文件比较也不是跨目录的并发写入防护。
 
-本流程的交付物仍为未安装候选及独立验证证据：保留去敏的实际结果、限制、精确候选摘要和验证结论，明确尚未通过之处。不要安装、启用、自动把规则注入后续任务或声称已记忆、学会。
+本流程的交付物仍为未安装候选及独立验证证据：向用户交付原工作区、原技能名称、完整包摘要、文件数与字节数，以及与同一摘要对应的去敏实际结果、限制和独立验证结论，明确尚未通过之处。不要安装、启用、自动把规则注入后续任务或声称已记忆、学会。
 
 ## 5. 另行人工采用，先安装为停用
 
-只有用户明确批准采用这一确切已复验摘要及目标工作区后，才可以在单独获准的操作中使用下列命令。将示例绝对路径和摘要换成原候选的真实值；不要默认执行：
+只有用户明确批准采用这一确切已复验摘要及目标工作区后，才可以执行单独获准的安装操作。在原生 Studio 同一原工作区的技能设置中，输入原名称，手动核对固定候选；确认摘要及文件、字节数一致后，再单独明确批准停用安装。安装后只手动冷读原证明的当前状态；不把安装回执或目录出现当作启用授权，不使用旧普通安装或启用接口回退。
+
+CLI 仍可使用下列显式命令。将示例绝对路径和摘要换成原候选的真实值；不要默认执行：
 
 ```bash
-yifold skills install-reviewed /path/to/workspace/skill-candidates/example-query --expect-package-digest 'sha256:<已复验的64位小写非零摘要>' --workspace /path/to/existing-configured-workspace --json
+yifold skills install-reviewed /path/to/workspace/candidate-skill/example-query --expect-package-digest 'sha256:<已复验的64位小写非零摘要>' --workspace /path/to/existing-configured-workspace --json
 ```
 
 - 目标必须是已有配置的 coding 工作区，且已启用 Skills；不要为安装创建或改写配置。候选目录必须仍在所有实际发现根之外。同名包不覆盖，不切换到其它作用域，不因失败改用旧安装命令。
@@ -83,13 +85,15 @@ yifold skills install-reviewed /path/to/workspace/skill-candidates/example-query
 
 ## 6. 另行人工确认同一审阅摘要后才能启用
 
-安装为停用不等于授权启用。由用户另行明确确认原工作区、原包名和已独立复验的精确摘要；先用上面的 `status-reviewed` 对照同一内容及 `disabled: true`。确认后才在另一个获准操作中执行（替换示例值，不默认执行）：
+安装为停用不等于授权启用。由用户另行明确确认原工作区、原包名和已独立复验的精确摘要；在原生 Studio 先手动冷读原证明，确认当前同一内容确实停用，再另行批准启用。启用后若需知道当前事实，仍应手动冷读原证明，不自动刷新或重派。
+
+使用 CLI 时，先用上面的 `status-reviewed` 对照同一内容及 `disabled: true`。确认后才在另一个获准操作中执行（替换示例值，不默认执行）：
 
 ```bash
 yifold skills enable-reviewed example-query --expect-package-digest 'sha256:<已复验的64位小写非零摘要>' --workspace /absolute/project --json
 ```
 
 - `enable-reviewed` 只针对原生工作区中当前停用的同名包。按明确摘要核对内容和规范化可执行位，原安装作用域及配置须仍满足条件。同名冲突、包或状态漂移时停止；不更换目标或修改配置，不创建其它包。此路径不证明它历史上一定通过 `install-reviewed` 安装、由谁批准，或其语义及效果已独立验证。
-- 经确认的本地启用只改变该包的停用管理状态（`disabled: false`）；不会运行脚本、调用模型、自动加载技能或赋予任何工具、网络、读写和审批权限。后续任务仍受原有规则限制；`disable-model-invocation: true` 的人工技能只有显式选择才可用：独立 Run 在用户原输入开头选择（如 `$example-query` 或 `/skill:example-query`）；正式普通已准备 Task 另行通过 `task review-prepared-skill` 与 `task start-prepared-with-skill` 绑定精确包、原任务与首 Worker，首版仅满足单个非可执行正文且明确可由用户调用的已启用工作区包。不要仅把名字写进旧目标或后续引用就当作授权。
+- 经确认的本地启用只改变该包的停用管理状态（`disabled: false`）；不会运行脚本、调用模型、自动加载技能或赋予任何工具、网络、读写和审批权限。后续任务仍受原有规则限制；`disable-model-invocation: true` 的人工技能只有显式选择才可用：独立 Run 在用户原输入开头选择（如 `$example-query` 或 `/skill:example-query`）；正式普通已准备 Task 另行通过 `task review-prepared-skill` 与 `task start-prepared-with-skill` 绑定精确包、原任务与首 Worker，首版仅满足单个非可执行正文且明确可由用户调用的已启用工作区包。原生 Studio 也可在正式普通已准备 Task 中手动读取本机候选、选择原技能、核对原包与原首启预览，并分别明确允许首 Worker 按需加载这一个技能、按预览模型及预算首次启动原任务；两项均批准才可确认该受审技能首启。不要仅把名字写进旧目标或后续引用就当作授权。
 - 精确启用路径适用于实现支持的 macOS/Linux 本地目录；Windows 不支持此激活入口。其它平台只按实际能力做只读核对，不从只读成功推断可安装或启用。原目录锁与摘要核对不保证外部进程或共享技能根以后不改变内容，成功回执不证明永久不变。
 - 现有旧 `skills enable` 不绑定此前审阅摘要，行为保持不变，不能代替此精确启用流程。若失败、超时或回执不明，不宣称原包已启用或仍停用；用同一 `status-reviewed` 冷核原内容摘要及 `disabled` 状态。无论观察到何种状态，都不得自动重试、重装或改用旧启用命令；有漂移或证据不足时保持未知并请用户另行决定。
