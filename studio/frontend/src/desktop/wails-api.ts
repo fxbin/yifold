@@ -151,6 +151,13 @@ import type {
   NativeTodoReminderAckConfirmRequest,
   NativeTodoReminderAckReceipt,
   NativeTodoReminderHistory,
+  NativeTodoReminderBackgroundWaitRequest,
+  NativeTodoReminderBackgroundWaitPreview,
+  NativeTodoReminderBackgroundWaitStartRequest,
+  NativeTodoReminderBackgroundWaitStatusRequest,
+  NativeTodoReminderBackgroundWaitReceipt,
+  NativeTodoReminderBackgroundWaitView,
+  NativeTodoReminderBackgroundWaitHistory,
   NativeTodoReminderWaitHistory,
   NativeTodoReminderWaitRequest,
   NativeTodoReminderWaitPreview,
@@ -414,6 +421,11 @@ interface DesktopBindings {
   PreviewPersonalTodoReminderAckNative(request: NativeTodoReminderAckPreviewRequest): Promise<NativeTodoReminderAckPreview>;
   ConfirmPersonalTodoReminderAckNative(request: NativeTodoReminderAckConfirmRequest): Promise<NativeTodoReminderAckReceipt>;
   ListPersonalTodoReminderHistoryNative(): Promise<NativeTodoReminderHistory>;
+  NativePersonalTodoReminderBackgroundWaitAvailable(): Promise<boolean>;
+  PreviewPersonalTodoReminderBackgroundWaitNative(request: NativeTodoReminderBackgroundWaitRequest): Promise<NativeTodoReminderBackgroundWaitPreview>;
+  StartPersonalTodoReminderBackgroundWaitNative(request: NativeTodoReminderBackgroundWaitStartRequest): Promise<NativeTodoReminderBackgroundWaitReceipt>;
+  ReadPersonalTodoReminderBackgroundWaitStatusNative(request: NativeTodoReminderBackgroundWaitStatusRequest): Promise<NativeTodoReminderBackgroundWaitView>;
+  ListPersonalTodoReminderBackgroundWaitHistoryNative(mandateID: string): Promise<NativeTodoReminderBackgroundWaitHistory>;
   ListPersonalTodoReminderWaitHistoryNative(mandateID: string): Promise<NativeTodoReminderWaitHistory>;
   PreviewPersonalTodoReminderWaitNative(request: NativeTodoReminderWaitRequest): Promise<NativeTodoReminderWaitPreview>;
   StartPersonalTodoReminderWaitNative(request: NativeTodoReminderWaitStartRequest): Promise<NativeTodoReminderWaitView>;
@@ -2561,6 +2573,153 @@ function nativeCalendarRescheduleStatus(value: unknown, q: NativeCalendarResched
   return { ...row, ...(record ? { record } : {}), ...(replacement ? { replacement } : {}) } as unknown as NativeCalendarRescheduleStatusView;
 }
 
+const backgroundWaitMethods = ["NativePersonalTodoReminderBackgroundWaitAvailable", "PreviewPersonalTodoReminderBackgroundWaitNative",
+  "StartPersonalTodoReminderBackgroundWaitNative", "ReadPersonalTodoReminderBackgroundWaitStatusNative", "ListPersonalTodoReminderBackgroundWaitHistoryNative"] as const;
+const backgroundWaitCoordinates = ["mandate_id", "revision", "wait_id"] as const;
+const backgroundWaitRequestKeys = ["mandate_id", "revision", "duration_minutes"] as const;
+const backgroundWaitStartKeys = [...backgroundWaitRequestKeys, "wait_id", "created_at", "until", "valid_until", "review_digest",
+  "mode", "allow_background_local_reminder"] as const;
+
+function backgroundWaitRevision(value: unknown): boolean {
+  return inNativeRange(value, 1, Number.MAX_SAFE_INTEGER - 2);
+}
+
+function nativeBackgroundWaitRequest(args: unknown[], start: boolean): NativeTodoReminderBackgroundWaitRequest | NativeTodoReminderBackgroundWaitStartRequest | undefined {
+  if (args.length !== 1) return;
+  const row = exactNativeHistoryObject(args[0], start ? backgroundWaitStartKeys : backgroundWaitRequestKeys);
+  if (!row || !matchesNativePattern(row.mandate_id, nativeMandateID) || !backgroundWaitRevision(row.revision)
+      || !inNativeRange(row.duration_minutes, 1, 1440)) return;
+  if (start && (!matchesNativePattern(row.wait_id, nativeTodoReminderWaitID) || !nativeDeliveryDigest(row.review_digest)
+      || row.mode !== "background" || row.allow_background_local_reminder !== true
+      || !validNativeTodoReminderWaitWindow(row.created_at, row.until, row.valid_until, row.duration_minutes as number))) return;
+  return row as unknown as NativeTodoReminderBackgroundWaitRequest | NativeTodoReminderBackgroundWaitStartRequest;
+}
+
+function nativeBackgroundWaitStatusRequest(args: unknown[]): NativeTodoReminderBackgroundWaitStatusRequest | undefined {
+  if (args.length !== 1) return;
+  const row = exactNativeHistoryObject(args[0], backgroundWaitCoordinates);
+  if (!row || !matchesNativePattern(row.mandate_id, nativeMandateID) || !backgroundWaitRevision(row.revision)
+      || !matchesNativePattern(row.wait_id, nativeTodoReminderWaitID)) return;
+  return row as unknown as NativeTodoReminderBackgroundWaitStatusRequest;
+}
+
+function backgroundWaitOwner(row: Record<string, unknown>, q: NativeTodoReminderBackgroundWaitStatusRequest): boolean {
+  return row.mandate_id === q.mandate_id && row.revision === q.revision && row.wait_id === q.wait_id;
+}
+
+function backgroundWaitRecordIDs(row: Record<string, unknown>): boolean {
+  return matchesNativePattern(row.mandate_id, nativeMandateID) && matchesNativePattern(row.record_id, nativeMemoryID)
+    && row.mandate_id === "mandate_" + row.record_id.slice(5)
+    && matchesNativePattern(row.reminder_id, nativeMemoryID) && row.reminder_id !== row.record_id;
+}
+
+// 原检查最早是截止后1ns；若窗口恰在该纳秒结束则无可执行时隙。
+function backgroundWaitDueFits(due: unknown, until: unknown): boolean {
+  if (!validNativeChatMemoryTime(due) || !validNativeChatMemoryTime(until)) return false;
+  const a = nativeCalendarInstant(due), b = nativeCalendarInstant(until);
+  return !!a && !!b && (BigInt(b.second - a.second) * 1_000_000n + BigInt(b.nano) - BigInt(a.nano)) > 1n;
+}
+
+function nativeBackgroundWaitPreview(value: unknown, q: NativeTodoReminderBackgroundWaitRequest): NativeTodoReminderBackgroundWaitPreview | undefined {
+  const row = exactNativeHistoryObject(value, [...backgroundWaitRequestKeys, "mode", "status", "wait_id", "record_id",
+    "reminder_id", "review_digest", "due_at", "mandate_until", "created_at", "until", "valid_until"]);
+  if (!row || row.mode !== "background" || row.status !== "reviewable" || row.mandate_id !== q.mandate_id
+      || row.revision !== q.revision || row.duration_minutes !== q.duration_minutes
+      || !matchesNativePattern(row.wait_id, nativeTodoReminderWaitID) || !backgroundWaitRecordIDs(row)
+      || !nativeDeliveryDigest(row.review_digest) || !validNativeChatMemoryTime(row.mandate_until)
+      || !validNativeChatMemoryTime(row.created_at) || !validNativeChatMemoryTime(row.until)
+      || !validNativeTodoReminderWaitWindow(row.created_at, row.until, row.valid_until, q.duration_minutes)
+      || !backgroundWaitDueFits(row.due_at, row.until) || nativeUTCBefore(row.mandate_until, row.until)) return;
+  const fullWindow = row.created_at.slice(19) === row.until.slice(19)
+    && Date.parse(row.until) - Date.parse(row.created_at) === q.duration_minutes * 60000;
+  if (!fullWindow && row.until !== row.mandate_until) return;
+  return row as unknown as NativeTodoReminderBackgroundWaitPreview;
+}
+
+function nativeBackgroundWaitReceipt(value: unknown, q: NativeTodoReminderBackgroundWaitStartRequest): NativeTodoReminderBackgroundWaitReceipt | undefined {
+  const row = exactNativeHistoryObject(value, [...backgroundWaitCoordinates, "mode", "review_digest", "status"]);
+  if (!row || !backgroundWaitOwner(row, q) || row.mode !== "background" || row.review_digest !== q.review_digest
+      || (row.status !== "launch_requested" && row.status !== "unconfirmed")) return;
+  return row as unknown as NativeTodoReminderBackgroundWaitReceipt;
+}
+
+// 嵌套只接收原已核终态检查回执，不能把未核记录、原授权控制或另一提醒误认成完成。
+function nativeBackgroundWaitCheckResult(value: unknown, outer: Record<string, unknown>): Record<string, unknown> | undefined {
+  const created = outer.reason === "created";
+  const row = exactNativeHistoryObject(value, ["mandate_id", "status", "record_id", "reminder_id", "revision", "state", "phase",
+    "created_at", "due_at", "until", "updated_at", ...(created ? ["reminder_created_at", "reminder_observation"] : [])]);
+  if (!row || row.status !== "checked" || row.mandate_id !== outer.mandate_id || row.record_id !== outer.record_id || row.reminder_id !== outer.reminder_id
+      || row.revision !== (outer.revision as number) + (created ? 2 : 1)
+      || row.state !== outer.reason || row.phase !== outer.reason || !validNativeChatMemoryTime(row.created_at)
+      || !validNativeChatMemoryTime(row.due_at) || row.due_at !== outer.due_at || !validNativeChatMemoryTime(row.until)
+      || !validNativeChatMemoryTime(row.updated_at) || nativeUTCBefore(row.updated_at, row.created_at)
+      || nativeUTCBefore(row.until, outer.until as string) || nativeUTCBefore(outer.ended_at as string, row.updated_at)) return;
+  if (created && (!validNativeChatMemoryTime(row.reminder_created_at)
+      || !nativeUTCBefore(row.due_at, row.reminder_created_at) || nativeUTCBefore(row.reminder_created_at, outer.started_at as string)
+      || !nativeUTCBefore(row.reminder_created_at, outer.until as string) || nativeUTCBefore(row.updated_at, row.reminder_created_at)
+      || (row.reminder_observation !== "found" && row.reminder_observation !== "not_found" && row.reminder_observation !== "unconfirmed"))) return;
+  return row;
+}
+
+function nativeBackgroundWaitView(value: unknown, q: NativeTodoReminderBackgroundWaitStatusRequest): NativeTodoReminderBackgroundWaitView | undefined {
+  const bareKeys = [...backgroundWaitCoordinates, "status"];
+  const bare = exactNativeHistoryObject(value, bareKeys);
+  if (bare) return backgroundWaitOwner(bare, q) && (bare.status === "not_found" || bare.status === "unconfirmed")
+    ? bare as unknown as NativeTodoReminderBackgroundWaitView : undefined;
+  const status = exactNativeObjectState(value, "status");
+  if (status !== "launch_reserved" && status !== "child_claimed" && status !== "wait_claimed" && status !== "ended") return;
+  const keys = [...bareKeys, "mode", "review_digest", "record_id", "reminder_id", "due_at", "until", "launched_at"];
+  if (status === "wait_claimed" || status === "ended") keys.push("started_at");
+  const reason = status === "ended" ? exactNativeObjectState(value, "reason") : undefined;
+  const checked = reason === "created" || reason === "invalidated";
+  if (status === "ended") keys.push("ended_at", "reason", "check_attempted", ...(checked ? ["result"] : []));
+  const row = exactNativeHistoryObject(value, keys);
+  if (!row || !backgroundWaitOwner(row, q) || row.mode !== "background" || !nativeDeliveryDigest(row.review_digest)
+      || !backgroundWaitRecordIDs(row) || !validNativeChatMemoryTime(row.due_at) || !validNativeChatMemoryTime(row.until)
+      || !validNativeChatMemoryTime(row.launched_at) || !backgroundWaitDueFits(row.due_at, row.until)
+      || !nativeUTCBefore(row.launched_at, row.until) || !nativeUTCAtMostDuration(row.launched_at, row.until, 1440 * 60000)) return;
+  if (status === "wait_claimed" || status === "ended") {
+    if (!validNativeChatMemoryTime(row.started_at) || nativeUTCBefore(row.started_at, row.launched_at)
+        || !nativeUTCBefore(row.started_at, row.until)) return;
+  }
+  if (status === "ended") {
+    if (!validNativeChatMemoryTime(row.ended_at) || (reason !== "clock_regressed" && nativeUTCBefore(row.ended_at, row.started_at as string))
+        || row.check_attempted !== checked) return;
+    if (checked) {
+      const result = nativeBackgroundWaitCheckResult(row.result, row);
+      return result ? { ...row, result } as unknown as NativeTodoReminderBackgroundWaitView : undefined;
+    }
+    if (reason !== "stopped" && reason !== "elapsed" && reason !== "mandate_changed" && reason !== "todo_changed" && reason !== "clock_regressed") return;
+    if (reason === "elapsed" && nativeUTCBefore(row.ended_at, row.until)) return;
+  }
+  return row as unknown as NativeTodoReminderBackgroundWaitView;
+}
+
+function nativeBackgroundWaitHistory(value: unknown, mandateID: string): NativeTodoReminderBackgroundWaitHistory | undefined {
+  const row = exactNativeHistoryObject(value, ["mandate_id", "coverage", "items", "gaps"]);
+  if (!row || row.mandate_id !== mandateID) return;
+  const items = exactNativeHistoryArray(row.items, 24), gaps = exactNativeHistoryArray(row.gaps, 6);
+  if (!items || !gaps || !gaps.every(gap => typeof gap === "string" && reminderHistoryGaps.has(gap)) || new Set(gaps).size !== gaps.length) return;
+  if (row.coverage === "complete" ? gaps.length !== 0
+    : row.coverage === "partial" ? gaps.length === 0
+      : row.coverage === "unavailable" ? gaps.length === 0 || items.length !== 0 : true) return;
+  const ids = new Set<string>(), revisions = new Set<number>(), projected: Record<string, unknown>[] = [];
+  let previous: { launched: string; id: string } | undefined;
+  for (const value of items) {
+    const item = exactNativeHistoryObject(value, ["revision", "wait_id", "launched_at", "until", "status"]);
+    if (!item || !backgroundWaitRevision(item.revision) || !matchesNativePattern(item.wait_id, nativeTodoReminderWaitID)
+        || ids.has(item.wait_id) || revisions.has(item.revision as number) || item.status !== "launch_reserved"
+        || !validNativeChatMemoryTime(item.launched_at) || !validNativeChatMemoryTime(item.until)
+        || !nativeUTCBefore(item.launched_at, item.until) || !nativeUTCAtMostDuration(item.launched_at, item.until, 1440 * 60000)
+        || (previous && (nativeUTCBefore(previous.launched, item.launched_at)
+          || (previous.launched === item.launched_at && previous.id >= item.wait_id)))) return;
+    ids.add(item.wait_id); revisions.add(item.revision as number);
+    previous = { launched: item.launched_at, id: item.wait_id };
+    projected.push(item);
+  }
+  return { ...row, items: projected, gaps } as unknown as NativeTodoReminderBackgroundWaitHistory;
+}
+
 const impl: DesktopBindings = new Proxy({} as DesktopBindings, {
   get(_target, prop: string) {
     if (prop === "ListACPAgentsNative" || prop === "StartACPNative" || prop === "ReadACPNative" || prop === "StopACPNative") {
@@ -2640,6 +2799,49 @@ const impl: DesktopBindings = new Proxy({} as DesktopBindings, {
         }
         const result = nativeCalendarReschedulePreview(await raw.PreviewPersonalCalendarRescheduleNative(request), request);
         if (!available() || !result) return reject("原日程改期预览无法核对");
+        return result;
+      };
+    }
+    if ((backgroundWaitMethods as readonly string[]).includes(prop)) {
+      return async (...args: unknown[]) => {
+        const reject = (detail: string): never => { throw new BridgeUnavailableError(prop, detail); };
+        const available = () => nativeBindingsAvailable(...backgroundWaitMethods, "ReadPersonalTodoReminderStatusNative");
+        if (!available()) return reject("仅受支持的真实原生桌面可处理明确本机后台提醒");
+        const raw = RawAPI as unknown as DesktopBindings;
+        if (prop === "NativePersonalTodoReminderBackgroundWaitAvailable") {
+          if (args.length !== 0) return reject("可用性探测不接收参数");
+          const capability = await raw.NativePersonalTodoReminderBackgroundWaitAvailable();
+          if (!available() || typeof capability !== "boolean") return reject("原生后台提醒能力无法确认");
+          return capability;
+        }
+        if (prop === "ListPersonalTodoReminderBackgroundWaitHistoryNative") {
+          if (args.length !== 1 || !matchesNativePattern(args[0], nativeMandateID)) return reject("原提醒授权编号不合法");
+          const mandateID = args[0];
+          if (await raw.NativePersonalTodoReminderBackgroundWaitAvailable() !== true || !available()) return reject("当前宿主不支持本机后台提醒");
+          const result = nativeBackgroundWaitHistory(await raw.ListPersonalTodoReminderBackgroundWaitHistoryNative(mandateID), mandateID);
+          if (!available() || !result) return reject("原提醒后台启动目录无法核对");
+          return result;
+        }
+        if (prop === "ReadPersonalTodoReminderBackgroundWaitStatusNative") {
+          const q = nativeBackgroundWaitStatusRequest(args);
+          if (!q) return reject("原授权、修订及后台等待编号不合法");
+          if (await raw.NativePersonalTodoReminderBackgroundWaitAvailable() !== true || !available()) return reject("当前宿主不支持本机后台提醒");
+          const result = nativeBackgroundWaitView(await raw.ReadPersonalTodoReminderBackgroundWaitStatusNative(q), q);
+          if (!available() || !result) return reject("原后台提醒回执无法核对");
+          return result;
+        }
+        const start = prop === "StartPersonalTodoReminderBackgroundWaitNative";
+        const request = nativeBackgroundWaitRequest(args, start);
+        if (!request) return reject("原后台提醒窗口或明确独立同意不合法");
+        if (await raw.NativePersonalTodoReminderBackgroundWaitAvailable() !== true || !available()) return reject("当前宿主不支持本机后台提醒");
+        if (start) {
+          const q = request as NativeTodoReminderBackgroundWaitStartRequest;
+          const result = nativeBackgroundWaitReceipt(await raw.StartPersonalTodoReminderBackgroundWaitNative(q), q);
+          if (!available() || !result) return reject("原后台启动请求回执无法核对");
+          return result;
+        }
+        const result = nativeBackgroundWaitPreview(await raw.PreviewPersonalTodoReminderBackgroundWaitNative(request), request);
+        if (!available() || !result) return reject("原后台提醒预览无法核对");
         return result;
       };
     }

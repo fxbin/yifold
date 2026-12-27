@@ -111,6 +111,17 @@ func TestMain(m *testing.M) {
 				os.Exit(97)
 			}
 		}
+		// B78's purely test-owned, exact launch triple sentinel can pause this
+		// test executable before entering production dispatch, then the fixture
+		// kills that verified child. It cannot grant or execute anything; even
+		// if the test fails to kill the child, it exits without dispatch.
+		if dir != "" && b78HoldBeforeDispatch(dir, args) {
+			if err := b77WriteExclusive(filepath.Join(dir, fmt.Sprintf("hold-entered-%d.json", pid)), args); err != nil {
+				os.Exit(97)
+			}
+			time.Sleep(20 * time.Second)
+			os.Exit(96)
+		}
 		code, handled := dispatchNativeTodoReminderBackgroundChild(args)
 		if !handled {
 			os.Exit(98)

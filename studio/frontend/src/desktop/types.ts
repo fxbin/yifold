@@ -1196,6 +1196,68 @@ export interface NativeTodoReminderWaitView {
   result?: NativeTodoReminderView;
 }
 
+/** 独立的有限后台授权，不可复用前台等待的确认摘要。 */
+export type NativeTodoReminderBackgroundWaitRequest = NativeTodoReminderWaitRequest;
+
+export interface NativeTodoReminderBackgroundWaitPreview extends NativeTodoReminderWaitPreview {
+  mode: "background";
+}
+
+export interface NativeTodoReminderBackgroundWaitStartRequest extends NativeTodoReminderWaitRequest {
+  wait_id: string;
+  created_at: string;
+  until: string;
+  valid_until: string;
+  review_digest: string;
+  mode: "background";
+  allow_background_local_reminder: true;
+}
+
+export interface NativeTodoReminderBackgroundWaitStatusRequest {
+  mandate_id: string;
+  revision: number;
+  wait_id: string;
+}
+
+/** 仅请求启动的回执，不表示进程存活、等待正在执行或提醒已生成。 */
+export interface NativeTodoReminderBackgroundWaitReceipt extends NativeTodoReminderBackgroundWaitStatusRequest {
+  mode: "background";
+  review_digest: string;
+  status: "launch_requested" | "unconfirmed";
+}
+
+/** 原三字段耐久历史观察；所有非终态都不代表当前进程状况。 */
+export interface NativeTodoReminderBackgroundWaitView extends NativeTodoReminderBackgroundWaitStatusRequest {
+  status: "not_found" | "unconfirmed" | "launch_reserved" | "child_claimed" | "wait_claimed" | "ended";
+  mode?: "background";
+  review_digest?: string;
+  record_id?: string;
+  reminder_id?: string;
+  due_at?: string;
+  until?: string;
+  launched_at?: string;
+  started_at?: string;
+  ended_at?: string;
+  reason?: NativeTodoReminderWaitView["reason"];
+  check_attempted?: boolean;
+  result?: NativeTodoReminderView;
+}
+
+export interface NativeTodoReminderBackgroundWaitHistoryItem {
+  revision: number;
+  wait_id: string;
+  launched_at: string;
+  until: string;
+  status: "launch_reserved";
+}
+
+export interface NativeTodoReminderBackgroundWaitHistory {
+  mandate_id: string;
+  coverage: "complete" | "partial" | "unavailable";
+  items: NativeTodoReminderBackgroundWaitHistoryItem[];
+  gaps: string[];
+}
+
 export interface NativeSignalWatchRequest {
   mandate_id: string;
   revision: number;
