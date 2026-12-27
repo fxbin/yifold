@@ -3,13 +3,20 @@ package desktop
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/fxbin/yifold/internal/domain"
 )
 
 func (api *API) Shutdown(timeout time.Duration) error {
-	return api.controller.Shutdown(timeout)
+	if timeout <= 0 {
+		timeout = defaultShutdownTimeout
+	}
+	until := time.Now().Add(timeout)
+	watchDone := api.nativeSignalWatch.cancelCurrent(true)
+	err := api.controller.Shutdown(timeout)
+	return errors.Join(err, waitNativeSignalWatch(watchDone, until))
 }
 
 // SubmitSteering 向运行中的任务投递立即补充输入。

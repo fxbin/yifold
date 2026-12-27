@@ -15,6 +15,7 @@ import (
 // Service 是注册到 Wails 的前端门面：只暴露 UI 需要的用例方法。
 // 事件出口注入、生命周期等桌面控制留在 API，不进入 bindings。
 type Service struct {
+	nativeDiscoveryRuns      nativeDiscoveryRunControl
 	api                      *API
 	builderDataSeries        builderDataSeriesControl
 	builderAgentSeries       builderAgentSeriesControl

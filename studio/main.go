@@ -122,6 +122,9 @@ func main() {
 		window.ExecJS(`window.__YIFOLD_HOST__ = "wails"; window.dispatchEvent(new Event("yifold:host-ready"));`)
 	})
 
+	// 关闭原生窗口取消仅前台授权的值守；不转交后台或自动恢复。
+	window.OnWindowEvent(events.Common.WindowClosing, func(*application.WindowEvent) { api.CancelNativeSignalWatch() })
+
 	// 退出有界收尾：取消运行并等待 Journal 对齐，不留下失控任务。
 	wailsApp.OnShutdown(func() {
 		if err := api.Shutdown(5 * time.Second); err != nil {
