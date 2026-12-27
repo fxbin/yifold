@@ -56,6 +56,15 @@ func (Service) ReadNativeTodoReminderWaitStatus(ctx context.Context, state, id s
 	if !nativeTodoReminderWaitGrantValid(g, true) || g.WaitID != id {
 		return nativeTodoReminderWaitUnknown(id), nil
 	}
+	// A background-owned inner start uses the original B30 durable format.
+	// The foreground cold API must never disclose its internal review digest.
+	background, backgroundErr := nativeTodoReminderWaitIsBackground(ctx, state, g)
+	if ce := ctx.Err(); ce != nil {
+		return nativeTodoReminderWaitUnknown(id), ce
+	}
+	if backgroundErr != nil || background {
+		return nativeTodoReminderWaitUnknown(id), nil
+	}
 	if final != nil && !nativeTodoReminderWaitFinalValid(g, *final) {
 		return nativeTodoReminderWaitUnknown(id), nil
 	}
@@ -145,6 +154,10 @@ func (s Service) previewNativeTodoReminderWait(ctx context.Context, state string
 }
 
 func prepareNativeTodoReminderWait(ctx context.Context, state string, q NativeTodoReminderWaitRequest, id string, created, now time.Time) (nativeTodoReminderWaitPlan, error) {
+	return prepareNativeTodoReminderWaitWithBackground(ctx, state, q, id, created, now, nil)
+}
+
+func prepareNativeTodoReminderWaitWithBackground(ctx context.Context, state string, q NativeTodoReminderWaitRequest, id string, created, now time.Time, background *nativeTodoReminderBackgroundLaunchHandle) (nativeTodoReminderWaitPlan, error) {
 	var none nativeTodoReminderWaitPlan
 	if !nativeTodoReminderWaitRequestOK(q) || !nativeTodoReminderWaitID.MatchString(id) || created.IsZero() || now.Before(created) {
 		return none, errNativeTodoReminderWait
@@ -189,7 +202,15 @@ func prepareNativeTodoReminderWait(ctx context.Context, state string, q NativeTo
 	if e != nil || !nativeTodoReminderWaitGrantValid(g, false) {
 		return none, errNativeTodoReminderWait
 	}
-	if e = nativeTodoReminderWaitCheckAvailable(ctx, state, q.MandateID, q.Revision); e != nil {
+	if background == nil {
+		e = nativeTodoReminderWaitCheckAvailable(ctx, state, q.MandateID, q.Revision)
+	} else {
+		if !reflect.DeepEqual(background.launch.Grant, g) {
+			return none, errNativeTodoReminderWait
+		}
+		e = nativeTodoReminderBackgroundWaitCheckAvailable(ctx, state, q.MandateID, q.Revision, background)
+	}
+	if e != nil {
 		return none, errNativeTodoReminderWait
 	}
 	p := NativeTodoReminderWaitPreview{
@@ -218,16 +239,25 @@ func (s Service) StartNativeTodoReminderWait(ctx context.Context, state string, 
 }
 
 func (s Service) startNativeTodoReminderWait(ctx context.Context, state string, q NativeTodoReminderWaitStartRequest, clock func() time.Time, wait func(context.Context, time.Duration) error) (out NativeTodoReminderWaitView, err error) {
+	return s.startNativeTodoReminderWaitWithBackground(ctx, state, q, clock, wait, nil)
+}
+
+func (s Service) startNativeTodoReminderWaitWithBackground(ctx context.Context, state string, q NativeTodoReminderWaitStartRequest, clock func() time.Time, wait func(context.Context, time.Duration) error, background *nativeTodoReminderBackgroundLaunchHandle) (out NativeTodoReminderWaitView, err error) {
 	if !nativeTodoReminderWaitRequestOK(q.NativeTodoReminderWaitRequest) || !q.AllowLocalReminder ||
 		!nativeTodoReminderWaitID.MatchString(q.WaitID) || !contract.ValidEvidenceDigest(q.ReviewDigest) ||
 		q.CreatedAt.IsZero() || q.Until.IsZero() || q.ValidUntil.IsZero() || clock == nil || wait == nil {
 		return out, errNativeTodoReminderWait
 	}
-	p, e := prepareNativeTodoReminderWait(ctx, state, q.NativeTodoReminderWaitRequest, q.WaitID, q.CreatedAt.UTC(), clock().UTC())
+	p, e := prepareNativeTodoReminderWaitWithBackground(ctx, state, q.NativeTodoReminderWaitRequest, q.WaitID, q.CreatedAt.UTC(), clock().UTC(), background)
 	if e != nil || p.grant.ReviewDigest != q.ReviewDigest || !p.grant.Until.Equal(q.Until) || !p.grant.ValidUntil.Equal(q.ValidUntil) {
 		return out, errNativeTodoReminderWait
 	}
-	h, e := reserveNativeTodoReminderWait(ctx, state, p.grant, clock)
+	var h *nativeTodoReminderWaitHandle
+	if background == nil {
+		h, e = reserveNativeTodoReminderWait(ctx, state, p.grant, clock)
+	} else {
+		h, e = reserveNativeTodoReminderBackgroundWait(ctx, state, p.grant, clock, background)
+	}
 	if e != nil {
 		return out, e
 	}

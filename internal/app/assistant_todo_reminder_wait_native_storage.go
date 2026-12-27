@@ -51,7 +51,11 @@ func nativeTodoReminderWaitSlotAbsent(root *os.Root, name string) bool {
 	_, e = root.Lstat(name)
 	return errors.Is(e, os.ErrNotExist)
 }
-func nativeTodoReminderWaitCheckAvailable(ctx context.Context, state, mandateID string, revision uint64) (err error) {
+func nativeTodoReminderWaitCheckAvailable(ctx context.Context, state, mandateID string, revision uint64) error {
+	return nativeTodoReminderBackgroundWaitCheckAvailable(ctx, state, mandateID, revision, nil)
+}
+
+func nativeTodoReminderBackgroundWaitCheckAvailable(ctx context.Context, state, mandateID string, revision uint64, background *nativeTodoReminderBackgroundLaunchHandle) (err error) {
 	if !personal.ValidMandateID(mandateID) || revision == 0 || revision > nativeTodoReminderMaxRevision {
 		return ErrTaskConflict
 	}
@@ -75,6 +79,16 @@ func nativeTodoReminderWaitCheckAvailable(ctx context.Context, state, mandateID 
 		!nativePersonalRootCurrent(root, path, canonical, info) {
 		return ErrTaskConflict
 	}
+	if background == nil {
+		if !nativeTodoReminderBackgroundSlotsAbsent(root, mandateID, revision) {
+			return ErrTaskConflict
+		}
+	} else if background.launch.Grant.MandateID != mandateID || background.launch.Grant.Revision != revision || background.VerifyAgainst(root, canonical) != nil {
+		return ErrTaskConflict
+	}
+	if !nativePersonalRootCurrent(root, path, canonical, info) {
+		return ErrStateCorrupt
+	}
 	return ctx.Err()
 }
 
@@ -84,6 +98,7 @@ type nativeTodoReminderWaitHandle struct {
 	root, dir                                           *os.Root
 	rootInfo, dirInfo, ownerInfo, grantInfo, intentInfo os.FileInfo
 	owner                                               *lock.Lock
+	background                                          *nativeTodoReminderBackgroundLaunchHandle // borrowed exact child consume; child owns Close
 	grant                                               nativeTodoReminderWaitGrant
 	grantBytes, intentBytes                             []byte
 	intent                                              *nativeTodoReminderWaitIntent
@@ -99,7 +114,8 @@ func (h *nativeTodoReminderWaitHandle) currentLocked() bool {
 		return false
 	}
 	owner, e := h.root.Lstat(nativeTodoReminderWaitOwnerName(h.grant.MandateID))
-	return e == nil && nativeTodoReminderOwnLock(owner) && os.SameFile(owner, h.ownerInfo)
+	return e == nil && nativeTodoReminderOwnLock(owner) && os.SameFile(owner, h.ownerInfo) &&
+		(h.background == nil || h.background.VerifyAgainst(h.root, h.canonical) == nil)
 }
 func (h *nativeTodoReminderWaitHandle) verifyLocked() error {
 	if !h.currentLocked() || h.finished || !nativeTodoReminderWaitGrantValid(h.grant, true) {
@@ -230,7 +246,17 @@ func (h *nativeTodoReminderWaitHandle) withOriginalLocked(clock func() time.Time
 	return run(now)
 }
 
-func reserveNativeTodoReminderWait(ctx context.Context, state string, g nativeTodoReminderWaitGrant, clock func() time.Time) (out *nativeTodoReminderWaitHandle, err error) {
+func reserveNativeTodoReminderWait(ctx context.Context, state string, g nativeTodoReminderWaitGrant, clock func() time.Time) (*nativeTodoReminderWaitHandle, error) {
+	return reserveNativeTodoReminderWaitWithBackground(ctx, state, g, clock, nil)
+}
+func reserveNativeTodoReminderBackgroundWait(ctx context.Context, state string, g nativeTodoReminderWaitGrant, clock func() time.Time, background *nativeTodoReminderBackgroundLaunchHandle) (*nativeTodoReminderWaitHandle, error) {
+	if background == nil || background.claimReserve(g) != nil {
+		return nil, ErrTaskConflict
+	}
+	return reserveNativeTodoReminderWaitWithBackground(ctx, state, g, clock, background)
+}
+
+func reserveNativeTodoReminderWaitWithBackground(ctx context.Context, state string, g nativeTodoReminderWaitGrant, clock func() time.Time, background *nativeTodoReminderBackgroundLaunchHandle) (out *nativeTodoReminderWaitHandle, err error) {
 	if clock == nil || !nativeTodoReminderWaitID.MatchString(g.WaitID) || !nativeTodoReminderWaitGrantValid(g, false) {
 		return nil, ErrTaskConflict
 	}
@@ -254,7 +280,7 @@ func reserveNativeTodoReminderWait(ctx context.Context, state string, g nativeTo
 	if e != nil {
 		return nil, e
 	}
-	h := &nativeTodoReminderWaitHandle{path: path, canonical: canonical, root: root, rootInfo: info, grant: g}
+	h := &nativeTodoReminderWaitHandle{path: path, canonical: canonical, root: root, rootInfo: info, grant: g, background: background}
 	defer func() {
 		if err != nil {
 			err = errors.Join(err, h.Close())
@@ -264,13 +290,19 @@ func reserveNativeTodoReminderWait(ctx context.Context, state string, g nativeTo
 	current := func() bool { return nativePersonalRootCurrent(root, path, canonical, info) }
 	childName := nativeTodoReminderWaitDirectory(g.WaitID)
 	checkName := nativeTodoReminderWaitCheckName(g.MandateID, g.Revision)
-	if !current() || !nativeTodoReminderWaitSlotAbsent(root, childName) || !nativeTodoReminderWaitSlotAbsent(root, checkName) {
+	if !current() || !nativeTodoReminderWaitSlotAbsent(root, childName) || !nativeTodoReminderWaitSlotAbsent(root, checkName) ||
+		nativeTodoReminderBackgroundFence(root, canonical, g, background) != nil {
 		return nil, ErrTaskConflict
 	}
 	// Read-only preflight before creating even the reusable owner lock.
 	// Acquiring the original existing lock briefly ensures the reviewed
 	// checkpoint is at least currently available. It is not retained.
-	if e = h.withOriginalLocked(clock, false, func(time.Time) error { return ctx.Err() }); e != nil {
+	if e = h.withOriginalLocked(clock, false, func(time.Time) error {
+		if e := nativeTodoReminderBackgroundFence(root, canonical, g, background); e != nil {
+			return e
+		}
+		return ctx.Err()
+	}); e != nil {
 		return nil, e
 	}
 	ownerName := nativeTodoReminderWaitOwnerName(g.MandateID)
@@ -295,7 +327,8 @@ func reserveNativeTodoReminderWait(ctx context.Context, state string, g nativeTo
 	}
 	e = h.withOriginalLocked(clock, false, func(now time.Time) error {
 		if ctx.Err() != nil || !now.Before(g.ValidUntil) || !ownerCurrent() ||
-			!nativeTodoReminderWaitSlotAbsent(root, childName) || !nativeTodoReminderWaitSlotAbsent(root, checkName) {
+			!nativeTodoReminderWaitSlotAbsent(root, childName) || !nativeTodoReminderWaitSlotAbsent(root, checkName) ||
+			nativeTodoReminderBackgroundFence(root, canonical, g, background) != nil {
 			return ErrTaskConflict
 		}
 		h.grant.StartedAt = now
@@ -314,7 +347,8 @@ func reserveNativeTodoReminderWait(ctx context.Context, state string, g nativeTo
 			return ErrStateCorrupt
 		}
 		at := clock().UTC()
-		if at.Before(h.grant.StartedAt) || !at.Before(g.ValidUntil) || !at.Before(g.Until) || ctx.Err() != nil {
+		if at.Before(h.grant.StartedAt) || !at.Before(g.ValidUntil) || !at.Before(g.Until) || ctx.Err() != nil ||
+			nativeTodoReminderBackgroundFence(root, canonical, g, background) != nil {
 			return ErrTaskConflict
 		}
 		h.grantBytes, e = writeAssistantProbeRecord(h.dir, "start.json", h.grant)

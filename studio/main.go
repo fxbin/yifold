@@ -54,6 +54,9 @@ func serverPort() int {
 
 // main 组装桌面服务和窗口，在运行时就绪后通知前端。
 func main() {
+	if code, handled := dispatchNativeTodoReminderBackgroundChild(os.Args[1:]); handled {
+		os.Exit(code)
+	}
 	prefs, err := desktop.NewPrefsStore()
 	if err != nil {
 		log.Println("preferences store unavailable:", err)
