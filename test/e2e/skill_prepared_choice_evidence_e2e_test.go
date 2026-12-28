@@ -264,13 +264,17 @@ func provePreparedSkillChoiceEvidenceB96(t *testing.T, binary string, source app
 		shell(0, home, workspace, "skills", "enable-reviewed", pq.Name, "--workspace", workspace, "--expect-package-digest", pq.PackageDigest, "--json")
 		absent(filepath.Join(installed, ".yifold-disabled"))
 		physicalBody, physicalDir := info(bodyPath), info(installed)
-		assertInstalled := func() {
+		assertPackage := func() {
 			t.Helper()
 			if !os.SameFile(physicalDir, info(installed)) || !os.SameFile(physicalBody, info(bodyPath)) || !physicalBody.ModTime().Equal(info(bodyPath).ModTime()) || !bytes.Equal(read(bodyPath), srcRaw) {
 				t.Fatal("new exact current package changed")
 			}
 			absent(oldInstalled)
 			absent(filepath.Join(installed, ".yifold-disabled"))
+		}
+		assertInstalled := func() {
+			t.Helper()
+			assertPackage()
 			absent(recipe)
 		}
 		assertInstalled()
@@ -440,5 +444,329 @@ func provePreparedSkillChoiceEvidenceB96(t *testing.T, binary string, source app
 			t.Fatal("cold comparison triggered new provider")
 		}
 		t.Logf("operator separately chose %s in new J: exact 1 original Worker, 2 local synthetic requests, 1 recorded skill load and 1 pending patch Ask; no J patch/Program/Review/acceptance or old package install, old/positive original histories unchanged.", pq.Name)
+		// B97 continues this exact already-started original J only after the
+		// operator explicitly chooses each pending operation. The B96 no-write
+		// assertions above remain the actual pre-consent checkpoint.
+		currentScope := app.TaskScope{Workspace: workspace, StateDir: state, Config: cfg}
+		oldRecipe := read(filepath.Join(negative.scope.Workspace, "recipe.txt"))
+		oldBody := read(filepath.Join(negative.scope.Workspace, ".agent", "skills", nq.Name, "SKILL.md"))
+		oldMode, oldModeOK := learnModeFromSkill(string(oldBody))
+		if !oldModeOK || oldMode == mode || !learnModePattern.MatchString(oldMode) ||
+			goalMemorySHA(string(oldBody)) != negative.receipt.SkillSHA256 || string(oldRecipe) != oldMode+"\n" {
+			t.Fatal("actual prior failed method not exact")
+		}
+		// The old recipe was actually produced by the original selected
+		// Worker. Observe its original successful patch, not a newly invented
+		// instruction or unverified method.
+		oldWorker, e := svc.Inspect(ctx, negative.scope.Workspace, negative.scope.StateDir, negative.scope.Config, negative.receipt.WorkerRunID, true)
+		if e != nil || oldWorker.Projection.State != domain.RunCompleted {
+			t.Fatal("original failed Task Worker absent", e)
+		}
+		oldPatchCount := 0
+		for _, ev := range oldWorker.Events {
+			if ev.Type != domain.EventOperationSucceeded {
+				continue
+			}
+			var x struct {
+				ToolName string              `json:"tool_name"`
+				Result   contract.ToolResult `json:"result"`
+			}
+			if json.Unmarshal(ev.Payload, &x) != nil {
+				t.Fatal("old original result invalid")
+			}
+			if x.ToolName == "apply_patch" {
+				if !x.Result.OK || x.Result.SHA256 != goalMemorySHA(string(oldRecipe)) {
+					t.Fatal("old recipe not original actual patch")
+				}
+				oldPatchCount++
+			}
+		}
+		if oldPatchCount != 1 {
+			t.Fatal("original distinct old recipe witness absent")
+		}
+		// Independent fixed control on the *current* J executable/input and
+		// same verifier bytes. No historical or current skill installation,
+		// model, Run, task, or approval is performed by this control.
+		control := tmp()
+		for name, raw := range files {
+			perm := os.FileMode(0600)
+			if name == "fixture-cli" || name == "verify-transfer" {
+				perm = 0700
+			}
+			if e := os.WriteFile(filepath.Join(control, name), raw, perm); e != nil {
+				t.Fatal(e)
+			}
+		}
+		if e := os.WriteFile(filepath.Join(control, "recipe.txt"), oldRecipe, 0600); e != nil {
+			t.Fatal(e)
+		}
+		controlCtx, stopControl := context.WithTimeout(ctx, 10*time.Second)
+		controlCmd := exec.CommandContext(controlCtx, filepath.Join(control, "verify-transfer"))
+		controlCmd.Dir = control
+		controlCmd.Env = []string{"PATH=/usr/bin:/bin", "LC_ALL=C"}
+		var controlStderr bytes.Buffer
+		controlCmd.Stderr = &controlStderr
+		controlOut, controlErr := controlCmd.Output()
+		controlCtxErr := controlCtx.Err()
+		stopControl()
+		var controlExit *exec.ExitError
+		if controlCtxErr != nil || !errors.As(controlErr, &controlExit) || controlExit.ExitCode() != 19 || len(controlOut) != 0 || controlStderr.Len() != 0 {
+			t.Fatal("actual same fixed J check on original old method did not reject exactly exit19", controlErr)
+		}
+		for name, raw := range files {
+			if !bytes.Equal(read(filepath.Join(control, name)), raw) {
+				t.Fatal("independent fixed control changed copied input")
+			}
+		}
+		if !bytes.Equal(read(filepath.Join(control, "recipe.txt")), oldRecipe) {
+			t.Fatal("independent fixed control changed method")
+		}
+		assertInstalled()
+		frozen()
+		negative.recheck(t)
+		if n, _, _, _ := p.facts(); !reflect.DeepEqual(n, counts) {
+			t.Fatal("independent control dispatched actual current model")
+		}
+
+		jQuery := app.AcceptedManualSkillReuseQuery{WorkspaceHash: hash, TaskID: created.ID, TaskRevision: current.Revision, CriterionID: j.TransferCriterion, Name: pq.Name, PackageDigest: pq.PackageDigest}
+		if !jQuery.Valid() {
+			t.Fatal("invalid current exact observed query")
+		}
+		shell(cli.ExitFailed, coldHome, workspace, historicalArgs("review-accepted-reuse", jQuery, currentScope)...)
+		shell(cli.ExitFailed, coldHome, workspace, historicalArgs("review-failed-reuse", jQuery, currentScope)...)
+		// Preserve the observed Ask and actual original Worker before any grant.
+		wrongFingerprint := "sha256:" + strings.Repeat("f", 64)
+		if wrongFingerprint == ask.Fingerprint {
+			wrongFingerprint = "sha256:" + strings.Repeat("e", 64)
+		}
+		f.run(t, cli.ExitFailed, "workflow", "approve", current.Workflow.WorkflowID, current.Workflow.Steps[0].ID, "--seq", num(current.Workflow.Sequence), "--reason", "reject mismatched current patch consent", "--run", string(ask.RunID), "--operation", string(ask.OperationID), "--fingerprint", wrongFingerprint)
+		if n, _, _, _ := p.facts(); !reflect.DeepEqual(n, counts) || !reflect.DeepEqual(f.get(t, created.ID), current) {
+			t.Fatal("mismatched user grant changed original choice")
+		}
+		if v, e := svc.Inspect(ctx, workspace, state, cfg, ask.RunID, true); e != nil || !reflect.DeepEqual(v.Events, worker.Events) {
+			t.Fatal("wrong grant changed original Worker Journal", e)
+		}
+		assertInstalled()
+
+		// Separate actual operator grants, each bound to its original Run and
+		// operation fingerprint. An accepted prior recipe grants neither.
+		f.approve(t, current, cli.ExitApproval)
+		programPending := f.get(t, created.ID)
+		if programPending.ID != created.ID || programPending.State != task.Active || programPending.Completion != nil || programPending.Workflow == nil || programPending.Workflow.WorkflowID != string(opts.WorkflowID) || programPending.Workflow.ResumeIndex != 1 || programPending.Workflow.PendingApproval == nil || programPending.Workflow.Finished || programPending.Workflow.Verification != nil {
+			t.Fatal("original current Program did not independently ask")
+		}
+		programAsk := programPending.Workflow.PendingApproval
+		if programAsk.RunID == ask.RunID || programAsk.OperationID == ask.OperationID || programPending.Workflow.Steps[1].RunID != programAsk.RunID || len(programPending.Workflow.Steps[2].Attempts) != 0 || programPending.Workflow.Steps[2].RunID != "" || len(programPending.Workflow.Steps[3].Attempts) != 0 {
+			t.Fatal("Program not a distinct original Run or bypassed downstream gates")
+		}
+		recipeBytes := read(recipe)
+		recipeInfo := info(recipe)
+		if string(recipeBytes) != mode+"\n" || !recipeInfo.Mode().IsRegular() || recipeInfo.Mode().Perm()&0111 != 0 {
+			t.Fatal("actual approved current patch did not produce exact recipe")
+		}
+		if n, _, _, _ := p.facts(); !reflect.DeepEqual(n, map[string]int{"worker": 3}) {
+			t.Fatal("unexpected before Program grant", n)
+		}
+		programBefore, e := svc.Inspect(ctx, workspace, state, cfg, programAsk.RunID, true)
+		if e != nil || programBefore.Projection.PendingApproval == nil || programBefore.Projection.PendingApproval.OperationID != programAsk.OperationID || programBefore.Projection.PendingOperation != nil {
+			t.Fatal("exact independent original Program pending", e)
+		}
+		fixedProposals, fixedAsks := 0, 0
+		for _, ev := range programBefore.Events {
+			if ev.OperationID == nil || *ev.OperationID != programAsk.OperationID {
+				continue
+			}
+			switch ev.Type {
+			case domain.EventVerificationCommandProposed:
+				var x struct {
+					CommandIndex *int            `json:"command_index"`
+					Arguments    json.RawMessage `json:"arguments"`
+				}
+				var args contract.ExecArguments
+				if json.Unmarshal(ev.Payload, &x) != nil || x.CommandIndex == nil || *x.CommandIndex != 0 || json.Unmarshal(x.Arguments, &args) != nil || !reflect.DeepEqual(args.Argv, []string{"./verify-transfer"}) || args.CWD != "." || len(args.Env) != 0 || len(args.EnvRefs) != 0 {
+					t.Fatal("not exact current fixed independent command")
+				}
+				fixedProposals++
+			case domain.EventApprovalRequested:
+				fixedAsks++
+			case domain.EventOperationStarted, domain.EventOperationSucceeded, domain.EventOperationFailed:
+				t.Fatal("Program actually started before its separate grant")
+			}
+		}
+		if fixedProposals != 1 || fixedAsks != 1 {
+			t.Fatal("actual original fixed command not uniquely asked")
+		}
+		jQuery.TaskRevision = programPending.Revision
+		shell(cli.ExitFailed, coldHome, workspace, historicalArgs("review-accepted-reuse", jQuery, currentScope)...)
+		shell(cli.ExitFailed, coldHome, workspace, historicalArgs("review-failed-reuse", jQuery, currentScope)...)
+		f.approve(t, programPending, cli.ExitOK)
+		gate := f.get(t, created.ID)
+		if gate.ID != created.ID || gate.State != task.Active || gate.Completion != nil || gate.Workflow == nil || gate.Workflow.WorkflowID != string(opts.WorkflowID) || gate.Workflow.Phase != "waiting_human" || gate.Workflow.Finished || gate.Workflow.PendingApproval != nil || gate.Workflow.Verification == nil || gate.Workflow.Verification.Evaluation.Verdict != contract.VerdictPassed || gate.Workflow.Verification.Evaluation.AcceptanceDigest != selected.AcceptanceDigest || len(gate.Workflow.Steps) != 4 || len(gate.Workflow.Steps[3].Attempts) != 0 {
+			t.Fatal("independent current final human gate absent")
+		}
+		report := gate.Workflow.Verification
+		if report.WorkerRunID != ask.RunID || report.ProgramRunID != programAsk.RunID || report.ReviewRunID == "" || report.ReviewRunID == ask.RunID || report.ReviewRunID == programAsk.RunID {
+			t.Fatal("original current three independent Run identities")
+		}
+		finalCounts, finalMode, reviewTarget, finalLoaded := p.facts()
+		if !reflect.DeepEqual(finalCounts, map[string]int{"worker": 3, "review": 2}) || reviewTarget != string(ask.RunID) || finalMode != mode || !reflect.DeepEqual(finalLoaded, loaded) {
+			t.Fatal("current actual independent Worker/Review counts/identity")
+		}
+		currentRuns := []domain.RunID{ask.RunID, programAsk.RunID, report.ReviewRunID}
+		var latest [3]app.InspectResult
+		seenRuns := map[domain.RunID]bool{}
+		for _, r := range []domain.RunID{negative.receipt.WorkerRunID, negative.receipt.ProgramRunID, positive.WorkerRunID, positive.ProgramRunID, domain.RunID(positive.Source.ReviewRunID)} {
+			if r == "" || seenRuns[r] {
+				t.Fatal("prior distinct original Run identity changed")
+			}
+			seenRuns[r] = true
+		}
+		for i, r := range currentRuns {
+			if seenRuns[r] || r == "" {
+				t.Fatal("current J borrowed original historical Run")
+			}
+			seenRuns[r] = true
+			v, e := svc.Inspect(ctx, workspace, state, cfg, r, true)
+			if e != nil || v.Projection.ID != r || v.Projection.State != domain.RunCompleted || v.Projection.PendingApproval != nil || v.Projection.PendingOperation != nil || gate.Workflow.Steps[i].RunID != r || gate.Workflow.Steps[i].State != "succeeded" || len(gate.Workflow.Steps[i].Attempts) != 1 || gate.Workflow.Steps[i].Attempts[0].Terminal == nil {
+				t.Fatal("actual current independent terminal absent", e)
+			}
+			latest[i] = v
+		}
+		if len(latest[0].Events) < len(worker.Events) || !reflect.DeepEqual(latest[0].Events[:len(worker.Events)], worker.Events) || len(latest[1].Events) < len(programBefore.Events) || !reflect.DeepEqual(latest[1].Events[:len(programBefore.Events)], programBefore.Events) {
+			t.Fatal("original pre-grant prefixes changed")
+		}
+		matchedFormalGrant(t, latest[0].Events, ask.OperationID, ask.Fingerprint, false, "")
+		matchedFormalGrant(t, latest[1].Events, programAsk.OperationID, programAsk.Fingerprint, true, "verify-transfer")
+		modelRequests := [3]int{}
+		grants, workerPatches, fixedRuns, reviewReads := 0, 0, 0, 0
+		var loadSuccess, loadAppend domain.Event
+		for i, v := range latest {
+			for _, ev := range v.Events {
+				switch ev.Type {
+				case domain.EventModelRequestStarted:
+					modelRequests[i]++
+				case domain.EventApprovalGranted:
+					grants++
+				case domain.EventToolResultAppended:
+					if i == 0 && ev.OperationID != nil && *ev.OperationID == loadOp {
+						if loadAppend.Seq != 0 {
+							t.Fatal("ambiguous current load append")
+						}
+						loadAppend = ev
+					}
+				case domain.EventOperationSucceeded:
+					var x struct {
+						ToolName  string              `json:"tool_name"`
+						Result    contract.ToolResult `json:"result"`
+						ResultRef *contract.Ref       `json:"result_ref"`
+					}
+					if json.Unmarshal(ev.Payload, &x) != nil || !x.Result.OK || x.Result.Truncated || ev.OperationID == nil {
+						t.Fatal("invalid actual current successful operation")
+					}
+					switch {
+					case i == 0 && x.ToolName == "skill":
+						var material contract.SkillContent
+						if *ev.OperationID != loadOp || json.Unmarshal(x.Result.Data, &material) != nil || !reflect.DeepEqual(material, *loaded) || loadSuccess.Seq != 0 {
+							t.Fatal("same current selected exact load not unique")
+						}
+						loadSuccess = ev
+					case i == 0 && x.ToolName == "apply_patch":
+						if *ev.OperationID != ask.OperationID || x.Result.SHA256 != goalMemorySHA(string(recipeBytes)) {
+							t.Fatal("wrong current patch outcome")
+						}
+						workerPatches++
+					case i == 1 && x.ToolName == "exec_command":
+						var ex learnExecResult
+						if *ev.OperationID != programAsk.OperationID || x.ResultRef == nil || !contract.ValidEvidenceDigest(x.ResultRef.SHA256) || json.Unmarshal(x.Result.Data, &ex) != nil || !reflect.DeepEqual(ex.Argv, []string{"./verify-transfer"}) || ex.ExitCode != 0 || ex.OutputCapped || ex.Stdout != j.TransferProgramOutput {
+							t.Fatal("actual current independent fixed J and invalid input outcome absent")
+						}
+						fixedRuns++
+					case i == 2 && x.ToolName == "read_file":
+						var out struct {
+							Path, Content string
+							TotalBytes    int64 `json:"total_bytes"`
+							Offset, Limit int64
+						}
+						if json.Unmarshal(x.Result.Data, &out) != nil || out.Path != "recipe.txt" || out.Content != string(recipeBytes) || out.Offset != 0 || out.TotalBytes != int64(len(recipeBytes)) || out.Limit < out.TotalBytes || x.Result.SHA256 != goalMemorySHA(string(recipeBytes)) {
+							t.Fatal("independent Review did not fully read approved actual recipe")
+						}
+						reviewReads++
+					default:
+						t.Fatal("unexpected original current tool success", i, x.ToolName)
+					}
+				}
+			}
+		}
+		if grants != 2 || workerPatches != 1 || fixedRuns != 1 || reviewReads != 1 || loadSuccess.Seq == 0 || loadAppend.Seq <= loadSuccess.Seq || modelRequests != [3]int{3, 0, 2} || !latest[1].Projection.VerificationSucceeded {
+			t.Fatal("actual current exact approvals/terminal counts", grants, workerPatches, fixedRuns, reviewReads, modelRequests)
+		}
+		// Task completion is not authorized by the Program or Workflow gate
+		// alone; preserve the two distinct explicit human decisions.
+		jQuery.TaskRevision = gate.Revision
+		shell(cli.ExitFailed, coldHome, workspace, historicalArgs("review-accepted-reuse", jQuery, currentScope)...)
+		f.run(t, cli.ExitFailed, "task", "complete", id, "--revision", num(gate.Revision), "--run", string(report.ReviewRunID))
+		f.run(t, 0, "workflow", "approve", gate.Workflow.WorkflowID, "accept", "--seq", num(gate.Workflow.Sequence), "--reason", "explicit independent fixed J result and review")
+		approved := f.get(t, created.ID)
+		if approved.State != task.Active || approved.Completion != nil || approved.Workflow == nil || !approved.Workflow.Finished || approved.Workflow.Verification == nil || approved.Workflow.Verification.ReviewRunID != report.ReviewRunID {
+			t.Fatal("Workflow acceptance silently completed original J")
+		}
+		jQuery.TaskRevision = approved.Revision
+		shell(cli.ExitFailed, coldHome, workspace, historicalArgs("review-accepted-reuse", jQuery, currentScope)...)
+		f.run(t, cli.ExitFailed, "task", "complete", id, "--revision", num(approved.Revision), "--run", string(programAsk.RunID))
+		f.run(t, 0, "task", "complete", id, "--revision", num(approved.Revision), "--run", string(report.ReviewRunID))
+		complete := f.get(t, created.ID)
+		if complete.ID != created.ID || complete.State != task.Completed || complete.Completion == nil || complete.Completion.RunID != report.ReviewRunID || complete.Revision <= approved.Revision {
+			t.Fatal("original J Task not independently accepted")
+		}
+		jQuery.TaskRevision = complete.Revision
+		receipt, e := svc.ReadAcceptedManualSkillReuse(ctx, currentScope, jQuery)
+		if e != nil || !receipt.HistoricalOnly || !receipt.EffectNotMeasured || receipt.Source.WorkspaceHash != hash || receipt.Source.TaskID != created.ID || receipt.Source.TaskRevision != complete.Revision || receipt.Source.CriterionID != j.TransferCriterion || receipt.Source.AcceptanceDigest != selected.AcceptanceDigest || receipt.Source.ReviewRunID != string(report.ReviewRunID) || receipt.Name != selected.Name || receipt.PackageDigest != selected.PackageDigest || receipt.SkillSHA256 != selected.SkillSHA256 || receipt.PackageBytes != selected.PackageBytes || receipt.SourceDigest != selected.SourceDigest || receipt.ContentDigest != selected.ContentDigest || receipt.WorkerRunID != ask.RunID || receipt.ProgramRunID != programAsk.RunID || receipt.LoadOperationID != loadOp || receipt.LoadSucceededSequence != loadSuccess.Seq || receipt.LoadSucceededEventHash != loadSuccess.EventHash || receipt.LoadAppendedSequence != loadAppend.Seq || receipt.LoadAppendedEventHash != loadAppend.EventHash || !reflect.DeepEqual(receipt.CheckIDs, []string{j.TransferCriterion}) {
+			t.Fatal("actual completed current J historical identity not exact", e)
+		}
+		currentHistoryArgs := historicalArgs("review-accepted-reuse", jQuery, currentScope)
+		var actualJ app.AcceptedManualSkillReuseReceipt
+		if json.Unmarshal(shell(0, coldHome, workspace, currentHistoryArgs...), &actualJ) != nil || !reflect.DeepEqual(receipt, actualJ) {
+			t.Fatal("actual current J public historical receipt mismatch")
+		}
+		shell(cli.ExitFailed, coldHome, workspace, historicalArgs("review-failed-reuse", jQuery, currentScope)...)
+		wrongJ := append([]string{}, currentHistoryArgs...)
+		wrongJ[len(wrongJ)-2] = pq.CriterionID
+		shell(cli.ExitFailed, coldHome, workspace, wrongJ...)
+		history()
+		negative.recheck(t)
+		checkPositivePackage()
+		if v, e := svc.GetTask(ctx, positiveScope, pq.TaskID); e != nil || !reflect.DeepEqual(v, positiveTask) {
+			t.Fatal("other prior accepted Task changed", e)
+		}
+		for r, before := range positiveRuns {
+			v, e := svc.Inspect(ctx, positiveScope.Workspace, positiveScope.StateDir, positiveScope.Config, r, true)
+			if e != nil || !reflect.DeepEqual(v.Events, before) {
+				t.Fatal("prior positive Run changed", e)
+			}
+		}
+		if v, e := svc.ReadAcceptedSkillAuthorHistory(ctx, source, histSourceQuery); e != nil || !reflect.DeepEqual(v, originalSource) || !os.SameFile(srcInfo, info(srcFile)) || !srcInfo.ModTime().Equal(info(srcFile).ModTime()) || !bytes.Equal(srcRaw, read(srcFile)) {
+			t.Fatal("original author candidate/history changed", e)
+		}
+		for i, r := range currentRuns {
+			v, e := svc.Inspect(ctx, workspace, state, cfg, r, true)
+			if e != nil || !reflect.DeepEqual(v.Events, latest[i].Events) {
+				t.Fatal("accepted current J Run changed", e)
+			}
+		}
+		if actual, e := svc.ListRuns(ctx, workspace, state, cfg); e != nil || len(actual) != 3 {
+			t.Fatal("extra current Run", e)
+		}
+		if after, _, _, _ := p.facts(); !reflect.DeepEqual(after, finalCounts) {
+			t.Fatal("historical checks dispatched new current model")
+		}
+		assertPackage()
+		frozen()
+		if !bytes.Equal(read(recipe), recipeBytes) || !os.SameFile(recipeInfo, info(recipe)) || !recipeInfo.ModTime().Equal(info(recipe).ModTime()) {
+			t.Fatal("actual accepted current recipe changed")
+		}
+		if files, e := os.ReadDir(coldHome); e != nil || len(files) != 0 {
+			t.Fatal("historical current read wrote HOME", e)
+		}
+		t.Logf("same actual changed compiled CLI: separate fixed J old-recipe control exit19 (no model/Run), current explicit new J %s accepted after real valid+invalid Program, independent Review and two human gates; exact original 3+prior 5 distinct Runs, 2 tool approvals/Worker3 Program0 Review2 local surrogate requests; history cold exact, original packages unchanged. Specific observed outcomes only, no automatic selection/causal or real model claim.", created.ID)
 	})
 }
