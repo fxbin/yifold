@@ -66,6 +66,9 @@ func readTaskContextRecord(ctx context.Context, scope TaskScope, id TaskID) (tas
 	if err != nil {
 		return task.Task{}, nil, TaskScope{}, "", err
 	}
+	if current.SchemaVersion == task.GoalAggregateAcceptedSchemaVersionV1 || current.GoalAggregateAcceptance != nil {
+		return task.Task{}, nil, TaskScope{}, "", ErrGoalAggregateDedicatedRead
+	}
 	if current.WorkspaceHash != hash {
 		return task.Task{}, nil, TaskScope{}, "", fmt.Errorf("%w: task workspace mismatch", ErrStateCorrupt)
 	}

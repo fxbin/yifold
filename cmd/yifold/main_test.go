@@ -42,7 +42,7 @@ func TestCredentialFreeProjectVerificationNamespace(t *testing.T) {
 }
 
 func TestOfflineTaskEvidenceSkipsCredentialPreload(t *testing.T) {
-	for _, name := range []string{"issue-plan-check", "delivery-check", "pr-snapshot-check", "pr-checkout-inspect", "issue-observe", "pr-ci-observe", "resume-goal-handoff", "review-goal-continuation", "read-goal-continuation", "review-deferred-goal-continuation", "grant-deferred-goal-continuation", "read-deferred-goal-continuation", "review-goal-sequence-continuation", "grant-goal-sequence-continuation", "read-goal-sequence-continuation", "review-goal-sequence-plan-repair", "preview-accepted-join", "create-accepted-join", "read-accepted-join"} {
+	for _, name := range []string{"issue-plan-check", "delivery-check", "pr-snapshot-check", "pr-checkout-inspect", "issue-observe", "pr-ci-observe", "resume-goal-handoff", "review-goal-continuation", "read-goal-continuation", "review-deferred-goal-continuation", "grant-deferred-goal-continuation", "read-deferred-goal-continuation", "review-goal-sequence-continuation", "grant-goal-sequence-continuation", "read-goal-sequence-continuation", "review-goal-sequence-plan-repair", "preview-accepted-join", "create-accepted-join", "read-accepted-join", "review-goal-aggregate-acceptance", "confirm-goal-aggregate-acceptance", "read-goal-aggregate-acceptance"} {
 		if !credentialFreeCommand([]string{"task", name}) {
 			t.Errorf("%s loaded credentials", name)
 		}
@@ -53,7 +53,7 @@ func TestOfflineTaskEvidenceSkipsCredentialPreload(t *testing.T) {
 }
 
 func TestAcceptedJoinTaskCredentialScopeIsExact(t *testing.T) {
-	for _, a := range []string{"preview-accepted-join", "create-accepted-join", "read-accepted-join"} {
+	for _, a := range []string{"preview-accepted-join", "create-accepted-join", "read-accepted-join", "review-goal-aggregate-acceptance", "confirm-goal-aggregate-acceptance", "read-goal-aggregate-acceptance"} {
 		if !credentialFreeCommand([]string{"task", a}) || credentialFreeCommand([]string{"task", a + "-other"}) {
 			t.Fatal("explicit local task review/creation credential scope widened", a)
 		}

@@ -70,6 +70,9 @@ func (source *IssueSource) taskSchemaVersion() int {
 
 // ValidateSchema 严格检查任务版本及来源，拒绝新版本缺锚、旧版本夹带锚和未知版本。
 func (current Task) ValidateSchema() error {
+	if current.hasGoalAggregateAcceptanceV1() {
+		return validateGoalAggregateCompletedV1(current)
+	}
 	if current.SchemaVersion == WorkerDecisionDeliveryBoundedAcceptedSchemaVersionV3 {
 		return validateWorkerDecisionThroughReviewBoundedCompletedV3(current)
 	}
@@ -183,6 +186,7 @@ type Task struct {
 	WorkflowBinding                       *WorkflowBinding                         `json:"workflow_binding,omitempty"`
 	CreatedAt                             time.Time                                `json:"created_at"`
 	UpdatedAt                             time.Time                                `json:"updated_at"`
+	GoalAggregateAcceptance               *GoalAggregateAcceptanceV1               `json:"goal_aggregate_acceptance_v1,omitempty"`
 	WorkerDecisionThroughReviewAcceptance *WorkerDecisionThroughReviewAcceptanceV1 `json:"worker_decision_through_review_acceptance_v1,omitempty"`
 }
 
@@ -280,6 +284,9 @@ func (current Definition) Contract() (contract.AcceptanceContract, bool, error) 
 
 // RecordProgress 更新用户确认的进度。终态任务保留已验收的快照。
 func (current *Task) RecordProgress(input Progress) error {
+	if current.hasGoalAggregateAcceptanceV1() {
+		return ErrTransition
+	}
 	if current.SchemaVersion == WorkerDecisionDeliveryBoundedSchemaVersionV3 || current.WorkflowBinding.HasWorkerDecisionDeliveryBoundedV3() || current.hasWorkerDecisionThroughReviewAcceptanceV1() || current.WorkflowBinding.HasGoalParallelBatchSecondV2() || current.WorkflowBinding.HasWorkerDecisionDeliveryV1() || current.WorkflowBinding.HasWorkerDecisionDeliveryV2() {
 		return ErrTransition
 	}
@@ -300,6 +307,9 @@ func (current *Task) RecordProgress(input Progress) error {
 
 // Transition 执行显式生命周期迁移。完成需要应用层核验的证据。
 func (current *Task) Transition(next State, evidence *Evidence) error {
+	if current.hasGoalAggregateAcceptanceV1() {
+		return ErrTransition
+	}
 	if current.SchemaVersion == WorkerDecisionDeliveryBoundedSchemaVersionV3 || current.WorkflowBinding.HasWorkerDecisionDeliveryBoundedV3() || current.hasWorkerDecisionThroughReviewAcceptanceV1() || current.WorkflowBinding.HasGoalParallelBatchSecondV2() || current.WorkflowBinding.HasWorkerDecisionDeliveryV1() || current.WorkflowBinding.HasWorkerDecisionDeliveryV2() {
 		return ErrTransition
 	}

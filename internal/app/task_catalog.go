@@ -58,7 +58,8 @@ type TaskCatalogPage struct {
 }
 
 // ListTasks 查询当前工作区的一页任务，复用详情完整性检查。
-func (Service) ListTasks(ctx context.Context, scope TaskScope, options TaskCatalogOptions) (TaskCatalogPage, error) {
+func (service Service) ListTasks(ctx context.Context, scope TaskScope, options TaskCatalogOptions) (TaskCatalogPage, error) {
+	input := scope
 	if err := ctx.Err(); err != nil {
 		return TaskCatalogPage{}, err
 	}
@@ -96,6 +97,9 @@ func (Service) ListTasks(ctx context.Context, scope TaskScope, options TaskCatal
 	}
 	for _, id := range ids {
 		view, err := readTaskView(ctx, store, scope.StateDir, hash, id)
+		if errors.Is(err, ErrGoalAggregateDedicatedRead) {
+			view, err = service.readScopedGoalAggregateTaskV1(ctx, input, id)
+		}
 		if ctx.Err() != nil {
 			return TaskCatalogPage{}, ctx.Err()
 		}

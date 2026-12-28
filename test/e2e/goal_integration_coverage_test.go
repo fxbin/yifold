@@ -20,6 +20,10 @@ import (
 // TestGoalIntegratedFourthCriterionActual completes the final *real* criterion,
 // not the parent Task. Parent aggregate completion has no singular parent Run.
 func TestGoalIntegratedFourthCriterionActual(t *testing.T) {
+	completeIntegratedFourGoalStages(t)
+}
+func completeIntegratedFourGoalStages(t *testing.T, beforeD ...func(*threeGoalSequenceFixture, app.TaskID, string, string)) (*threeGoalSequenceFixture, app.TaskID, string, string) {
+	t.Helper()
 	q, raw, file := completeRepairedThreeGoalStages(t, true)
 	g, f, svc := q.g, q.g.f, app.Service{}
 	previous := twoRoundJSON[app.GoalHandoff](t, raw)
@@ -85,6 +89,9 @@ func TestGoalIntegratedFourthCriterionActual(t *testing.T) {
 		}
 	}
 	checkCoverage(3, 0)
+	for _, fn := range beforeD {
+		fn(q, newD.ID, file, extended)
+	}
 	assertDCalls(0, 0)
 	q.read(t, 0)
 	g.unchangedSource(t, 9)
@@ -206,4 +213,5 @@ func TestGoalIntegratedFourthCriterionActual(t *testing.T) {
 	assertDCalls(3, 2)
 	g.unchangedSource(t, 12)
 	t.Log("Actual fourth integration Task independently delivered a real cross-package composition test, all four actual Go packages ran; physical20 synthetic,16 fixed Go,20 explicit tool approvals+4 dual human gates, all 4 child criteria actually accepted; original expired grant unchanged, parent generic child-Run completion correctly rejected and parent remains active")
+	return q, newD.ID, file, extended
 }

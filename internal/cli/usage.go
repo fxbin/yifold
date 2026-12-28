@@ -152,6 +152,10 @@ Usage:
   yifold task preview-accepted-join <goal> --source-workspace <absolute> --source-state-dir <absolute> --source-launch <id> --decision-head <hash> --accept <condition> --check <id> [--criterion-id <id>] --workspace <absolute> --state-dir <absolute> --config <absolute> --json
   yifold task create-accepted-join <review.json> --confirm-digest <sha256> --source-workspace <absolute> --source-state-dir <absolute> --workspace <absolute> --state-dir <absolute> --config <absolute> --json
   yifold task read-accepted-join <review.json> --confirm-digest <sha256> --source-workspace <absolute> --source-state-dir <absolute> --workspace <absolute> --state-dir <absolute> --json
+  yifold task review-goal-aggregate-acceptance <final-handoff.json> [--lineage <prior-handoff.json> ...] --integration-task <task-id> --workspace <absolute> --state-dir <absolute> [--config <absolute>] [--json]
+  yifold task confirm-goal-aggregate-acceptance <review.json> --expect-review-digest <sha256> --accepted-at <UTC-RFC3339Nano> --reason <reason> --allow-complete --workspace <absolute> --state-dir <absolute> [--config <absolute>] [--json]
+  yifold task read-goal-aggregate-acceptance <parent-task-id> --result-revision 2 --expect-review-digest <sha256> --expect-decision-digest <sha256> --workspace <absolute> --state-dir <absolute> [--config <absolute>] [--json]
+    Historical aggregate read ignores optional --config; no current configuration is loaded.
     Instead of --autonomous, optionally supply all five source flags exactly once:
     --issue-repository <namespace/repo> --issue-repository-id <repository-id> --issue <number> --issue-id <id> --issue-revision <sha256:...>
     Operator-provided metadata only; no fetch, execution, verification or authorization.

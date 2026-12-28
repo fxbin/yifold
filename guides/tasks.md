@@ -79,3 +79,7 @@ Worker 已起跑则走原目标的显式继续入口；若有待对账操作，�
 ### 原三项续批计划过时的只读修复建议
 
 若原A已经实际独立验收，而未绑定、未领取的B/C保存定义修订发生变化，可用 `task review-goal-sequence-plan-repair <原review.json> --expect-review-digest <原摘要> --expect-grant-digest <原grant摘要> ... --json` 核原授权与当前定义。只建议原Task/修订/标准/顺序相同且原权限不变、每项和总请求上限不扩大时的后缀新交接；过期原授权仅作历史上限，不因此复活。原未知、领取或绑定、定义其他变化一律停止。新交接仍需另行明确审阅与授权，命令不创建或启动任务。
+
+### 显式父目标聚合验收
+
+对于初始尚未绑定/分配的普通父目标，操作者可用 `task review-goal-aggregate-acceptance <最终交接.json> --lineage <前序交接.json> ... --integration-task <独立整合Task ID> --workspace <原目录> --state-dir <原状态目录> --json` 核对全部子标准的已验收事实、原谱系和当前整合固定检查证据。审阅不结束父目标。确认时另行明确提供原审阅摘要、UTC 接受时间、理由及 `--allow-complete`，使用 `task confirm-goal-aggregate-acceptance <review.json> ...` 生成专用父聚合验收事实。不得借任一子Run充当父Run；未确认、覆盖缺口、漂移、冲突引用仍拒绝。结果不明仅使用 `task read-goal-aggregate-acceptance <原父Task ID> --result-revision 2 --expect-review-digest <原审阅摘要> --expect-decision-digest <原决定摘要> --workspace <原目录> --state-dir <原状态目录> --json` 按原坐标冷核，不重复确认或重派。历史冷读不加载当前配置；可选的原绝对 --config 路径仅兼容参数形式，不访问其文件。这不授予任何下一任务或远端操作权限。

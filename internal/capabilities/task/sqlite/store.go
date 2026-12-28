@@ -188,6 +188,9 @@ const guardIssueSource = `
 
 // Create 插入初始任务版本，禁止覆盖已有任务。
 func (store *Store) Create(ctx context.Context, current task.Task) error {
+	if hasGoalAggregateTaskV1(current) {
+		return task.ErrConflict
+	}
 	if current.SchemaVersion == task.WorkerDecisionDeliveryBoundedSchemaVersionV3 || current.WorkflowBinding.HasWorkerDecisionDeliveryBoundedV3() || current.SchemaVersion == task.WorkerDecisionDeliveryAcceptedSchemaVersionV3 || current.WorkerDecisionThroughReviewAcceptance != nil || current.WorkflowBinding.HasGoalParallelBatchSecondV2() || current.WorkflowBinding.HasWorkerDecisionDeliveryV1() || current.SchemaVersion == task.WorkerDecisionDeliverySchemaVersionV1 || current.WorkflowBinding.HasWorkerDecisionDeliveryV2() || current.SchemaVersion == task.WorkerDecisionDeliverySchemaVersionV2 {
 		return task.ErrConflict
 	}
@@ -236,7 +239,10 @@ func decodeTask(body []byte, id task.ID, revision uint64) (task.Task, error) {
 	if err := current.ValidateSchema(); err != nil {
 		return task.Task{}, err
 	}
-	if current.SchemaVersion == task.WorkerDecisionDeliveryAcceptedSchemaVersionV3 || current.SchemaVersion == task.WorkerDecisionDeliveryBoundedSchemaVersionV3 || current.SchemaVersion == task.WorkerDecisionDeliveryBoundedAcceptedSchemaVersionV3 {
+	if current.SchemaVersion != task.GoalAggregateAcceptedSchemaVersionV1 && hasGoalAggregateJSONFieldV1(body) {
+		return task.Task{}, task.ErrConflict
+	}
+	if current.SchemaVersion == task.GoalAggregateAcceptedSchemaVersionV1 || current.SchemaVersion == task.WorkerDecisionDeliveryAcceptedSchemaVersionV3 || current.SchemaVersion == task.WorkerDecisionDeliveryBoundedSchemaVersionV3 || current.SchemaVersion == task.WorkerDecisionDeliveryBoundedAcceptedSchemaVersionV3 {
 		canonical, err := json.Marshal(current)
 		if err != nil || !bytes.Equal(canonical, body) {
 			return task.Task{}, task.ErrConflict
@@ -261,6 +267,12 @@ func (store *Store) Read(ctx context.Context, id task.ID) (task.Task, []task.Ass
 	current, err = decodeTask(body, id, revision)
 	if err != nil {
 		return task.Task{}, nil, err
+	}
+	if current.SchemaVersion == task.GoalAggregateAcceptedSchemaVersionV1 {
+		if err := verifyGoalAggregateChildPinsV1(ctx, tx, current); err != nil {
+			return task.Task{}, nil, err
+		}
+		return current, nil, nil
 	}
 	rows, err := tx.QueryContext(ctx, "SELECT id, task_revision, run_id, body FROM assignments WHERE task_id = ? ORDER BY task_revision", id)
 	if err != nil {
@@ -494,6 +506,9 @@ func verifyWorkerDecisionDeliveryBoundedGoalV3(ctx context.Context, tx *sql.Tx, 
 }
 
 func (store *Store) commit(ctx context.Context, current task.Task, assignment *task.Assignment, action task.GoalParallelBatchCASActionV1) error {
+	if hasGoalAggregateTaskV1(current) {
+		return task.ErrConflict
+	}
 	current.Definition.IssueSource = current.Definition.IssueSource.Clone()
 	previous := current.Revision
 	current.Revision++
@@ -518,6 +533,9 @@ func (store *Store) commit(ctx context.Context, current task.Task, assignment *t
 	saved, err := decodeTask(prior, current.ID, previous)
 	if err != nil {
 		return err
+	}
+	if hasGoalAggregateTaskV1(saved) {
+		return task.ErrConflict
 	}
 	if (saved.SchemaVersion != current.SchemaVersion && !(saved.SchemaVersion == task.SchemaVersion && current.SchemaVersion == task.WorkerDecisionDeliverySchemaVersionV1 && action == task.WorkerDecisionDeliveryCASPrepareV1) && !(saved.SchemaVersion == task.SchemaVersion && current.SchemaVersion == task.WorkerDecisionDeliverySchemaVersionV2 && action == task.WorkerDecisionDeliveryCASPrepareV2) && !(saved.SchemaVersion == task.WorkerDecisionDeliverySchemaVersionV2 && current.SchemaVersion == task.WorkerDecisionDeliveryAcceptedSchemaVersionV3 && action == task.WorkerDecisionThroughReviewCASCompleteV1) && !(saved.SchemaVersion == task.SchemaVersion && current.SchemaVersion == task.WorkerDecisionDeliveryBoundedSchemaVersionV3 && action == task.WorkerDecisionDeliveryBoundedCASPrepareV3) && !(saved.SchemaVersion == task.WorkerDecisionDeliveryBoundedSchemaVersionV3 && current.SchemaVersion == task.WorkerDecisionDeliveryBoundedAcceptedSchemaVersionV3 && action == task.WorkerDecisionThroughReviewBoundedCASCompleteV3)) || !saved.Definition.IssueSource.Equal(current.Definition.IssueSource) {
 		return task.ErrConflict

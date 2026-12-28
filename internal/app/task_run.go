@@ -292,6 +292,9 @@ func readTaskViewFromJournal(ctx context.Context, store *tasksqlite.Store, journ
 
 // projectTaskView 保留任务生命周期，并逐条核验分配和已验收的证据锚点。
 func projectTaskView(ctx context.Context, current task.Task, assignments []task.Assignment, journal ports.Journal, stateDir, hash string) (TaskView, error) {
+	if current.SchemaVersion == task.GoalAggregateAcceptedSchemaVersionV1 || current.GoalAggregateAcceptance != nil {
+		return TaskView{}, ErrGoalAggregateDedicatedRead
+	}
 	if current.WorkspaceHash != hash {
 		return TaskView{}, fmt.Errorf("%w: task workspace mismatch", ErrStateCorrupt)
 	}

@@ -138,7 +138,8 @@ func (Service) createTaskCheckedBeforeStore(ctx context.Context, scope TaskScope
 }
 
 // GetTask 只读查询持久任务，并在需要时从 Journal 校验关联运行。
-func (Service) GetTask(ctx context.Context, scope TaskScope, id TaskID) (TaskView, error) {
+func (service Service) GetTask(ctx context.Context, scope TaskScope, id TaskID) (TaskView, error) {
+	input := scope
 	scope, hash, err := scope.resolve()
 	if err != nil {
 		return TaskView{}, err
@@ -148,7 +149,11 @@ func (Service) GetTask(ctx context.Context, scope TaskScope, id TaskID) (TaskVie
 		return TaskView{}, err
 	}
 	defer store.Close()
-	return readTaskView(ctx, store, scope.StateDir, hash, id)
+	view, err := readTaskView(ctx, store, scope.StateDir, hash, id)
+	if errors.Is(err, ErrGoalAggregateDedicatedRead) {
+		return service.readScopedGoalAggregateTaskV1(ctx, input, id)
+	}
+	return view, err
 }
 
 // UpdateTaskProgress 按版本记录用户确认的当前进度。
