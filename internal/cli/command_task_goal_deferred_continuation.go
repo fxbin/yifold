@@ -27,6 +27,7 @@ const (
 	goalDeferredGrantAction    = "grant-deferred-goal-continuation"
 	goalDeferredAdvanceAction  = "advance-deferred-goal-continuation"
 	goalDeferredReadAction     = "read-deferred-goal-continuation"
+	goalDeferredWaitAction     = "wait-deferred-goal-continuation"
 	goalDeferredReviewMaxBytes = goalContinuationReviewMaxBytes
 )
 
@@ -48,14 +49,14 @@ func goalDeferredUsage(action string) string {
 		return base + " <original-a-handoff.json> --next-task <task-id> --task-revision <n> --definition-revision <n> --max-model-requests <B> --total-model-requests <A+B>" + common
 	case goalDeferredGrantAction:
 		return base + " <review.json> --expect-review-digest <sha256>" + decision + common
-	case goalDeferredAdvanceAction:
+	case goalDeferredAdvanceAction, goalDeferredWaitAction:
 		return base + " <review.json> --expect-review-digest <sha256> --expect-grant-digest <sha256>" + common
 	default:
 		return base + " <review.json> --expect-review-digest <sha256> (--expect-grant-digest <sha256> |" + decision + ")" + common
 	}
 }
 
-// 四动作只接对应明确旗标；冷读的原决定是找回既有摘要，不是另一个授权入口。
+// 各动作只接对应明确旗标；冷读的原决定是找回既有摘要，不是另一个授权入口。
 func parseGoalDeferredCLIArgs(action string, args []string) (goalDeferredCLIArgs, bool) {
 	var out goalDeferredCLIArgs
 	keys := map[string]bool{"--workspace": true, "--state-dir": true, "--config": false}
@@ -68,7 +69,7 @@ func parseGoalDeferredCLIArgs(action string, args []string) (goalDeferredCLIArgs
 		for _, key := range []string{"--expect-review-digest", "--accepted-at", "--expires-at", "--reason"} {
 			keys[key] = true
 		}
-	case goalDeferredAdvanceAction:
+	case goalDeferredAdvanceAction, goalDeferredWaitAction:
 		keys["--expect-review-digest"], keys["--expect-grant-digest"] = true, true
 	case goalDeferredReadAction:
 		keys["--expect-review-digest"] = true
@@ -134,7 +135,7 @@ func parseGoalDeferredCLIArgs(action string, args []string) (goalDeferredCLIArgs
 		}
 		return out, true
 	}
-	if action == goalDeferredAdvanceAction || !anyDecision {
+	if action == goalDeferredAdvanceAction || action == goalDeferredWaitAction || !anyDecision {
 		return goalDeferredCLIArgs{}, false
 	}
 	at, e := time.Parse(time.RFC3339Nano, values["--accepted-at"])
@@ -180,8 +181,8 @@ func (command Command) goalDeferredFailure(action string, err error) int {
 	switch action {
 	case goalDeferredGrantAction:
 		fmt.Fprintln(command.Stderr, "deferred goal grant not confirmed; use read-deferred-goal-continuation with the exact original review and decision or grant digest; do not retry")
-	case goalDeferredAdvanceAction:
-		fmt.Fprintln(command.Stderr, "deferred goal advance not confirmed; use read-deferred-goal-continuation with the exact original grant; do not retry or fall back to another start")
+	case goalDeferredAdvanceAction, goalDeferredWaitAction:
+		fmt.Fprintln(command.Stderr, "deferred goal advance not confirmed; use read-deferred-goal-continuation with the exact original grant; do not automatically retry or fall back to another start")
 	default:
 		fmt.Fprintln(command.Stderr, "deferred goal review or original grant not confirmed")
 	}
@@ -268,7 +269,17 @@ func (command Command) taskGoalDeferredContinuation(ctx context.Context, action 
 		}
 		return command.writeJSONOutput(label, observed)
 	default:
-		view, err := command.Service.AdvanceDeferredGoalContinuationV1(ctx, scope, r, p.grantDigest, nil)
+		var view app.TaskView
+		if action == goalDeferredWaitAction {
+			view, err = command.Service.WaitDeferredGoalContinuationV1(ctx, scope, r, p.grantDigest, app.GoalDeferredContinuationWaitOptionsV1{
+				ReloadConfigPath: &p.configPath,
+				OnWaiting: func() {
+					fmt.Fprintln(command.Stderr, "waiting for exact source Task acceptance within the original grant window")
+				},
+			})
+		} else {
+			view, err = command.Service.AdvanceDeferredGoalContinuationV1(ctx, scope, r, p.grantDigest, nil)
+		}
 		if ctx.Err() != nil {
 			return command.goalDeferredFailure(action, ctx.Err())
 		}
@@ -285,7 +296,7 @@ func (command Command) taskGoalDeferredContinuation(ctx context.Context, action 
 		if readErr != nil {
 			return command.goalDeferredFailure(action, readErr)
 		}
-		return command.reportGoalDeferredAdvance(ctx, p.json, r, p.grantDigest, observed, view, err)
+		return command.reportGoalDeferredAdvance(ctx, action, p.json, r, p.grantDigest, observed, view, err)
 	}
 }
 
@@ -306,17 +317,17 @@ func validGoalDeferredObservation(r app.GoalDeferredContinuationReviewV1, grant 
 		return false
 	}
 }
-func (command Command) reportGoalDeferredAdvance(ctx context.Context, jsonOutput bool, r app.GoalDeferredContinuationReviewV1, grant string, observed app.GoalDeferredContinuationObservationV1, view app.TaskView, err error) int {
+func (command Command) reportGoalDeferredAdvance(ctx context.Context, action string, jsonOutput bool, r app.GoalDeferredContinuationReviewV1, grant string, observed app.GoalDeferredContinuationObservationV1, view app.TaskView, err error) int {
 	if ctx.Err() != nil {
-		return command.goalDeferredFailure(goalDeferredAdvanceAction, ctx.Err())
+		return command.goalDeferredFailure(action, ctx.Err())
 	}
 	var pending *ports.WaitingApprovalError
 	waiting := errors.As(err, &pending)
 	if err != nil && !waiting {
-		return command.goalDeferredFailure(goalDeferredAdvanceAction, err)
+		return command.goalDeferredFailure(action, err)
 	}
 	if !validGoalDeferredObservation(r, grant, observed) || observed.Status != "attempt_recorded" || !reflect.DeepEqual(*observed.Current, view) {
-		return command.goalDeferredFailure(goalDeferredAdvanceAction, nil)
+		return command.goalDeferredFailure(action, nil)
 	}
 	b, w := view.WorkflowBinding, view.Workflow
 	derived := observed.DerivedReview
@@ -325,10 +336,10 @@ func (command Command) reportGoalDeferredAdvance(ctx context.Context, jsonOutput
 		b.ConfigFingerprint != r.Admission.ConfigFingerprint || w.WorkflowID != b.WorkflowID || w.TaskID != string(view.ID) ||
 		(waiting && (pending == nil || pending.RunID == "" || pending.OperationID == "" || pending.Fingerprint == "" || w.PendingApproval == nil ||
 			w.PendingApproval.RunID != pending.RunID || w.PendingApproval.OperationID != pending.OperationID || w.PendingApproval.Fingerprint != pending.Fingerprint)) {
-		return command.goalDeferredFailure(goalDeferredAdvanceAction, nil)
+		return command.goalDeferredFailure(action, nil)
 	}
 	if waiting {
 		err = preparedSkillCLIError{cause: err, message: "original deferred next task waiting for exact tool approval"}
 	}
-	return command.reportTaskExecution("task "+goalDeferredAdvanceAction, jsonOutput, view, err)
+	return command.reportTaskExecution("task "+action, jsonOutput, view, err)
 }

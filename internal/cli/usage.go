@@ -157,6 +157,7 @@ Usage:
   yifold task grant-deferred-goal-continuation <review.json> --expect-review-digest <sha256> --accepted-at <UTC> --expires-at <UTC exact +15m> --reason <text> --workspace <absolute> --state-dir <absolute> [--config <absolute>] [--json]
   yifold task advance-deferred-goal-continuation <review.json> --expect-review-digest <sha256> --expect-grant-digest <sha256> --workspace <absolute> --state-dir <absolute> [--config <absolute>] [--json]
   yifold task read-deferred-goal-continuation <review.json> --expect-review-digest <sha256> (--expect-grant-digest <sha256> | --accepted-at <UTC> --expires-at <UTC> --reason <text>) --workspace <absolute> --state-dir <absolute> [--config <absolute>] [--json]
+  yifold task wait-deferred-goal-continuation <review.json> --expect-review-digest <sha256> --expect-grant-digest <sha256> --workspace <absolute> --state-dir <absolute> [--config <absolute>] [--json]
   yifold task prepare-goal-next <handoff.json> --task-id <id> --sequence-digest <sha256:...> --plan-digest <sha256:...> --config-fingerprint <sha256:...> --workspace <path> --state-dir <path> [--expect-memory-review <sha256:...>] [--config <path>] [--json]
   yifold task goal-fanout-preview <manifest.json> [--json]
   yifold task start-goal-next <task-id> --goal-handoff <file> --sequence-digest <sha256:...> --revision <n> --workflow-id <id> --definition-revision <n> --workspace <path> --state-dir <path> [--config <path>] [--json]

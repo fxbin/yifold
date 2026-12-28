@@ -48,7 +48,7 @@ func TestGoalDeferredCLIExactFlags(t *testing.T) {
 	for _, c := range []struct {
 		action string
 		args   []string
-	}{{goalDeferredReviewAction, review}, {goalDeferredGrantAction, grant}, {goalDeferredAdvanceAction, digest}, {goalDeferredReadAction, digest}, {goalDeferredReadAction, grant}} {
+	}{{goalDeferredReviewAction, review}, {goalDeferredGrantAction, grant}, {goalDeferredAdvanceAction, digest}, {goalDeferredWaitAction, digest}, {goalDeferredReadAction, digest}, {goalDeferredReadAction, grant}} {
 		p, ok := parseGoalDeferredCLIArgs(c.action, c.args)
 		if !ok || p.file != file || p.workspace != root || p.state != root || !p.json {
 			t.Fatal("valid rejected", c.action)
@@ -85,6 +85,10 @@ func TestGoalDeferredCLIExactFlags(t *testing.T) {
 		{"read neither", goalDeferredReadAction, basic},
 		{"read partial", goalDeferredReadAction, add(basic, decision[:4]...)},
 		{"advance decision", goalDeferredAdvanceAction, add(digest, decision...)},
+		{"wait decision", goalDeferredWaitAction, add(digest, decision...)},
+		{"wait no grant", goalDeferredWaitAction, basic},
+		{"wait duration override", goalDeferredWaitAction, add(digest, "--duration", "60")},
+		{"wait duplicate grant", goalDeferredWaitAction, add(digest, "--expect-grant-digest", sha)},
 		{"unknown flag", goalDeferredAdvanceAction, add(digest, "--scope", "user")},
 		{"extra budget", goalDeferredAdvanceAction, add(digest, "--max-model-requests", "6")},
 	} {
@@ -151,7 +155,7 @@ func TestGoalDeferredCLIDeniedNeverDispatch(t *testing.T) {
 	}
 	digest := "sha256:" + strings.Repeat("b", 64)
 	calls := 0
-	for _, a := range []string{goalDeferredAdvanceAction, goalDeferredReadAction} {
+	for _, a := range []string{goalDeferredAdvanceAction, goalDeferredWaitAction, goalDeferredReadAction} {
 		var out, stderr bytes.Buffer
 		cmd := Command{Service: app.Service{NewProvider: func(config.Config) (ports.Provider, error) { calls++; return nil, errors.New("unexpected model") }}, Stdout: &out, Stderr: &stderr}
 		code := cmd.Run(context.Background(), []string{"task", a, file, "--expect-review-digest", digest, "--expect-grant-digest", digest, "--workspace", root, "--state-dir", state, "--json"})
@@ -177,48 +181,50 @@ func TestGoalDeferredCLIAdvanceExactReceipt(t *testing.T) {
 	d.Next.Checkpoint.SequenceDigest = "sequence"
 	b := task.WorkflowBinding{Attached: true, WorkflowID: "wf_fixture", GoalSequenceDigest: "sequence", AuthorizedRevision: 1, DefinitionRevision: 1, ReviewedPlanDigest: "plan", ConfigFingerprint: "config"}
 	pending := ports.WaitingApprovalError{RunID: "run_fixture", OperationID: "op_fixture", Fingerprint: "fp"}
-	for _, n := range []string{"exact", "run", "operation", "fingerprint", "missing projection", "other cold", "reserved", "cancelled"} {
-		t.Run(n, func(t *testing.T) {
-			p := app.WorkflowApprovalView{RunID: pending.RunID, OperationID: pending.OperationID, Fingerprint: pending.Fingerprint}
-			w := app.WorkflowStatusView{WorkflowID: b.WorkflowID, TaskID: string(r.Next.TaskID), PendingApproval: &p}
-			switch n {
-			case "run":
-				p.RunID = "other"
-			case "operation":
-				p.OperationID = "other"
-			case "fingerprint":
-				p.Fingerprint = "other"
-			case "missing projection":
-				w.PendingApproval = nil
-			}
-			v := app.TaskView{Task: app.Task{ID: r.Next.TaskID, State: task.Active, WorkflowBinding: &b}, Workflow: &w}
-			cp := v
-			o := app.GoalDeferredContinuationObservationV1{Status: "attempt_recorded", ReviewDigest: r.Digest, GrantDigest: "grant", ExpiresAt: time.Now().UTC(), DerivedReview: &d, Current: &cp}
-			if n == "other cold" {
-				cp.ID = "other"
-			}
-			if n == "reserved" {
-				o.Status = "advance_reserved"
-				o.Current = nil
-			}
-			ctx := context.Background()
-			if n == "cancelled" {
-				c, cancel := context.WithCancel(ctx)
-				cancel()
-				ctx = c
-			}
-			var out, stderr bytes.Buffer
-			code := (Command{Stdout: &out, Stderr: &stderr}).reportGoalDeferredAdvance(ctx, true, r, "grant", o, v, &pending)
-			want := ExitFailed
-			if n == "exact" {
-				want = ExitApproval
-			}
-			if n == "cancelled" {
-				want = ExitCancelled
-			}
-			if code != want || (n == "exact") != (out.Len() > 0) || n != "exact" && !strings.Contains(stderr.String(), "read-deferred-goal-continuation") {
-				t.Fatal("wrong receipt classification", code, out.String(), stderr.String())
-			}
-		})
+	for _, action := range []string{goalDeferredAdvanceAction, goalDeferredWaitAction} {
+		for _, n := range []string{"exact", "run", "operation", "fingerprint", "missing projection", "other cold", "reserved", "cancelled"} {
+			t.Run(action+"/"+n, func(t *testing.T) {
+				p := app.WorkflowApprovalView{RunID: pending.RunID, OperationID: pending.OperationID, Fingerprint: pending.Fingerprint}
+				w := app.WorkflowStatusView{WorkflowID: b.WorkflowID, TaskID: string(r.Next.TaskID), PendingApproval: &p}
+				switch n {
+				case "run":
+					p.RunID = "other"
+				case "operation":
+					p.OperationID = "other"
+				case "fingerprint":
+					p.Fingerprint = "other"
+				case "missing projection":
+					w.PendingApproval = nil
+				}
+				v := app.TaskView{Task: app.Task{ID: r.Next.TaskID, State: task.Active, WorkflowBinding: &b}, Workflow: &w}
+				cp := v
+				o := app.GoalDeferredContinuationObservationV1{Status: "attempt_recorded", ReviewDigest: r.Digest, GrantDigest: "grant", ExpiresAt: time.Now().UTC(), DerivedReview: &d, Current: &cp}
+				if n == "other cold" {
+					cp.ID = "other"
+				}
+				if n == "reserved" {
+					o.Status = "advance_reserved"
+					o.Current = nil
+				}
+				ctx := context.Background()
+				if n == "cancelled" {
+					c, cancel := context.WithCancel(ctx)
+					cancel()
+					ctx = c
+				}
+				var out, stderr bytes.Buffer
+				code := (Command{Stdout: &out, Stderr: &stderr}).reportGoalDeferredAdvance(ctx, action, true, r, "grant", o, v, &pending)
+				want := ExitFailed
+				if n == "exact" {
+					want = ExitApproval
+				}
+				if n == "cancelled" {
+					want = ExitCancelled
+				}
+				if code != want || (n == "exact") != (out.Len() > 0) || n != "exact" && !strings.Contains(stderr.String(), "read-deferred-goal-continuation") {
+					t.Fatal("wrong receipt classification", code, out.String(), stderr.String())
+				}
+			})
+		}
 	}
 }
