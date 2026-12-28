@@ -647,6 +647,23 @@ func TestFormalTaskLearnReviewedSkillAndReuseE2E(t *testing.T) {
 	if currentIndex, err := os.ReadFile(indexPath); err != nil || !reflect.DeepEqual(currentIndex, acceptedIndex) {
 		t.Fatal("明确停用污染原 Git index")
 	}
+	proveReviewedSkillPortabilityE2E(t, binary, workspace, approvedRaw, portable)
+	for _, id := range ordinaryRuns {
+		read, err := svc.Inspect(t.Context(), workspace, state, cfg, id, true)
+		if err != nil || !reflect.DeepEqual(read.Events, beforeEvents[id]) {
+			t.Fatal("cross-workspace portability changed original accepted Task Journal", id, err)
+		}
+	}
+	originalExploration, err := svc.Inspect(t.Context(), workspace, exploreState, exploreCfg, exploration.RunID, true)
+	if err != nil || !reflect.DeepEqual(originalExploration.Events, exploration.Events) {
+		t.Fatal("cross-workspace portability changed original learning Journal", err)
+	}
+	if current := f.get(t, accepted.ID); !reflect.DeepEqual(current, accepted) {
+		t.Fatal("cross-workspace portability changed original accepted Task")
+	}
+	if afterPortable, _, _, _ := p.stats(); !reflect.DeepEqual(afterPortable, counts) {
+		t.Fatal("cross-workspace portability dispatched original provider")
+	}
 	t.Logf("standalone exploration4 local mock (explicit prior facts), formal reviewed Task accepted: worker2/program-fixed/review2 physical local mock, exact Git=%s candidate raw=%s portable=%s; later explicit adoption and independent C reuse3 local requests, one normal exec approval, original exploration+3 Task Journals/Task/Git tracked unchanged. No real LLM or automatic adoption/benefit claim.", acceptedHead, sha, portable)
 }
 
