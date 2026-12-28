@@ -110,15 +110,15 @@ func validateResidentWorkerRecoveryLink(stateDir, hash string, first domain.Even
 
 // RecoverResidentWorker uses the original frozen Task/Run authority, not the observer as a dispatch grant.
 func (service Service) RecoverResidentWorker(ctx context.Context, scope TaskScope, hostID string, onEvent EventSink) (ResidentWorkerRecoveryResult, error) {
-	return service.recoverResidentWorker(ctx, scope, hostID, onEvent, false)
+	return service.recoverResidentWorker(ctx, scope, hostID, onEvent, false, nil)
 }
 
 // RecoverResidentWorkerToProgram settles a completed original worker and explicitly enters at most its frozen Program Ask.
 func (service Service) RecoverResidentWorkerToProgram(ctx context.Context, scope TaskScope, hostID string, onEvent EventSink) (ResidentWorkerRecoveryResult, error) {
-	return service.recoverResidentWorker(ctx, scope, hostID, onEvent, true)
+	return service.recoverResidentWorker(ctx, scope, hostID, onEvent, true, nil)
 }
 
-func (service Service) recoverResidentWorker(ctx context.Context, scope TaskScope, hostID string, onEvent EventSink, throughProgram bool) (out ResidentWorkerRecoveryResult, err error) {
+func (service Service) recoverResidentWorker(ctx context.Context, scope TaskScope, hostID string, onEvent EventSink, throughProgram bool, expectedWatchProof *residentWorkerRecoveryProof) (out ResidentWorkerRecoveryResult, err error) {
 	block := func(e error) (ResidentWorkerRecoveryResult, error) {
 		return ResidentWorkerRecoveryResult{}, errors.Join(ErrResidentWorkerRecoveryBlocked, e)
 	}
@@ -137,6 +137,13 @@ func (service Service) recoverResidentWorker(ctx context.Context, scope TaskScop
 	proof, e := captureResidentWorkerRecoveryProof(ctx, control, hostID)
 	if e != nil || proof.attempt.ConfigFingerprint != scope.Config.Fingerprint() {
 		return block(e)
+	}
+	// Only the one-shot same-launch watcher supplies the earlier immutable
+	// receipt sample and physical root identities. Never reacquire a different
+	// original just because the HostID is the same. Existing public recovery
+	// calls intentionally pass nil and establish their own fresh proof.
+	if expectedWatchProof != nil && (!throughProgram || !expectedWatchProof.same(proof)) {
+		return block(nil)
 	}
 	s := proof.attempt.Selection
 	observer, e := AcquireResidentHostRecovery(control, hostID, s, proof.digest)

@@ -42,7 +42,7 @@ type b87RecoveryProvider struct {
 
 func (p *b87RecoveryProvider) Stream(_ context.Context, req ports.ModelRequest, emit func(ports.ModelEvent) error) error {
 	p.calls++
-	if p.mode == "terminal" && p.calls == 2 {
+	if (p.mode == "terminal" || p.mode == "terminal-live") && p.calls == 2 {
 		if e := emit(ports.ModelEvent{Kind: ports.TextDelta, Text: "Original isolated worker fact observed"}); e != nil {
 			return e
 		}
@@ -63,7 +63,7 @@ func (p *b87RecoveryProvider) Stream(_ context.Context, req ports.ModelRequest, 
 			return errors.New("missing original prior read")
 		}
 		call = ports.ToolCall{ID: "new-patch-ask", Name: "apply_patch", Arguments: json.RawMessage(`{"path":"never-unapproved.txt","mode":"create","content":"new marker"}`)}
-	case "ask":
+	case "ask", "normal-return":
 		call = ports.ToolCall{ID: "original-patch-ask", Name: "apply_patch", Arguments: json.RawMessage(`{"path":"never-unapproved.txt","mode":"create","content":"old marker"}`)}
 	default:
 		call = ports.ToolCall{ID: "original-read", Name: "read_file", Arguments: json.RawMessage(`{"path":"fact.txt"}`)}
@@ -127,8 +127,10 @@ func TestB87ResidentRecoveryChild(t *testing.T) {
 		case "closed", "live", "expired", "limit":
 			var p domain.TurnClosedPayload
 			edge = event.Type == domain.EventTurnClosed && json.Unmarshal(event.Payload, &p) == nil && p.Outcome == "continue"
-		case "terminal":
+		case "terminal", "terminal-live":
 			edge = event.Type == domain.EventRunCompleted
+		case "normal-return":
+			edge = false
 		case "unknown-model":
 			edge = event.Type == domain.EventModelRequestStarted
 		case "unknown-operation":
@@ -149,11 +151,39 @@ func TestB87ResidentRecoveryChild(t *testing.T) {
 				time.Sleep(time.Second)
 			} // test child is killed/reaped only by its parent
 		}
+		if proof.Mode == "terminal-live" {
+			if e := os.WriteFile(proofPath+".ready", []byte("actual durable terminal"), 0600); e != nil {
+				os.Exit(97)
+			}
+			deadline := time.Now().Add(10 * time.Second)
+			for {
+				if _, e := os.Lstat(proofPath + ".release"); e == nil {
+					break
+				}
+				if time.Now().After(deadline) {
+					os.Exit(97)
+				}
+				time.Sleep(10 * time.Millisecond)
+			}
+		}
 		os.Exit(b87RecoveryExit) // original Journal Append+Apply has already completed
 	}
 	// Proposed private extraction only hands existing EventSink into the original
 	// production resident start path; original lease/global/local authority still required.
 	_, e = service.startResidentPreparedTaskWithLaunchRecord(ctx, proof.Scope, control, lease, base, host, attempt, digest, onEvent)
+	if proof.Mode == "normal-return" {
+		var waiting *ports.WaitingApprovalError
+		if !errors.As(e, &waiting) || provider.calls != 1 {
+			t.Fatal("normal exact Ask not reached", e)
+		}
+		if e := WriteResidentHostResult(base, host, attempt, digest, 6); e != nil {
+			t.Fatal(e)
+		}
+		if e := WriteRuntimeHostMarker(host, RuntimeHostClosedMarker); e != nil {
+			t.Fatal(e)
+		}
+		os.Exit(6)
+	}
 	t.Fatalf("did not reach real persisted interruption edge: %v", e)
 }
 

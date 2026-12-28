@@ -185,6 +185,17 @@ func (command Command) runtimeHostResidentStartSelected(ctx context.Context, arg
 	workflowID := flags.String("workflow-id", "", "exact prepared workflow ID")
 	definitionRevision := flags.Uint64("definition-revision", 0, "exact prepared definition revision")
 	var credentialFile, digest string
+	var watch time.Duration
+	if !pilot {
+		flags.Func("watch-recovery", "after matching ACK, wait at most this duration and recover only the original completed terminal Worker to Program Ask", func(value string) error {
+			d, e := time.ParseDuration(value)
+			if e != nil || d <= 0 || d > hostSuperviseMax || watch != 0 {
+				return errors.New("watch-recovery requires one positive duration up to 2h")
+			}
+			watch = d
+			return nil
+		})
+	}
 	if pilot {
 		flags.StringVar(&credentialFile, "credential-file", "", "explicit private tested credential file")
 		flags.StringVar(&digest, "pilot-digest", "", "exact reserved pilot digest")
@@ -204,6 +215,10 @@ func (command Command) runtimeHostResidentStartSelected(ctx context.Context, arg
 	scope, err := command.taskScope(flags)
 	if err != nil {
 		return ExitUsage
+	}
+	if watch > 0 && !app.ResidentTerminalWatchConfigSupported(scope.Config) {
+		fmt.Fprintln(command.Stderr, "Resident watch requires the original narrow coding and fixed Program Ask configuration; no host started.")
+		return ExitDenied
 	}
 	id, err := residentRandomID(app.RuntimeHostControlIDBytes)
 	if err != nil {
@@ -225,11 +240,19 @@ func (command Command) runtimeHostResidentStartSelected(ctx context.Context, arg
 		return ExitFailed
 	}
 	request := residentStartRequest{Attempt: attempt, Nonce: nonce, Workspace: control.Workspace, StateDir: control.StateDir, ConfigPath: configPath, CredentialFile: credentialFile}
-	return command.launchResidentChild(ctx, request, control)
+	return command.launchResidentChild(ctx, request, control, watch)
 }
 
 // launchResidentChild 只运行当前 YiFold 本体，独立会话、封闭标准流，父进程退出不取消子进程。
-func (command Command) launchResidentChild(ctx context.Context, request residentStartRequest, control app.RuntimeHostControlScope) int {
+func (command Command) launchResidentChild(ctx context.Context, request residentStartRequest, control app.RuntimeHostControlScope, watch time.Duration) int {
+	var originalConfig runtimeHostAttendPath
+	if watch > 0 {
+		var e error
+		originalConfig, e = hostAttendResolvedPath(request.ConfigPath, false)
+		if e != nil || originalConfig.path != request.ConfigPath || request.Attempt.PilotDigest != "" {
+			return ExitDenied
+		}
+	}
 	digest, err := app.ResidentHostLaunchDigest(request.Attempt)
 	if err != nil {
 		return ExitDenied
@@ -281,10 +304,41 @@ func (command Command) launchResidentChild(ctx context.Context, request resident
 	if err := child.Start(); err != nil {
 		return ExitFailed
 	}
-	defer child.Process.Release()
+	waitOwnsChild := false
+	defer func() {
+		if !waitOwnsChild {
+			_ = child.Process.Release()
+		}
+	}()
 	_ = input.Close()
 	_ = output.Close()
-	return command.residentParentHandshake(ctx, request, digest, parentRead, parentWrite)
+	code := command.residentParentHandshake(ctx, request, digest, parentRead, parentWrite)
+	if code != ExitOK || watch == 0 {
+		return code
+	}
+	// Only matching original ACK selected this opt-in. Wait reaps exactly this
+	// child in an independent goroutine; never signal/kill on parent timeout.
+	_ = parentRead.Close()
+	_ = parentWrite.Close()
+	waitOwnsChild = true
+	exited := make(chan struct{})
+	go func() { _ = child.Wait(); close(exited) }()
+	// Pin original physical host metadata while the authentic ACK is in hand.
+	base, e := control.OpenRuntimeHostControlBase(false)
+	if e != nil {
+		return ExitReconcile
+	}
+	originalHost, hostInfo, e := app.OpenRuntimeHostPrivateDirectory(base, request.Attempt.HostID)
+	if e != nil {
+		_ = base.Close()
+		return ExitReconcile
+	}
+	defer base.Close()
+	defer originalHost.Close()
+	if !hostControlStillBound(control, request.Attempt.HostID, hostInfo) {
+		return ExitReconcile
+	}
+	return command.watchResidentAfterACK(ctx, request, control, originalConfig, hostInfo, watch, exited)
 }
 
 // residentParentHandshake 仅在 READY 已确认、宿主 ID 已成功公布且根上下文有效时发送 GO。
