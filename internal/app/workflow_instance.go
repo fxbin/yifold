@@ -419,9 +419,13 @@ func (execution *workflowExecution) prepareVersionedWorkflow(ctx context.Context
 
 // lockWorkflowInstance 排斥同一实例的推进或控制，路径不采用客户端标识原文。
 func lockWorkflowInstance(stateDir, hash string, id workflow.ID) (*lock.Lock, error) {
+	return lock.Acquire(workflowInstanceLockPath(stateDir, hash, id))
+}
+
+func workflowInstanceLockPath(stateDir, hash string, id workflow.ID) string {
 	digest := sha256.Sum256([]byte(id))
 	directory := filepath.Join(filepath.Dir(workflowDBPath(stateDir, hash)), "workflow-locks")
-	return lock.Acquire(filepath.Join(directory, fmt.Sprintf("%x.lock", digest)))
+	return filepath.Join(directory, fmt.Sprintf("%x.lock", digest))
 }
 
 // workflowStepSpecs 复制定义中影响回放、依赖和返工的节点合同。

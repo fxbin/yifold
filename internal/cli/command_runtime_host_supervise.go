@@ -23,6 +23,8 @@ const (
 	// hostSuperviseDefault 与上限约束这个进程，不改变单任务配额。
 	hostSuperviseDefault = 30 * time.Minute
 	hostSuperviseMax     = 2 * time.Hour
+	// Read-only acceptance sampling leaves time for independent approval commands.
+	hostSupervisorAcceptancePoll = 500 * time.Millisecond
 	// hostDispatchLock 是监督器下一项入场与停止请求共同使用的私有锁。
 	hostDispatchLock = app.HostControlDispatchLock
 )
@@ -33,8 +35,14 @@ type hostSuperviseEntry app.RuntimeHostSupervisedAnchor
 // runtimeHostSupervise 仅从显式参数加载一次固定清单；先整体复核再逐项首启。
 func (command Command) runtimeHostSupervise(ctx context.Context, args []string) int {
 	const label = "runtime-host service supervise"
-	flags := command.appFlags(label, "--workspace <path> --state-dir <path> --task <id:rev:workflow:def-rev> ... [--timeout <duration>] [--check-only]")
+	flags := command.appFlags(label, "--workspace <path> --state-dir <path> --task <id:rev:workflow:def-rev> ... [--timeout <duration>] [--check-only] [--wait-accepted]")
 	checkOnly := flags.Bool("check-only", false, "inspect all bindings and admission offline; do not start a host or task")
+	waitAccepted := flags.Bool("wait-accepted", false, "keep this finite foreground pass waiting for each exact original independent Task acceptance; never approve or resume")
+	// The opt-in is a literal separate choice, never a repeated/aliased bool.
+	if !hostSupervisorWaitAcceptedLiteralV1(args) {
+		flags.Usage()
+		return ExitUsage
+	}
 	timeout := flags.Duration("timeout", hostSuperviseDefault, "wall-clock limit for this one supervisor pass")
 	var entries []hostSuperviseEntry
 	flags.Func("task", "exact existing prepared binding, repeated in intended order (1–4)", func(raw string) error {
@@ -74,7 +82,7 @@ func (command Command) runtimeHostSupervise(ctx context.Context, args []string) 
 	passCtx, cancel := context.WithTimeout(ctx, *timeout)
 	defer cancel()
 	// 先排除整个固定清单中已知不可首启的项；此后每项仍由应用在原锁内重核。
-	if code := command.checkHostSupervisorBatch(passCtx, label, initial, entries, *checkOnly); code != ExitOK || *checkOnly {
+	if code := command.checkHostSupervisorBatch(passCtx, label, initial, entries, *checkOnly, *waitAccepted); code != ExitOK || *checkOnly {
 		return code
 	}
 	return command.withRuntimeHostControl(passCtx, label, initial, hostControlSupervised, func(root *os.Root, _ string) error {
@@ -90,13 +98,38 @@ func (command Command) runtimeHostSupervise(ctx context.Context, args []string) 
 		}
 		return app.WriteRuntimeHostMarker(root, app.RuntimeHostSlotStopMarker)
 	}, func(runCtx context.Context, _ app.TaskScope, root *os.Root) int {
-		code := command.driveHostSupervisor(runCtx, label, root, loadScope, entries)
+		code := command.driveHostSupervisor(runCtx, label, root, loadScope, entries, *waitAccepted)
 		outcome := []byte(strconv.Itoa(code) + "\n")
 		if err := writeHostSupervisorReceipt(root, app.RuntimeHostSupervisorOutcomeFile, outcome); err != nil && code == ExitOK {
 			return ExitFailed
 		}
 		return code
 	})
+}
+
+// hostSupervisorWaitAcceptedLiteralV1 preserves existing flag values (even
+// unusual relative path names) while accepting only one separate new literal.
+func hostSupervisorWaitAcceptedLiteralV1(args []string) bool {
+	seen := false
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		if !strings.HasPrefix(arg, "-") {
+			continue
+		}
+		name, _, inline := strings.Cut(strings.TrimLeft(arg, "-"), "=")
+		switch name {
+		case "workspace", "state-dir", "config", "timeout", "task":
+			if !inline {
+				i++
+			}
+		case "wait-accepted":
+			if arg != "--wait-accepted" || seen {
+				return false
+			}
+			seen = true
+		}
+	}
+	return true
 }
 
 // parseHostSuperviseEntry 接受一个完整锚点，不接受正文、路径或省略版本的缩写。
@@ -114,11 +147,17 @@ func parseHostSuperviseEntry(raw string) (hostSuperviseEntry, error) {
 }
 
 // checkHostSupervisorBatch 在创建宿主前只读核对全部槽；仅预检入口打印通过时的请求上限。
-func (command Command) checkHostSupervisorBatch(ctx context.Context, label string, scope app.TaskScope, entries []hostSuperviseEntry, reportSuccess bool) int {
+func (command Command) checkHostSupervisorBatch(ctx context.Context, label string, scope app.TaskScope, entries []hostSuperviseEntry, reportSuccess, waitAccepted bool) int {
 	budgets := make([]uint64, len(entries))
 	blocked := 0
 	for i, entry := range entries {
-		budget, err := command.Service.PreviewManualHostPreparedTask(ctx, scope, app.RuntimeHostSupervisedAnchor(entry))
+		var budget uint64
+		var err error
+		if waitAccepted {
+			budget, err = command.Service.PreviewManualHostAcceptanceEntryV1(ctx, scope, app.RuntimeHostSupervisedAnchor(entry))
+		} else {
+			budget, err = command.Service.PreviewManualHostPreparedTask(ctx, scope, app.RuntimeHostSupervisedAnchor(entry))
+		}
 		if ctx.Err() != nil {
 			return ExitCancelled
 		}
@@ -159,7 +198,7 @@ func (command Command) checkHostSupervisorBatch(ctx context.Context, label strin
 
 // driveHostSupervisor 仅沿固定清单走一遍；取不到明确安全停点时不再领取下一项。
 func (command Command) driveHostSupervisor(ctx context.Context, label string, root *os.Root,
-	loadScope func() (app.TaskScope, error), entries []hostSuperviseEntry) int {
+	loadScope func() (app.TaskScope, error), entries []hostSuperviseEntry, waitAccepted bool) int {
 	for index, entry := range entries {
 		if ctx.Err() != nil {
 			return ExitCancelled
@@ -168,6 +207,13 @@ func (command Command) driveHostSupervisor(ctx context.Context, label string, ro
 		if err != nil {
 			fmt.Fprintln(command.Stderr, label+": frozen scope changed; no further task started")
 			return ExitDenied
+		}
+		if waitAccepted {
+			// All still-unstarted tasks remain the original independently
+			// selected prepared rows; no new pending/changed future slot.
+			if code := command.checkHostSupervisorBatch(ctx, label, scope, entries[index:], false, true); code != ExitOK {
+				return code
+			}
 		}
 		slot := fmt.Sprintf("slot-%02d", index+1)
 		if err := admitHostSupervisorSlot(ctx, root, slot); err != nil {
@@ -184,7 +230,16 @@ func (command Command) driveHostSupervisor(ctx context.Context, label string, ro
 		result := "requires_readback"
 		safePoint := runErr == nil && hostAttendMayPrompt(view) &&
 			(!view.Workflow.Finished || view.Workflow.FinishState == "completed")
-		if safePoint {
+		if waitAccepted {
+			watch, e := command.Service.BeginManualHostAcceptanceWatchV1(ctx, scope, app.RuntimeHostSupervisedAnchor(entry), view, runErr)
+			if e == nil {
+				e = command.waitHostSupervisorAcceptanceV1(ctx, loadScope, watch, entry.Task)
+			}
+			runErr, safePoint = e, e == nil
+			if safePoint {
+				result = "completed"
+			}
+		} else if safePoint {
 			result = view.Workflow.Phase
 		}
 		if writeErr := recordHostSupervisorOutcome(ctx, root, slot, result); writeErr != nil {
@@ -195,7 +250,11 @@ func (command Command) driveHostSupervisor(ctx context.Context, label string, ro
 		}
 		if !safePoint {
 			if runErr != nil {
-				fmt.Fprintf(command.Stderr, "%s: inspect the original task before taking action: %q\n", label, runErr)
+				if waitAccepted {
+					fmt.Fprintln(command.Stderr, label+": original Task acceptance unconfirmed; inspect original task; no further slot started")
+				} else {
+					fmt.Fprintf(command.Stderr, "%s: inspect the original task before taking action: %q\n", label, runErr)
+				}
 			}
 			if ctx.Err() != nil {
 				return ExitCancelled
@@ -208,6 +267,34 @@ func (command Command) driveHostSupervisor(ctx context.Context, label string, ro
 		return ExitCancelled
 	}
 	return ExitOK
+}
+
+// waitHostSupervisorAcceptanceV1 only polls a same-pass anchored original Task.
+// Neither blocked/unknown operations nor a missing result are resumed.
+func (command Command) waitHostSupervisorAcceptanceV1(ctx context.Context, loadScope func() (app.TaskScope, error), watch *app.ManualHostAcceptanceWatchV1, id app.TaskID) error {
+	if _, e := fmt.Fprintln(command.Stderr, "waiting for exact original Task acceptance:", id); e != nil {
+		return e
+	}
+	for {
+		if e := ctx.Err(); e != nil {
+			return e
+		}
+		scope, e := loadScope()
+		if e != nil {
+			return e
+		}
+		accepted, e := command.Service.ObserveManualHostAcceptanceV1(ctx, scope, watch)
+		if e != nil || accepted {
+			return e
+		}
+		timer := time.NewTimer(hostSupervisorAcceptancePoll)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return ctx.Err()
+		case <-timer.C:
+		}
+	}
 }
 
 // admitHostSupervisorSlot 串行化取消与下一槽开始；先到的停止请求使本轮没有新的入场记录。
