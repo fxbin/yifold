@@ -23,7 +23,7 @@ import (
 	"github.com/fxbin/yifold/internal/domain"
 )
 
-func reviewFormalLearningCandidateCLI(t *testing.T, binary, workspace, state, home string, cfg config.Config, accepted app.TaskView, approvedRaw string) app.WorkspaceSkillCandidateReview {
+func reviewFormalLearningCandidateCLI(t *testing.T, binary, workspace, state, home string, cfg config.Config, accepted app.TaskView, approvedRaw string) (app.WorkspaceSkillCandidateReview, app.WorkspaceSkillCandidateSourceReview) {
 	t.Helper()
 	cli := func(want int, args ...string) []byte {
 		t.Helper()
@@ -120,7 +120,7 @@ func reviewFormalLearningCandidateCLI(t *testing.T, binary, workspace, state, ho
 		t.Fatal("read-only source proof adopted candidate")
 	}
 	t.Logf("headless original accepted candidate: workspace/tool facts and exact 16+9 key evidence, 6 wrong-selection denials; package=%s files=%d bytes=%d", proof.PackageDigest, proof.PackageFiles, proof.PackageBytes)
-	return observed
+	return observed, proof
 }
 
 func disableFormalLearningCandidateCLI(t *testing.T, binary, workspace, home string, r app.WorkspaceSkillCandidateReview, approvedRaw string) {

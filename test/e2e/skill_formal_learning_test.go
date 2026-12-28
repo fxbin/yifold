@@ -491,7 +491,7 @@ func TestFormalTaskLearnReviewedSkillAndReuseE2E(t *testing.T) {
 	if patchFacts != 1 {
 		t.Fatal("独审未锚定唯一原Worker patch成功事件")
 	}
-	headlessReview := reviewFormalLearningCandidateCLI(t, binary, workspace, state, home, cfg, accepted, approvedRaw)
+	headlessReview, sourceProof := reviewFormalLearningCandidateCLI(t, binary, workspace, state, home, cfg, accepted, approvedRaw)
 	if afterProof, _, _, _ := p.stats(); !reflect.DeepEqual(afterProof, counts) {
 		t.Fatal("只读候选来源核对新增模型调用")
 	}
@@ -648,6 +648,7 @@ func TestFormalTaskLearnReviewedSkillAndReuseE2E(t *testing.T) {
 		t.Fatal("明确停用污染原 Git index")
 	}
 	proveReviewedSkillPortabilityE2E(t, binary, workspace, approvedRaw, portable)
+	proveFormalReviewedSkillTransferE2E(t, binary, app.TaskScope{Workspace: workspace, StateDir: state, Config: cfg}, approvedRaw, sourceProof)
 	for _, id := range ordinaryRuns {
 		read, err := svc.Inspect(t.Context(), workspace, state, cfg, id, true)
 		if err != nil || !reflect.DeepEqual(read.Events, beforeEvents[id]) {
