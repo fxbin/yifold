@@ -34,6 +34,7 @@ const b91Goal = "Implement signed Difference(east, west) in inventory.go. Treat 
 const b91Criterion = "Signed difference correct for both directions, equality, negative values and the accepted historical example"
 const b91Before = "package inventory\n\nfunc Difference(east, west int) int { return east + west }\n"
 const b100Wrong = "package inventory\n\nfunc Difference(east, west int) int { if east < west { return west - east }; return east - west }\n"
+const b101StillWrong = "package inventory\n\nfunc Difference(east, west int) int { if east < 0 { return west - east }; return east - west }\n"
 const b91After = "package inventory\n\nfunc Difference(east, west int) int { return east - west }\n"
 const b91TestSource = `package inventory
 import "testing"
@@ -77,10 +78,37 @@ func TestB99TaskBoundCoordinatorAcceptedJoinDeliveryE2E(t *testing.T) {
 func TestB100TaskBoundAcceptedJoinAutonomousReworkDeliveryE2E(t *testing.T) {
 	b90DynamicParallelBuilderTeamMode(t, false, "", "task-bound-delivery", nil, func(original b90TeamDecisionFixture) {
 		t.Run("signed-criterion-fails-then-exact-one-rework", func(t *testing.T) {
-			b91DeliverAcceptedTeamData(t, original, true, false, true)
+			b91DeliverAcceptedTeamData(t, original, true, false, b100Repair)
 		})
 	})
 }
+
+// B101 compares separate explicitly authorized ordinary targets using the same
+// accepted source. Spare model admissions do not replenish frozen attempts.
+func TestB101TaskBoundAcceptedJoinReworkExhaustedE2E(t *testing.T) {
+	b90DynamicParallelBuilderTeamMode(t, false, "", "task-bound-delivery", nil, func(original b90TeamDecisionFixture) {
+		var zero, one app.TaskID
+		t.Run("zero-rework-authority", func(t *testing.T) {
+			zero = b91DeliverAcceptedTeamData(t, original, true, false, b101NoRework)
+		})
+		t.Run("one-rework-still-fails", func(t *testing.T) {
+			one = b91DeliverAcceptedTeamData(t, original, true, false, b101Exhausted)
+		})
+		if zero == "" || one == "" || zero == one {
+			t.Fatal("independent targets reused or missing original identity", zero, one)
+		}
+		original.CheckSource()
+		t.Logf("B101 same immutable accepted source: independent target IDs %s and %s; no renewed authority", zero, one)
+	})
+}
+
+type teamDeliveryReworkMode uint8
+
+const (
+	b100Repair teamDeliveryReworkMode = iota + 1
+	b101NoRework
+	b101Exhausted
+)
 
 // The ordinary Task is explicitly placed in an independently created parent
 // Goal BEFORE preparing/dispatching it. The parent has its own human decision;
@@ -91,9 +119,20 @@ func TestB94AcceptedTeamTaskBoundGoalAggregateE2E(t *testing.T) {
 	})
 }
 
-func b91DeliverAcceptedTeamData(t *testing.T, original b90TeamDecisionFixture, atomicCreate, aggregateGoal bool, boundedRework ...bool) {
+func b91DeliverAcceptedTeamData(t *testing.T, original b90TeamDecisionFixture, atomicCreate, aggregateGoal bool, boundedRework ...teamDeliveryReworkMode) app.TaskID {
 	t.Helper()
-	rework := len(boundedRework) == 1 && boundedRework[0]
+	var mode teamDeliveryReworkMode
+	if len(boundedRework) == 1 {
+		mode = boundedRework[0]
+	}
+	if len(boundedRework) > 1 || mode > b101Exhausted {
+		t.Fatal("invalid fixture mode")
+	}
+	rework := mode != 0
+	reworkLimit := 1
+	if mode == b101NoRework {
+		reworkLimit = 0
+	}
 	if rework && (!atomicCreate || aggregateGoal) {
 		t.Fatal("bounded rework must use the one independent B92 target")
 	}
@@ -349,6 +388,9 @@ func b91DeliverAcceptedTeamData(t *testing.T, original b90TeamDecisionFixture, a
 			afterPatch = b100Wrong
 		} else if role == "rework" {
 			beforePatch = b100Wrong
+			if mode == b101Exhausted {
+				afterPatch = b101StillWrong
+			}
 		}
 		switch {
 		case ordinal == 1 && last.Role == "user":
@@ -602,7 +644,7 @@ func b91DeliverAcceptedTeamData(t *testing.T, original b90TeamDecisionFixture, a
 			p := v.Workflow.PendingApproval
 			return []string{"workflow", "approve", v.Workflow.WorkflowID, v.Workflow.Steps[v.Workflow.ResumeIndex].ID, "--seq", num(v.Workflow.Sequence), "--reason", "explicit independently scoped fixture operation approval", "--run", string(p.RunID), "--operation", string(p.OperationID), "--fingerprint", p.Fingerprint}
 		}
-		inspectProgram := func(rid domain.RunID, passed bool) (string, []domain.Event) {
+		inspectProgram := func(rid domain.RunID, passed bool, wantFailure string) (string, []domain.Event) {
 			t.Helper()
 			actual, e := svc.Inspect(ctx, workspace, state, cfg, rid, true)
 			if e != nil || actual.Projection.VerificationSucceeded != passed || actual.Projection.LastMutationSeq != 0 {
@@ -643,8 +685,8 @@ func b91DeliverAcceptedTeamData(t *testing.T, original b90TeamDecisionFixture, a
 					if ev.OperationID == nil || *ev.OperationID != op || (ev.Type == domain.EventOperationSucceeded) != passed || json.Unmarshal(ev.Payload, &p) != nil || p.Result.OK != passed || json.Unmarshal(p.Result.Data, &data) != nil || (data.ExitCode == 0) != passed || p.ResultRef == nil || !contract.ValidEvidenceDigest(p.ResultRef.SHA256) {
 						t.Fatal("unbound actual fixed Program result", ev.Type)
 					}
-					if !passed && (p.Result.Code != "nonzero_exit" || data.ExitCode != 1 || !strings.Contains(data.Stdout, "Difference(27,31)=4 want -4")) {
-						t.Fatal("not the independent reverse-direction failure", data)
+					if !passed && (p.Result.Code != "nonzero_exit" || data.ExitCode != 1 || (wantFailure == "" || !strings.Contains(data.Stdout, wantFailure))) {
+						t.Fatal("not the exact independent fixed-test failure", data)
 					}
 					evidence = p.ResultRef.SHA256
 					terminal++
@@ -661,14 +703,129 @@ func b91DeliverAcceptedTeamData(t *testing.T, original b90TeamDecisionFixture, a
 			}
 			return evidence, actual.Events
 		}
+		// A settled failed Workflow does not authorize another attempt or
+		// acceptance. A separate explicit same-ID cancellation preserves facts.
+		assertExhausted := func(gate app.TaskView, attempts int, wrongBody string, wantCalls []string, pins map[domain.RunID][]domain.Event, failedEvidence []string) app.TaskID {
+			t.Helper()
+			fw, b := gate.Workflow, gate.WorkflowBinding
+			if fw == nil || b == nil || !b.Attached || b.ReworkAttempts != reworkLimit || b.MaxModelRequests != 8 || b.AuthorizedRevision != 1 || gate.ID != review.TaskID || gate.State != task.Active || gate.Completion != nil || len(gate.Progress.Remaining) == 0 || !fw.Finished || fw.FinishState != "failed" || fw.Verification == nil || fw.Verification.Evaluation.Verdict != contract.VerdictFailed || fw.Verification.Evaluation.AcceptanceDigest != gate.Definition.AcceptanceDigest || fw.PendingApproval != nil || fw.PendingReconcile != nil || len(fw.RequiresReconcile) != 0 || len(fw.RetryTargets) != 0 || len(fw.Steps) != 3 || len(fw.Steps[0].Attempts) != attempts || len(fw.Steps[1].Attempts) != attempts || len(fw.Steps[2].Attempts) != 0 || fw.Verification.ReviewRunID != "" || (fw.LastRetry != nil) != (attempts == 2) || readFile("inventory.go") != wrongBody || readFile("inventory_test.go") != b91TestSource {
+				t.Fatal("not exact settled unaccepted failure", gate)
+			}
+			if attempts == 2 && (fw.LastRetry.FromStepID != "worker" || fw.LastRetry.FailedStepID != "program" || fw.LastRetry.FailedAttempt != 1) {
+				t.Fatal("more than one rework")
+			}
+			lastWorker, lastProgram := fw.Steps[0].Attempts[attempts-1], fw.Steps[1].Attempts[attempts-1]
+			if fw.Verification.WorkerRunID != lastWorker.RunID || fw.Verification.ProgramRunID != lastProgram.RunID {
+				t.Fatal("last failed report not bound")
+			}
+			matched := false
+			for _, finding := range fw.Verification.Findings.Confirmed {
+				for _, ref := range finding.EvidenceRefs {
+					matched = matched || finding.CriterionID == "inventory" && finding.IsBlocking() && ref.SHA256 == failedEvidence[attempts-1]
+				}
+			}
+			if !matched {
+				t.Fatal("last actual failure evidence absent")
+			}
+			seen := map[domain.RunID]bool{accepted.Join.RunID: true, accepted.Roots[0].RunID: true, accepted.Roots[1].RunID: true}
+			for i := 0; i < attempts; i++ {
+				w, p := fw.Steps[0].Attempts[i], fw.Steps[1].Attempts[i]
+				if w.State != "succeeded" || p.State != "failed" || p.Output.Ref == "" || w.RunID == "" || p.RunID == "" || w.RunID == p.RunID || seen[w.RunID] || seen[p.RunID] || w.Terminal == nil || p.Terminal == nil || failedEvidence[i] == "" || pins[w.RunID] == nil || pins[p.RunID] == nil {
+					t.Fatal("original failed attempts not retained", i)
+				}
+				seen[w.RunID], seen[p.RunID] = true, true
+			}
+			if len(pins) != 2*attempts {
+				t.Fatal("missing exact independent journal pins")
+			}
+			verifyJournals := func() {
+				t.Helper()
+				listed, e := svc.ListRuns(ctx, workspace, state, cfg)
+				if e != nil || len(listed) != len(pins) {
+					t.Fatal("extra Worker, Review or Run", e, listed)
+				}
+				for _, item := range listed {
+					prior, found := pins[item.ID]
+					actual, e := svc.Inspect(ctx, workspace, state, cfg, item.ID, true)
+					if !found || e != nil || !actual.Projection.Terminal() || !reflect.DeepEqual(prior, actual.Events) {
+						t.Fatal("original terminal journal changed or new identity", item.ID, e)
+					}
+				}
+				count(wantCalls...)
+			}
+			verifyJournals()
+			if git("status", "--short", "--untracked-files=all") != "M inventory.go" {
+				t.Fatal("unapproved target change on failure")
+			}
+			git("add", "inventory.go")
+			git("commit", "-qm", "Explicit failed fixture observation only")
+			head := git("rev-parse", "HEAD")
+			if git("rev-parse", "HEAD^") != parent || git("status", "--short") != "" {
+				t.Fatal("wrong independent failed candidate")
+			}
+			if result := run(cli.ExitFailed, "task", "delivery-check", id, "--head", head, "--expect-seq", num(fw.Sequence)); len(bytes.TrimSpace(result)) != 0 {
+				t.Fatal("failed candidate emitted delivery receipt")
+			}
+			for _, rid := range []domain.RunID{lastWorker.RunID, lastProgram.RunID} {
+				run(cli.ExitFailed, "task", "complete", id, "--revision", num(gate.Revision), "--run", string(rid))
+			}
+			for _, step := range []string{"worker", "program"} {
+				run(cli.ExitFailed, "workflow", "retry", fw.WorkflowID, step, "--seq", num(fw.Sequence), "--reason", "explicit but exhausted original request")
+			}
+			start := []string{"task", "automate", id, "--revision", "1", "--rework-attempts", strconv.Itoa(reworkLimit), "--max-model-requests", "8"}
+			var observed app.TaskView
+			read(run(cli.ExitFailed, start...), &observed)
+			if !reflect.DeepEqual(gate, observed) {
+				t.Fatal("same exact terminal start changed original facts")
+			}
+			read(run(cli.ExitFailed, "task", "continue", id), &observed)
+			if !reflect.DeepEqual(gate, observed) {
+				t.Fatal("terminal continue silently restarted")
+			}
+			wider := append([]string{}, start...)
+			wider[6] = strconv.Itoa(reworkLimit + 1)
+			run(cli.ExitFailed, wider...)
+			wider = append([]string{}, start...)
+			wider[len(wider)-1] = "9"
+			run(cli.ExitFailed, wider...)
+			if !reflect.DeepEqual(gate, get()) || git("rev-parse", "HEAD") != head {
+				t.Fatal("denied regrant/acceptance mutated original")
+			}
+			verifyJournals()
+			var current app.AcceptedJoinTaskCreateViewV1
+			read(runScoped(0, false, coldArgs...), &current)
+			if current.Status != "present_current_only" || current.TaskID != review.TaskID || current.Revision != gate.Revision || current.State != string(task.Active) || current.Authorization != "none" {
+				t.Fatal("failed current-only mismatch", current)
+			}
+			runScoped(cli.ExitFailed, true, createArgs...)
+			assertTargetRows()
+			run(cli.ExitFailed, "task", "cancel", id, "--revision", num(gate.Revision-1))
+			run(0, "task", "cancel", id, "--revision", num(gate.Revision))
+			cancelled := get()
+			if cancelled.ID != gate.ID || cancelled.Revision != gate.Revision+1 || cancelled.State != task.Cancelled || cancelled.Completion != nil || !reflect.DeepEqual(cancelled.WorkflowBinding, b) || cancelled.Workflow == nil || cancelled.Workflow.Sequence != fw.Sequence || cancelled.Workflow.FinishState != "failed" || !reflect.DeepEqual(cancelled.Workflow.Steps, fw.Steps) {
+				t.Fatal("explicit cancellation replaced failed history")
+			}
+			read(runScoped(0, false, coldArgs...), &current)
+			if current.Status != "present_current_only" || current.TaskID != review.TaskID || current.Revision != cancelled.Revision || current.State != string(task.Cancelled) || current.Authorization != "none" {
+				t.Fatal("cancelled original cold mismatch", current)
+			}
+			verifyJournals()
+			assertTargetRows()
+			assertSourceUnchanged()
+			if !bytes.Equal(raw, original.Invoke(true, false, args...)) || !reflect.DeepEqual(accepted, original.Status()) {
+				t.Fatal("exhaustion changed original accepted source")
+			}
+			t.Logf("B101 true terminal failed allowance=%d original=%s attempts=%d/%d Review=0; failed Program evidence=%v physical target=%v; no renewed authority/delivery/acceptance, explicit same-ID cancellation preserves history", reworkLimit, gate.ID, attempts, attempts, failedEvidence, snapshot())
+			return gate.ID
+		}
 		mu.Lock()
 		expectedWorkerPrompt = restored.Prompt()
 		mu.Unlock()
-		start := []string{"task", "automate", id, "--revision", "1", "--rework-attempts", "1", "--max-model-requests", "8"}
+		start := []string{"task", "automate", id, "--revision", "1", "--rework-attempts", strconv.Itoa(reworkLimit), "--max-model-requests", "8"}
 		run(cli.ExitApproval, start...)
 		first := get()
 		b, w := first.WorkflowBinding, first.Workflow
-		if b == nil || !b.Attached || b.AuthorizedRevision != 1 || b.ReworkAttempts != 1 || b.MaxModelRequests != 8 || b.ReviewedPlanDigest != "" || b.GoalSequenceDigest != "" || w == nil || len(w.Steps) != 3 || w.ResumeIndex != 0 || readFile("inventory.go") != b91Before {
+		if b == nil || !b.Attached || b.AuthorizedRevision != 1 || b.ReworkAttempts != reworkLimit || b.MaxModelRequests != 8 || b.ReviewedPlanDigest != "" || b.GoalSequenceDigest != "" || w == nil || len(w.Steps) != 3 || w.ResumeIndex != 0 || readFile("inventory.go") != b91Before {
 			t.Fatal("wrong original autonomous cap/first Ask", first)
 		}
 		count("probe:1", "probe:2", "worker:1", "worker:2")
@@ -690,6 +847,13 @@ func b91DeliverAcceptedTeamData(t *testing.T, original b90TeamDecisionFixture, a
 			t.Fatal("first Worker completion or distinct Program Ask not bound", e)
 		}
 		run(cli.ExitFailed, "task", "complete", id, "--revision", num(program1.Revision), "--run", string(program1.Workflow.PendingApproval.RunID))
+		if mode == b101NoRework {
+			run(0, approve(program1)...)
+			failed := program1.Workflow.PendingApproval.RunID
+			sha, events := inspectProgram(failed, false, "Difference(27,31)=4 want -4")
+			run(cli.ExitFailed, approve(program1)...)
+			return assertExhausted(get(), 1, b100Wrong, []string{"probe:1", "probe:2", "worker:1", "worker:2", "worker:3"}, map[domain.RunID][]domain.Event{worker1: firstWorker.Events, failed: events}, []string{sha})
+		}
 		run(cli.ExitApproval, approve(program1)...)
 		second := get()
 		sw := second.Workflow
@@ -698,7 +862,7 @@ func b91DeliverAcceptedTeamData(t *testing.T, original b90TeamDecisionFixture, a
 		}
 		count("probe:1", "probe:2", "worker:1", "worker:2", "worker:3", "rework:1", "rework:2")
 		failedProgram := sw.Steps[1].Attempts[0].RunID
-		failureSHA, failureEvents := inspectProgram(failedProgram, false)
+		failureSHA, failureEvents := inspectProgram(failedProgram, false, "Difference(27,31)=4 want -4")
 		mu.Lock()
 		prompt := actualReworkPrompt
 		mu.Unlock()
@@ -717,10 +881,29 @@ func b91DeliverAcceptedTeamData(t *testing.T, original b90TeamDecisionFixture, a
 		count("probe:1", "probe:2", "worker:1", "worker:2", "worker:3", "rework:1", "rework:2")
 		run(cli.ExitApproval, approve(second)...)
 		program2 := get()
-		if program2.Workflow == nil || program2.Workflow.WorkflowID != w.WorkflowID || program2.Workflow.ResumeIndex != 1 || readFile("inventory.go") != b91After || readFile("inventory_test.go") != b91TestSource {
+		afterRework := b91After
+		if mode == b101Exhausted {
+			afterRework = b101StillWrong
+		}
+		if program2.Workflow == nil || program2.Workflow.WorkflowID != w.WorkflowID || program2.Workflow.ResumeIndex != 1 || readFile("inventory.go") != afterRework || readFile("inventory_test.go") != b91TestSource {
 			t.Fatal("actual corrected implementation or second fixed Program Ask absent")
 		}
 		count("probe:1", "probe:2", "worker:1", "worker:2", "worker:3", "rework:1", "rework:2", "rework:3")
+		if mode == b101Exhausted {
+			worker2 := second.Workflow.PendingApproval.RunID
+			actual2, e := svc.Inspect(ctx, workspace, state, cfg, worker2, true)
+			if e != nil || actual2.Projection.State != domain.RunCompleted || program2.Workflow.Steps[0].Attempts[1].RunID != worker2 || program2.Workflow.PendingApproval == nil {
+				t.Fatal("second actual Worker not settled before fixed check", e)
+			}
+			run(0, approve(program2)...)
+			failed2 := program2.Workflow.PendingApproval.RunID
+			sha2, events2 := inspectProgram(failed2, false, "Difference(-2,3)=5 want -5")
+			run(cli.ExitFailed, approve(program2)...)
+			if sha2 == failureSHA || failed2 == failedProgram || worker1 == worker2 {
+				t.Fatal("second actual failure not distinct")
+			}
+			return assertExhausted(get(), 2, b101StillWrong, []string{"probe:1", "probe:2", "worker:1", "worker:2", "worker:3", "rework:1", "rework:2", "rework:3"}, map[domain.RunID][]domain.Event{worker1: firstWorker.Events, failedProgram: failureEvents, worker2: actual2.Events, failed2: events2}, []string{failureSHA, sha2})
+		}
 		run(0, approve(program2)...)
 		gate := get()
 		fw := gate.Workflow
@@ -744,8 +927,8 @@ func b91DeliverAcceptedTeamData(t *testing.T, original b90TeamDecisionFixture, a
 				t.Fatal("missing actual distinct Worker/Review terminal", rid, e)
 			}
 		}
-		_, _ = inspectProgram(r.ProgramRunID, true)
-		if _, cold := inspectProgram(failedProgram, false); !reflect.DeepEqual(failureEvents, cold) {
+		_, _ = inspectProgram(r.ProgramRunID, true, "")
+		if _, cold := inspectProgram(failedProgram, false, "Difference(27,31)=4 want -4"); !reflect.DeepEqual(failureEvents, cold) {
 			t.Fatal("rework replaced original failed Program journal")
 		}
 		if actual, e := svc.Inspect(ctx, workspace, state, cfg, worker1, true); e != nil || !reflect.DeepEqual(firstWorker.Events, actual.Events) || worker1 != runs[0] || failedProgram != program1.Workflow.PendingApproval.RunID || runs[2] != second.Workflow.PendingApproval.RunID || runs[3] != program2.Workflow.PendingApproval.RunID {
@@ -791,7 +974,7 @@ func b91DeliverAcceptedTeamData(t *testing.T, original b90TeamDecisionFixture, a
 			t.Fatal("target rework changed original accepted source")
 		}
 		t.Logf("B100 actual original accepted Join=%s immutable; one exact target=%s, five distinct Runs=%v, four explicit tool approvals, true failed then passed fixed Program, one independent Review; delivery rework=1, machine workflow complete then explicit Task acceptance, no workflow human node; physical target calls=%v", accepted.Join.RunID, final.ID, runs, snapshot())
-		return
+		return final.ID
 	}
 	if aggregateGoal {
 		read(run(0, "task", "create", "Independently deliver and accept the inventory reconciliation implementation as one reviewed Goal", "--accept", b91Criterion, "--criterion-id", "inventory", "--check", "inventory-test"), &goalParent)
@@ -1112,4 +1295,5 @@ func b91DeliverAcceptedTeamData(t *testing.T, original b90TeamDecisionFixture, a
 	if original.CheckSource != nil {
 		t.Logf("B99 independent target actual calls=%v; accepted original data only, 2 independent probes +3 Worker +2 Review, Program had no model", snapshot())
 	}
+	return final.ID
 }

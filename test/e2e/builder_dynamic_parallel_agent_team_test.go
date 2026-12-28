@@ -1239,7 +1239,7 @@ func b90DynamicParallelBuilderTeamMode(t *testing.T, interrupted bool, joinMode,
 				checkSource()
 				follow[0](b90TeamDecisionFixture{Workspace: workspace, State: state, Launch: launch, View: accepted, Invoke: invoke, Status: teamStatus, CheckSource: checkSource, PrivateSourceSentinels: privateSourceSentinels})
 				checkSource()
-				t.Log("B99 actual Task-derived graph original human accepted seq3, separate target verified delivery; original source Task stays active, source three Journals/DBs/digest receipts same, no new source HTTP")
+				t.Log("B99 actual Task-derived graph original human accepted seq3, independent target callback complete; original source Task stays active, source three Journals/DBs/digest receipts same, no new source HTTP")
 			}
 		default:
 			t.Fatal("wrong auto case")
