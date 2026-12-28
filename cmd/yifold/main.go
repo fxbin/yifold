@@ -52,7 +52,7 @@ func credentialFreeCommand(args []string) bool {
 		switch args[1] {
 		case "inspect-source", "review-source", "review-candidate", "review-candidate-source", "review-reference-candidate-source",
 			"install-reviewed", "status-reviewed", "enable-reviewed", "disable-reviewed",
-			"list-configured", "show-configured", "review-accepted-reuse", "review-failed-reuse", "review-accepted-transfer", "review-accepted-author-history", "install-accepted-candidate", "install-accepted-transfer", "review-learning-opportunities", "compare-observed-reuse", "review-author-draft", "review-mcp-author-draft", "create-reviewed-author-task", "read-reviewed-author-task", "create-reviewed-mcp-author-task", "read-reviewed-mcp-author-task", "review-author-plan", "prepare-reviewed-author-plan", "read-author-plan", "review-mcp-author-plan", "prepare-reviewed-mcp-author-plan", "read-mcp-author-plan":
+			"list-configured", "show-configured", "review-accepted-reuse", "review-failed-reuse", "review-accepted-transfer", "review-accepted-author-history", "install-accepted-candidate", "install-accepted-reference-candidate", "install-accepted-transfer", "review-learning-opportunities", "compare-observed-reuse", "review-author-draft", "review-mcp-author-draft", "create-reviewed-author-task", "read-reviewed-author-task", "create-reviewed-mcp-author-task", "read-reviewed-mcp-author-task", "review-author-plan", "prepare-reviewed-author-plan", "read-author-plan", "review-mcp-author-plan", "prepare-reviewed-mcp-author-plan", "read-mcp-author-plan":
 			return true
 		}
 	}

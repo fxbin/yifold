@@ -26,6 +26,10 @@ import (
 )
 
 func TestB97AcceptedReferenceCandidateActualE2E(t *testing.T) {
+	proveB97AcceptedReferenceCandidateActual(t, nil)
+}
+
+func proveB97AcceptedReferenceCandidateActual(t *testing.T, after func(*testing.T, taskCLI, app.TaskScope, app.WorkspaceSkillReferenceSourceReview, string, []string)) {
 	const name = "reference-practice-fixture"
 	const criterion = "reference-procedure"
 	paths := []string{"candidate-skill/" + name + "/SKILL.md", "candidate-skill/" + name + "/references/guide.md"}
@@ -389,4 +393,7 @@ func TestB97AcceptedReferenceCandidateActualE2E(t *testing.T) {
 		t.Fatal("review sent requests")
 	}
 	t.Log("new v1 exact credential-free CLI and current source proof; four CLI mismatch and four actual package mutation negatives; unchanged original accepted Task")
+	if after != nil {
+		after(t, f, scope, proof, home, bodies)
+	}
 }

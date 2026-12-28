@@ -22,41 +22,9 @@ const acceptedCandidateReviewMaxBytes = 32 << 10
 // ReadAcceptedCandidateReviewFile reads only the explicitly named original proof.
 func ReadAcceptedCandidateReviewFile(path string) (WorkspaceSkillCandidateSourceReview, error) {
 	var z WorkspaceSkillCandidateSourceReview
-	if !filepath.IsAbs(path) || filepath.Clean(path) != path {
-		return z, ErrTaskConflict
-	}
-	parent, pi, e := reviewedSkillPhysicalDirectory(filepath.Dir(path))
-	if e != nil || parent != filepath.Dir(path) {
-		return z, ErrTaskConflict
-	}
-	root, e := os.OpenRoot(parent)
+	raw, e := readAcceptedCandidateReviewBytes(path, false)
 	if e != nil {
 		return z, e
-	}
-	defer root.Close()
-	ri, e := root.Stat(".")
-	if e != nil || !os.SameFile(ri, pi) {
-		return z, ErrTaskConflict
-	}
-	name := filepath.Base(path)
-	before, e := root.Lstat(name)
-	if e != nil || !before.Mode().IsRegular() || before.Size() <= 0 || before.Size() > acceptedCandidateReviewMaxBytes {
-		return z, ErrTaskConflict
-	}
-	f, e := hostctrl.OpenReceipt(root, name)
-	if e != nil {
-		return z, e
-	}
-	opened, e := f.Stat()
-	if e != nil || !os.SameFile(before, opened) || opened.Mode() != before.Mode() || opened.Size() != before.Size() {
-		f.Close()
-		return z, ErrTaskConflict
-	}
-	raw, e := io.ReadAll(io.LimitReader(f, acceptedCandidateReviewMaxBytes+1))
-	e = errors.Join(e, f.Close())
-	after, ae := root.Lstat(name)
-	if e != nil || ae != nil || !os.SameFile(before, after) || after.Mode() != before.Mode() || after.Size() != before.Size() || !after.ModTime().Equal(before.ModTime()) || int64(len(raw)) != before.Size() || !utf8.Valid(raw) || !reviewedSkillSameDirectory(parent, pi) {
-		return z, ErrTaskConflict
 	}
 	normalized, e := canonicaljson.Marshal(json.RawMessage(raw))
 	if e != nil {
@@ -72,6 +40,58 @@ func ReadAcceptedCandidateReviewFile(path string) (WorkspaceSkillCandidateSource
 		return WorkspaceSkillCandidateSourceReview{}, ErrTaskConflict
 	}
 	return z, nil
+}
+
+func readAcceptedCandidateReviewBytes(path string, literal bool) ([]byte, error) {
+	if !filepath.IsAbs(path) || filepath.Clean(path) != path {
+		return nil, ErrTaskConflict
+	}
+	parent, pi, e := reviewedSkillPhysicalDirectory(filepath.Dir(path))
+	if e != nil || parent != filepath.Dir(path) {
+		return nil, ErrTaskConflict
+	}
+	root, e := os.OpenRoot(parent)
+	if e != nil {
+		return nil, e
+	}
+	defer root.Close()
+	ri, e := root.Stat(".")
+	if e != nil || !os.SameFile(ri, pi) {
+		return nil, ErrTaskConflict
+	}
+	name := filepath.Base(path)
+	if literal {
+		actual, e := acceptedJoinLiteralDirectoryV1(parent)
+		if e != nil || !os.SameFile(actual, pi) || !acceptedJoinLiteralNameV1(root, name) {
+			return nil, ErrTaskConflict
+		}
+	}
+	before, e := root.Lstat(name)
+	if e != nil || !before.Mode().IsRegular() || before.Size() <= 0 || before.Size() > acceptedCandidateReviewMaxBytes {
+		return nil, ErrTaskConflict
+	}
+	f, e := hostctrl.OpenReceipt(root, name)
+	if e != nil {
+		return nil, e
+	}
+	opened, e := f.Stat()
+	if e != nil || !os.SameFile(before, opened) || opened.Mode() != before.Mode() || opened.Size() != before.Size() {
+		f.Close()
+		return nil, ErrTaskConflict
+	}
+	raw, e := io.ReadAll(io.LimitReader(f, acceptedCandidateReviewMaxBytes+1))
+	e = errors.Join(e, f.Close())
+	after, ae := root.Lstat(name)
+	if e != nil || ae != nil || !os.SameFile(before, after) || after.Mode() != before.Mode() || after.Size() != before.Size() || !after.ModTime().Equal(before.ModTime()) || int64(len(raw)) != before.Size() || !utf8.Valid(raw) || !reviewedSkillSameDirectory(parent, pi) {
+		return nil, ErrTaskConflict
+	}
+	if literal {
+		actual, e := acceptedJoinLiteralDirectoryV1(parent)
+		if e != nil || !os.SameFile(actual, pi) || !acceptedJoinLiteralNameV1(root, name) {
+			return nil, ErrTaskConflict
+		}
+	}
+	return raw, nil
 }
 
 // InstallAcceptedWorkspaceSkillCandidateDisabled requires explicit original
