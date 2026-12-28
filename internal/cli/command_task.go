@@ -66,6 +66,8 @@ func (command Command) taskCommand(ctx context.Context, arguments []string) int 
 		return command.taskGoalDeferredContinuation(ctx, arguments[0], arguments[1:])
 	case goalSequenceReviewActionV2, goalSequenceGrantActionV2, goalSequenceWatchActionV2, goalSequenceReadActionV2, goalSequencePlanRepairActionV1:
 		return command.taskGoalSequenceContinuationV2(ctx, arguments[0], arguments[1:])
+	case goalSequenceFinalPlanRepairActionV1:
+		return command.taskGoalSequenceFinalPlanRepairV1(ctx, arguments[1:])
 	case "draft-goal-next-batch":
 		return command.taskDraftGoalNextBatch(ctx, arguments[1:])
 	case "prepare-goal-next":
