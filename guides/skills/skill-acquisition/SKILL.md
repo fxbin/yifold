@@ -73,6 +73,7 @@ yifold skills review-source /path/to/workspace/candidate-skill/example-query --j
 本流程的交付物仍为未安装候选及独立验证证据：向用户交付原工作区、原技能名称、完整包摘要、文件数与字节数，以及与同一摘要对应的去敏实际结果、限制和独立验证结论，明确尚未通过之处。不要安装、启用、自动把规则注入后续任务或声称已记忆、学会。
 若操作者后来另外明确采用，使用原 `review-candidate-source --json` 审阅文件和精确完整包摘要，显式 `skills install-accepted-candidate`；系统同锁复核原验收与候选，再仅停用安装。不是作者任务验收自动采用。后续正式任务实际独立验收并复用同包后，可用 `skills review-accepted-transfer` 双Task原Run冷核记录，不推断因果、效果或实际采用来源。
 若另选独立目标工作区，明确用 `skills install-accepted-transfer` 绑定上述原作者审阅、原工作区及状态、目标工作区及状态和目标配置、原完整包摘要。同一固定源物理读取、原历史验收和现有目标锁内核验后才停用安装；不能因为已有作者历史而导入不相同或已缺失候选、自动启用或运行。
+若原作者已采用而当前候选审查不再可用，`skills review-accepted-author-history` 可用明确原Task/修订/标准和包身份冷核同一历史事实，另行采用仍须真实固定候选存在及完整摘要匹配；历史核对不声明当前目录或安装状态。
 
 ## 5. 另行人工采用，先安装为停用
 
