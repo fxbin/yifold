@@ -8,3 +8,8 @@ import "context"
 func (Service) RecoverResidentWorker(context.Context, TaskScope, string, EventSink) (ResidentWorkerRecoveryResult, error) {
 	return ResidentWorkerRecoveryResult{}, ErrResidentWorkerRecoveryBlocked
 }
+
+// RecoverResidentWorkerToProgram is unavailable without the original physical owner contract.
+func (Service) RecoverResidentWorkerToProgram(context.Context, TaskScope, string, EventSink) (ResidentWorkerRecoveryResult, error) {
+	return ResidentWorkerRecoveryResult{}, ErrResidentWorkerRecoveryBlocked
+}

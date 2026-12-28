@@ -42,6 +42,15 @@ type b87RecoveryProvider struct {
 
 func (p *b87RecoveryProvider) Stream(_ context.Context, req ports.ModelRequest, emit func(ports.ModelEvent) error) error {
 	p.calls++
+	if p.mode == "terminal" && p.calls == 2 {
+		if e := emit(ports.ModelEvent{Kind: ports.TextDelta, Text: "Original isolated worker fact observed"}); e != nil {
+			return e
+		}
+		if e := emit(ports.ModelEvent{Kind: ports.UsageEvent, Usage: &ports.Usage{PromptTokens: 1, CompletionTokens: 1, TotalTokens: 2}}); e != nil {
+			return e
+		}
+		return emit(ports.ModelEvent{Kind: ports.Done, StopReason: "stop"})
+	}
 	if p.calls != 1 {
 		return errors.New("unexpected repeated fixture request")
 	}
@@ -118,6 +127,8 @@ func TestB87ResidentRecoveryChild(t *testing.T) {
 		case "closed", "live", "expired", "limit":
 			var p domain.TurnClosedPayload
 			edge = event.Type == domain.EventTurnClosed && json.Unmarshal(event.Payload, &p) == nil && p.Outcome == "continue"
+		case "terminal":
+			edge = event.Type == domain.EventRunCompleted
 		case "unknown-model":
 			edge = event.Type == domain.EventModelRequestStarted
 		case "unknown-operation":

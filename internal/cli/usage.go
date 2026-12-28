@@ -36,7 +36,7 @@ Usage:
   yifold runtime-host service wait <host-id> --workspace <path> --state-dir <path> --timeout <duration> [--json]
   yifold runtime-host service status <host-id> --workspace <path> --state-dir <path> [--expect-slot <n> | --readback-slot <n> [--config <original-path>]] [--json]
   yifold runtime-host service resident-status <host-id> --workspace <absolute-path> --state-dir <absolute-path> [--json]
-  yifold runtime-host service recover <host-id> --workspace <physical-abs-path> --state-dir <physical-abs-path> --config <original-path> [--json]
+  yifold runtime-host service recover <host-id> --workspace <physical-abs-path> --state-dir <physical-abs-path> --config <original-path> [--through-program] [--json]
   yifold runtime-host attend --workspace <path> --state-dir <path> [--config <path>]
   yifold runtime-host run <task-id> --revision <n> --workflow-id <id> --definition-revision <n> --workspace <path> --state-dir <path> [--config <path>] [--json]
   yifold inspect --host-observation [--operation-id <id> --started-event-hash <hash>] [scope flags] [--json] <run-id>

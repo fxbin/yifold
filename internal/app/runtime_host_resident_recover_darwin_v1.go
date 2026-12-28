@@ -109,7 +109,16 @@ func validateResidentWorkerRecoveryLink(stateDir, hash string, first domain.Even
 }
 
 // RecoverResidentWorker uses the original frozen Task/Run authority, not the observer as a dispatch grant.
-func (service Service) RecoverResidentWorker(ctx context.Context, scope TaskScope, hostID string, onEvent EventSink) (out ResidentWorkerRecoveryResult, err error) {
+func (service Service) RecoverResidentWorker(ctx context.Context, scope TaskScope, hostID string, onEvent EventSink) (ResidentWorkerRecoveryResult, error) {
+	return service.recoverResidentWorker(ctx, scope, hostID, onEvent, false)
+}
+
+// RecoverResidentWorkerToProgram settles a completed original worker and explicitly enters at most its frozen Program Ask.
+func (service Service) RecoverResidentWorkerToProgram(ctx context.Context, scope TaskScope, hostID string, onEvent EventSink) (ResidentWorkerRecoveryResult, error) {
+	return service.recoverResidentWorker(ctx, scope, hostID, onEvent, true)
+}
+
+func (service Service) recoverResidentWorker(ctx context.Context, scope TaskScope, hostID string, onEvent EventSink, throughProgram bool) (out ResidentWorkerRecoveryResult, err error) {
 	block := func(e error) (ResidentWorkerRecoveryResult, error) {
 		return ResidentWorkerRecoveryResult{}, errors.Join(ErrResidentWorkerRecoveryBlocked, e)
 	}
@@ -203,7 +212,23 @@ func (service Service) RecoverResidentWorker(ctx context.Context, scope TaskScop
 	if e = validateResidentWorkerRecoveryLink(scope.StateDir, execution.workspaceHash, events[0], snapshot, proof.attempt.MaxModelRequests); e != nil {
 		return block(e)
 	}
-	if e = residentWorkerRecoveryBoundary(events, run, configuration, proof.attempt.MaxModelRequests, time.Now().UTC()); e != nil {
+	if throughProgram {
+		if e = residentTerminalWorkerRecoveryBoundary(events, run, configuration, proof.attempt.MaxModelRequests, time.Now().UTC()); e != nil {
+			return block(e)
+		}
+		if e = validateReviewedTaskExecutionDefinition(current, definition); e != nil || !residentProgramAskConfig(scope.Config, &definition) || snapshot.LastRetry != nil || len(snapshot.RequiresReconcile) != 0 {
+			return block(e)
+		}
+		// Reject known workspace drift read-only before any mutable workflow open.
+		// The same original observation is rechecked under both mutation locks.
+		subject, e := workflowObservedRunVersion(run, events)
+		if e != nil {
+			return block(e)
+		}
+		if e = execution.requireWorkflowSubjectVersion(subject); e != nil {
+			return block(e)
+		}
+	} else if e = residentWorkerRecoveryBoundary(events, run, configuration, proof.attempt.MaxModelRequests, time.Now().UTC()); e != nil {
 		return block(e)
 	}
 	if e = enforceAdmissionGate(scope.StateDir, execution.workspaceHash, configuration); e != nil {
@@ -223,6 +248,9 @@ func (service Service) RecoverResidentWorker(ctx context.Context, scope TaskScop
 		return block(e)
 	}
 	execution = locked
+	if throughProgram {
+		return execution.recoverResidentTerminalToProgram(ctx, scope, hostID, s, current, snapshot, workflowHead, attempt, run, events, configuration, proof.attempt.MaxModelRequests, verifyOriginal)
+	}
 	entered := false
 	guard := func(checkCtx context.Context, fresh []domain.Event, projection domain.RunProjection) error {
 		if len(fresh) == 0 || projection.ID != run.ID || projection.LastSeq != head.Seq || fresh[len(fresh)-1].EventHash != head.EventHash {

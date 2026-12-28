@@ -23,6 +23,8 @@ type ResidentWorkerRecoveryResult struct {
 	WorkflowSequence uint64                  `json:"workflow_sequence"`
 	Status           string                  `json:"status"`
 	RunPhase         string                  `json:"run_phase,omitempty"`
+	ProgramRunID     domain.RunID            `json:"program_run_id,omitempty"`
+	ProgramPhase     string                  `json:"program_phase,omitempty"`
 }
 
 // residentWorkerRecoveryConfig confines this first automatic recovery slice to original Ask/Deny side-effect policy.

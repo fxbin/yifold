@@ -36,6 +36,16 @@ func TestResidentRecoveryCLIRequiresExactOriginalScopeAndConfig(t *testing.T) {
 	if code := command.runtimeHostService(t.Context(), append(append([]string{}, args...), "--config", filepath.Join(state, "unavailable.yaml"), "--json")); code != ExitUsage || calls != 0 || stdout.Len() != 0 {
 		t.Fatal(code, calls, stdout.String(), stderr.String())
 	}
+	// Explicit terminal-to-Program mode cannot skip the same scope/config guard.
+	stderr.Reset()
+	terminal := append(append([]string{}, args...), "--through-program")
+	if code := command.runtimeHostService(t.Context(), terminal); code != ExitUsage || calls != 0 || stdout.Len() != 0 {
+		t.Fatal(code, calls, stdout.String(), stderr.String())
+	}
+	stderr.Reset()
+	if code := command.runtimeHostService(t.Context(), append(append([]string{}, terminal...), "--config", filepath.Join(state, "unavailable.yaml"), "--json")); code != ExitUsage || calls != 0 || stdout.Len() != 0 {
+		t.Fatal(code, calls, stdout.String(), stderr.String())
+	}
 	if fs, e := os.ReadDir(state); e != nil || len(fs) != 0 {
 		t.Fatal(fs, e)
 	}
