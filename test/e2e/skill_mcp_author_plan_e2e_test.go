@@ -16,9 +16,10 @@ import (
 	"github.com/fxbin/yifold/internal/contract"
 )
 
-// Called only after the actual B93 original Task claim and read-only ordinary plan proof.
-// It exercises separate explicit plan preparation, never model, worker, Program or install.
-func proveMCPAuthorPlanPreparationE2E(t *testing.T, fixture taskCLI, createArgs, readArgs []string, created app.SkillAuthorCreateObservation, plan app.TaskPlan, runDraft func(...string) (int, []byte)) {
+// Called after the actual original Task claim and read-only ordinary plan proof.
+// Preparation alone never starts model/worker/Program; the subsequent explicit
+// author execution is checked separately and never installs the candidate.
+func proveMCPAuthorPlanPreparationE2E(t *testing.T, fixture taskCLI, createArgs, readArgs []string, created app.SkillAuthorCreateObservation, plan app.TaskPlan, runDraft func(...string) (int, []byte), author *mcpAuthorProviderB95) {
 	t.Helper()
 	reviewArgs := append([]string{}, createArgs...)
 	reviewArgs[1] = "review-mcp-author-plan"
@@ -147,4 +148,5 @@ func proveMCPAuthorPlanPreparationE2E(t *testing.T, fixture taskCLI, createArgs,
 		t.Fatal("plan preparation wrote candidate", e)
 	}
 	t.Logf("original MCP author plan %s explicit review and prepared exact cap4, cold config absent same original Task %s; no Run/model or candidate check execution", plan.Digest, created.TaskID)
+	proveMCPAuthorExecutionB95(t, fixture, created, plan, prepared, author)
 }

@@ -17,10 +17,10 @@ import (
 	"github.com/fxbin/yifold/internal/cli"
 )
 
-// Explicit user-selected historical MCP author definition, separate ordinary
-// Task creation. This exercise deliberately stops at an independent plan
-// preview, not a claim of author Program/model/Skill execution.
-func proveMCPAuthorTaskCreationE2E(t *testing.T, fixture taskCLI, draftArgs []string, reviewDigest string, definition app.TaskDefinition, runDraft func(...string) (int, []byte)) {
+// Explicit user-selected historical MCP author definition and independent Task.
+// First prove creation and plan preparation have no execution; only a subsequent
+// separately admitted actual author stage can produce acceptance evidence.
+func proveMCPAuthorTaskCreationE2E(t *testing.T, fixture taskCLI, draftArgs []string, reviewDigest string, definition app.TaskDefinition, runDraft func(...string) (int, []byte), author *mcpAuthorProviderB95) {
 	t.Helper()
 	if len(draftArgs) < 3 || draftArgs[0] != "skills" || draftArgs[1] != "review-mcp-author-draft" {
 		t.Fatal("invalid original fixture")
@@ -94,6 +94,6 @@ func proveMCPAuthorTaskCreationE2E(t *testing.T, fixture taskCLI, draftArgs []st
 	if _, e := os.Lstat(filepath.Join(fixture.workspace, "candidate-skill", "mcp-learning-fixture")); !os.IsNotExist(e) {
 		t.Fatal("author candidate already written", e)
 	}
-	proveMCPAuthorPlanPreparationE2E(t, fixture, create, read, result, plan, runDraft)
-	t.Logf("explicit original MCP historical author Task %s durably claimed and created, same original cold, duplicate and CLI-scope read rejected; separate ordinary plan review only, not executed", result.TaskID)
+	proveMCPAuthorPlanPreparationE2E(t, fixture, create, read, result, plan, runDraft, author)
+	t.Logf("explicit original MCP historical author Task %s durably claimed and created, same original cold, duplicate and CLI-scope read rejected; separate ordinary original plan explicitly prepared and accepted by independent two human gates (procedure only)", result.TaskID)
 }

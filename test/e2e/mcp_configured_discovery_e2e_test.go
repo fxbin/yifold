@@ -739,7 +739,10 @@ func TestConfiguredMCPDeferredDiscoveryActualCLI(t *testing.T) {
 				// does not claim the future Program ran, and does not grant external authority.
 				authorState := physical()
 				authorCfg := filepath.Join(home, "mcp-author-fixture.yaml")
-				authorConfig := baseSignalConfig(provider.URL) + "\npolicy:\n  write: ask\n  exec: ask\nskills:\n  enabled: true\nverification:\n  commands:\n    - id: mcp-procedure\n      argv: [./verify-mcp-procedure]\n      cwd: .\n"
+				authorModel := &mcpAuthorProviderB95{t: t}
+				authorProvider := httptest.NewServer(http.HandlerFunc(authorModel.serve))
+				defer authorProvider.Close()
+				authorConfig := baseSignalConfig(authorProvider.URL) + "\npolicy:\n  write: ask\n  exec: ask\nskills:\n  enabled: true\nverification:\n  commands:\n    - id: mcp-procedure\n      argv: [./verify-mcp-procedure]\n      cwd: .\n"
 				if e := os.WriteFile(authorCfg, []byte(authorConfig), 0600); e != nil {
 					t.Fatal(e)
 				}
@@ -926,7 +929,8 @@ func TestConfiguredMCPDeferredDiscoveryActualCLI(t *testing.T) {
 					t.Fatal("draft used model/external or changed original")
 				}
 				t.Logf("explicit historical MCP author definition confirmed %s; no Task/candidate/Program/model/external operation performed by review", draft.ReviewDigest)
-				proveMCPAuthorTaskCreationE2E(t, taskCLI{binary, workspace, authorState, authorCfg}, draftArgs, draft.ReviewDigest, draft.Definition, runDraft)
+				authorModel.bind(draft.Definition, app.SkillMCPLearningObservation{Server: o.Server, Alias: o.Alias, CatalogDigest: o.CatalogDigest, ToolDigest: o.ToolDigest})
+				proveMCPAuthorTaskCreationE2E(t, taskCLI{binary, workspace, authorState, authorCfg}, draftArgs, draft.ReviewDigest, draft.Definition, runDraft, authorModel)
 				if rpc.snapshot() != actual || model.count() != sourceModelAttempts || !reflect.DeepEqual(cold().Events, view.Events) {
 					t.Fatal("explicit local author task creation changed original source authority or invoked model/external")
 				}
