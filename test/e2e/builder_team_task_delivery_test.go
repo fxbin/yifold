@@ -47,11 +47,20 @@ func b91SHA(s string) string { return fmt.Sprintf("sha256:%x", sha256.Sum256([]b
 
 func TestB91AcceptedTeamDataToOrdinaryTaskDeliveryE2E(t *testing.T) {
 	b90DynamicParallelBuilderTeam(t, false, "accept", func(original b90TeamDecisionFixture) {
-		t.Run("independent-implementation", func(t *testing.T) { b91DeliverAcceptedTeamData(t, original) })
+		t.Run("independent-implementation", func(t *testing.T) { b91DeliverAcceptedTeamData(t, original, false) })
 	})
 }
 
-func b91DeliverAcceptedTeamData(t *testing.T, original b90TeamDecisionFixture) {
+// B93 exercises the actual B92 preallocated, confirmed ordinary Task as the
+// *only* independent target. Reuse the B91 physical Worker/Program/Review and
+// Git/human oracle instead of duplicating it or inventing an execution route.
+func TestB93CreatedAcceptedTeamTaskToDeliveryE2E(t *testing.T) {
+	b90DynamicParallelBuilderTeam(t, false, "accept", func(original b90TeamDecisionFixture) {
+		t.Run("exact-created-task-to-delivery", func(t *testing.T) { b91DeliverAcceptedTeamData(t, original, true) })
+	})
+}
+
+func b91DeliverAcceptedTeamData(t *testing.T, original b90TeamDecisionFixture, atomicCreate bool) {
 	t.Helper()
 	ctx := t.Context()
 	accepted := original.View
@@ -105,6 +114,15 @@ func b91DeliverAcceptedTeamData(t *testing.T, original b90TeamDecisionFixture) {
 		return p
 	}
 	workspace, state, home, tmp, cache := physical(), physical(), physical(), physical(), physical()
+	if atomicCreate {
+		// testing.TempDir's numbered children inherit umask; B92 explicitly
+		// requires a private 0700 state directory. Create that exact fixture,
+		// not a weaker production boundary or chmod of any external path.
+		state = filepath.Join(state, "private-state")
+		if e := os.Mkdir(state, 0700); e != nil {
+			t.Fatal(e)
+		}
+	}
 	if workspace == original.Workspace || state == original.State {
 		t.Fatal("target must be an independent physical scope")
 	}
@@ -327,24 +345,44 @@ func b91DeliverAcceptedTeamData(t *testing.T, original b90TeamDecisionFixture) {
 		t.Fatal(e)
 	}
 	svc := app.Service{NewProvider: factory}
-	probe, e := svc.CheckProvider(ctx, app.CheckProviderOptions{Config: cfg, Workspace: workspace, StateDir: state, ProbeTools: true})
-	if e != nil || probe.Result != app.ProviderProbePass || probe.ToolRoundtrip != app.ToolRoundtripOK || !probe.UsageStreamed {
-		t.Fatal("actual target provider admission probe", e)
+	admitTarget := func() {
+		t.Helper()
+		probe, e := svc.CheckProvider(ctx, app.CheckProviderOptions{Config: cfg, Workspace: workspace, StateDir: state, ProbeTools: true})
+		if e != nil || probe.Result != app.ProviderProbePass || probe.ToolRoundtrip != app.ToolRoundtripOK || !probe.UsageStreamed {
+			t.Fatal("actual target provider admission probe", e)
+		}
+		if _, e = svc.ConfirmProviderAdmission(ctx, app.ConfirmProviderAdmissionOptions{Workspace: workspace, StateDir: state, Config: cfg, ConfigFingerprint: probe.ConfigFingerprint, RequestProfileFingerprint: probe.RequestProfileFingerprint, EvidenceFingerprint: probe.EvidenceFingerprint, Reason: "explicit synthetic target admission only"}); e != nil {
+			t.Fatal(e)
+		}
 	}
-	if _, e = svc.ConfirmProviderAdmission(ctx, app.ConfirmProviderAdmissionOptions{Workspace: workspace, StateDir: state, Config: cfg, ConfigFingerprint: probe.ConfigFingerprint, RequestProfileFingerprint: probe.RequestProfileFingerprint, EvidenceFingerprint: probe.EvidenceFingerprint, Reason: "explicit synthetic target admission only"}); e != nil {
-		t.Fatal(e)
+	if !atomicCreate {
+		admitTarget()
 	}
 	binary, e := os.Executable()
 	if e != nil {
 		t.Fatal(e)
 	}
-	run := func(want int, args ...string) []byte {
+	runScoped := func(want int, withConfig bool, args ...string) []byte {
 		t.Helper()
 		call, cancel := context.WithTimeout(ctx, 90*time.Second)
 		defer cancel()
-		params := append(append([]string{}, args...), "--workspace", workspace, "--state-dir", state, "--config", cfgPath, "--json")
-		cmd := exec.CommandContext(call, binary, append([]string{"-test.run=^TestB87DynamicBuilderCLIChild$", "--"}, params...)...)
-		cmd.Env = []string{"PATH=/opt/homebrew/bin:/usr/bin:/bin", "HOME=" + home, "YIFOLD_HOME=" + filepath.Join(home, ".yifold"), "XDG_CONFIG_HOME=" + filepath.Join(home, "config"), "XDG_CACHE_HOME=" + filepath.Join(home, "cache"), "XDG_DATA_HOME=" + filepath.Join(home, "data"), "XDG_STATE_HOME=" + filepath.Join(home, "state"), "TMPDIR=" + tmp, "YIFOLD_B87_CHILD=1", "YIFOLD_B87_ENDPOINT=" + server.URL, "YIFOLD_B87_CA=" + cert}
+		params := append(append([]string{}, args...), "--workspace", workspace, "--state-dir", state)
+		if withConfig {
+			params = append(params, "--config", cfgPath)
+		}
+		params = append(params, "--json")
+		child := "-test.run=^TestB87DynamicBuilderCLIChild$"
+		childEnv := []string{"YIFOLD_B87_CHILD=1", "YIFOLD_B87_ENDPOINT=" + server.URL, "YIFOLD_B87_CA=" + cert}
+		if atomicCreate && len(args) >= 2 && args[0] == "task" {
+			switch args[1] {
+			case "preview-accepted-join", "create-accepted-join", "read-accepted-join":
+				// Existing B92 real CLI child traps ANY provider construction.
+				child = "-test.run=^TestB92AcceptedJoinTaskCLIChild$"
+				childEnv = []string{"YIFOLD_B92_CHILD=1"}
+			}
+		}
+		cmd := exec.CommandContext(call, binary, append([]string{child, "--"}, params...)...)
+		cmd.Env = append([]string{"PATH=/opt/homebrew/bin:/usr/bin:/bin", "HOME=" + home, "YIFOLD_HOME=" + filepath.Join(home, ".yifold"), "XDG_CONFIG_HOME=" + filepath.Join(home, "config"), "XDG_CACHE_HOME=" + filepath.Join(home, "cache"), "XDG_DATA_HOME=" + filepath.Join(home, "data"), "XDG_STATE_HOME=" + filepath.Join(home, "state"), "TMPDIR=" + tmp}, childEnv...)
 		var stderr bytes.Buffer
 		cmd.Stderr = &stderr
 		raw, e := cmd.Output()
@@ -361,6 +399,7 @@ func b91DeliverAcceptedTeamData(t *testing.T, original b90TeamDecisionFixture) {
 		}
 		return raw
 	}
+	run := func(want int, args ...string) []byte { t.Helper(); return runScoped(want, true, args...) }
 	read := func(raw []byte, v any) {
 		t.Helper()
 		if e := json.Unmarshal(raw, v); e != nil {
@@ -374,39 +413,109 @@ func b91DeliverAcceptedTeamData(t *testing.T, original b90TeamDecisionFixture) {
 			t.Fatal("target calls mismatch", got, want)
 		}
 	}
-	count("probe:1", "probe:2")
+	if atomicCreate {
+		count()
+	} else {
+		count("probe:1", "probe:2")
+	}
 	beforeRuns, e := svc.ListRuns(ctx, workspace, state, cfg)
 	if e != nil || len(beforeRuns) != 0 {
 		t.Fatal("target had Run before independent authorization", e)
 	}
-	var created app.Task
-	read(run(0, "task", "create", b91Goal, "--accept", b91Criterion, "--criterion-id", "inventory", "--check", "inventory-test"), &created)
-	id := string(created.ID)
-	if created.Revision != 1 || created.WorkflowBinding != nil || created.WorkspaceHash == accepted.WorkspaceHash {
-		t.Fatal("wrong independent Task")
-	}
-	run(cli.ExitFailed, "task", "progress", id, "--revision", "2", "--summary", handoff.TaskProgressSummary)
-	var progress app.Task
-	read(run(0, "task", "progress", id, "--revision", "1", "--summary", handoff.TaskProgressSummary), &progress)
-	if progress.Revision != 2 || progress.Progress.Summary != handoff.TaskProgressSummary || progress.Definition.Goal != b91Goal {
-		t.Fatal("selected original historical data was not preserved")
-	}
-	var oldPlan app.TaskPlan
-	read(run(0, "task", "plan", id, "--expected-revision", "0", "--max-model-requests", "5"), &oldPlan)
-	var changed app.Task
-	read(run(0, "task", "progress", id, "--revision", "2", "--summary", handoff.TaskProgressSummary+" user changed selection"), &changed)
-	if changed.Revision != 3 {
-		t.Fatal("manual progress change not versioned")
-	}
-	run(cli.ExitFailed, "task", "save-plan", id, "--task-revision", "2", "--expected-revision", "0", "--plan-digest", oldPlan.Digest, "--max-model-requests", "5")
 	var restored app.Task
-	read(run(0, "task", "progress", id, "--revision", "3", "--summary", handoff.TaskProgressSummary), &restored)
-	if restored.Revision != 4 || restored.Progress.Summary != handoff.TaskProgressSummary {
-		t.Fatal("exact user selection not restored")
+	var oldPlan app.TaskPlan
+	var id string
+	var createArgs, coldArgs []string
+	var review app.AcceptedJoinTaskDraftV1
+	assertOneTarget := func() {
+		t.Helper()
+		var catalog app.TaskCatalogPage
+		read(run(0, "task", "list"), &catalog)
+		if len(catalog.Tasks) != 1 || string(catalog.Tasks[0].ID) != id {
+			t.Fatal("not the one preallocated ordinary target Task", catalog.Tasks)
+		}
+	}
+	if atomicCreate {
+		// The actual new Task goes directly from this initial accepted-Join review
+		// to independently reviewed ordinary planning. No `task create`, no
+		// manual `progress`, no second target or grant from the source decision.
+		sourceScope := []string{"--source-workspace", original.Workspace, "--source-state-dir", original.State}
+		pArgs := append([]string{"task", "preview-accepted-join", b91Goal, "--source-launch", original.Launch, "--decision-head", accepted.EventHash, "--accept", b91Criterion, "--criterion-id", "inventory", "--check", "inventory-test"}, sourceScope...)
+		previewRaw := run(0, pArgs...)
+		read(previewRaw, &review)
+		if !review.ReviewOnly || review.Authorization != "none" || review.TaskID == "" || review.Source != handoff.Source || review.SourceSummaryDigest != handoff.SummaryDigest || review.TargetWorkspace != workspace || review.TargetStateDir != state || review.TargetWorkspaceHash == accepted.WorkspaceHash || review.TargetConfigFingerprint != cfg.Fingerprint() || review.Definition.Goal != b91Goal || len(review.Definition.Criteria) != 1 || !review.Definition.Criteria[0].Required || !reflect.DeepEqual(review.Definition.Criteria[0].Checks, []string{"inventory-test"}) || review.InitialProgress.Summary != handoff.TaskProgressSummary || !reflect.DeepEqual(review.InitialProgress.Remaining, []string{b91Criterion}) {
+			t.Fatal("original accepted Task preview mismatch")
+		}
+		id = string(review.TaskID)
+		path := filepath.Join(tmp, "accepted-task-review.json")
+		if e = os.WriteFile(path, previewRaw, 0600); e != nil {
+			t.Fatal(e)
+		}
+		createArgs = append([]string{"task", "create-accepted-join", path, "--confirm-digest", review.ReviewDigest}, sourceScope...)
+		coldArgs = append([]string{"task", "read-accepted-join", path, "--confirm-digest", review.ReviewDigest}, sourceScope...)
+		var observed app.AcceptedJoinTaskCreateViewV1
+		read(runScoped(0, false, coldArgs...), &observed)
+		if observed.Status != "unconfirmed" || observed.TaskID != review.TaskID || observed.Revision != 0 || observed.Authorization != "none" {
+			t.Fatal("unseen original Task claimed created", observed)
+		}
+		wrong := append([]string{}, createArgs...)
+		wrong[4] = "sha256:" + strings.Repeat("a", 64)
+		runScoped(cli.ExitUsage, true, wrong...)
+		if entries, e := os.ReadDir(state); e != nil || len(entries) != 0 {
+			t.Fatal("draft/cold/invalid confirm wrote target state", e, entries)
+		}
+		count()
+		read(runScoped(0, true, createArgs...), &observed)
+		if observed.Status != "created" || observed.TaskID != review.TaskID || observed.Revision != 1 || observed.Authorization != "none" {
+			t.Fatal("one exact original Task not confirmed", observed)
+		}
+		read(runScoped(0, false, coldArgs...), &observed)
+		if observed.Status != "recorded_initial" || observed.TaskID != review.TaskID || observed.Revision != 1 || observed.Authorization != "none" {
+			t.Fatal("cold did not verify exact original initial Task", observed)
+		}
+		runScoped(cli.ExitFailed, true, createArgs...)
+		var initial app.TaskView
+		read(run(0, "task", "get", id), &initial)
+		if initial.ID != review.TaskID || initial.Revision != 1 || initial.State != task.Active || initial.WorkflowBinding != nil || initial.Workflow != nil || initial.Completion != nil || len(initial.Assignments) != 0 || !reflect.DeepEqual(initial.Definition, review.Definition) || !reflect.DeepEqual(initial.Progress, review.InitialProgress) {
+			t.Fatal("initial target mutated or mixed identity")
+		}
+		restored = initial.Task
+		assertOneTarget()
+		if runs, e := svc.ListRuns(ctx, workspace, state, cfg); e != nil || len(runs) != 0 {
+			t.Fatal("accepted Join registration dispatched", e, runs)
+		}
+		count() // zero target HTTP before separate explicit provider admission.
+		admitTarget()
+		count("probe:1", "probe:2")
+		t.Log("one B92 reviewed preallocated Task ID/initial rev1 cold; no target dispatch, separate admission follows")
+	} else {
+		var created app.Task
+		read(run(0, "task", "create", b91Goal, "--accept", b91Criterion, "--criterion-id", "inventory", "--check", "inventory-test"), &created)
+		id = string(created.ID)
+		if created.Revision != 1 || created.WorkflowBinding != nil || created.WorkspaceHash == accepted.WorkspaceHash {
+			t.Fatal("wrong independent Task")
+		}
+		run(cli.ExitFailed, "task", "progress", id, "--revision", "2", "--summary", handoff.TaskProgressSummary)
+		var progress app.Task
+		read(run(0, "task", "progress", id, "--revision", "1", "--summary", handoff.TaskProgressSummary), &progress)
+		if progress.Revision != 2 || progress.Progress.Summary != handoff.TaskProgressSummary || progress.Definition.Goal != b91Goal {
+			t.Fatal("selected original historical data was not preserved")
+		}
+		read(run(0, "task", "plan", id, "--expected-revision", "0", "--max-model-requests", "5"), &oldPlan)
+		var changed app.Task
+		read(run(0, "task", "progress", id, "--revision", "2", "--summary", handoff.TaskProgressSummary+" user changed selection"), &changed)
+		if changed.Revision != 3 {
+			t.Fatal("manual progress change not versioned")
+		}
+		run(cli.ExitFailed, "task", "save-plan", id, "--task-revision", "2", "--expected-revision", "0", "--plan-digest", oldPlan.Digest, "--max-model-requests", "5")
+		read(run(0, "task", "progress", id, "--revision", "3", "--summary", handoff.TaskProgressSummary), &restored)
+		if restored.Revision != 4 || restored.Progress.Summary != handoff.TaskProgressSummary {
+			t.Fatal("exact user selection not restored")
+		}
 	}
 	var plan app.TaskPlan
 	read(run(0, "task", "plan", id, "--expected-revision", "0", "--max-model-requests", "5"), &plan)
-	if plan.TaskRevision != restored.Revision || plan.Digest == oldPlan.Digest || len(plan.Definition.Nodes) != 4 || plan.Definition.MaxModelRequests != 5 || !strings.Contains(plan.Definition.Nodes[0].Prompt, handoff.TaskProgressSummary) || !strings.Contains(plan.Definition.Nodes[0].Prompt, b91Goal) {
+	if plan.TaskRevision != restored.Revision || !atomicCreate && plan.Digest == oldPlan.Digest || len(plan.Definition.Nodes) != 4 || plan.Definition.MaxModelRequests != 5 || !strings.Contains(plan.Definition.Nodes[0].Prompt, handoff.TaskProgressSummary) || !strings.Contains(plan.Definition.Nodes[0].Prompt, b91Goal) {
 		t.Fatal("ordinary reviewed plan not exact")
 	}
 	save := []string{"task", "save-plan", id, "--task-revision", num(restored.Revision), "--expected-revision", "0", "--plan-digest", plan.Digest, "--max-model-requests", "5"}
@@ -425,7 +534,7 @@ func b91DeliverAcceptedTeamData(t *testing.T, original b90TeamDecisionFixture) {
 	run(0, append([]string{"task", "prepare-reviewed-plan"}, anchor...)...)
 	get := func() app.TaskView { t.Helper(); var v app.TaskView; read(run(0, "task", "get", id), &v); return v }
 	prepared := get()
-	if prepared.WorkflowBinding == nil || prepared.WorkflowBinding.Attached || prepared.Workflow != nil || prepared.Completion != nil || prepared.Progress.Summary != handoff.TaskProgressSummary {
+	if prepared.ID != restored.ID || prepared.WorkflowBinding == nil || prepared.WorkflowBinding.Attached || prepared.Workflow != nil || prepared.Completion != nil || prepared.Progress.Summary != handoff.TaskProgressSummary {
 		t.Fatal("preparation dispatched or changed selected data")
 	}
 	count("probe:1", "probe:2")
@@ -537,7 +646,7 @@ func b91DeliverAcceptedTeamData(t *testing.T, original b90TeamDecisionFixture) {
 	run(cli.ExitFailed, "task", "complete", id, "--revision", num(approved.Revision), "--run", string(runs[1]))
 	run(0, "task", "complete", id, "--revision", num(approved.Revision), "--run", string(runs[2]))
 	final := get()
-	if final.State != task.Completed || final.Completion == nil || final.Completion.RunID != runs[2] || final.Completion.WorkflowID != w.WorkflowID || final.Progress.Summary != handoff.TaskProgressSummary || git("status", "--short") != "" {
+	if final.State != task.Completed || final.Completion == nil || final.Completion.RunID != runs[2] || final.Completion.WorkflowID != w.WorkflowID || !atomicCreate && final.Progress.Summary != handoff.TaskProgressSummary || git("status", "--short") != "" {
 		t.Fatal("explicit ordinary target completion not exact")
 	}
 	again, e := svc.ListRuns(ctx, workspace, state, cfg)
@@ -545,6 +654,21 @@ func b91DeliverAcceptedTeamData(t *testing.T, original b90TeamDecisionFixture) {
 		t.Fatal("unexpected target Run count", e, len(again))
 	}
 	count("probe:1", "probe:2", "worker:1", "worker:2", "worker:3", "review:1", "review:2")
+	if atomicCreate {
+		assertOneTarget()
+		var actual app.AcceptedJoinTaskCreateViewV1
+		read(runScoped(0, false, coldArgs...), &actual)
+		if actual.Status != "present_current_only" || actual.TaskID != review.TaskID || actual.Revision != final.Revision || actual.State != string(task.Completed) || actual.Authorization != "none" || final.ID != review.TaskID {
+			t.Fatal("post-delivery cold must identify only current original Task, not attribute historical initial progress", actual)
+		}
+		runScoped(cli.ExitFailed, true, createArgs...)
+		assertOneTarget()
+		if afterReplay := get(); final.ID != afterReplay.ID || !reflect.DeepEqual(final, afterReplay) {
+			t.Fatal("original proof replay changed completed Task")
+		}
+		count("probe:1", "probe:2", "worker:1", "worker:2", "worker:3", "review:1", "review:2")
+		t.Logf("B93 exact accepted Join-created Task %s rev1 through all reviewed steps to current-only completed rev%d; no replacement Task", id, final.Revision)
+	}
 	assertSourceNoTask()
 	if !bytes.Equal(raw, original.Invoke(true, false, args...)) || !reflect.DeepEqual(accepted, original.Status()) {
 		t.Fatal("target changed original accepted data")
