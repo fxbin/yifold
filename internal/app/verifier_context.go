@@ -10,6 +10,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path/filepath"
+	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	verifyview "github.com/fxbin/yifold/internal/app/internal/verification"
 	"github.com/fxbin/yifold/internal/contract"
@@ -27,15 +31,16 @@ var ErrVerifierTarget = errors.New("verification target is invalid")
 
 // verifierContext 只包含宿主可追溯的目标与验收输入。
 type verifierContext struct {
-	TargetRunID          domain.RunID                   `json:"target_run_id"`
-	TerminalSequence     uint64                         `json:"terminal_sequence"`
-	TargetVersion        string                         `json:"target_version"`
-	WorkspaceObservation string                         `json:"workspace_observation"`
-	AcceptanceDigest     string                         `json:"acceptance_digest"`
-	Criteria             []contract.AcceptanceCriterion `json:"criteria"`
-	ProgramCriteria      []contract.CriterionEvidence   `json:"program_criteria,omitempty"`
-	Artifacts            []verifierArtifact             `json:"artifacts"`
-	ArtifactsLimited     bool                           `json:"artifacts_limited"`
+	TargetRunID            domain.RunID                   `json:"target_run_id"`
+	TerminalSequence       uint64                         `json:"terminal_sequence"`
+	TargetVersion          string                         `json:"target_version"`
+	WorkspaceObservation   string                         `json:"workspace_observation"`
+	AcceptanceDigest       string                         `json:"acceptance_digest"`
+	Criteria               []contract.AcceptanceCriterion `json:"criteria"`
+	ProgramCriteria        []contract.CriterionEvidence   `json:"program_criteria,omitempty"`
+	Artifacts              []verifierArtifact             `json:"artifacts"`
+	ArtifactsLimited       bool                           `json:"artifacts_limited"`
+	HumanReconciledPatches []verifierReconciledPatch      `json:"human_reconciled_patches,omitempty"`
 }
 
 // verifierArtifact 将制品引用锚定到目标 Journal 的具体事件。
@@ -45,6 +50,123 @@ type verifierArtifact struct {
 	EventType     domain.EventType `json:"event_type"`
 	Path          string           `json:"path,omitempty"`
 	Ref           contract.Ref     `json:"ref"`
+}
+
+// verifierReconciledPatch 是人工观察原工作区补丁已生效的历史锚点，不是工具成功回执。
+// 独立审查仍须实际完整读取路径；不传递人工备注、外部证据正文或工具参数。
+type verifierReconciledPatch struct {
+	RunID               domain.RunID       `json:"run_id"`
+	OperationID         domain.OperationID `json:"operation_id"`
+	StartedSequence     uint64             `json:"started_sequence"`
+	StartedEventHash    string             `json:"started_event_hash"`
+	ReconciledSequence  uint64             `json:"reconciled_sequence"`
+	ReconciledEventHash string             `json:"reconciled_event_hash"`
+	Path                string             `json:"path"`
+	PlannedAfterSHA256  string             `json:"planned_after_sha256"`
+	Observation         string             `json:"observation"`
+}
+
+// verifierHumanReconciledPatches 仅投影已由调用者回放核验的原历史中的同 Run、
+// Op、Turn 工作区补丁人工对账事实。不构造 ResultRef，不补写任何事件。
+func verifierHumanReconciledPatches(events []domain.Event) ([]verifierReconciledPatch, error) {
+	type key struct {
+		run domain.RunID
+		op  domain.OperationID
+	}
+	type pair struct {
+		start, reconcile               domain.Event
+		startSeen, conflictingTerminal bool
+	}
+	pairs := make(map[key]*pair)
+	var ordered []key
+	bad := fmt.Errorf("%w: reconciled patch history is not confirmed", ErrVerifierTarget)
+	for _, ev := range events {
+		if ev.Type != domain.EventOperationReconciled {
+			continue
+		}
+		if ev.OperationID == nil || ev.RunID == "" {
+			return nil, bad
+		}
+		k := key{ev.RunID, *ev.OperationID}
+		if pairs[k] != nil {
+			return nil, bad
+		}
+		pairs[k] = &pair{reconcile: ev}
+		ordered = append(ordered, k)
+	}
+	if len(ordered) == 0 {
+		return nil, nil
+	}
+	for _, ev := range events {
+		if ev.OperationID == nil {
+			continue
+		}
+		if p := pairs[key{ev.RunID, *ev.OperationID}]; p != nil {
+			switch ev.Type {
+			case domain.EventOperationStarted:
+				if p.startSeen {
+					return nil, bad
+				}
+				p.startSeen, p.start = true, ev
+			case domain.EventOperationSucceeded, domain.EventOperationFailed, domain.EventOperationCancelled:
+				p.conflictingTerminal = true
+			}
+		}
+	}
+	var rows []verifierReconciledPatch
+	for _, k := range ordered {
+		p := pairs[k]
+		start, rec := p.start, p.reconcile
+		if p.conflictingTerminal || start.Seq == 0 || start.Seq >= rec.Seq || !contract.ValidEvidenceDigest(start.WorkspaceHash) ||
+			start.WorkspaceHash != rec.WorkspaceHash || start.TurnID == nil || rec.TurnID == nil || *start.TurnID != *rec.TurnID ||
+			!contract.ValidEvidenceDigest("sha256:"+start.EventHash) || !contract.ValidEvidenceDigest("sha256:"+rec.EventHash) || start.EventHash == rec.EventHash {
+			return nil, bad
+		}
+		var planned struct {
+			ToolName        string `json:"tool_name"`
+			SideEffectClass string `json:"side_effect_class"`
+			PlannedPath     string `json:"planned_path"`
+			PlannedBefore   string `json:"planned_before"`
+			PlannedAfter    string `json:"planned_after"`
+		}
+		if json.Unmarshal(start.Payload, &planned) != nil {
+			return nil, bad
+		}
+		if planned.ToolName != "apply_patch" {
+			continue
+		} // 不解释外部进程或其他操作的结果
+		if planned.SideEffectClass != "workspace" {
+			return nil, bad
+		}
+		var result struct{ Verdict, Actor string }
+		if json.Unmarshal(rec.Payload, &result) != nil || result.Actor != "human" {
+			return nil, bad
+		}
+		switch result.Verdict {
+		case "not_applied", "applied_failure", "abort_run":
+			continue
+		case "applied_success":
+		default:
+			return nil, bad
+		}
+		// 删除后的 absent 不是可读文件摘要；保留原审查拒绝语义。
+		if planned.PlannedAfter == "absent" {
+			continue
+		}
+		path := planned.PlannedPath
+		if len(path) == 0 || len(path) > 1024 || !utf8.ValidString(path) || !filepath.IsLocal(path) || path == "." ||
+			filepath.ToSlash(filepath.Clean(path)) != path || strings.Contains(path, "\\") ||
+			strings.ContainsFunc(path, func(r rune) bool { return unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r) }) ||
+			string(contract.Redact([]byte(path))) != path || !contract.ValidEvidenceDigest(planned.PlannedAfter) ||
+			(planned.PlannedBefore != "absent" && !contract.ValidEvidenceDigest(planned.PlannedBefore)) ||
+			!contract.ValidAcceptanceIdentifier(string(k.run)) || !contract.ValidAcceptanceIdentifier(string(k.op)) ||
+			string(contract.Redact([]byte(k.run))) != string(k.run) || string(contract.Redact([]byte(k.op))) != string(k.op) ||
+			len(rows) >= verifierContextMaxArtifacts {
+			return nil, bad
+		}
+		rows = append(rows, verifierReconciledPatch{k.run, k.op, start.Seq, start.EventHash, rec.Seq, rec.EventHash, path, planned.PlannedAfter, "human_applied_success_not_tool_receipt"})
+	}
+	return rows, nil
 }
 
 // loadVerifierContext 复核目标归属和终态，收集已归档制品及冻结标准正文。

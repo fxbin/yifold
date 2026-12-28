@@ -212,11 +212,16 @@ func (execution workflowExecution) workflowReviewPrompt(ctx context.Context, sna
 	if err != nil {
 		return "", "", err
 	}
+	reconciledPatches, err := verifierHumanReconciledPatches(history)
+	if err != nil {
+		return "", "", err
+	}
 	terminal := workerEvents[len(workerEvents)-1]
 	prompt, err := verifierTaskPrompt(verifierContext{
 		TargetRunID: worker.ID, TerminalSequence: terminal.Seq, TargetVersion: terminal.EventHash,
 		WorkspaceObservation: version, AcceptanceDigest: request.Acceptance.Digest,
 		Criteria: request.Acceptance.Criteria, ProgramCriteria: criteria, Artifacts: artifacts, ArtifactsLimited: limited,
+		HumanReconciledPatches: reconciledPatches,
 	})
 	return prompt, version, err
 }
