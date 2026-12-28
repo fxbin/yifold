@@ -11,12 +11,14 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/fxbin/yifold/internal/app"
 	"github.com/fxbin/yifold/internal/capabilities/task"
 	"github.com/fxbin/yifold/internal/cli"
+	"github.com/fxbin/yifold/internal/contract"
 	"github.com/fxbin/yifold/internal/domain"
 )
 
@@ -296,7 +298,11 @@ func TestGoalRepairedTailV1ActualABThenCD(t *testing.T) {
 	if out := f.run(t, cli.ExitFailed, v.withGrant("watch-goal-repaired-tail", grant.GrantDigest)...); len(out) != 0 {
 		t.Fatal("claimed new grant replay")
 	}
-	g.acceptWithTargets(t, q.tasks[3].ID, raw, v.handoffFile, "integration", 3, threeFixedTargets)
+	// B99: reservation and partial delivery are never parent acceptance.
+	rejectRepairedTailAggregateB99(t, v, grant, raw, 10)
+	g.acceptWithTargets(t, q.tasks[3].ID, raw, v.handoffFile, "integration", 3, threeFixedTargets, func() {
+		rejectRepairedTailAggregateB99(t, v, grant, raw, 12)
+	})
 	q.assertCounts(t, 3, 2, 3, 2, 3, 2, 3, 2)
 	v.read(t, grant, 2)
 	now := q.readPin(t, files[0])
@@ -318,6 +324,7 @@ func TestGoalRepairedTailV1ActualABThenCD(t *testing.T) {
 		t.Fatal("actual repaired tail coverage missing", e)
 	}
 	t.Log("New distinct exact grant/watch automatically first-starts C/D only under independent prior accepted Task; actual20 physical,16 fixed Go,20 tool,4 dual human gates,12 terminal Journals, original B claim and expired grant untouched, new C/D shared claims, parent remains active.")
+	acceptRepairedTailAggregateB99(t, v, grant, raw, files[0], pin)
 }
 
 func TestGoalRepairedTailV1ActualUnknownStopsD(t *testing.T) {
@@ -389,4 +396,206 @@ func TestGoalRepairedTailV1ActualFutureDriftStopsBeforeC(t *testing.T) {
 		t.Fatal("future drift caused new binding or Run")
 	}
 	t.Log("After the separate exact new grant, D saved definition alone changed, same original Task revision. Actual new watch refused before C, zero C/D physical requests, no shared tail claim, no new binding or Run; both grants and original B receipt preserved.")
+}
+
+// Parent acceptance never follows a reservation or Workflow gate alone. The
+// established B98 fixture's exact original proof remains unchanged.
+func rejectRepairedTailAggregateB99(t *testing.T, v *repairedTailFixtureB98, grant app.GoalRepairedTailGrantV1, raw []byte, n int) {
+	t.Helper()
+	q, g, f := v.q, v.q.g, v.q.g.f
+	parent := f.get(t, g.goal.ID)
+	d := f.get(t, q.tasks[3].ID)
+	before := g.journals(t, n)
+	counts := f.counts()
+	receipt := v.read(t, grant, 2)
+	if parent.State != task.Active || parent.GoalAggregateAcceptance != nil || d.State != task.Active || d.Completion != nil {
+		t.Fatal("expected last original independent Task still unaccepted")
+	}
+	args := []string{"task", "review-goal-aggregate-acceptance", v.handoffFile, "--lineage", q.originalFile, "--integration-task", string(d.ID)}
+	if out := f.run(t, cli.ExitFailed, args...); len(out) != 0 {
+		t.Fatal("partial current D certified parent")
+	}
+	svc := app.Service{}
+	if _, e := svc.ReviewGoalAggregateAcceptanceV1(t.Context(), g.scope, raw, [][]byte{g.old}, d.ID); e == nil {
+		t.Fatal("direct partial current D certified parent")
+	}
+	if !reflect.DeepEqual(parent, f.get(t, parent.ID)) || !reflect.DeepEqual(d, f.get(t, d.ID)) || !reflect.DeepEqual(before, g.journals(t, n)) || counts != f.counts() || !reflect.DeepEqual(receipt, v.read(t, grant, 2)) {
+		t.Fatal("partial parent refusal changed original evidence")
+	}
+}
+
+// Compose the existing B93 aggregate path on the actual B98 two-authority
+// history, rather than creating any new parent Run or approval mechanism.
+func acceptRepairedTailAggregateB99(t *testing.T, v *repairedTailFixtureB98, grant app.GoalRepairedTailGrantV1, raw []byte, newGrantPath string, newGrantPin threePhysicalClaim) {
+	t.Helper()
+	q, g, f := v.q, v.q.g, v.q.g.f
+	svc := app.Service{}
+	parent := f.get(t, g.goal.ID)
+	before := g.journals(t, 12)
+	counts := f.counts()
+	head := f.git(t, "rev-parse", "HEAD")
+	index := f.git(t, "ls-files", "--stage")
+	reservation := v.read(t, grant, 2)
+	children := make([]app.TaskView, len(q.tasks))
+	for i, row := range q.tasks {
+		children[i] = f.get(t, row.ID)
+	}
+	d := children[3]
+	checkUnchanged := func(parentExpected app.TaskView) {
+		t.Helper()
+		if !reflect.DeepEqual(parentExpected, f.get(t, parent.ID)) || !reflect.DeepEqual(before, g.journals(t, 12)) || counts != f.counts() || head != f.git(t, "rev-parse", "HEAD") || index != f.git(t, "ls-files", "--stage") || f.git(t, "diff", "HEAD", "--") != "" || f.git(t, "diff", "--cached", "--name-only") != "" || !reflect.DeepEqual(reservation, v.read(t, grant, 2)) {
+			t.Fatal("aggregate changed original parent/child/authorization or Git evidence")
+		}
+		now := q.readPin(t, newGrantPath)
+		if !os.SameFile(now.info, newGrantPin.info) || !bytes.Equal(now.raw, newGrantPin.raw) {
+			t.Fatal("replacement grant changed on parent aggregation")
+		}
+		for _, c := range children {
+			if !reflect.DeepEqual(c, f.get(t, c.ID)) {
+				t.Fatal("original child changed", c.ID)
+			}
+		}
+	}
+	if parent.State != task.Active || parent.Revision != 1 || parent.GoalAggregateAcceptance != nil || parent.WorkflowBinding != nil || parent.Completion != nil {
+		t.Fatal("parent already accepted")
+	}
+	if out := f.run(t, cli.ExitFailed, "task", "complete", string(parent.ID), "--revision", "1", "--run", string(d.Completion.RunID)); len(out) != 0 {
+		t.Fatal("child Review impersonated parent Run")
+	}
+	args := []string{"task", "review-goal-aggregate-acceptance", v.handoffFile, "--lineage", q.originalFile, "--integration-task", string(d.ID)}
+	direct, e := svc.ReviewGoalAggregateAcceptanceV1(t.Context(), g.scope, raw, [][]byte{g.old}, d.ID)
+	if e != nil {
+		t.Fatal("actual repaired mixed lineage direct aggregate", e)
+	}
+	reviewRaw := f.run(t, cli.ExitOK, args...)
+	review := twoRoundJSON[app.GoalAggregateAcceptanceReviewV1](t, reviewRaw)
+	if !reflect.DeepEqual(review, direct) || !review.ReviewOnly || review.ParentTaskID != parent.ID || review.ParentTaskRevision != parent.Revision || review.ParentAcceptanceDigest != parent.Definition.AcceptanceDigest || review.IntegrationTaskID != d.ID || review.IntegrationTaskRevision != d.Revision || review.FinalHandoff.Checkpoint.AcceptedPrefix != 4 || review.FinalHandoff.Checkpoint.SequenceDigest != grant.SequenceDigest || len(review.PriorLineages) != 1 || review.PriorLineages[0].Checkpoint.SequenceDigest != q.review.Original.Checkpoint.SequenceDigest || len(review.Children) != 4 || !contract.ValidEvidenceDigest(review.Digest) || !contract.ValidEvidenceDigest(review.CurrentWorkspaceObservation) {
+		t.Fatal("actual aggregate separate original and repaired lineage", review)
+	}
+	for i, c := range review.Children {
+		old := children[i]
+		seq := grant.SequenceDigest
+		if i < 2 {
+			seq = q.review.Original.Checkpoint.SequenceDigest
+		}
+		if c.Position != i+1 || c.Pin.TaskID != old.ID || c.Pin.TaskRevision != old.Revision || c.Pin.CriterionID != q.criteria[i] || c.WorkflowID != old.WorkflowBinding.WorkflowID || c.SequenceDigest != seq || c.SequenceDigest != old.WorkflowBinding.GoalSequenceDigest || !c.AcceptedAt.Equal(old.UpdatedAt) || c.AcceptedCriterion.EvidenceSHA256 != old.Completion.EvidenceRef.SHA256 || c.AcceptedCriterion.ReviewEventHash != old.Completion.EventHash || c.AcceptedCriterion.ReviewRunID != string(old.Completion.RunID) || c.Worker.RunID != old.Workflow.Verification.WorkerRunID || c.Program.RunID != old.Workflow.Verification.ProgramRunID || c.Review.RunID != old.Workflow.Verification.ReviewRunID {
+			t.Fatal("original exact independent child evidence mismatch", c)
+		}
+		for _, a := range []app.GoalAggregateRunAnchorV1{c.Worker, c.Program, c.Review} {
+			events := before[a.RunID]
+			if len(events) == 0 || events[0].EventHash != a.CreationEventHash || events[0].EventID != a.CreationEventID || events[len(events)-1].Seq != a.Terminal.Sequence || events[len(events)-1].EventHash != a.Terminal.EventHash {
+				t.Fatal("actual original child Journal head mismatch", a)
+			}
+		}
+	}
+	proof := review.IntegrationProgramProof
+	checks := []string{"double-test", "triple-test", "quad-test", "all-test"}
+	events := before[proof.RunID]
+	if proof.RunID != d.Workflow.Verification.ProgramRunID || proof.WorkspaceObservation != review.CurrentWorkspaceObservation || len(proof.Checks) != 4 {
+		t.Fatal("exact D independent fixed verification missing")
+	}
+	for i, c := range proof.Checks {
+		if c.CheckID != checks[i] || c.Proposed.Sequence == 0 || c.Started.Sequence <= c.Proposed.Sequence || c.Succeeded.Sequence <= c.Started.Sequence || c.Succeeded.Sequence > uint64(len(events)) || !contract.ValidEvidenceDigest(c.ResultRef.SHA256) || events[c.Proposed.Sequence-1].EventHash != c.Proposed.EventHash || events[c.Started.Sequence-1].EventHash != c.Started.EventHash || events[c.Succeeded.Sequence-1].EventHash != c.Succeeded.EventHash {
+			t.Fatal("actual original D check anchor mismatch", c)
+		}
+	}
+	last := proof.Checks[3]
+	var op struct {
+		ToolName string              `json:"tool_name"`
+		Result   contract.ToolResult `json:"result"`
+	}
+	var result struct {
+		ExitCode     int    `json:"exit_code"`
+		Stdout       string `json:"stdout"`
+		OutputCapped bool   `json:"output_capped"`
+	}
+	if json.Unmarshal(events[last.Succeeded.Sequence-1].Payload, &op) != nil || op.ToolName != "exec_command" || !op.Result.OK || op.Result.Truncated || json.Unmarshal(op.Result.Data, &result) != nil || result.ExitCode != 0 || result.OutputCapped {
+		t.Fatal("actual original final integrated Go command result missing")
+	}
+	packages := map[string]bool{}
+	for _, line := range strings.Split(result.Stdout, "\n") {
+		fields := strings.Fields(line)
+		if len(fields) >= 2 && fields[0] == "ok" {
+			packages[fields[1]] = true
+		}
+	}
+	for _, p := range []string{"example.test/two-round", "example.test/two-round/double", "example.test/two-round/triple", "example.test/two-round/quad"} {
+		if !packages[p] {
+			t.Fatal("actual Go integrated package missing", p)
+		}
+	}
+	checkUnchanged(parent)
+	for _, bad := range [][]string{{"task", "review-goal-aggregate-acceptance", v.handoffFile, "--integration-task", string(d.ID)}, {"task", "review-goal-aggregate-acceptance", v.handoffFile, "--lineage", q.originalFile, "--integration-task", string(children[2].ID)}} {
+		if out := f.run(t, cli.ExitFailed, bad...); len(out) != 0 {
+			t.Fatal("wrong actual mixed lineage or integration task accepted")
+		}
+	}
+	// Same textual lineage path is malformed CLI input (ExitUsage); an
+	// equal original lineage through a distinct physical fixture file reaches
+	// the App and must still reject duplicate historical sequence identity.
+	duplicateArgs := []string{"task", "review-goal-aggregate-acceptance", v.handoffFile, "--lineage", q.originalFile, "--lineage", q.originalFile, "--integration-task", string(d.ID)}
+	if out := f.run(t, cli.ExitUsage, duplicateArgs...); len(out) != 0 {
+		t.Fatal("duplicate exact lineage path accepted")
+	}
+	duplicate := filepath.Join(filepath.Dir(v.handoffFile), "duplicate-original-lineage.json")
+	if e = os.WriteFile(duplicate, g.old, 0600); e != nil {
+		t.Fatal(e)
+	}
+	duplicateArgs[6] = duplicate
+	if out := f.run(t, cli.ExitFailed, duplicateArgs...); len(out) != 0 {
+		t.Fatal("duplicate original lineage digest accepted")
+	}
+	file := filepath.Join(filepath.Dir(v.handoffFile), "aggregate-two-authority-review.json")
+	if e = os.WriteFile(file, reviewRaw, 0600); e != nil {
+		t.Fatal(e)
+	}
+	confirm := func(at time.Time, allow bool) []string {
+		a := []string{"task", "confirm-goal-aggregate-acceptance", file, "--expect-review-digest", review.Digest, "--accepted-at", at.Format(time.RFC3339Nano), "--reason", "独立核验原A/B、修订C/D及当前完整集成检查后明确接受父目标"}
+		if allow {
+			return append(a, "--allow-complete")
+		}
+		return a
+	}
+	if out := f.run(t, cli.ExitUsage, confirm(time.Now().UTC(), false)...); len(out) != 0 {
+		t.Fatal("parent missing separate explicit consent")
+	}
+	path := filepath.Join(f.workspace, "integration_test.go")
+	original, e := os.ReadFile(path)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if e = os.WriteFile(path, append(bytes.Clone(original), []byte("\n// synthetic post-review workspace drift\n")...), 0600); e != nil {
+		t.Fatal(e)
+	}
+	if out := f.run(t, cli.ExitFailed, confirm(time.Now().UTC(), true)...); len(out) != 0 {
+		t.Fatal("stale actual D workspace accepted")
+	}
+	if e = os.WriteFile(path, original, 0600); e != nil {
+		t.Fatal(e)
+	}
+	checkUnchanged(parent)
+	at := time.Now().UTC()
+	confirmArgs := confirm(at, true)
+	complete := twoRoundJSON[app.TaskView](t, f.run(t, cli.ExitOK, confirmArgs...))
+	if complete.ID != parent.ID || complete.State != task.Completed || complete.SchemaVersion != 8 || complete.Revision != 2 || complete.Completion != nil || complete.WorkflowBinding != nil || len(complete.Assignments) != 0 || complete.GoalAggregateAcceptance == nil || complete.GoalAggregateAcceptance.ParentTaskRevision != parent.Revision || complete.GoalAggregateAcceptance.ReviewDigest != review.Digest || complete.GoalAggregateAcceptance.IntegrationTaskID != d.ID || !complete.GoalAggregateAcceptance.AcceptedAt.Equal(at) || !contract.ValidEvidenceDigest(complete.GoalAggregateAcceptance.DecisionDigest) || !contract.ValidEvidenceDigest(complete.GoalAggregateAcceptance.ReceiptRef.SHA256) {
+		t.Fatal("separate parent aggregate CAS failed or fake parent Run", complete)
+	}
+	readArgs := []string{"task", "read-goal-aggregate-acceptance", string(parent.ID), "--result-revision", "2", "--expect-review-digest", review.Digest, "--expect-decision-digest", complete.GoalAggregateAcceptance.DecisionDigest}
+	receipt := twoRoundJSON[app.GoalAggregateAcceptanceReceiptV1](t, f.run(t, 0, readArgs...))
+	actual, e := svc.ReadGoalAggregateAcceptanceV1(t.Context(), g.scope, parent.ID, 2, review.Digest, complete.GoalAggregateAcceptance.DecisionDigest)
+	if e != nil || !reflect.DeepEqual(receipt, actual) || !reflect.DeepEqual(receipt.Review, review) || receipt.DecisionDigest != complete.GoalAggregateAcceptance.DecisionDigest || !receipt.Decision.AcceptedAt.Equal(at) || !receipt.Decision.AllowComplete {
+		t.Fatal("actual cold parent decision mismatch", e)
+	}
+	if out := f.run(t, cli.ExitFailed, confirmArgs...); len(out) != 0 {
+		t.Fatal("same parent decision replay")
+	}
+	if out := f.run(t, cli.ExitFailed, v.withGrant("watch-goal-repaired-tail", grant.GrantDigest)...); len(out) != 0 {
+		t.Fatal("new replacement watcher replay after parent")
+	}
+	if out := f.run(t, cli.ExitFailed, q.args("watch-goal-bounded-sequence", false)...); len(out) != 0 {
+		t.Fatal("expired original V3 revived after parent")
+	}
+	checkUnchanged(complete)
+	q.assertCounts(t, 3, 2, 3, 2, 3, 2, 3, 2)
+	t.Log("B99 actual same original A/B expired grant and independent repaired C/D new grant; parent review rejected D Ask/Workflow-only, exact two lineage four accepted children and actual current D fixed integration, one separate explicit parent CAS schema8/rev2/no parent Run; both grants/three shared claim byte+inode, all12 Run Journals, four children, Git and original20 physical identical; no extra dispatch.")
 }
