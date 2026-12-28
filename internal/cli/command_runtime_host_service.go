@@ -49,11 +49,13 @@ func (command Command) runtimeHostService(ctx context.Context, args []string) in
 			return command.runtimeHostServiceWait(ctx, args[1:])
 		case "status":
 			return command.runtimeHostServiceStatus(ctx, args[1:])
+		case "resident-status":
+			return command.runtimeHostResidentStatus(ctx, args[1:])
 		case "stop":
 			return command.runtimeHostServiceStop(ctx, args[1:])
 		}
 	}
-	fmt.Fprintln(command.Stderr, "Usage: yifold runtime-host service {start|minimax-probe-review|minimax-probe|minimax-review|minimax-reserve|minimax-start|run|run-goal|supervise|stop|status|wait} ...")
+	fmt.Fprintln(command.Stderr, "Usage: yifold runtime-host service {start|minimax-probe-review|minimax-probe|minimax-review|minimax-reserve|minimax-start|run|run-goal|supervise|stop|status|resident-status|wait} ...")
 	return ExitUsage
 }
 

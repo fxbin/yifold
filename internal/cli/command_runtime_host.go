@@ -20,6 +20,7 @@ func (command Command) runtimeHostCommand(ctx context.Context, args []string) in
 		fmt.Fprintf(command.Stdout, "       yifold runtime-host service run-goal %s [--config <path>]\n", runtimeHostGoalUsage)
 		fmt.Fprintln(command.Stdout, "       yifold runtime-host service supervise --workspace <path> --state-dir <path> --task <id:rev:workflow:def-rev> ... [--config <path>] [--timeout <duration>] [--check-only]")
 		fmt.Fprintln(command.Stdout, "       yifold runtime-host service status <host-id> --workspace <path> --state-dir <path> [--expect-slot <n> | --readback-slot <n> [--config <original-path>]] [--json]")
+		fmt.Fprintln(command.Stdout, "       yifold runtime-host service resident-status <host-id> --workspace <absolute-path> --state-dir <absolute-path> [--json]")
 		fmt.Fprintln(command.Stdout, "       yifold runtime-host service wait <host-id> --workspace <path> --state-dir <path> --timeout <duration> [--json]")
 		fmt.Fprintln(command.Stdout, "       yifold runtime-host service stop <host-id> --workspace <path> --state-dir <path> [--expect-slot <n>]")
 		fmt.Fprintf(command.Stdout, "       yifold runtime-host recovery status %s [--json]\n", runtimeHostRecoveryStatusUsage)
