@@ -22,6 +22,13 @@ func residentFirstDispatchFixture(t *testing.T) (TaskScope, TaskView, PreparedTa
 
 func residentFirstDispatchFixtureWithLimits(t *testing.T, limit uint64, wall string) (TaskScope, TaskView, PreparedTaskFirstStartOptions) {
 	t.Helper()
+	return residentFirstDispatchFixtureWithCheck(t, limit, wall,
+		config.VerificationCommand{ID: "check", Argv: []string{"/usr/bin/true"}, CWD: ".", Timeout: "5s", MaxOutputBytes: 1024},
+		"fixed local verification")
+}
+
+func residentFirstDispatchFixtureWithCheck(t *testing.T, limit uint64, wall string, check config.VerificationCommand, statement string) (TaskScope, TaskView, PreparedTaskFirstStartOptions) {
+	t.Helper()
 	physical := func() string {
 		t.Helper()
 		p, e := filepath.EvalSymlinks(t.TempDir())
@@ -49,7 +56,7 @@ func residentFirstDispatchFixtureWithLimits(t *testing.T, limit uint64, wall str
 	cfg.Provider.Capability.StopReasons = []string{"stop", "tool_calls"}
 	cfg.Policy.EnvAllow = nil
 	cfg.Verification.VolatilePaths = nil
-	cfg.Verification.Commands = []config.VerificationCommand{{ID: "check", Argv: []string{"/usr/bin/true"}, CWD: ".", Timeout: "5s", MaxOutputBytes: 1024}}
+	cfg.Verification.Commands = []config.VerificationCommand{check}
 	scope := TaskScope{Workspace: workspace, StateDir: state, Config: cfg}
 	probe := Service{NewProvider: func(c config.Config) (ports.Provider, error) {
 		if c.Provider.BaseURL != http.endpoint || c.Provider.Model != http.model || c.Provider.APIKeyEnv != taskParallelNoCredentialV2 {
@@ -70,7 +77,7 @@ func residentFirstDispatchFixtureWithLimits(t *testing.T, limit uint64, wall str
 		t.Fatal(stats)
 	}
 	s := Service{}
-	task, e := s.CreateTask(ctx, scope, TaskDefinition{Goal: "Synthetic original finite worker", Criteria: []contract.AcceptanceCriterion{{ID: "criterion", Statement: "fixed local verification", Required: true, Checks: []string{"check"}}}})
+	task, e := s.CreateTask(ctx, scope, TaskDefinition{Goal: "Synthetic original finite worker", Criteria: []contract.AcceptanceCriterion{{ID: "criterion", Statement: statement, Required: true, Checks: []string{"check"}}}})
 	if e != nil {
 		t.Fatal(e)
 	}
