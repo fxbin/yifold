@@ -7,6 +7,7 @@
 package agent
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -180,20 +181,56 @@ func (loop *Loop) deliverCompletedAsyncChildren(ctx context.Context, projection 
 	if err := loop.resyncProjection(ctx, projection); err != nil {
 		return messages, err
 	}
-	for _, delivery := range loop.undeliveredCompletedChildren(projection) {
-		summary, err := loop.asyncChildSummary(ctx, delivery.childRunID, delivery.outcome)
-		if err != nil {
-			return messages, err
-		}
-		contentRef, err := loop.storeAsyncChildSummary(summary)
-		if err != nil {
-			return messages, err
+	deliveries := loop.undeliveredCompletedChildren(projection)
+	if len(deliveries) == 0 {
+		return messages, nil
+	}
+	// Parent history is the recovery authority. A submission can already be
+	// durable even when the following consumption append returned an error.
+	events, err := loop.Journal.Load(ctx, input.RunID)
+	if err != nil {
+		return messages, fmt.Errorf("load async child delivery history: %w", err)
+	}
+	current, err := domain.Replay(events)
+	if err != nil {
+		return messages, fmt.Errorf("verify async child delivery history: %w", err)
+	}
+	if current.ID != projection.ID || current.WorkspaceHash != input.WorkspaceHash || current.LastSeq < projection.LastSeq {
+		return messages, errors.New("async child delivery history changed")
+	}
+	for _, delivery := range deliveries {
+		child := current.Children[delivery.childRunID]
+		if child.State != "completed" || child.Outcome != delivery.outcome {
+			return messages, errors.New("async child completion changed")
 		}
 		inputID := asyncChildResultInputID(delivery.childRunID)
-		if err := loop.append(ctx, projection, domain.EventDraft{RunID: input.RunID, WorkspaceHash: input.WorkspaceHash, Type: domain.EventSteeringInputSubmitted, Payload: mustJSON(steeringInputPayload{
-			InputID: inputID, ContentRef: contentRef, Kind: steeringKindSubagentResult,
-		})}); err != nil {
+		contentRef, err := pendingAsyncChildSubmission(events, inputID, delivery)
+		if err != nil {
 			return messages, err
+		}
+		fresh := contentRef == nil
+		if fresh {
+			summary, err := loop.asyncChildSummary(ctx, delivery.childRunID, delivery.outcome)
+			if err != nil {
+				return messages, err
+			}
+			contentRef, err = loop.storeAsyncChildSummary(summary)
+			if err != nil {
+				return messages, err
+			}
+		}
+		// Live delivery and recovery both use the actual redacted artifact, not
+		// the newly synthesized summary or a new child-journal observation.
+		summary, err := loop.readAsyncChildDeliveryContent(contentRef, delivery)
+		if err != nil {
+			return messages, err
+		}
+		if fresh {
+			if err := loop.append(ctx, projection, domain.EventDraft{RunID: input.RunID, WorkspaceHash: input.WorkspaceHash, Type: domain.EventSteeringInputSubmitted, Payload: mustJSON(steeringInputPayload{
+				InputID: inputID, ContentRef: contentRef, Kind: steeringKindSubagentResult,
+			})}); err != nil {
+				return messages, err
+			}
 		}
 		if err := loop.append(ctx, projection, domain.EventDraft{RunID: input.RunID, WorkspaceHash: input.WorkspaceHash, Type: domain.EventSteeringInputConsumed, Payload: mustJSON(steeringConsumedPayload{
 			InputID: inputID, ContentRef: contentRef, Outcome: "applied", Kind: steeringKindSubagentResult,
@@ -207,6 +244,108 @@ func (loop *Loop) deliverCompletedAsyncChildren(ctx context.Context, projection 
 		loop.steeringConsumed[inputID] = struct{}{}
 	}
 	return messages, nil
+}
+
+// pendingAsyncChildSubmission returns the single original submission for a
+// not-yet-consumed deterministic child input. Other kinds or multiple records
+// with the same identity are ambiguous, never an invitation to regenerate.
+func pendingAsyncChildSubmission(events []domain.Event, inputID string, delivery asyncChildDelivery) (*contract.Ref, error) {
+	var found *contract.Ref
+	completed := false
+	for _, event := range events {
+		switch event.Type {
+		case domain.EventSubagentDelegated, domain.EventSubagentCompleted:
+			var fact struct {
+				ChildRunID string `json:"child_run_id"`
+				Outcome    string `json:"outcome"`
+			}
+			if err := json.Unmarshal(event.Payload, &fact); err != nil {
+				return nil, fmt.Errorf("decode async child completion: %w", err)
+			}
+			if fact.ChildRunID == delivery.childRunID {
+				completed = event.Type == domain.EventSubagentCompleted && fact.Outcome == delivery.outcome
+			}
+		case domain.EventSteeringInputSubmitted, domain.EventSteeringInputConsumed:
+			var payload struct {
+				InputID    string          `json:"input_id"`
+				Kind       string          `json:"kind"`
+				ContentRef json.RawMessage `json:"content_ref"`
+			}
+			if err := json.Unmarshal(event.Payload, &payload); err != nil {
+				return nil, fmt.Errorf("decode async child delivery history: %w", err)
+			}
+			if payload.InputID != inputID {
+				continue
+			}
+			if !completed || event.Type != domain.EventSteeringInputSubmitted || found != nil || payload.Kind != steeringKindSubagentResult {
+				return nil, errors.New("ambiguous async child delivery history")
+			}
+			ref, err := decodeAsyncChildSubmissionRef(payload.ContentRef)
+			if err != nil {
+				return nil, err
+			}
+			found = ref
+		}
+	}
+	return found, nil
+}
+
+// A pending submission must retain the full original reference. Reject unknown,
+// omitted or duplicate nested fields rather than silently normalizing them into
+// a different reference when appending the consumption fact.
+func decodeAsyncChildSubmissionRef(raw json.RawMessage) (*contract.Ref, error) {
+	invalid := errors.New("invalid async child submission artifact reference")
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	if token, err := decoder.Token(); err != nil || token != json.Delim('{') {
+		return nil, invalid
+	}
+	fields := map[string]bool{"sha256": false, "bytes": false, "media_type": false, "truncated_preview": false}
+	for decoder.More() {
+		token, err := decoder.Token()
+		key, ok := token.(string)
+		seen, known := fields[key]
+		if err != nil || !ok || !known || seen {
+			return nil, invalid
+		}
+		fields[key] = true
+		var value json.RawMessage
+		if err := decoder.Decode(&value); err != nil || bytes.Equal(value, []byte("null")) {
+			return nil, invalid
+		}
+	}
+	if token, err := decoder.Token(); err != nil || token != json.Delim('}') {
+		return nil, invalid
+	}
+	for _, seen := range fields {
+		if !seen {
+			return nil, invalid
+		}
+	}
+	var ref contract.Ref
+	if err := json.Unmarshal(raw, &ref); err != nil {
+		return nil, invalid
+	}
+	return &ref, nil
+}
+
+// readAsyncChildDeliveryContent validates the frozen artifact reference and its
+// exact child/outcome prefix. The bounded read allows expansion from redaction
+// of a truncated summary but never an unbounded submitted artifact.
+func (loop *Loop) readAsyncChildDeliveryContent(ref *contract.Ref, delivery asyncChildDelivery) (string, error) {
+	prefix := "child_run_id: " + delivery.childRunID + "\noutcome: " + delivery.outcome
+	limit := int64(len(prefix) + len("\nsummary: ") + 4*asyncChildSummaryMaxBytes)
+	if loop.Artifacts == nil || ref == nil || !contract.ValidEvidenceDigest(ref.SHA256) || ref.MediaType != "text/plain" || ref.Bytes < int64(len(prefix)) || ref.Bytes > limit {
+		return "", errors.New("invalid async child delivery artifact reference")
+	}
+	content, err := loop.Artifacts.OpenBounded(*ref, limit)
+	if err != nil {
+		return "", fmt.Errorf("read async child delivery artifact: %w", err)
+	}
+	text := string(content)
+	if int64(len(content)) != ref.Bytes || !utf8.Valid(content) || (text != prefix && !strings.HasPrefix(text, prefix+"\nsummary: ")) {
+		return "", errors.New("async child delivery artifact does not match completion")
+	}
+	return text, nil
 }
 
 // storeAsyncChildSummary 把交付摘要脱敏落制品并返回引用；制品库不可用时
