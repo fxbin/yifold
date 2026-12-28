@@ -15,6 +15,11 @@ import (
 )
 
 func (command Command) resume(ctx context.Context, arguments []string) int {
+	learning, learnRequested, learnValid := parseLearningCompletionCLIArgs(arguments)
+	if !learnValid {
+		fmt.Fprintln(command.Stderr, "resume learning review requires all five exact options with explicit original approval, workspace/state/config and --json")
+		return ExitUsage
+	}
 	flags := flag.NewFlagSet("resume", flag.ContinueOnError)
 	mode := flags.String("mode", "", "named mode from config modes map")
 	flags.SetOutput(command.Stderr)
@@ -30,6 +35,7 @@ func (command Command) resume(ctx context.Context, arguments []string) int {
 	reason := flags.String("reason", "", "reason for a denial")
 	trialActivation := flags.Bool("trial-activation", false, "resolve the sandbox-activated compaction variant before resuming")
 	jsonOutput := flags.Bool("json", false, "write NDJSON to stdout")
+	registerLearningCompletionFlags(flags)
 	if err := flags.Parse(normalizeResumeArguments(arguments)); err != nil {
 		return ExitUsage
 	}
@@ -54,8 +60,16 @@ func (command Command) resume(ctx context.Context, arguments []string) int {
 		fmt.Fprintln(command.Stderr, "--abort-run requires --reason")
 		return ExitUsage
 	}
+	if learnRequested && !learning.physical() {
+		fmt.Fprintln(command.Stderr, "learning review requires original canonical directories and explicit configurations")
+		return ExitFailed
+	}
 	configuration, err := command.loadConfig(*workspace, *configPath, config.Overrides{Mode: *mode})
 	if err != nil {
+		if learnRequested {
+			fmt.Fprintln(command.Stderr, "learning review source configuration unavailable")
+			return ExitFailed
+		}
 		fmt.Fprintln(command.Stderr, "configuration error:", err)
 		return ExitUsage
 	}
@@ -127,13 +141,31 @@ func (command Command) resume(ctx context.Context, arguments []string) int {
 		}
 		return ExitFailed
 	}
+	var learningWitness *app.LearningCompletionReviewPreparation
+	if learnRequested {
+		learningWitness, err = command.prepareLearningCompletion(ctx, learning, configuration)
+		if err != nil || learningWitness == nil {
+			if ctx.Err() != nil {
+				return ExitCancelled
+			}
+			fmt.Fprintln(command.Stderr, "original learning review request not confirmed; no approval submitted")
+			return ExitFailed
+		}
+	}
 	fingerprint := *approve
 	approved := true
 	if fingerprint == "" && *deny != "" {
 		fingerprint = *deny
 		approved = false
 	}
-	result, err := command.Service.Resume(ctx, app.ResumeOptions{RunID: domain.RunID(flags.Arg(0)), Workspace: *workspace, StateDir: *stateDir, Config: configuration, Approval: ports.Approval{Fingerprint: fingerprint, Approve: approved, Reason: *reason}, OnEvent: onEvent})
+	resumeOptions := app.ResumeOptions{RunID: domain.RunID(flags.Arg(0)), Workspace: *workspace, StateDir: *stateDir, Config: configuration, Approval: ports.Approval{Fingerprint: fingerprint, Approve: approved, Reason: *reason}, OnEvent: onEvent}
+	var result app.RunResult
+	if learnRequested {
+		resumeOptions.ExpectedApprovalOperationID = learningWitness.ApprovalOperationID()
+		result, err = command.Service.ResumeWithLearningCompletionReview(ctx, resumeOptions, learningWitness)
+	} else {
+		result, err = command.Service.Resume(ctx, resumeOptions)
+	}
 	if outputErr != nil {
 		markOutputErrorReported(command.Stdout)
 		fmt.Fprintln(command.Stderr, "resume output failed:", outputErr)
@@ -144,12 +176,18 @@ func (command Command) resume(ctx context.Context, arguments []string) int {
 		return exitFor(err)
 	}
 	if *jsonOutput {
+		var learningReview *app.LearningCompletionAuthorReview
+		if learnRequested {
+			v := command.Service.ReviewCompletedRunLearningAuthorDraft(ctx, learningWitness, result.ID)
+			learningReview = &v
+		}
 		return command.writeJSONOutput("resume", struct {
-			Type     string                `json:"type"`
-			RunID    domain.RunID          `json:"run_id"`
-			Response string                `json:"response"`
-			Manifest *contract.RunManifest `json:"manifest,omitempty"`
-		}{Type: "result", RunID: result.ID, Response: result.Response, Manifest: manifestOf(result)})
+			Type     string                              `json:"type"`
+			RunID    domain.RunID                        `json:"run_id"`
+			Response string                              `json:"response"`
+			Manifest *contract.RunManifest               `json:"manifest,omitempty"`
+			Learning *app.LearningCompletionAuthorReview `json:"learning_author_review,omitempty"`
+		}{Type: "result", RunID: result.ID, Response: result.Response, Manifest: manifestOf(result), Learning: learningReview})
 	} else {
 		fmt.Fprintln(command.Stdout, result.Response)
 	}
@@ -162,6 +200,7 @@ func normalizeResumeArguments(arguments []string) []string {
 	return normalizeFlagsThenPositionals(arguments, map[string]struct{}{
 		"--workspace": {}, "--state-dir": {}, "--config": {}, "--approve": {},
 		"--deny": {}, "--resolve": {}, "--evidence": {}, "--note": {}, "--reason": {},
+		"--learn-candidate-name": {}, "--learn-target-state-dir": {}, "--learn-target-config": {}, "--learn-check-id": {}, "--learn-max-model-requests": {},
 	})
 }
 
