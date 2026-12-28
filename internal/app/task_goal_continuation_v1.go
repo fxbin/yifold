@@ -222,8 +222,9 @@ type goalContinuationGuardV1 struct {
 	decision            GoalContinuationDecisionV1
 	body                []byte
 	// Private fixed V2 whole-sequence proof; never set by existing V1 public entry.
-	sequenceV2 *goalSequenceStageProofV2
-	sequenceV3 *goalSequenceStageProofV3
+	sequenceV2   *goalSequenceStageProofV2
+	sequenceV3   *goalSequenceStageProofV3
+	repairedTail *goalRepairedTailStageProofV1
 }
 
 // freshGoalContinuationV1 只按原明确决定的有限时段准入首次派发。
@@ -301,7 +302,14 @@ func (g *goalContinuationGuardV1) verify(ctx context.Context, service Service, s
 	if err != nil || !bytes.Equal(got, g.body) {
 		return errors.Join(ErrTaskConflict, err)
 	}
-	if g.sequenceV3 != nil {
+	if g.repairedTail != nil {
+		if g.sequenceV2 != nil || g.sequenceV3 != nil {
+			return ErrTaskConflict
+		}
+		if err := g.repairedTail.verifyPrior(ctx, service, scope); err != nil {
+			return err
+		}
+	} else if g.sequenceV3 != nil {
 		if g.sequenceV2 != nil {
 			return ErrTaskConflict
 		}

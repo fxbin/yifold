@@ -112,6 +112,16 @@ func TestResidentStatusSkipsCredentialPreload(t *testing.T) {
 	}
 }
 
+func TestRepairedTailCredentialScopeIsExact(t *testing.T) {
+	for _, a := range []string{"grant-goal-repaired-tail", "read-goal-repaired-tail"} {
+		if !credentialFreeCommand([]string{"task", a}) || credentialFreeCommand([]string{"task", a + "-other"}) {
+			t.Fatal("wrong repaired tail credential scope", a)
+		}
+	}
+	if credentialFreeCommand([]string{"task", "watch-goal-repaired-tail"}) {
+		t.Fatal("real watch must retain execution credentials policy")
+	}
+}
 func TestGoalWatchCredentialScopeIsExact(t *testing.T) {
 	for _, a := range []string{"goal-watch-start", "goal-watch-status", "goal-watch-stop", "goal-watch-child-v1"} {
 		if !credentialFreeCommand([]string{"runtime-host", "service", a}) || credentialFreeCommand([]string{"runtime-host", "service", a + "-other"}) {
