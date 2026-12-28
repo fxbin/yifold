@@ -61,13 +61,13 @@ func TestOfflineTaskEvidenceSkipsCredentialPreload(t *testing.T) {
 	}
 }
 
-func TestTaskCoordinatorCredentialScopeIsExact(t *testing.T) {
-	for _, a := range []string{"builder-coordinator-preview"} {
+func TestBoundedGoalAndTaskCoordinatorCredentialScopeIsExact(t *testing.T) {
+	for _, a := range []string{"builder-coordinator-preview", "review-goal-bounded-sequence", "grant-goal-bounded-sequence", "read-goal-bounded-sequence"} {
 		if !credentialFreeCommand([]string{"task", a}) || credentialFreeCommand([]string{"task", a + "-other"}) {
 			t.Fatal("unexpected credential scope", a)
 		}
 	}
-	for _, a := range []string{"builder-coordinator-generate"} {
+	for _, a := range []string{"builder-coordinator-generate", "watch-goal-bounded-sequence"} {
 		if credentialFreeCommand([]string{"task", a}) {
 			t.Fatal("execution must retain normal credentials", a)
 		}

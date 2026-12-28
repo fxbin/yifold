@@ -185,6 +185,10 @@ Usage:
   yifold task wait-deferred-goal-continuation <review.json> --expect-review-digest <sha256> --expect-grant-digest <sha256> --workspace <absolute> --state-dir <absolute> [--config <absolute>] [--json]
   yifold task builder-coordinator-preview <task-id> --expected-revision <n> --preset <name> --workspace <absolute> --state-dir <absolute> --config <absolute> --json
   yifold task builder-coordinator-generate <original-review.json> --confirm-digest <sha256> --allow-task-goal-criteria-send --workspace <absolute> --state-dir <absolute> --config <absolute> --json
+  yifold task review-goal-bounded-sequence <original-handoff.json> --total-model-requests <exact-sum> --workspace <absolute> --state-dir <absolute> [--config <absolute>] [--json]
+  yifold task grant-goal-bounded-sequence <review.json> --expect-review-digest <sha256> --accepted-at <UTC> --expires-at <UTC exact +15m> --reason <text> --workspace <absolute> --state-dir <absolute> [--config <absolute>] [--json]
+  yifold task watch-goal-bounded-sequence <review.json> --expect-review-digest <sha256> --expect-grant-digest <sha256> --workspace <absolute> --state-dir <absolute> [--config <absolute>] [--json]
+  yifold task read-goal-bounded-sequence <review.json> --expect-review-digest <sha256> (--expect-grant-digest <sha256> | --accepted-at <UTC> --expires-at <UTC> --reason <text>) --workspace <absolute> --state-dir <absolute> [--config <absolute>] [--json]
   yifold task review-goal-sequence-continuation <original-three-handoff.json> --b-max-model-requests <n> --c-max-model-requests <n> --total-model-requests <A+B+C> --workspace <absolute> --state-dir <absolute> [--config <absolute>] [--json]
   yifold task review-goal-sequence-plan-repair <original-v2-review.json> --expect-review-digest <sha256> --expect-grant-digest <sha256> --workspace <absolute> --state-dir <absolute> [--config <absolute>] [--json]
   yifold task review-goal-sequence-final-plan-repair <original-v2-review.json> --expect-review-digest <sha256> (--expect-grant-digest <sha256> | --accepted-at <UTC> --expires-at <UTC> --reason <text>) --workspace <absolute> --state-dir <absolute> [--config <absolute>] [--json]
