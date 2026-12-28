@@ -83,6 +83,13 @@ func (service Service) ReviewWorkspaceSkillCandidateSource(ctx context.Context, 
 	if !checkPackage() {
 		return zero, ErrTaskUnverified
 	}
+	return service.readWorkspaceSkillCandidateSourceEvidence(ctx, scope, state, hash, q, current, checkPackage)
+}
+
+// Historical evidence replay shared by the current-candidate and historical transfer queries.
+// The caller provides the exact scope check and its independently appropriate final check.
+func (service Service) readWorkspaceSkillCandidateSourceEvidence(ctx context.Context, scope TaskScope, state, hash string, q WorkspaceSkillCandidateSourceQuery, current, finish func() bool) (WorkspaceSkillCandidateSourceReview, error) {
+	var zero WorkspaceSkillCandidateSourceReview
 	view, err := service.GetTask(ctx, scope, q.SourceTaskID)
 	if err != nil || !candidateSourceOrdinary(view, q) {
 		return zero, ErrTaskUnverified
@@ -164,7 +171,7 @@ func (service Service) ReviewWorkspaceSkillCandidateSource(ctx context.Context, 
 	}
 	// 复核原已验收事实及当前包，不能把先后两份不同观察拼成一个回执。
 	fresh, err := service.GetTask(ctx, scope, q.SourceTaskID)
-	if err != nil || !reflect.DeepEqual(view, fresh) || !checkPackage() {
+	if err != nil || !reflect.DeepEqual(view, fresh) || !finish() {
 		return zero, ErrTaskUnverified
 	}
 	return WorkspaceSkillCandidateSourceReview{

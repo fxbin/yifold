@@ -69,7 +69,7 @@ yifold skills review-source /path/to/workspace/candidate-skill/example-query --j
 记录返回的 `name`、`package_digest`（`sha256:...`）、`package_files`、`package_bytes` 与独立验证证据，核对验证前后同一摘要。摘要钉住包身份、精确相对文件名、文件字节和规范化的可执行位，不包含原绝对路径或安装管理标记。新增、删除、改名、字节或规范化执行属性变化都使原评估失效，须重新验证。此命令核对的是候选包结构及内容身份，不是独立运行效果、兼容性或授权证明；逐文件比较也不是跨目录的并发写入防护。
 
 本流程的交付物仍为未安装候选及独立验证证据：向用户交付原工作区、原技能名称、完整包摘要、文件数与字节数，以及与同一摘要对应的去敏实际结果、限制和独立验证结论，明确尚未通过之处。不要安装、启用、自动把规则注入后续任务或声称已记忆、学会。
-若操作者后来另外明确采用，使用原 `review-candidate-source --json` 审阅文件和精确完整包摘要，显式 `skills install-accepted-candidate`；系统同锁复核原验收与候选，再仅停用安装。不是作者任务验收自动采用。
+若操作者后来另外明确采用，使用原 `review-candidate-source --json` 审阅文件和精确完整包摘要，显式 `skills install-accepted-candidate`；系统同锁复核原验收与候选，再仅停用安装。不是作者任务验收自动采用。后续正式任务实际独立验收并复用同包后，可用 `skills review-accepted-transfer` 双Task原Run冷核记录，不推断因果、效果或实际采用来源。
 
 ## 5. 另行人工采用，先安装为停用
 

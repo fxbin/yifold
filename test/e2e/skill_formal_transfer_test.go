@@ -611,6 +611,7 @@ func proveFormalReviewedSkillTransferE2E(t *testing.T, binary string, source app
 		if fresh, e := svc.ReadAcceptedManualSkillReuse(t.Context(), scope, q); e != nil || !reflect.DeepEqual(fresh, receipt) {
 			t.Fatal("target history changed after removal", e)
 		}
+		proveAcceptedSkillTransferHistoricalE2E(t, source, scope, sourceProof, receipt, management)
 		for run, events := range histories {
 			v, e := svc.Inspect(t.Context(), workspace, state, cfg, run, true)
 			if e != nil || !reflect.DeepEqual(v.Events, events) {

@@ -15,12 +15,15 @@ import (
 // skillsCommand 管理显式本地技能包；安装不执行脚本，也不隐式改写运行配置。
 func (command Command) skillsCommand(ctx context.Context, arguments []string) int {
 	if len(arguments) == 0 {
-		fmt.Fprintln(command.Stderr, "skills requires list, show, list-configured, show-configured, review-accepted-reuse, review-learning-opportunities, compare-observed-reuse, review-author-draft, create-reviewed-author-task, read-reviewed-author-task, review-author-plan, prepare-reviewed-author-plan, read-author-plan, inspect-source, review-source, review-candidate, review-candidate-source, install-accepted-candidate, install, install-reviewed, status-reviewed, enable-reviewed, disable-reviewed, remove, enable or disable")
+		fmt.Fprintln(command.Stderr, "skills requires list, show, list-configured, show-configured, review-accepted-reuse, review-accepted-transfer, review-learning-opportunities, compare-observed-reuse, review-author-draft, create-reviewed-author-task, read-reviewed-author-task, review-author-plan, prepare-reviewed-author-plan, read-author-plan, inspect-source, review-source, review-candidate, review-candidate-source, install-accepted-candidate, install, install-reviewed, status-reviewed, enable-reviewed, disable-reviewed, remove, enable or disable")
 		return ExitUsage
 	}
 	action := arguments[0]
 	if action == "install-accepted-candidate" {
 		return command.installAcceptedCandidate(ctx, arguments[1:])
+	}
+	if action == "review-accepted-transfer" {
+		return command.reviewAcceptedSkillTransfer(ctx, arguments[1:])
 	}
 	if action == "review-author-plan" || action == "prepare-reviewed-author-plan" || action == "read-author-plan" {
 		return command.reviewedSkillAuthorPlan(ctx, action, arguments[1:])
