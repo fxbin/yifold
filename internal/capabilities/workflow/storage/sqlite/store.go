@@ -345,10 +345,12 @@ func (store *Store) InstancesWithRun(ctx context.Context, workspaceHash string, 
 var loadWorkflowEventsSQL = fmt.Sprintf(`SELECT schema_version, event_id, workflow_id, workspace_hash, seq, occurred_at, event_type,
 		CASE WHEN schema_version = %d AND (typeof(payload_json) <> 'blob' OR length(payload_json) > %d) THEN NULL
 		     WHEN schema_version = %d AND (typeof(payload_json) <> 'blob' OR length(payload_json) > %d) THEN NULL
+		     WHEN (schema_version = %d OR event_type = '%s') AND (typeof(payload_json) <> 'blob' OR length(payload_json) > %d) THEN NULL
 		     ELSE payload_json END, prev_hash, event_hash
 		FROM workflow_events WHERE workflow_id = ? ORDER BY seq ASC`,
 	workflow.GoalWorkerMemoryIntentEventSchemaV1, workflow.MaxGoalWorkerMemoryIntentPayloadBytes,
-	workflow.ManualSkillStartIntentEventSchemaV1, workflow.MaxManualSkillStartIntentPayloadBytes)
+	workflow.ManualSkillStartIntentEventSchemaV1, workflow.MaxManualSkillStartIntentPayloadBytes,
+	workflow.BuilderAgentParallelRootsSchemaV1, workflow.BuilderAgentParallelRootsClaimedV1, workflow.BuilderAgentParallelRootsMaxPayloadV1)
 
 // workflowEventRow 限定读取当前行所需的观察错误与扫描端口。
 type workflowEventRow interface {
@@ -400,6 +402,14 @@ func scanWorkflowEvent(rows workflowEventRow) (workflow.Event, error) {
 	if event.SchemaVersion == workflow.ManualSkillStartIntentEventSchemaV1 &&
 		occurredAt != event.OccurredAt.UTC().Format(time.RFC3339Nano) {
 		return workflow.Event{}, fmt.Errorf("%w: invalid manual skill start intent creation timestamp", ErrPersistedContent)
+	}
+	if event.SchemaVersion == workflow.BuilderAgentParallelRootsSchemaV1 || event.Type == workflow.BuilderAgentParallelRootsClaimedV1 {
+		if occurredAt != event.OccurredAt.UTC().Format(time.RFC3339Nano) {
+			return workflow.Event{}, fmt.Errorf("%w: noncanonical builder parallel roots time", ErrPersistedContent)
+		}
+		if _, err := workflow.ProjectBuilderAgentParallelRootsV1([]workflow.Event{event}); err != nil {
+			return workflow.Event{}, fmt.Errorf("%w: invalid builder parallel roots event", ErrPersistedContent)
+		}
 	}
 	if (event.SchemaVersion <= workflow.SchemaVersion || workflow.IsOrdinaryCreationIntentSchema(event.SchemaVersion)) &&
 		workflow.ValidateOrdinaryEventSchema(event) != nil {
@@ -459,6 +469,12 @@ func (store *Store) Check(ctx context.Context) error {
 		events, err := store.Load(ctx, id)
 		if err != nil {
 			return err
+		}
+		if len(events) > 0 && events[0].SchemaVersion == workflow.BuilderAgentParallelRootsSchemaV1 {
+			if _, err := workflow.ProjectBuilderAgentParallelRootsV1(events); err != nil {
+				return fmt.Errorf("check builder parallel roots %s: %w", id, err)
+			}
+			continue
 		}
 		if err := workflow.VerifyChain(events); err != nil {
 			return fmt.Errorf("check workflow %s: %w", id, err)
