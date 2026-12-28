@@ -14,9 +14,22 @@ import (
 const installAcceptedTransferUsage = "Usage: yifold skills install-accepted-transfer <original-author-review.json> --confirm-package-digest <sha256> --source-workspace <absolute> --source-state-dir <absolute> --workspace <distinct-target> --state-dir <target-state> --config <absolute> [--json]"
 
 func (command Command) installAcceptedTransfer(ctx context.Context, args []string) int {
-	usage := func() int { fmt.Fprintln(command.Stderr, installAcceptedTransferUsage); return ExitUsage }
+	return command.installAcceptedTransferKind(ctx, args, false)
+}
+
+func (command Command) installAcceptedReferenceTransfer(ctx context.Context, args []string) int {
+	return command.installAcceptedTransferKind(ctx, args, true)
+}
+
+func (command Command) installAcceptedTransferKind(ctx context.Context, args []string, reference bool) int {
+	usageText, action := installAcceptedTransferUsage, "skills install-accepted-transfer"
+	if reference {
+		action = "skills install-accepted-reference-transfer"
+		usageText = strings.Replace(strings.Replace(usageText, "install-accepted-transfer", "install-accepted-reference-transfer", 1), "original-author-review.json", "original-reference-source-review.json", 1)
+	}
+	usage := func() int { fmt.Fprintln(command.Stderr, usageText); return ExitUsage }
 	if len(args) == 1 && (args[0] == "--help" || args[0] == "-h") {
-		fmt.Fprintln(command.Stdout, installAcceptedTransferUsage)
+		fmt.Fprintln(command.Stdout, usageText)
 		return ExitOK
 	}
 	keys := map[string]bool{"--confirm-package-digest": true, "--source-workspace": true, "--source-state-dir": true, "--workspace": true, "--state-dir": true, "--config": true}
@@ -75,23 +88,44 @@ func (command Command) installAcceptedTransfer(ctx context.Context, args []strin
 	if !preparedSkillCLIConfigFile(values["--config"]) {
 		return fail()
 	}
-	original, e := app.ReadAcceptedCandidateReviewFile(reviewPath)
-	if e != nil || original.PackageDigest != values["--confirm-package-digest"] {
+	var selection app.WorkspaceSkillCandidateInstallSelection
+	var originalSource app.AcceptedTaskCriterion
+	var install func(context.Context, app.TaskScope, app.TaskScope, string) (app.AcceptedTransferredSkillInstallReceipt, error)
+	if reference {
+		original, e := app.ReadAcceptedReferenceCandidateReviewFile(reviewPath)
+		if e != nil {
+			return fail()
+		}
+		selection, originalSource = original.WorkspaceSkillCandidateInstallSelection, original.Source
+		install = func(ctx context.Context, source, target app.TaskScope, confirm string) (app.AcceptedTransferredSkillInstallReceipt, error) {
+			return command.Service.InstallAcceptedTransferredReferenceSkillDisabled(ctx, source, target, original, confirm)
+		}
+	} else {
+		original, e := app.ReadAcceptedCandidateReviewFile(reviewPath)
+		if e != nil {
+			return fail()
+		}
+		selection, originalSource = original.WorkspaceSkillCandidateInstallSelection, original.Source
+		install = func(ctx context.Context, source, target app.TaskScope, confirm string) (app.AcceptedTransferredSkillInstallReceipt, error) {
+			return command.Service.InstallAcceptedTransferredSkillDisabled(ctx, source, target, original, confirm)
+		}
+	}
+	if selection.PackageDigest != values["--confirm-package-digest"] {
 		return fail()
 	}
 	cfg, e := command.loadConfig(values["--workspace"], values["--config"], config.Overrides{})
 	if e != nil {
 		return fail()
 	}
-	result, e := command.Service.InstallAcceptedTransferredSkillDisabled(ctx, app.TaskScope{Workspace: values["--source-workspace"], StateDir: values["--source-state-dir"]}, app.TaskScope{Workspace: values["--workspace"], StateDir: values["--state-dir"], Config: cfg}, original, values["--confirm-package-digest"])
+	result, e := install(ctx, app.TaskScope{Workspace: values["--source-workspace"], StateDir: values["--source-state-dir"]}, app.TaskScope{Workspace: values["--workspace"], StateDir: values["--state-dir"], Config: cfg}, values["--confirm-package-digest"])
 	targetHash, hashErr := app.WorkspaceHash(values["--workspace"], cfg)
-	want := original.WorkspaceSkillCandidateInstallSelection
+	want := selection
 	want.WorkspaceHash = targetHash
-	if e != nil || hashErr != nil || ctx.Err() != nil || !result.Disabled || result.WorkspaceSkillCandidateInstallSelection != want || !reflect.DeepEqual(result.OriginalSource, original.Source) || result.WorkspaceHash == original.WorkspaceHash {
+	if e != nil || hashErr != nil || ctx.Err() != nil || !result.Disabled || result.WorkspaceSkillCandidateInstallSelection != want || !reflect.DeepEqual(result.OriginalSource, originalSource) || result.WorkspaceHash == selection.WorkspaceHash {
 		return fail()
 	}
 	if jsonOut {
-		return command.writeJSONOutput("skills install-accepted-transfer", result)
+		return command.writeJSONOutput(action, result)
 	}
 	fmt.Fprintf(command.Stdout, "Original accepted package %s installed disabled in the explicit distinct target. No enable or execution.\n", result.Name)
 	return ExitOK

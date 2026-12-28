@@ -15,6 +15,15 @@ import (
 )
 
 func TestAcceptedTransferInstallCLIContract(t *testing.T) {
+	testAcceptedTransferInstallCLIContract(t, "install-accepted-transfer")
+}
+
+func TestAcceptedReferenceTransferInstallCLIContract(t *testing.T) {
+	testAcceptedTransferInstallCLIContract(t, "install-accepted-reference-transfer")
+}
+
+func testAcceptedTransferInstallCLIContract(t *testing.T, action string) {
+	t.Helper()
 	physical := func() string {
 		t.Helper()
 		p, e := filepath.EvalSymlinks(t.TempDir())
@@ -37,7 +46,7 @@ func TestAcceptedTransferInstallCLIContract(t *testing.T) {
 		t.Helper()
 		var out, errOut bytes.Buffer
 		c := Command{Service: app.Service{NewProvider: func(config.Config) (ports.Provider, error) { called++; return nil, errors.New("unexpected provider") }}, Stdout: &out, Stderr: &errOut}
-		code := c.Run(ctx, append([]string{"skills", "install-accepted-transfer"}, args...))
+		code := c.Run(ctx, append([]string{"skills", action}, args...))
 		return code, out.String(), errOut.String()
 	}
 	digest := "sha256:" + strings.Repeat("a", 64)

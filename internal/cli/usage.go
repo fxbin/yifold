@@ -119,6 +119,7 @@ Usage:
   yifold skills install-accepted-candidate <original-source-review.json> --confirm-package-digest <sha256> --workspace <absolute> --state-dir <absolute> --config <absolute> [--json]
   yifold skills install-accepted-reference-candidate <original-reference-source-review.json> --confirm-package-digest <sha256> --workspace <absolute> --state-dir <absolute> --config <absolute> [--json]
   yifold skills install-accepted-transfer <original-author-review.json> --confirm-package-digest <sha256> --source-workspace <absolute> --source-state-dir <absolute> --workspace <distinct-target> --state-dir <target-state> --config <absolute> [--json]
+  yifold skills install-accepted-reference-transfer <original-reference-source-review.json> --confirm-package-digest <sha256> --source-workspace <absolute> --source-state-dir <absolute> --workspace <distinct-target> --state-dir <target-state> --config <absolute> [--json]
   yifold skills install <local-directory> [--workspace <path>] [--scope workspace|user] [--json]
   yifold skills install-reviewed <absolute-directory> --expect-package-digest <sha256> --workspace <absolute-directory> [--json]
   yifold skills enable-reviewed <name> --expect-package-digest <sha256> --workspace <absolute-directory> [--json]

@@ -96,6 +96,12 @@ func (service Service) ReviewWorkspaceSkillReferenceSource(ctx context.Context, 
 		strict, e := skills.ReviewWorkspaceReferenceSkillCandidate(workspace, wi, q.Name, openSkillPackageView)
 		return e == nil && strict == q.packageReport() && current()
 	}
+	return service.readWorkspaceReferenceCandidateSourceEvidence(ctx, scope, state, hash, q, current, checkPackage)
+}
+
+// 已核对的物理源与包由调用方固定，历史核验不重新解释当前源配置。
+func (service Service) readWorkspaceReferenceCandidateSourceEvidence(ctx context.Context, scope TaskScope, state, hash string, q WorkspaceSkillReferenceSourceQuery, current, checkPackage func() bool) (WorkspaceSkillReferenceSourceReview, error) {
+	var zero WorkspaceSkillReferenceSourceReview
 	if !checkPackage() {
 		return zero, ErrTaskUnverified
 	}

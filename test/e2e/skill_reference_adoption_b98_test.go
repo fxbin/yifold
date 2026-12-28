@@ -176,6 +176,30 @@ func proveB98ReferenceAdoption(t *testing.T, f taskCLI, scope app.TaskScope, pro
 		t.Fatal("enable didn't remove original marker", e)
 	}
 
+	proveB98ReferenceSample(t, f.workspace, "", proof, bodies, run)
+	fresh, e := svc.GetTask(ctx, scope, proof.Source.TaskID)
+	if e != nil || !reflect.DeepEqual(oldTask, fresh) {
+		t.Fatal("accepted author Task changed", e)
+	}
+	for i, id := range ids {
+		after, e := svc.Inspect(ctx, scope.Workspace, scope.StateDir, scope.Config, id, true)
+		if e != nil || !reflect.DeepEqual(old[i].Events, after.Events) {
+			t.Fatal("author journal changed", e)
+		}
+	}
+	for i, file := range proof.Files {
+		b, e := os.ReadFile(filepath.Join(f.workspace, "candidate-skill", proof.Name, file.Path))
+		if e != nil || string(b) != bodies[i] {
+			t.Fatal("source candidate changed", e)
+		}
+	}
+	t.Log("explicit disabled two-file exact installation, cold record and explicit enable; new standalone selected skill descriptor+actual exact resource read and independently approved physical sample; original Task and three journals unchanged")
+}
+
+func proveB98ReferenceSample(t *testing.T, workspace, newState string, proof app.WorkspaceSkillReferenceSourceReview, bodies []string, run func(int, ...string) []byte) {
+	t.Helper()
+	ctx := t.Context()
+	svc := app.Service{}
 	// New standalone explicit selection, not the old formal B59 pinned single-file path.
 	var mu sync.Mutex
 	calls := 0
@@ -272,27 +296,29 @@ func proveB98ReferenceAdoption(t *testing.T, f taskCLI, scope app.TaskScope, pro
 		return p
 	}
 	cfgPath := filepath.Join(physical(), "practice.yaml")
-	newState := physical()
-	if e = os.WriteFile(cfgPath, []byte(baseSignalConfig(model.URL)+"\npolicy:\n  write: ask\n  exec: ask\nskills:\n  enabled: true\n"), 0600); e != nil {
+	if newState == "" {
+		newState = physical()
+	}
+	if e := os.WriteFile(cfgPath, []byte(baseSignalConfig(model.URL)+"\npolicy:\n  write: ask\n  exec: ask\nskills:\n  enabled: true\n"), 0600); e != nil {
 		t.Fatal(e)
 	}
-	if e = os.WriteFile(filepath.Join(f.workspace, "reference-practice"), []byte("#!/bin/sh\nset -eu\n[ \"$#\" -eq 1 ] && [ \"$1\" = sample-C ] || exit 5\nprintf 'REFERENCE_SAMPLE=C\\n'\n"), 0700); e != nil {
+	if e := os.WriteFile(filepath.Join(workspace, "reference-practice"), []byte("#!/bin/sh\nset -eu\n[ \"$#\" -eq 1 ] && [ \"$1\" = sample-C ] || exit 5\nprintf 'REFERENCE_SAMPLE=C\\n'\n"), 0700); e != nil {
 		t.Fatal(e)
 	}
 	action := func(want int, a ...string) []byte {
-		return run(want, append(a, "--workspace", f.workspace, "--state-dir", newState, "--config", cfgPath, "--json")...)
+		return run(want, append(a, "--workspace", workspace, "--state-dir", newState, "--config", cfgPath, "--json")...)
 	}
 	action(cli.ExitApproval, "run", "$"+proof.Name+" Read the exact reference and run the separate sample-C exercise.")
 	cfg, e := config.Load(cfgPath, config.Overrides{})
 	if e != nil {
 		t.Fatal(e)
 	}
-	runs, e := svc.ListRuns(ctx, f.workspace, newState, cfg)
+	runs, e := svc.ListRuns(ctx, workspace, newState, cfg)
 	if e != nil || len(runs) != 1 {
 		t.Fatal("new Run missing")
 	}
 	id := runs[0].ID
-	view, e := svc.Inspect(ctx, f.workspace, newState, cfg, id, true)
+	view, e := svc.Inspect(ctx, workspace, newState, cfg, id, true)
 	if e != nil || view.Projection.PendingApproval == nil {
 		t.Fatal("new genuine exec Ask absent", e)
 	}
@@ -319,7 +345,7 @@ func proveB98ReferenceAdoption(t *testing.T, f taskCLI, scope app.TaskScope, pro
 		t.Fatal("reference or preapproval boundary not exact")
 	}
 	action(cli.ExitFailed, "resume", string(id), "--approve", "sha256:"+strings.Repeat("a", 64))
-	unchanged, e := svc.Inspect(ctx, f.workspace, newState, cfg, id, true)
+	unchanged, e := svc.Inspect(ctx, workspace, newState, cfg, id, true)
 	mu.Lock()
 	beforeGrantCalls := calls
 	mu.Unlock()
@@ -327,7 +353,7 @@ func proveB98ReferenceAdoption(t *testing.T, f taskCLI, scope app.TaskScope, pro
 		t.Fatal("wrong approval changed original evidence or dispatch", e)
 	}
 	action(0, "resume", string(id), "--approve", pending.Fingerprint)
-	final, e := svc.Inspect(ctx, f.workspace, newState, cfg, id, true)
+	final, e := svc.Inspect(ctx, workspace, newState, cfg, id, true)
 	if e != nil || final.Projection.State != domain.RunCompleted {
 		t.Fatal("new sample failed", e)
 	}
@@ -337,21 +363,4 @@ func proveB98ReferenceAdoption(t *testing.T, f taskCLI, scope app.TaskScope, pro
 	if count != 4 {
 		t.Fatal("sample physical calls", count)
 	}
-	fresh, e := svc.GetTask(ctx, scope, proof.Source.TaskID)
-	if e != nil || !reflect.DeepEqual(oldTask, fresh) {
-		t.Fatal("accepted author Task changed", e)
-	}
-	for i, id := range ids {
-		after, e := svc.Inspect(ctx, scope.Workspace, scope.StateDir, scope.Config, id, true)
-		if e != nil || !reflect.DeepEqual(old[i].Events, after.Events) {
-			t.Fatal("author journal changed", e)
-		}
-	}
-	for i, file := range proof.Files {
-		b, e := os.ReadFile(filepath.Join(f.workspace, "candidate-skill", proof.Name, file.Path))
-		if e != nil || string(b) != bodies[i] {
-			t.Fatal("source candidate changed", e)
-		}
-	}
-	t.Log("explicit disabled two-file exact installation, cold record and explicit enable; new standalone selected skill descriptor+actual exact resource read and independently approved physical sample; original Task and three journals unchanged")
 }
