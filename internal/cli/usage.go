@@ -83,6 +83,8 @@ Usage:
   yifold mcp logout <server> [--workspace <path>] [--config <path>] [--json]
   yifold skills list [--workspace <path>] [--shared] [--json]
   yifold skills show <name> [--workspace <path>] [--shared] [--json]
+  yifold skills list-configured --workspace <absolute-directory> [--config <absolute-path>] [--json]
+  yifold skills show-configured <name> --workspace <absolute-directory> [--config <absolute-path>] [--json]
   yifold skills inspect-source <local-directory> [--compare-content-package | --require-text-resource <path> ...] [--json]
   yifold skills review-source <absolute-directory> [--json]
   yifold skills review-candidate <name> --workspace <absolute-directory> [--json]

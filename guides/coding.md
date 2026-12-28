@@ -36,6 +36,7 @@
 
 当现有生态没有合适的技能，且一次实际操作已经成功并可独立核验时，可按[从成功实践提炼候选技能](skills/skill-acquisition/SKILL.md)编写和复验未安装包；不自动安装或激活。
 
+- **发现任务实际配置的技能生态**：`yifold skills list-configured --workspace <物理绝对目录> [--config <绝对配置路径>] --json` 与运行时使用同一个技能目录发现规则，包含启用配置中的工作区、用户、共享、Skillshare 与额外目录及停用/覆盖状态；`skills show-configured <名称> ...` 沿用同一有界发现，仅展示明确选定包的正文与资源清单。全局技能未启用时明确拒绝，不把空目录当作能力缺失；旧 `skills list/show` 仍用于旧管理视图。不会调模型、安装、运行外部命令或增加权限。
 - **检查还没安装的技能包**：`yifold skills inspect-source <目录> --json` 逐文件核对 `SKILL.md`、声明与有界资源，不是原子快照。`declared_user_invocable` 只在作者明确填写布尔值时返回；`user_invocable_hint` 缺省为 `true`，只是原生解析提示。该检查不读取注册目录、不授权安装或激活，也不检验运行时兼容性。同目录另有 `package.yaml` 时，显式加 `--compare-content-package`，分别重新打开同一规范源路径非原子核验两种格式，按路径原样和摘要比较载荷覆盖（只接受精确拼写的根清单，根清单本身不计）。只报告计数、`SKILL.md` 是否精确匹配和包名是否相符；观察到目录身份不一致、路径别名或字节差异即拒绝部分结果，两种安装渠道始终独立。
 - **确认技能依赖的文字资料随包交付**：`yifold skills inspect-source <目录> --require-text-resource references/guide.md --json`。单次可重复指定 1–32 个不同的规范相对路径，大小写按原样匹配现有核验清单，不另行打开这些路径。采用技能读取工具的 UTF-8 且无空字节规则，只报告指定项、文本匹配、缺失和非文本的数量，后两类任一非零时命令失败。该选项与内容包覆盖对照分开执行；不追踪 Markdown 引用、不授权安装或激活，也不证明运行可用。
 
