@@ -44,7 +44,7 @@ func proveB100PreparedReferenceSkill(t *testing.T, x referenceTransferTarget) {
 	provePreparedReferenceSkillWithDelivery(t, x, false)
 }
 
-func provePreparedReferenceSkillWithDelivery(t *testing.T, x referenceTransferTarget, delivery bool) {
+func provePreparedReferenceSkillWithDelivery(t *testing.T, x referenceTransferTarget, delivery bool, afterAccept ...func(*testing.T, referenceTransferTarget, app.TaskScope, app.TaskView, string)) {
 	t.Helper()
 	const goal = "Read the exact reviewed reference and write only answer.txt for the independent sample D"
 	const answer = "formal-reference-D\n"
@@ -397,6 +397,12 @@ func provePreparedReferenceSkillWithDelivery(t *testing.T, x referenceTransferTa
 	final := twoRoundJSON[app.TaskView](t, action(0, "task", "get", id))
 	if final.State != task.Completed || final.Completion == nil || calls.Load() != 6 {
 		t.Fatal("original independent Task acceptance missing")
+	}
+	for _, verify := range afterAccept {
+		verify(t, x, scope, final, cp)
+	}
+	if calls.Load() != 6 {
+		t.Fatal("historical observation dispatched a new request")
 	}
 	mu.Lock()
 	defer mu.Unlock()

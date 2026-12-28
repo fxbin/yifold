@@ -32,6 +32,17 @@ func ReviewedReferenceSkillPackageDigest(name, main, path, reference string) (st
 	return reviewedSkillPackageFingerprint(name, []reviewedSkillResource{{Path: "SKILL.md", Bytes: int64(len(main)), SHA256: skillDigest([]byte(main))}, {Path: path, Bytes: int64(len(reference)), SHA256: skillDigest([]byte(reference))}})
 }
 
+// ReviewedReferenceSkillDescriptorDigest reconstructs only the recorded
+// non-executable two-document identity, not file content or current availability.
+func ReviewedReferenceSkillDescriptorDigest(name string, main, reference contract.SkillResource) (string, error) {
+	if !ValidSkillName(name) || !reviewedSkillPathOK(name) || string(contract.Redact([]byte(name))) != name ||
+		main.Path != "SKILL.md" || !contract.ValidEvidenceDigest(main.SHA256) || main.Bytes <= 0 || main.Bytes > SkillMaxInstructionsBytes ||
+		!ValidReviewedReferenceSkillPath(reference.Path) || !contract.ValidEvidenceDigest(reference.SHA256) || reference.Bytes <= 0 || reference.Bytes > SkillMaxInstructionsBytes {
+		return "", errReviewedSkillSource
+	}
+	return reviewedSkillPackageFingerprint(name, []reviewedSkillResource{{Path: main.Path, Bytes: main.Bytes, SHA256: main.SHA256}, {Path: reference.Path, Bytes: reference.Bytes, SHA256: reference.SHA256}})
+}
+
 // ReviewWorkspaceReferenceSkillCandidate uses the existing pinned candidate reader, adding
 // a strict two-file manual-only shape. It does not alter the generic package reader.
 func ReviewWorkspaceReferenceSkillCandidate(workspace string, identity os.FileInfo, name string, factory PackageViewFactory) (report ReviewedSkillPackage, err error) {

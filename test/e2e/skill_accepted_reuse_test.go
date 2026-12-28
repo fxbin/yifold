@@ -143,9 +143,12 @@ func TestAcceptedManualSkillReuseHistoricalE2E(t *testing.T) {
 	// The public CLI must be the same authoritative historical receipt. Invoke
 	// the actual compiled executable directly (taskCLI.command would append a
 	// current-config flag that this intentionally offline command forbids).
-	cliRead := func(query app.AcceptedManualSkillReuseQuery, want int) app.AcceptedManualSkillReuseReceipt {
+	cliRead := func(query app.AcceptedManualSkillReuseQuery, want int, route ...string) app.AcceptedManualSkillReuseReceipt {
 		t.Helper()
 		args := []string{"skills", "review-accepted-reuse", query.Name, "--workspace", f.workspace, "--state-dir", f.state, "--expect-workspace-hash", query.WorkspaceHash, "--expect-package-digest", query.PackageDigest, "--task-id", string(query.TaskID), "--task-revision", num(query.TaskRevision), "--criterion-id", query.CriterionID, "--json"}
+		if len(route) == 1 {
+			args[1] = route[0]
+		}
 		command := exec.CommandContext(ctx, f.binary, args...)
 		command.Dir = f.workspace
 		command.Env = []string{"HOME=" + f.home, "USERPROFILE=" + f.home, "XDG_CONFIG_HOME=" + filepath.Join(f.home, "config"), "XDG_STATE_HOME=" + filepath.Join(f.home, "state"), "PATH=/usr/bin:/bin", "LC_ALL=C", "AGENT_BASE_URL=invalid-current-provider", "AGENT_API_KEY_ENV=UNRELATED_NOT_SET"}
@@ -176,6 +179,10 @@ func TestAcceptedManualSkillReuseHistoricalE2E(t *testing.T) {
 		return got
 	}
 	cliRead(q, cli.ExitOK)
+	cliRead(q, cli.ExitFailed, "review-accepted-reference-reuse")
+	if got, err := svc.ReadAcceptedManualReferenceSkillReuse(ctx, f.scope, q); err == nil || !reflect.DeepEqual(got, app.AcceptedReferenceSkillReuseReceipt{}) {
+		t.Fatal("single-document proof accepted by reference mode")
+	}
 	for _, change := range []func(*app.AcceptedManualSkillReuseQuery){
 		func(q *app.AcceptedManualSkillReuseQuery) { q.WorkspaceHash = "sha256:" + strings.Repeat("a", 64) },
 		func(q *app.AcceptedManualSkillReuseQuery) { q.TaskID = other.ID; q.TaskRevision = other.Revision },

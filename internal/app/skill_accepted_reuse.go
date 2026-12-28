@@ -6,6 +6,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"os"
 	"reflect"
 
 	"github.com/fxbin/yifold/internal/capabilities/skills"
@@ -61,9 +62,13 @@ type AcceptedManualSkillReuseReceipt struct {
 // acceptedManualSkillReuseOrdinary selects only the existing finite four-step
 // manual-skill ordinary Task. Its historical config need not still be active.
 func acceptedManualSkillReuseOrdinary(v TaskView, q AcceptedManualSkillReuseQuery) bool {
+	return acceptedManualSkillReuseOrdinaryMode(v, q, false)
+}
+
+func acceptedManualSkillReuseOrdinaryMode(v TaskView, q AcceptedManualSkillReuseQuery, reference bool) bool {
 	b, w := v.WorkflowBinding, v.Workflow
 	if v.ID != q.TaskID || v.Revision != q.TaskRevision || v.WorkspaceHash != q.WorkspaceHash || v.State != task.Completed || v.Completion == nil || len(v.Assignments) != 0 ||
-		v.Definition.IssueSource != nil || v.WorkerDecisionThroughReviewAcceptance != nil || b == nil || w == nil || !b.Attached || !w.ReviewedManualSkillSelectedV1 ||
+		v.Definition.IssueSource != nil || v.WorkerDecisionThroughReviewAcceptance != nil || b == nil || w == nil || !b.Attached || w.ReviewedManualSkillSelectedV1 == reference || w.ReviewedManualReferenceSkillSelectedV1 != reference ||
 		b.WorkflowID != limitedReviewedWorkflowID(*b) || b.PlanMode != "" || b.ReworkAttempts != 0 || b.MaxModelRequests == 0 || b.MaxModelRequests > taskDeliverySelectionMaxJSInteger ||
 		!contract.ValidEvidenceDigest(b.ReviewedPlanDigest) || !contract.ValidEvidenceDigest(b.DefinitionArtifact.SHA256) || !contract.ValidEvidenceDigest(b.ConfigFingerprint) ||
 		b.PreparedGoalSequenceDigest != "" || b.GoalSequenceDigest != "" || b.RecurringSeriesID != "" || b.RecurringSlotIndex != 0 || b.DecisionDelivery != nil || b.DecisionThroughReview != nil || b.DecisionThroughReviewBounded != nil || b.GoalParallelBatch != nil ||
@@ -167,6 +172,13 @@ func acceptedManualSkillReuseLoad(intent *workflow.ManualSkillStartIntentV1, eve
 // the currently installed or candidate skill, nor reinterprets the original
 // acceptance with current settings.
 func (service Service) ReadAcceptedManualSkillReuse(ctx context.Context, input TaskScope, q AcceptedManualSkillReuseQuery) (AcceptedManualSkillReuseReceipt, error) {
+	return service.readAcceptedManualSkillReuse(ctx, input, q, false, acceptedManualSkillReuseLoad)
+}
+
+// readAcceptedManualSkillReuse shares the exact original Task/Program/Review
+// proof. The caller must select the existing single or separate reference
+// intent before loading any Worker history; there is no fallback.
+func (service Service) readAcceptedManualSkillReuse(ctx context.Context, input TaskScope, q AcceptedManualSkillReuseQuery, reference bool, loadWitness func(*workflow.ManualSkillStartIntentV1, []domain.Event) (acceptedManualSkillLoadWitness, error)) (AcceptedManualSkillReuseReceipt, error) {
 	var zero AcceptedManualSkillReuseReceipt
 	if ctx == nil || ctx.Err() != nil || !q.Valid() || input.Workspace == "" || input.StateDir == "" {
 		return zero, ErrTaskUnverified
@@ -185,13 +197,23 @@ func (service Service) ReadAcceptedManualSkillReuse(ctx context.Context, input T
 		return zero, ErrTaskUnverified
 	}
 	current := func() bool {
-		return ctx.Err() == nil && reviewedSkillSameDirectory(workspace, wi) && reviewedSkillSameDirectory(state, si)
+		if ctx.Err() != nil || !reviewedSkillSameDirectory(workspace, wi) || !reviewedSkillSameDirectory(state, si) {
+			return false
+		}
+		if !reference {
+			return true
+		}
+		// The new cold reference route requires literal physical components,
+		// not a same-inode case alias on case-insensitive filesystems.
+		w, e := acceptedJoinLiteralDirectoryV1(workspace)
+		s, se := acceptedJoinLiteralDirectoryV1(state)
+		return e == nil && se == nil && os.SameFile(wi, w) && os.SameFile(si, s)
 	}
 	if !current() {
 		return zero, ErrTaskUnverified
 	}
 	view, err := service.GetTask(ctx, scope, q.TaskID)
-	if err != nil || !acceptedManualSkillReuseOrdinary(view, q) {
+	if err != nil || !acceptedManualSkillReuseOrdinaryMode(view, q, reference) {
 		return zero, ErrTaskUnverified
 	}
 	source, ok := projectAcceptedTaskCriterion(view, q.CriterionID)
@@ -207,7 +229,7 @@ func (service Service) ReadAcceptedManualSkillReuse(ctx context.Context, input T
 		return zero, ErrTaskUnverified
 	}
 	intent := snapshot.ManualSkillStartIntent
-	if intent.HasReference() || intent.Name != q.Name || intent.PackageDigest != q.PackageDigest || intent.PreparedRevision != view.WorkflowBinding.AuthorizedRevision+1 ||
+	if intent.HasReference() != reference || intent.Name != q.Name || intent.PackageDigest != q.PackageDigest || intent.PreparedRevision != view.WorkflowBinding.AuthorizedRevision+1 ||
 		intent.PreparedRevision >= q.TaskRevision || !contract.ValidEvidenceDigest(intent.ReviewDigest) {
 		return zero, ErrTaskUnverified
 	}
@@ -267,7 +289,7 @@ func (service Service) ReadAcceptedManualSkillReuse(ctx context.Context, input T
 	if review, err := verifiedWorkflowReview(runs[2], histories[2], histories[0], evidenceInput); err != nil || review == nil {
 		return zero, ErrTaskUnverified
 	}
-	load, err := acceptedManualSkillReuseLoad(intent, histories[0])
+	load, err := loadWitness(intent, histories[0])
 	if err != nil {
 		return zero, ErrTaskUnverified
 	}
