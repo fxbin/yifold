@@ -495,7 +495,7 @@ func TestFormalTaskLearnReviewedSkillAndReuseE2E(t *testing.T) {
 	if afterProof, _, _, _ := p.stats(); !reflect.DeepEqual(afterProof, counts) {
 		t.Fatal("只读候选来源核对新增模型调用")
 	}
-	portable := adoptFormalLearningCandidate(t, binary, workspace, approvedRaw)
+	portable := adoptFormalLearningCandidate(t, binary, workspace, approvedRaw, formalAcceptedInstallFixture{StateDir: state, ConfigPath: configPath, SourceProof: sourceProof})
 	if !contract.ValidEvidenceDigest(portable) || portable != headlessReview.PackageDigest {
 		t.Fatal("采用的原可移植完整包摘要不合法")
 	}

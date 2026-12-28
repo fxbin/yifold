@@ -48,6 +48,10 @@ var ErrWorkspaceSkillCandidateInstallUnconfirmed = skills.ErrReviewedSkillInstal
 // selection, then delegates to the pinned fixed-candidate variant of the same
 // B56 disabled publish. Existing CLI source installation is unchanged.
 func (service Service) InstallWorkspaceSkillCandidateDisabled(ctx context.Context, workspace string, cfg config.Config, expected WorkspaceSkillCandidateInstallSelection) (WorkspaceSkillCandidateInstallSelection, error) {
+	return service.installWorkspaceSkillCandidateDisabledChecked(ctx, workspace, cfg, expected, nil)
+}
+
+func (service Service) installWorkspaceSkillCandidateDisabledChecked(ctx context.Context, workspace string, cfg config.Config, expected WorkspaceSkillCandidateInstallSelection, check func() error) (WorkspaceSkillCandidateInstallSelection, error) {
 	var empty WorkspaceSkillCandidateInstallSelection
 	if ctx == nil || !expected.Valid() {
 		return empty, errReviewedSkillRoot
@@ -159,6 +163,9 @@ func (service Service) InstallWorkspaceSkillCandidateDisabled(ctx context.Contex
 			} else if now.info != nil {
 				return errReviewedSkillRoot
 			}
+		}
+		if check != nil {
+			return check()
 		}
 		return nil
 	}

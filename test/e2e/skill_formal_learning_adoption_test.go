@@ -25,7 +25,7 @@ import (
 )
 
 // adoptFormalLearningCandidate 只处理已由调用者核对的合成候选；独立后续 Run 由主验收测试启动。
-func adoptFormalLearningCandidate(t *testing.T, binary, workspace, expectedRaw string) string {
+func adoptFormalLearningCandidate(t *testing.T, binary, workspace, expectedRaw string, fixture formalAcceptedInstallFixture) string {
 	t.Helper()
 	home, err := os.UserHomeDir()
 	if err != nil || !filepath.IsAbs(home) {
@@ -206,6 +206,8 @@ func adoptFormalLearningCandidate(t *testing.T, binary, workspace, expectedRaw s
 		t.Fatal("review unexpectedly registered candidate")
 	}
 
+	acceptedInstall, assertAcceptedInstall := acceptedCandidateInstallCLI(t, cli, workspace, fixture)
+	absent(target)
 	// 同长度且仍格式有效的正文改动：Task 验收过的原摘要不可给漂移包授权。
 	drift := bytes.Replace(expected, []byte("Canonical lines"), []byte("Canonical Lines"), 1)
 	if bytes.Equal(drift, expected) || len(drift) != len(expected) || packageIdentity(drift) == original {
@@ -220,6 +222,7 @@ func adoptFormalLearningCandidate(t *testing.T, binary, workspace, expectedRaw s
 	writeExisting(sourceFile, drift, origMode)
 	review(source, packageIdentity(drift))
 	install(4)
+	acceptedInstall(4, fixture.SourceProof, original.Digest)
 	absent(target)
 	if len(catalog().Entries()) != 0 {
 		t.Fatal("drifted source was registered")
@@ -228,7 +231,7 @@ func adoptFormalLearningCandidate(t *testing.T, binary, workspace, expectedRaw s
 	review(source, original)
 
 	// 测试操作者在原验收之后，另外明确采用原包，仅安装为停用。
-	mutationReceipt(install(0), "install-reviewed", true)
+	assertAcceptedInstall(acceptedInstall(0, fixture.SourceProof, original.Digest))
 	status(true, original)
 	targetMode := info(targetFile).Mode()
 	if targetMode.Perm() != 0600 || !bytes.Equal(read(targetFile), expected) || sha(read(targetFile)) != sha(expected) {
