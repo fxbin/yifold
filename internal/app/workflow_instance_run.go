@@ -57,7 +57,15 @@ func validateWorkflowRuntime(definition WorkflowDefinition, configuration config
 				return fmt.Errorf("workflow script step %q requires command execution permission", node.ID)
 			}
 		case workflow.StepKindVerify:
-			commands, err := verificationCommands(configuration.Verification)
+			programConfig := configuration
+			if isolateOrdinaryMCPProgram(&definition, node) {
+				var err error
+				programConfig, err = workflowConfiguredNode(configuration, &definition, node)
+				if err != nil {
+					return fmt.Errorf("workflow step %q: %w", node.ID, err)
+				}
+			}
+			commands, err := verificationCommands(programConfig.Verification)
 			if err != nil {
 				return err
 			}
@@ -439,6 +447,10 @@ func (execution workflowExecution) resumeVersionedStepRun(ctx context.Context, s
 	}
 	if isBuilderAgentDefinition(execution.definition.ID) {
 		return fmt.Errorf("%w: interrupted builder Agent run %s will not resend model requests", workflow.ErrConflict, run.ID)
+	}
+	configuration, err = execution.existingWorkflowMCPProgramConfig(ctx, snapshot, node, attempt, run, events)
+	if err != nil {
+		return err
 	}
 	resumeSubject, err := execution.workflowResumeSubject(ctx, snapshot, node, run)
 	if err != nil {

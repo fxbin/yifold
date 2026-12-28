@@ -27,7 +27,7 @@ func (execution workflowExecution) decideWorkflowRunApproval(ctx context.Context
 	if err != nil {
 		return WorkflowOutcome{}, err
 	}
-	run, _, err := execution.loadVersionedStepRun(ctx, builderAgentAttemptSession(snapshot, node.ID, node.Kind), attempt)
+	run, events, err := execution.loadVersionedStepRun(ctx, builderAgentAttemptSession(snapshot, node.ID, node.Kind), attempt)
 	if err != nil {
 		return WorkflowOutcome{}, err
 	}
@@ -36,7 +36,7 @@ func (execution workflowExecution) decideWorkflowRunApproval(ctx context.Context
 		pending.OperationID != options.OperationID || pending.Fingerprint != options.Fingerprint {
 		return WorkflowOutcome{}, ErrWorkflowApprovalStale
 	}
-	configuration, err := workflowConfiguredNode(execution.configuration, execution.definition, node)
+	configuration, err := execution.existingWorkflowMCPProgramConfig(ctx, snapshot, node, attempt, run, events)
 	if err != nil {
 		return WorkflowOutcome{}, err
 	}
@@ -76,7 +76,7 @@ func (service Service) ReconcileWorkflowStep(ctx context.Context, options Workfl
 		if err != nil {
 			return WorkflowOutcome{}, err
 		}
-		run, _, err := execution.loadVersionedStepRun(ctx, builderAgentAttemptSession(snapshot, node.ID, node.Kind), attempt)
+		run, events, err := execution.loadVersionedStepRun(ctx, builderAgentAttemptSession(snapshot, node.ID, node.Kind), attempt)
 		if err != nil {
 			return WorkflowOutcome{}, err
 		}
@@ -86,7 +86,7 @@ func (service Service) ReconcileWorkflowStep(ctx context.Context, options Workfl
 		if snapshot.Paused && options.Verdict != "abort_run" {
 			return WorkflowOutcome{}, errors.New("continue the paused workflow before reconciling with execution")
 		}
-		configuration, err := workflowConfiguredNode(execution.configuration, execution.definition, node)
+		configuration, err := execution.existingWorkflowMCPProgramConfig(ctx, snapshot, node, attempt, run, events)
 		if err != nil {
 			return WorkflowOutcome{}, err
 		}

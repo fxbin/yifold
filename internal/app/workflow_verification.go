@@ -45,6 +45,10 @@ func workflowConfiguredNode(base config.Config, definition *WorkflowDefinition, 
 	if node.Kind == workflow.StepKindReview {
 		return verifierConfig(base)
 	}
+	if isolateOrdinaryMCPProgram(definition, node) {
+		// Fixed local Program must not assemble configured external MCP capabilities.
+		base.MCP = nil
+	}
 	if definition.Verification != nil && node.ID == definition.Nodes[workflowVerificationWorker].ID {
 		base.Verification.Commands = nil
 		base.Verification.AutoAfterPatch = false

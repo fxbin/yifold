@@ -190,7 +190,7 @@ func (execution workflowExecution) closeWorkflowAttempt(ctx context.Context, sna
 	if run.PendingOperation != nil {
 		return fmt.Errorf("%w: reconcile operation %s before cancelling", ErrWaitingReconcile, run.PendingOperation.ID)
 	}
-	configuration, err := workflowConfiguredNode(execution.configuration, execution.definition, node)
+	configuration, err := execution.existingWorkflowMCPProgramConfig(ctx, snapshot, node, attempt, run, events)
 	if err != nil {
 		return err
 	}
