@@ -210,7 +210,7 @@ func (loop *Loop) deliverCompletedAsyncChildren(ctx context.Context, projection 
 		}
 		fresh := contentRef == nil
 		if fresh {
-			summary, err := loop.asyncChildSummary(ctx, delivery.childRunID, delivery.outcome)
+			summary, err := loop.asyncChildSummary(ctx, input.RunID, input.WorkspaceHash, delivery.childRunID, delivery.outcome)
 			if err != nil {
 				return messages, err
 			}
@@ -364,37 +364,78 @@ func (loop *Loop) storeAsyncChildSummary(summary string) (*contract.Ref, error) 
 // asyncChildSummary 只读回放子运行 Journal 提取有界终态摘要：completed 取
 // 最终回复，failed 取失败说明，cancelled 只报告终态；子历史缺失或损坏失败
 // 关闭，不猜测子结果。
-func (loop *Loop) asyncChildSummary(ctx context.Context, childRunID string, outcome string) (string, error) {
+func (loop *Loop) asyncChildSummary(ctx context.Context, parentRunID domain.RunID, workspaceHash, childRunID, outcome string) (string, error) {
 	events, err := loop.Journal.Load(ctx, domain.RunID(childRunID))
 	if err != nil {
 		return "", fmt.Errorf("load async child %s for delivery: %w", childRunID, err)
 	}
-	detail := ""
-	for index := len(events) - 1; index >= 0; index-- {
-		switch events[index].Type {
-		case domain.EventRunCompleted:
-			var payload struct {
-				FinalResponse string `json:"final_response"`
-			}
-			if json.Unmarshal(events[index].Payload, &payload) == nil {
-				detail = payload.FinalResponse
-			}
-		case domain.EventRunFailed:
-			var payload struct {
-				Error      string `json:"error"`
-				ErrorClass string `json:"error_class"`
-			}
-			if json.Unmarshal(events[index].Payload, &payload) == nil && payload.Error != "" {
-				detail = payload.Error
-				if payload.ErrorClass != "" {
-					detail = payload.Error + " (" + payload.ErrorClass + ")"
-				}
-			}
-		default:
+	if len(events) == 0 {
+		return "", errors.New("async child delivery journal is missing")
+	}
+	child, err := domain.Replay(events)
+	if err != nil {
+		return "", fmt.Errorf("replay async child for delivery: %w", err)
+	}
+	if child.ID != domain.RunID(childRunID) || child.ID == parentRunID || child.ParentRunID != parentRunID || child.WorkspaceHash != workspaceHash {
+		return "", errors.New("async child delivery journal identity does not match")
+	}
+	// The parent's notification is not an independent proof that the source
+	// Journal is still intact. Recheck the actual terminal and the same outcome
+	// convention used when the application records completion.
+	var expectedOutcome string
+	var expectedTerminal domain.EventType
+	switch child.State {
+	case domain.RunCompleted:
+		expectedOutcome, expectedTerminal = "ok", domain.EventRunCompleted
+	case domain.RunFailed:
+		expectedOutcome, expectedTerminal = "failed", domain.EventRunFailed
+	case domain.RunCancelled:
+		expectedOutcome, expectedTerminal = "cancelled", domain.EventRunCancelled
+	default:
+		return "", errors.New("async child delivery journal is not terminal")
+	}
+	if outcome != expectedOutcome {
+		return "", errors.New("async child delivery outcome does not match journal terminal")
+	}
+	// Some read-only telemetry is valid after a terminal transition. Select
+	// only the unique terminal fact of the replayed state, not a prior detail
+	// from a different terminal kind or the last unrelated telemetry event.
+	var terminal *domain.Event
+	for i := range events {
+		if events[i].Type != expectedTerminal {
 			continue
 		}
-		if detail != "" {
-			break
+		if terminal != nil {
+			return "", errors.New("async child delivery terminal is ambiguous")
+		}
+		terminal = &events[i]
+	}
+	if terminal == nil {
+		return "", errors.New("async child delivery terminal is missing")
+	}
+	detail := ""
+	switch expectedTerminal {
+	case domain.EventRunCompleted:
+		var payload struct {
+			FinalResponse string `json:"final_response"`
+		}
+		if err := json.Unmarshal(terminal.Payload, &payload); err != nil {
+			return "", fmt.Errorf("decode async child completion: %w", err)
+		}
+		detail = payload.FinalResponse
+	case domain.EventRunFailed:
+		var payload struct {
+			Error      string `json:"error"`
+			ErrorClass string `json:"error_class"`
+		}
+		if err := json.Unmarshal(terminal.Payload, &payload); err != nil {
+			return "", fmt.Errorf("decode async child failure: %w", err)
+		}
+		if payload.Error != "" {
+			detail = payload.Error
+			if payload.ErrorClass != "" {
+				detail += " (" + payload.ErrorClass + ")"
+			}
 		}
 	}
 	summary := "child_run_id: " + childRunID + "\noutcome: " + outcome

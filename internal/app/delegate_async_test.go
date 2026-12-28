@@ -606,11 +606,46 @@ func seedParentWithChild(t *testing.T, stateDir, workspaceHash string, configura
 	started := domain.EventDraft{RunID: parentRunID, WorkspaceHash: workspaceHash, Type: domain.EventRunStarted}
 	delegated := domain.EventDraft{RunID: parentRunID, WorkspaceHash: workspaceHash, Type: domain.EventSubagentDelegated, Payload: contract.MustEncodeRedactedJSON(DelegatedPayload{ChildRunID: string(childRunID), TaskDigest: TaskDigest("child work"), Budget: SubagentBudget{MaxTurns: 5}})}
 	seed := []domain.EventDraft{created, started, delegated}
-	if childCompleted {
-		seed = append(seed, domain.EventDraft{RunID: parentRunID, WorkspaceHash: workspaceHash, Type: domain.EventSubagentCompleted, Payload: contract.MustEncodeRedactedJSON(CompletedPayload{ChildRunID: string(childRunID), Outcome: "ok"})})
-	}
+	ctx := context.Background()
 	for index, draft := range seed {
-		if _, err := journal.Append(context.Background(), uint64(index), draft); err != nil {
+		if _, err := journal.Append(ctx, uint64(index), draft); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if childCompleted {
+		// The completed fixture represents a real durable child Journal, not only
+		// its parent's notification. Persist a legal verified terminal before
+		// exercising the same completion notification used by the application.
+		turn := domain.NewTurnID()
+		draft := func(kind domain.EventType, turnID *domain.TurnID, payload json.RawMessage) domain.EventDraft {
+			return domain.EventDraft{RunID: childRunID, WorkspaceHash: workspaceHash, Type: kind, TurnID: turnID, Payload: payload}
+		}
+		childSeed := []domain.EventDraft{
+			draft(domain.EventRunCreated, nil, contract.MustEncodeRedactedJSON(struct {
+				domain.RunCreatedPayload
+				ConfigRef contract.Ref `json:"config_ref"`
+			}{RunCreatedPayload: domain.RunCreatedPayload{Task: "child work", Workspace: "/seeded", ConfigFingerprint: configuration.Fingerprint(), ParentRunID: parentRunID}, ConfigRef: configRef})),
+			draft(domain.EventRunStarted, nil, nil),
+			draft(domain.EventTurnOpened, &turn, json.RawMessage(`{"turn":1}`)),
+			draft(domain.EventVerificationStarted, &turn, json.RawMessage(`{"verification_id":"fixture-child-verify"}`)),
+			draft(domain.EventVerificationFinished, &turn, contract.MustEncodeRedactedJSON(domain.VerificationFinishedPayload{VerificationID: "fixture-child-verify", OK: true})),
+			draft(domain.EventTurnClosed, &turn, contract.MustEncodeRedactedJSON(domain.TurnClosedPayload{Outcome: "final"})),
+			draft(domain.EventRunCompleted, nil, json.RawMessage(`{"final_response":"seeded child actual result"}`)),
+		}
+		for index, event := range childSeed {
+			if _, err := journal.Append(ctx, uint64(index), event); err != nil {
+				t.Fatal(err)
+			}
+		}
+		childEvents, err := journal.Load(ctx, childRunID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		childProjection, err := domain.Replay(childEvents)
+		if err != nil || childProjection.ID != childRunID || childProjection.ParentRunID != parentRunID || childProjection.WorkspaceHash != workspaceHash || childProjection.State != domain.RunCompleted || !childProjection.VerificationSucceeded {
+			t.Fatalf("invalid durable child fixture: %v", err)
+		}
+		if err := NotifySubagentCompleted(ctx, journal, workspaceHash, RunOptions{ParentRunID: parentRunID}, childRunID, "ok", nil, time.Now().UTC()); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -673,6 +708,20 @@ func TestResumeParentDeliversCompletedChildResult(t *testing.T) {
 	}
 	if got := countEvents(inspected.Events, domain.EventSteeringInputConsumed, "subagent_result"); got != 1 {
 		t.Fatalf("resume must deliver the completed child summary exactly once, got %d", got)
+	}
+	if got := countEvents(inspected.Events, domain.EventSteeringInputSubmitted, "subagent_result"); got != 1 {
+		t.Fatalf("resume must submit the completed child summary exactly once, got %d", got)
+	}
+	found := false
+	for _, request := range parent.requests {
+		for _, message := range request.Messages {
+			if strings.Contains(message.Content, asyncChildResultPrefix) && strings.Contains(message.Content, "seeded child actual result") {
+				found = true
+			}
+		}
+	}
+	if !found {
+		t.Fatal("resume must inject the actual verified child result, not a notification-only summary")
 	}
 }
 
