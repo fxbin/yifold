@@ -349,6 +349,40 @@ func TestSkillAuthorDocumentedNestedPracticeActualCLI(t *testing.T) {
 	t.Log("actual separate undocumented leaf success still rejects nested author; no candidate or claim")
 	spec := &formalLearningVariant{Name: subcommandSkillB97, ProbeFile: subcommandProbeB97, ProbeInput: "zebra-a\nplum-a\nacorn-a\nzebra-a\n", ProbeOutput: subcommandOutputB97}
 	prepared := createActualReviewedAuthorTaskCLI(t, binary, workspace, source, author, home, file, digest, authorCfg, exploration.formalExplorationEvidence, draft, spec)
+	// Keep the actual original nested manual create/prepare path above; the
+	// explicit saved typed file must cold-read that same original decision.
+	nestedFile := filepath.Join(home, "nested-author-review.json")
+	if e := os.WriteFile(nestedFile, raw, 0600); e != nil {
+		t.Fatal(e)
+	}
+	claims := filepath.Join(author, "skill-author-claims-"+strings.TrimPrefix(hash, "sha256:"))
+	rows, e := os.ReadDir(claims)
+	if e != nil || len(rows) != 1 || rows[0].IsDir() {
+		t.Fatal("one original nested claim missing", e)
+	}
+	claimPath := filepath.Join(claims, rows[0].Name())
+	originalClaim, e := os.ReadFile(claimPath)
+	var frozen struct {
+		Decision app.SkillAuthorCreateDecision `json:"decision"`
+		TaskID   app.TaskID                    `json:"task_id"`
+	}
+	if e != nil || json.Unmarshal(originalClaim, &frozen) != nil || frozen.TaskID != prepared.Created.ID || frozen.Decision.ReviewDigest != draft.ReviewDigest {
+		t.Fatal("exact original nested claim missing", e)
+	}
+	args := []string{"skills", "read-reviewed-author-task", "--review-file", nestedFile, "--workspace", workspace, "--source-state-dir", source, "--state-dir", author, "--expect-review-digest", frozen.Decision.ReviewDigest, "--accepted-at", frozen.Decision.AcceptedAt.Format(time.RFC3339Nano), "--reason", frozen.Decision.Reason, "--json"}
+	var cold app.SkillAuthorCreateObservation
+	if json.Unmarshal(f.require(cli.ExitOK, false, args...), &cold) != nil || cold.Status != "created" || cold.TaskID != prepared.Created.ID || cold.Current == nil || !reflect.DeepEqual(*cold.Current, prepared.Prepared) {
+		t.Fatal("actual nested draft file cold differs from original prepared Task")
+	}
+	dup := append([]string{"skills", "create-reviewed-author-task"}, args[2:]...)
+	f.require(cli.ExitFailed, false, append(dup, "--config", file)...)
+	if after, e := os.ReadFile(claimPath); e != nil || !reflect.DeepEqual(after, originalClaim) {
+		t.Fatal("file cold/replay altered original nested claim", e)
+	}
+	if after, e := os.ReadDir(claims); e != nil || len(after) != 1 {
+		t.Fatal("nested file minted second slot", e)
+	}
+	t.Log("actual nested typed draft file cold same original manual claim and prepared Task; duplicate create refused, original claim exact")
 	bindNestedPracticeAuthorB99(t, authorModel, draft)
 	accepted, body, proof := executeSubcommandAuthorB97(t, f, author, file, authorCfg, prepared, authorModel)
 	proveSubcommandAdoptAndReuseB97(t, f, accepted, proof, body, mode, group)

@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"reflect"
 	"strconv"
+	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -184,6 +186,7 @@ func TestLearningCompletionMatchedAuthorJourneyActualCLI(t *testing.T) {
 				t.Fatal("missing original terminal response")
 			}
 			var draft app.SkillAuthorDraft
+			var reviewFileBody json.RawMessage
 			var queryTrace []string
 			// The only counted work is the separately issued user draft handoff
 			// queries. None are needed in the composite arm. Later explicit author,
@@ -215,6 +218,16 @@ func TestLearningCompletionMatchedAuthorJourneyActualCLI(t *testing.T) {
 					t.Fatal("composite draft unavailable")
 				}
 				draft = *v.Draft
+				// Explicit operator extraction of exactly the original returned typed object.
+				var rawEnvelope struct {
+					Learning struct {
+						Draft json.RawMessage `json:"draft"`
+					} `json:"learning_author_review"`
+				}
+				if json.Unmarshal(lines[len(lines)-1], &rawEnvelope) != nil || len(rawEnvelope.Learning.Draft) == 0 {
+					t.Fatal("missing original draft object bytes")
+				}
+				reviewFileBody = rawEnvelope.Learning.Draft
 			}
 			if !draft.ReviewOnly || draft.CandidateCreated || draft.TaskCreated || draft.SourceRunID != id || draft.DocumentedPractice == nil || draft.DocumentedPractice.Help.ResultSHA256 != exploration.HelpRef.SHA256 || draft.DocumentedPractice.Practice.ResultSHA256 != exploration.SuccessRef.SHA256 || !reflect.DeepEqual(draft.ArgumentShape, []string{"./fixture-cli", mode, "<ARG_1>"}) || !contract.ValidEvidenceDigest(draft.ReviewDigest) || draft.MaxModelRequests != 4 {
 				t.Fatal("wrong exact draft")
@@ -235,10 +248,11 @@ func TestLearningCompletionMatchedAuthorJourneyActualCLI(t *testing.T) {
 			// unlike the old fault/alias helper, don't issue extra review-author-draft
 			// queries here. Existing separate B99 test still covers those oracles.
 			spec := &formalLearningVariant{Name: subcommandSkillB97, ProbeFile: subcommandProbeB97, ProbeInput: inputs[subcommandProbeB97], ProbeOutput: subcommandOutputB97}
-			prepared := createMatchedCompletionAuthorB100(t, f, state, author, ap, hash, id, draft, spec)
+			prepared, finalFileCold := createMatchedCompletionAuthorB100(t, f, state, author, ap, hash, id, draft, spec, reviewFileBody)
 			authorModel.bind(draft)
 			accepted, body, proof := executeSubcommandAuthorB97(t, f, author, ap, acfg, prepared, authorModel)
 			proveSubcommandAdoptAndReuseB97(t, f, accepted, proof, body, mode)
+			finalFileCold(accepted.Task)
 			if calls() != 3 || !reflect.DeepEqual(done.Events, cold().Events) {
 				t.Fatal("later author/adoption changed original")
 			}
@@ -271,15 +285,114 @@ func TestLearningCompletionMatchedAuthorJourneyActualCLI(t *testing.T) {
 	t.Logf("matched real CLI bytes=%s; same accepted skill bytes=%s; eight distinct source/author Runs; two external draft queries vs zero, identical explicit gates and fresh C fixed result (not causal/model quality or cost)", goalMemorySHA(string(compiled)), m.skillSHA)
 }
 
-func createMatchedCompletionAuthorB100(t *testing.T, f subcommandCLIEnvB97, source, target, configPath, hash string, id domain.RunID, draft app.SkillAuthorDraft, spec *formalLearningVariant) formalAuthorPreparedInput {
+func createMatchedCompletionAuthorB100(t *testing.T, f subcommandCLIEnvB97, source, target, configPath, hash string, id domain.RunID, draft app.SkillAuthorDraft, spec *formalLearningVariant, reviewFileBody json.RawMessage) (formalAuthorPreparedInput, func(app.Task)) {
 	t.Helper()
 	accepted := time.Now().UTC().Format(time.RFC3339Nano)
 	reason := "explicit isolated matched author task"
 	common := []string{string(id), "--workspace", f.workspace, "--source-state-dir", source, "--state-dir", target, "--command-digest", draft.DocumentedPractice.CommandDigest, "--json"}
 	create := append([]string{"skills", "create-reviewed-author-task"}, common...)
 	create = append(create, "--config", configPath, "--expect-workspace-hash", hash, "--candidate-name", spec.Name, "--check-id", formalLearningCriterionID, "--max-model-requests", strconv.FormatUint(draft.MaxModelRequests, 10), "--expect-review-digest", draft.ReviewDigest, "--accepted-at", accepted, "--reason", reason)
+	selectedCreate := create
+	var selectedCold []string
+	fileCold := func(app.Task) {}
+	if len(reviewFileBody) != 0 {
+		// User explicitly saves the one reviewed draft object; the product never
+		// writes or searches for it. Missing new mode is a real public CLI RED.
+		path := filepath.Join(f.home, "accepted-author-draft.json")
+		if e := os.WriteFile(path, reviewFileBody, 0600); e != nil {
+			t.Fatal(e)
+		}
+		selectedCreate = []string{"skills", "create-reviewed-author-task", "--review-file", path, "--workspace", f.workspace, "--source-state-dir", source, "--state-dir", target, "--config", configPath, "--expect-review-digest", draft.ReviewDigest, "--accepted-at", accepted, "--reason", reason, "--json"}
+		selectedCold = []string{"skills", "read-reviewed-author-task", "--review-file", path, "--workspace", f.workspace, "--source-state-dir", source, "--state-dir", target, "--expect-review-digest", draft.ReviewDigest, "--accepted-at", accepted, "--reason", reason, "--json"}
+		with := func(a []string, k, val string) []string {
+			b := append([]string{}, a...)
+			for i := 0; i < len(b)-1; i++ {
+				if b[i] == k {
+					b[i+1] = val
+					return b
+				}
+			}
+			t.Fatal("missing fixture flag", k)
+			return nil
+		}
+		deny := func(code int, a []string) {
+			t.Helper()
+			got, out, errOut := f.invoke(false, a...)
+			if got != code || len(out) != 0 || strings.Contains(errOut, path) || strings.Contains(errOut, source) || strings.Contains(errOut, target) || strings.Contains(errOut, f.workspace) {
+				t.Fatal("unsafe or wrong rejection", got, code)
+			}
+		}
+		deny(cli.ExitFailed, with(selectedCreate, "--expect-review-digest", "sha256:"+strings.Repeat("f", 64)))
+		deny(cli.ExitFailed, with(selectedCreate, "--source-state-dir", subcommandPhysicalB97(t)))
+		otherTarget := subcommandPhysicalB97(t)
+		deny(cli.ExitFailed, with(selectedCreate, "--state-dir", otherTarget))
+		deny(cli.ExitFailed, with(selectedCreate, "--config", filepath.Join(f.home, "source.yaml")))
+		deny(cli.ExitFailed, with(selectedCreate, "--accepted-at", time.Now().UTC().Add(-16*time.Minute).Format(time.RFC3339Nano)))
+		deny(cli.ExitUsage, append(append([]string{}, selectedCreate...), string(id)))
+		deny(cli.ExitUsage, append(append([]string{}, selectedCreate...), "--command-digest", draft.DocumentedPractice.CommandDigest))
+		deny(cli.ExitUsage, append(append([]string{}, selectedCold...), "--config", configPath))
+		bad := filepath.Join(f.home, "modified-draft.json")
+		raw := bytes.Replace(reviewFileBody, []byte("candidate-behavior"), []byte("wrong-check"), 1)
+		if bytes.Equal(raw, reviewFileBody) {
+			t.Fatal("fixture tamper did not change original")
+		}
+		for _, body := range [][]byte{raw, append([]byte(`{"review_only":true,`), reviewFileBody[1:]...), append(append([]byte{}, reviewFileBody...), []byte("\n{}")...), bytes.Repeat([]byte(" "), 32<<10+1)} {
+			if e := os.WriteFile(bad, body, 0600); e != nil {
+				t.Fatal(e)
+			}
+			deny(cli.ExitFailed, with(selectedCreate, "--review-file", bad))
+		}
+		// A coherent rehashed file still is not the exact independently
+		// re-derived original draft. It must not become arbitrary Task input.
+		forged := draft
+		forged.Definition.Goal += " Independently altered goal."
+		forged.ReviewDigest = ""
+		unsigned, e := json.Marshal(forged)
+		if e != nil {
+			t.Fatal(e)
+		}
+		forged.ReviewDigest = goalMemorySHA("yifold-skill-author-draft-v1\x00" + string(unsigned))
+		forgedBody, e := json.Marshal(forged)
+		if e != nil {
+			t.Fatal(e)
+		}
+		if e = os.WriteFile(bad, forgedBody, 0600); e != nil {
+			t.Fatal(e)
+		}
+		if v, e := app.ReadSkillAuthorDraftFile(bad, forged.ReviewDigest); e != nil || !reflect.DeepEqual(v, forged) {
+			t.Fatal("coherent structural fixture did not reach live-proof guard", e)
+		}
+		deny(cli.ExitFailed, with(with(selectedCreate, "--review-file", bad), "--expect-review-digest", forged.ReviewDigest))
+		link := filepath.Join(f.home, "linked-draft.json")
+		if e := os.Symlink(path, link); e != nil {
+			t.Fatal(e)
+		}
+		deny(cli.ExitFailed, with(selectedCreate, "--review-file", link))
+		fifo := filepath.Join(f.home, "fifo-draft.json")
+		if e := syscall.Mkfifo(fifo, 0600); e != nil {
+			t.Fatal(e)
+		}
+		deny(cli.ExitFailed, with(selectedCreate, "--review-file", fifo))
+		alias := filepath.Join(f.home, "ACCEPTED-AUTHOR-DRAFT.json")
+		if a, e := os.Stat(alias); e == nil {
+			b, e := os.Stat(path)
+			if e != nil || !os.SameFile(a, b) {
+				t.Fatal("unexpected alias identity", e)
+			}
+			deny(cli.ExitFailed, with(selectedCreate, "--review-file", alias))
+		}
+		for _, dir := range []string{target, otherTarget} {
+			if entries, e := os.ReadDir(dir); e != nil || len(entries) != 0 {
+				t.Fatal("refused file mutated author target", e)
+			}
+		}
+		if b, e := os.ReadFile(path); e != nil || !bytes.Equal(b, reviewFileBody) {
+			t.Fatal("original operator file changed", e)
+		}
+		t.Log("actual wrong proof, scope/config/time, mixed selectors, tampered/rehashed arbitrary goal/duplicate/trailing/oversize, symlink/FIFO and actual alias refuse before author state")
+	}
 	var v app.SkillAuthorCreateObservation
-	if json.Unmarshal(f.require(cli.ExitOK, false, create...), &v) != nil || v.Status != "created" || v.TaskID == "" || v.Current == nil || v.Current.ID != v.TaskID || v.Current.Revision != 1 || !reflect.DeepEqual(v.Current.Definition, draft.Definition) || v.Current.Completion != nil || v.Current.WorkflowBinding != nil {
+	if json.Unmarshal(f.require(cli.ExitOK, false, selectedCreate...), &v) != nil || v.Status != "created" || v.TaskID == "" || v.Current == nil || v.Current.ID != v.TaskID || v.Current.Revision != 1 || !reflect.DeepEqual(v.Current.Definition, draft.Definition) || v.Current.Completion != nil || v.Current.WorkflowBinding != nil {
 		t.Fatal("matched actual author create did not consume original draft")
 	}
 	cold := append([]string{"skills", "read-reviewed-author-task"}, common...)
@@ -288,5 +401,39 @@ func createMatchedCompletionAuthorB100(t *testing.T, f subcommandCLIEnvB97, sour
 	if json.Unmarshal(f.require(cli.ExitOK, false, cold...), &after) != nil || !reflect.DeepEqual(v, after) {
 		t.Fatal("matched actual author create cold mismatch")
 	}
-	return prepareActualReviewedAuthorPlanCLI(t, f.binary, f.workspace, f.home, *v.Current, create, spec)
+	if len(selectedCold) != 0 {
+		var fileRead app.SkillAuthorCreateObservation
+		if json.Unmarshal(f.require(cli.ExitOK, false, selectedCold...), &fileRead) != nil || !reflect.DeepEqual(v, fileRead) {
+			t.Fatal("file and old receipt cold disagree")
+		}
+		f.require(cli.ExitFailed, false, selectedCreate...)
+		f.require(cli.ExitFailed, false, create...)
+		claims := filepath.Join(target, "skill-author-claims-"+strings.TrimPrefix(hash, "sha256:"))
+		if rows, e := os.ReadDir(claims); e != nil || len(rows) != 1 {
+			t.Fatal("old and file routes did not share one durable original slot", e)
+		}
+		fileCold = func(acceptedTask app.Task) {
+			t.Helper()
+			// No current author config or candidate prerequisite for historical read.
+			moved := configPath + ".temporarily-absent"
+			if e := os.Rename(configPath, moved); e != nil {
+				t.Fatal(e)
+			}
+			defer func() {
+				if e := os.Rename(moved, configPath); e != nil {
+					t.Fatal(e)
+				}
+			}()
+			var now, old app.SkillAuthorCreateObservation
+			if json.Unmarshal(f.require(cli.ExitOK, false, selectedCold...), &now) != nil || json.Unmarshal(f.require(cli.ExitOK, false, cold...), &old) != nil || !reflect.DeepEqual(now, old) || now.Status != "created" || now.TaskID != v.TaskID || now.Current == nil || !reflect.DeepEqual(*now.Current, acceptedTask) {
+				t.Fatal("original historical Task not exact after adoption and config absence")
+			}
+			if rows, e := os.ReadDir(claims); e != nil || len(rows) != 1 {
+				t.Fatal("historical read changed original claim", e)
+			}
+			t.Log("actual exact file/old cold after independent author acceptance, install/enable and fresh C; original config absent, one original claim, no extra authority")
+		}
+		t.Log("actual file creation drops six copied selector fields; one explicitly accepted original Task, old/file replay refused, old/file cold exact")
+	}
+	return prepareActualReviewedAuthorPlanCLI(t, f.binary, f.workspace, f.home, *v.Current, create, spec), fileCold
 }

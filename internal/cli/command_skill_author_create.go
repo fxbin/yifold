@@ -35,7 +35,17 @@ func (command Command) reviewedSkillAuthorTask(ctx context.Context, action strin
 	usage := func() int { fmt.Fprintln(command.Stderr, usageText); return ExitUsage }
 	if len(args) == 1 && (args[0] == "--help" || args[0] == "-h") {
 		fmt.Fprintln(command.Stdout, usageText)
+		if !mcp {
+			fmt.Fprintln(command.Stdout, skillAuthorReviewFileUsage(action, create))
+		}
 		return ExitOK
+	}
+	if !mcp {
+		for _, arg := range args {
+			if arg == "--review-file" {
+				return command.reviewedSkillAuthorTaskFile(ctx, action, args)
+			}
+		}
 	}
 	keys := map[string]bool{"--workspace": true, "--source-state-dir": true, "--state-dir": true, "--expect-review-digest": true, digestFlag: true, "--accepted-at": true, "--reason": true}
 	if create {
