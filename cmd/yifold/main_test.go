@@ -16,6 +16,7 @@ func TestCredentialFreeProjectVerificationNamespace(t *testing.T) {
 		{"workflow", "builder-agent-parallel-join-status"},
 		{"workflow", "builder-agent-parallel-human-preview"},
 		{"workflow", "builder-agent-parallel-human-decide"},
+		{"workflow", "builder-agent-parallel-accepted-handoff"},
 	} {
 		if !credentialFreeCommand(args) {
 			t.Fatal("offline project verification namespace loaded credentials")
@@ -29,6 +30,7 @@ func TestCredentialFreeProjectVerificationNamespace(t *testing.T) {
 		{"workflow", "builder-agent-parallel-join-cancel"},
 		{"workflow", "builder-agent-parallel-join-preview-other"},
 		{"workflow", "builder-agent-parallel-human-preview-other"},
+		{"workflow", "builder-agent-parallel-accepted-handoff-other"},
 		{"workflow", "run"},
 		{"workflow", "approve"},
 		{"task", "start-goal-next-with-memory"},
@@ -52,12 +54,12 @@ func TestOfflineTaskEvidenceSkipsCredentialPreload(t *testing.T) {
 
 func TestReviewedSkillCommandsSkipAmbientCredentialPreload(t *testing.T) {
 	for _, scope := range []string{"skills", "skill"} {
-		for _, action := range []string{"inspect-source", "review-source", "install-reviewed", "status-reviewed", "enable-reviewed", "review-candidate", "review-candidate-source", "disable-reviewed", "list-configured", "show-configured", "review-accepted-reuse", "review-accepted-transfer", "install-accepted-candidate", "review-learning-opportunities", "compare-observed-reuse", "review-author-draft", "create-reviewed-author-task", "read-reviewed-author-task", "review-author-plan", "prepare-reviewed-author-plan", "read-author-plan"} {
+		for _, action := range []string{"inspect-source", "review-source", "install-reviewed", "status-reviewed", "enable-reviewed", "review-candidate", "review-candidate-source", "disable-reviewed", "list-configured", "show-configured", "review-accepted-reuse", "review-accepted-transfer", "install-accepted-candidate", "install-accepted-transfer", "review-learning-opportunities", "compare-observed-reuse", "review-author-draft", "create-reviewed-author-task", "read-reviewed-author-task", "review-author-plan", "prepare-reviewed-author-plan", "read-author-plan"} {
 			if !credentialFreeCommand([]string{scope, action}) {
 				t.Fatalf("%s %s loaded credentials", scope, action)
 			}
 		}
-		for _, action := range []string{"review-source-other", "review-candidate-other", "review-candidate-source-other", "disable-reviewed-other", "list-configured-other", "show-configured-other", "review-accepted-reuse-other", "review-accepted-transfer-other", "install-accepted-candidate-other", "review-learning-opportunities-other", "compare-observed-reuse-other", "review-author-draft-other", "create-reviewed-author-task-other", "read-reviewed-author-task-other", "review-author-plan-other", "prepare-reviewed-author-plan-other", "read-author-plan-other", "enable", "install", "disable"} {
+		for _, action := range []string{"review-source-other", "review-candidate-other", "review-candidate-source-other", "disable-reviewed-other", "list-configured-other", "show-configured-other", "review-accepted-reuse-other", "review-accepted-transfer-other", "install-accepted-candidate-other", "install-accepted-transfer-other", "review-learning-opportunities-other", "compare-observed-reuse-other", "review-author-draft-other", "create-reviewed-author-task-other", "read-reviewed-author-task-other", "review-author-plan-other", "prepare-reviewed-author-plan-other", "read-author-plan-other", "enable", "install", "disable"} {
 			if credentialFreeCommand([]string{scope, action}) {
 				t.Fatalf("%s %s changed legacy policy", scope, action)
 			}

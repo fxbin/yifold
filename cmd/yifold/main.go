@@ -52,13 +52,13 @@ func credentialFreeCommand(args []string) bool {
 		switch args[1] {
 		case "inspect-source", "review-source", "review-candidate", "review-candidate-source",
 			"install-reviewed", "status-reviewed", "enable-reviewed", "disable-reviewed",
-			"list-configured", "show-configured", "review-accepted-reuse", "review-accepted-transfer", "install-accepted-candidate", "review-learning-opportunities", "compare-observed-reuse", "review-author-draft", "create-reviewed-author-task", "read-reviewed-author-task", "review-author-plan", "prepare-reviewed-author-plan", "read-author-plan":
+			"list-configured", "show-configured", "review-accepted-reuse", "review-accepted-transfer", "install-accepted-candidate", "install-accepted-transfer", "review-learning-opportunities", "compare-observed-reuse", "review-author-draft", "create-reviewed-author-task", "read-reviewed-author-task", "review-author-plan", "prepare-reviewed-author-plan", "read-author-plan":
 			return true
 		}
 	}
 	if len(args) >= 2 && args[0] == "workflow" {
 		switch args[1] {
-		case "builder-agent-root-pair", "builder-agent-parallel-roots-preview", "builder-agent-parallel-roots-status", "builder-agent-parallel-join-preview", "builder-agent-parallel-join-status", "builder-agent-parallel-human-preview", "builder-agent-parallel-human-decide", "builder-agent-join-target-preview", "builder-agent-role-inspect", "project-verify":
+		case "builder-agent-root-pair", "builder-agent-parallel-roots-preview", "builder-agent-parallel-roots-status", "builder-agent-parallel-join-preview", "builder-agent-parallel-join-status", "builder-agent-parallel-human-preview", "builder-agent-parallel-human-decide", "builder-agent-parallel-accepted-handoff", "builder-agent-join-target-preview", "builder-agent-role-inspect", "project-verify":
 			return true
 		}
 	}
