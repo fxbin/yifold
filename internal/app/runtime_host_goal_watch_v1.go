@@ -17,13 +17,14 @@ const goalWatchModeV1 = "detached_goal_watch_v1"
 
 // GoalWatchReceiptV1 仅证明原后台启动、消费或停止记录，不表示进程存活。
 type GoalWatchReceiptV1 struct {
-	Status       string    `json:"status"`
-	GoalID       TaskID    `json:"goal_id"`
-	GoalRevision uint64    `json:"goal_revision"`
-	ReviewDigest string    `json:"review_digest"`
-	GrantDigest  string    `json:"grant_digest"`
-	LaunchDigest string    `json:"launch_digest"`
-	ExpiresAt    time.Time `json:"expires_at"`
+	Status         string    `json:"status"`
+	GoalID         TaskID    `json:"goal_id"`
+	GoalRevision   uint64    `json:"goal_revision"`
+	ReviewDigest   string    `json:"review_digest"`
+	GrantDigest    string    `json:"grant_digest"`
+	LaunchDigest   string    `json:"launch_digest"`
+	ExpiresAt      time.Time `json:"expires_at"`
+	TakeoverDigest string    `json:"takeover_digest,omitempty"`
 }
 type goalWatchLaunchV1 struct {
 	Version               int       `json:"version"`
@@ -56,6 +57,7 @@ type goalWatchWitnessV1 struct {
 	launch                goalWatchLaunchV1
 	launchPin, consumePin goalSequenceFilePinV2
 	configPath            string
+	takeover              *goalWatchTakeoverWitnessV1
 }
 
 func goalWatchNamesV1(r GoalSequenceContinuationReviewV3) (string, string, string) {
@@ -87,7 +89,7 @@ func goalWatchDigestV1(l goalWatchLaunchV1) (string, error) {
 	return canonicaljson.Fingerprint("yifold.goal-bounded-watch.launch.v1", l)
 }
 func (l goalWatchLaunchV1) receipt(status string) GoalWatchReceiptV1 {
-	return GoalWatchReceiptV1{status, l.GoalID, l.GoalRevision, l.ReviewDigest, l.GrantDigest, l.LaunchDigest, l.ExpiresAt}
+	return GoalWatchReceiptV1{Status: status, GoalID: l.GoalID, GoalRevision: l.GoalRevision, ReviewDigest: l.ReviewDigest, GrantDigest: l.GrantDigest, LaunchDigest: l.LaunchDigest, ExpiresAt: l.ExpiresAt}
 }
 
 // Only metadata of the two fixed legacy resolver paths. Never open/read
@@ -191,14 +193,24 @@ func goalWatchMarkerMatchesV1(m goalWatchMarkerV1, l goalWatchLaunchV1, action s
 }
 func goalWatchModeAllowedV1(base *os.Root, scope TaskScope, r GoalSequenceContinuationReviewV3, pin goalSequenceGrantPinV3, w *goalWatchWitnessV1) error {
 	ln, cn, sn := goalWatchNamesV1(r)
+	tn := goalWatchTakeoverNameV1(r)
 	if w == nil {
-		if !goalWatchFileAbsentV1(base, ln) || !goalWatchFileAbsentV1(base, cn) || !goalWatchFileAbsentV1(base, sn) {
+		if !goalWatchFileAbsentV1(base, ln) || !goalWatchFileAbsentV1(base, cn) || !goalWatchFileAbsentV1(base, sn) || !goalWatchFileAbsentV1(base, tn) {
 			return ErrTaskConflict
 		}
 		return nil
 	}
 	l := w.launch
-	if !goalWatchLaunchMatchesV1(l, r, pin, l.LaunchDigest) || !goalWatchConfigMatchesV1(l, scope, w.configPath) || time.Now().UTC().Before(l.CreatedAt) || !goalDeferredFresh(pin.record.Decision) || w.launchPin.Name != ln || w.consumePin.Name != cn || !goalWatchPinOKV1(base, w.launchPin) || !goalWatchPinOKV1(base, w.consumePin) || !goalWatchFileAbsentV1(base, sn) {
+	if !goalWatchLaunchMatchesV1(l, r, pin, l.LaunchDigest) || !goalWatchConfigMatchesV1(l, scope, w.configPath) || time.Now().UTC().Before(l.CreatedAt) || !goalDeferredFresh(pin.record.Decision) || w.launchPin.Name != ln || !goalWatchPinOKV1(base, w.launchPin) {
+		return ErrTaskConflict
+	}
+	if w.takeover != nil {
+		if !w.takeoverAllowedV1(base, r) {
+			return ErrTaskConflict
+		}
+		return nil
+	}
+	if w.consumePin.Name != cn || !goalWatchPinOKV1(base, w.consumePin) || !goalWatchFileAbsentV1(base, sn) || !goalWatchFileAbsentV1(base, tn) {
 		return ErrTaskConflict
 	}
 	return nil
@@ -316,7 +328,7 @@ func (service Service) ServeGoalWatchV1(ctx context.Context, input TaskScope, r 
 		defer func() { retErr = errors.Join(retErr, lease.Release()) }()
 		ln, cn, sn := goalWatchNamesV1(r)
 		l, lp, e := goalWatchReadV1[goalWatchLaunchV1](base, ln)
-		if e != nil || !goalWatchLaunchMatchesV1(l, r, pin, launchDigest) || !goalWatchConfigMatchesV1(l, scope, configPath) || !goalWatchPinOKV1(base, lp) || pin.verify(base, r) != nil || !goalWatchFileAbsentV1(base, cn) || !goalWatchFileAbsentV1(base, sn) || !goalDeferredFresh(pin.record.Decision) || rejectResidentMiniMaxControlV1(scope.StateDir) != nil || !goalWatchOriginalBoundV1(scope, r, pin) {
+		if e != nil || !goalWatchLaunchMatchesV1(l, r, pin, launchDigest) || !goalWatchConfigMatchesV1(l, scope, configPath) || !goalWatchPinOKV1(base, lp) || pin.verify(base, r) != nil || !goalWatchFileAbsentV1(base, cn) || !goalWatchFileAbsentV1(base, sn) || !goalWatchFileAbsentV1(base, goalWatchTakeoverNameV1(r)) || !goalDeferredFresh(pin.record.Decision) || rejectResidentMiniMaxControlV1(scope.StateDir) != nil || !goalWatchOriginalBoundV1(scope, r, pin) {
 			return nil, ErrTaskConflict
 		}
 		for i := 1; i <= len(r.Tail); i++ {
@@ -336,7 +348,7 @@ func (service Service) ServeGoalWatchV1(ctx context.Context, input TaskScope, r 
 		if e != nil || got != marker {
 			return nil, ErrTaskConflict
 		}
-		witness := &goalWatchWitnessV1{l, lp, cp, configPath}
+		witness := &goalWatchWitnessV1{launch: l, launchPin: lp, consumePin: cp, configPath: configPath}
 		if e = goalWatchModeAllowedV1(base, scope, r, pin, witness); e != nil || !goalWatchOriginalBoundV1(scope, r, pin) {
 			return nil, errors.Join(ErrTaskConflict, e)
 		}
@@ -383,6 +395,9 @@ func (service Service) readOrStopGoalWatchV1(ctx context.Context, input TaskScop
 		status = "child_consumed"
 	}
 	if stop && goalWatchFileAbsentV1(base, sn) {
+		if !goalWatchFileAbsentV1(base, goalWatchTakeoverNameV1(r)) {
+			return out, ErrTaskConflict
+		}
 		mark := goalWatchMarkerV1{goalWatchModeV1, l.LaunchDigest, "stop", time.Now().UTC()}
 		raw, e := canonicaljson.Marshal(mark)
 		if e != nil || !goalWatchMarkerMatchesV1(mark, l, "stop") || ctx.Err() != nil || !goalWatchOriginalBoundV1(scope, r, pin) {
@@ -406,10 +421,21 @@ func (service Service) readOrStopGoalWatchV1(ctx context.Context, input TaskScop
 		}
 		return p.Name == name && goalWatchPinOKV1(base, *p)
 	}
-	if ctx.Err() != nil || !sameSlot(cn, consumed) || !sameSlot(sn, stopped) || !goalWatchPinOKV1(base, lp) || pin.verify(base, r) != nil || !goalWatchOriginalBoundV1(scope, r, pin) {
-		return out, ErrTaskConflict
+	tn := goalWatchTakeoverNameV1(r)
+	var takeover *goalSequenceFilePinV2
+	out = l.receipt(status)
+	if !goalWatchFileAbsentV1(base, tn) {
+		m, tp, e := goalWatchReadV1[goalWatchTakeoverV1](base, tn)
+		if e != nil || stopped == nil || !goalWatchPinOKV1(base, tp) || !goalWatchTakeoverMatchesV1(m, l, lp, *stopped, consumed) {
+			return GoalWatchReceiptV1{}, ErrTaskConflict
+		}
+		takeover = &tp
+		out.TakeoverDigest = m.TakeoverDigest
 	}
-	return l.receipt(status), nil
+	if ctx.Err() != nil || !sameSlot(cn, consumed) || !sameSlot(sn, stopped) || !sameSlot(tn, takeover) || !goalWatchPinOKV1(base, lp) || pin.verify(base, r) != nil || !goalWatchOriginalBoundV1(scope, r, pin) {
+		return GoalWatchReceiptV1{}, ErrTaskConflict
+	}
+	return out, nil
 }
 
 // ReadGoalWatchV1 observes only original immutable background receipts.

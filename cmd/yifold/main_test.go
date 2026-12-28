@@ -129,7 +129,7 @@ func TestPreparedSkillOptionCredentialScopeIsExact(t *testing.T) {
 }
 
 func TestGoalWatchCredentialScopeIsExact(t *testing.T) {
-	for _, a := range []string{"goal-watch-start", "goal-watch-status", "goal-watch-stop", "goal-watch-child-v1"} {
+	for _, a := range []string{"goal-watch-start", "goal-watch-status", "goal-watch-stop", "goal-watch-takeover", "goal-watch-child-v1"} {
 		if !credentialFreeCommand([]string{"runtime-host", "service", a}) || credentialFreeCommand([]string{"runtime-host", "service", a + "-other"}) {
 			t.Fatal("wrong goal watch credential scope", a)
 		}

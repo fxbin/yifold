@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"syscall"
 
@@ -35,11 +36,14 @@ func goalWatchUsageV1(action string) string {
 	if action == "goal-watch-stop" {
 		suffix = " --launch-digest <sha256> --allow-stop-background-goal-watch"
 	}
+	if action == "goal-watch-takeover" {
+		suffix = " --launch-digest <sha256> --allow-stopped-goal-watch-takeover"
+	}
 	return "Usage: yifold runtime-host service " + action + " <original-v3-review.json> --expect-review-digest <sha256> --confirm-grant-digest <sha256>" + suffix + " --workspace <absolute> --state-dir <absolute> --config <absolute> --json"
 }
 func parseGoalWatchArgsV1(action string, args []string) (p goalWatchArgsV1, ok bool) {
-	start, stop := action == "goal-watch-start", action == "goal-watch-stop"
-	if (!start && !stop && action != "goal-watch-status") || len(args) == 0 || !reviewedSkillAbsolutePath(args[0]) {
+	start, stop, takeover := action == "goal-watch-start", action == "goal-watch-stop", action == "goal-watch-takeover"
+	if (!start && !stop && !takeover && action != "goal-watch-status") || len(args) == 0 || !reviewedSkillAbsolutePath(args[0]) {
 		return p, false
 	}
 	p.review = args[0]
@@ -64,6 +68,11 @@ func parseGoalWatchArgsV1(action string, args []string) (p goalWatchArgsV1, ok b
 				return p, false
 			}
 			continue
+		case "--allow-stopped-goal-watch-takeover":
+			if !takeover {
+				return p, false
+			}
+			continue
 		case "--launch-digest":
 			if start {
 				return p, false
@@ -80,7 +89,7 @@ func parseGoalWatchArgsV1(action string, args []string) (p goalWatchArgsV1, ok b
 	}
 	p.reviewDigest, p.grant, p.launch = vals["--expect-review-digest"], vals["--confirm-grant-digest"], vals["--launch-digest"]
 	p.workspace, p.state, p.config = vals["--workspace"], vals["--state-dir"], vals["--config"]
-	if !seen["--json"] || start != seen["--allow-background-goal-watch"] || stop != seen["--allow-stop-background-goal-watch"] || !contract.ValidEvidenceDigest(p.reviewDigest) || !contract.ValidEvidenceDigest(p.grant) || (stop && !contract.ValidEvidenceDigest(p.launch) || p.launch != "" && !contract.ValidEvidenceDigest(p.launch)) || !reviewedSkillAbsolutePath(p.workspace) || !reviewedSkillAbsolutePath(p.state) || !reviewedSkillAbsolutePath(p.config) {
+	if !seen["--json"] || start != seen["--allow-background-goal-watch"] || stop != seen["--allow-stop-background-goal-watch"] || takeover != seen["--allow-stopped-goal-watch-takeover"] || !contract.ValidEvidenceDigest(p.reviewDigest) || !contract.ValidEvidenceDigest(p.grant) || ((stop || takeover) && !contract.ValidEvidenceDigest(p.launch) || p.launch != "" && !contract.ValidEvidenceDigest(p.launch)) || !reviewedSkillAbsolutePath(p.workspace) || !reviewedSkillAbsolutePath(p.state) || !reviewedSkillAbsolutePath(p.config) {
 		return p, false
 	}
 	return p, true
@@ -172,7 +181,7 @@ func (command Command) runtimeHostGoalWatch(ctx context.Context, action string, 
 	// Status/stop observe the original physical scope and grant; no key or
 	// current provider configuration is needed to stop an old observer.
 	cfg := config.Defaults()
-	if action == "goal-watch-start" {
+	if action == "goal-watch-start" || action == "goal-watch-takeover" {
 		if !preparedSkillCLIConfigFile(p.config) {
 			return fail(nil)
 		}
@@ -184,6 +193,39 @@ func (command Command) runtimeHostGoalWatch(ctx context.Context, action string, 
 	scope := app.TaskScope{Workspace: p.workspace, StateDir: p.state, Config: cfg}
 	var receipt app.GoalWatchReceiptV1
 	switch action {
+	case "goal-watch-takeover":
+		// This is a new explicit foreground observation only after the exact
+		// stopped original launch; it does not create another child.
+		v, runErr := command.Service.TakeOverStoppedGoalWatchV1(ctx, scope, r, p.grant, p.launch, p.config, app.GoalSequenceContinuationWatchOptionsV2{OnWaiting: func(id app.TaskID) {
+			fmt.Fprintln(command.Stderr, "waiting for exact original Task acceptance:", id)
+		}})
+		var waiting *ports.WaitingApprovalError
+		if !errors.As(runErr, &waiting) || waiting == nil || v.ID == "" || ctx.Err() != nil {
+			return fail(runErr)
+		}
+		// Match the ordinary V3 foreground output guard: independently recold
+		// the original foreground takeover fact, all original claims, and the
+		// exact final waiting approval before reporting it to the operator.
+		observed, e := command.Service.ReadGoalWatchV1(ctx, scope, r, p.grant, p.launch)
+		if e != nil {
+			return fail(e)
+		}
+		claims, e := command.Service.ReadGoalSequenceContinuationV3(ctx, scope, r, p.grant)
+		if e != nil {
+			return fail(e)
+		}
+		cold, e := command.Service.GetTask(ctx, scope, r.Tail[len(r.Tail)-1].TaskID)
+		if e != nil || !validGoalWatchTakeoverFinalV1(r, p, observed, claims, cold, v, waiting) {
+			return fail(e)
+		}
+		again, e := command.Service.ReadGoalWatchV1(ctx, scope, r, p.grant, p.launch)
+		if e != nil || again != observed || ctx.Err() != nil {
+			return fail(e)
+		}
+		if code := command.writeJSONOutput("runtime-host service "+action, v); code != ExitOK {
+			return code
+		}
+		return ExitApproval
 	case "goal-watch-status":
 		receipt, e = command.Service.ReadGoalWatchV1(ctx, scope, r, p.grant, p.launch)
 	case "goal-watch-stop":
@@ -211,6 +253,25 @@ func (command Command) runtimeHostGoalWatch(ctx context.Context, action string, 
 		return fail(e)
 	}
 	return command.writeJSONOutput("runtime-host service "+action, receipt)
+}
+
+func validGoalWatchTakeoverFinalV1(r app.GoalSequenceContinuationReviewV3, p goalWatchArgsV1, observed app.GoalWatchReceiptV1, claims app.GoalSequenceContinuationObservationV3, cold, v app.TaskView, waiting *ports.WaitingApprovalError) bool {
+	if waiting == nil || !validGoalSequenceObservationV3(r, p.grant, claims) || claims.Status != "claims_recorded" ||
+		observed.Status != "stop_recorded" || observed.GoalID != r.Original.Checkpoint.GoalTaskID || observed.GoalRevision != r.Original.Checkpoint.GoalRevision || observed.ReviewDigest != r.Digest || observed.GrantDigest != p.grant || observed.LaunchDigest != p.launch || !contract.ValidEvidenceDigest(observed.TakeoverDigest) || !observed.ExpiresAt.Equal(claims.ExpiresAt) {
+		return false
+	}
+	for _, stage := range claims.Stages {
+		if stage.Status != "original_claim_recorded" {
+			return false
+		}
+	}
+	item := r.Tail[len(r.Tail)-1]
+	b, w := v.WorkflowBinding, v.Workflow
+	anchor := item.Admission.Anchor
+	return v.ID == item.TaskID && reflect.DeepEqual(cold, v) && b != nil && w != nil && b.Attached && b.GoalSequenceDigest == r.Original.Checkpoint.SequenceDigest &&
+		b.AuthorizedRevision == anchor.TaskRevision && b.DefinitionRevision == anchor.DefinitionRevision && b.ReviewedPlanDigest == anchor.Digest && b.ConfigFingerprint == item.Admission.ConfigFingerprint && w.WorkflowID == b.WorkflowID && w.TaskID == string(v.ID) &&
+		w.PendingApproval != nil && waiting.RunID != "" && waiting.OperationID != "" && waiting.Fingerprint != "" &&
+		w.PendingApproval.RunID == waiting.RunID && w.PendingApproval.OperationID == waiting.OperationID && w.PendingApproval.Fingerprint == waiting.Fingerprint
 }
 
 func (command Command) launchGoalWatchChildV1(ctx context.Context, req goalWatchChildRequestV1, review *os.File) error {

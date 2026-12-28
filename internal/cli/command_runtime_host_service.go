@@ -37,7 +37,7 @@ func (command Command) runtimeHostService(ctx context.Context, args []string) in
 			return command.runtimeHostResidentMiniMaxCommand(ctx, args[0], args[1:])
 		case "start":
 			return command.runtimeHostResidentStart(ctx, args[1:])
-		case "goal-watch-start", "goal-watch-status", "goal-watch-stop":
+		case "goal-watch-start", "goal-watch-status", "goal-watch-stop", "goal-watch-takeover":
 			return command.runtimeHostGoalWatch(ctx, args[0], args[1:])
 		case "goal-watch-child-v1":
 			return command.runtimeHostGoalWatchChild(ctx, args[1:])
@@ -61,7 +61,7 @@ func (command Command) runtimeHostService(ctx context.Context, args []string) in
 			return command.runtimeHostServiceStop(ctx, args[1:])
 		}
 	}
-	fmt.Fprintln(command.Stderr, "Usage: yifold runtime-host service {start|minimax-probe-review|minimax-probe|minimax-review|minimax-reserve|minimax-start|run|run-goal|supervise|stop|status|resident-status|goal-watch-start|goal-watch-status|goal-watch-stop|recover|wait} ...")
+	fmt.Fprintln(command.Stderr, "Usage: yifold runtime-host service {start|minimax-probe-review|minimax-probe|minimax-review|minimax-reserve|minimax-start|run|run-goal|supervise|stop|status|resident-status|goal-watch-start|goal-watch-status|goal-watch-stop|goal-watch-takeover|recover|wait} ...")
 	return ExitUsage
 }
 

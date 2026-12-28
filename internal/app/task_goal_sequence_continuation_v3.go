@@ -466,7 +466,7 @@ func (p *goalSequenceStageProofV3) verifyPrior(ctx context.Context, service Serv
 	index := p.claim.Ordinal - 1
 	if index < 1 || index > len(r.Tail) || len(p.prefix) != index || len(p.prior) != index-1 ||
 		!goalSequenceStageClaimValidV3(r, p.grant, index, goalSequencePreviousV3(p.prior), p.claim) ||
-		!reflect.DeepEqual(p.prefix[index-1], p.claim.Predecessor) {
+		!reflect.DeepEqual(p.prefix[index-1], p.claim.Predecessor) || !p.watch.takeoverAcceptsV1(p.prefix[0]) {
 		return ErrTaskConflict
 	}
 	_, control, sd, e := goalContinuationScopeV1(scope)

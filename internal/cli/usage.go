@@ -40,6 +40,7 @@ Usage:
   yifold runtime-host service goal-watch-start <original-v3-review.json> --expect-review-digest <sha256> --confirm-grant-digest <sha256> --allow-background-goal-watch --workspace <absolute> --state-dir <absolute> --config <absolute> --json
   yifold runtime-host service goal-watch-status <original-v3-review.json> --expect-review-digest <sha256> --confirm-grant-digest <sha256> [--launch-digest <sha256>] --workspace <absolute> --state-dir <absolute> --config <absolute> --json
   yifold runtime-host service goal-watch-stop <original-v3-review.json> --expect-review-digest <sha256> --confirm-grant-digest <sha256> --launch-digest <sha256> --allow-stop-background-goal-watch --workspace <absolute> --state-dir <absolute> --config <absolute> --json
+  yifold runtime-host service goal-watch-takeover <original-v3-review.json> --expect-review-digest <sha256> --confirm-grant-digest <sha256> --launch-digest <sha256> --allow-stopped-goal-watch-takeover --workspace <absolute> --state-dir <absolute> --config <absolute> --json
   yifold runtime-host service recover <host-id> --workspace <physical-abs-path> --state-dir <physical-abs-path> --config <original-path> [--through-program] [--json]
   yifold runtime-host attend --workspace <path> --state-dir <path> [--config <path>]
   yifold runtime-host run <task-id> --revision <n> --workflow-id <id> --definition-revision <n> --workspace <path> --state-dir <path> [--config <path>] [--json]

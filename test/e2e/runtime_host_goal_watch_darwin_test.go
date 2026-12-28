@@ -19,6 +19,7 @@ import (
 	"github.com/fxbin/yifold/internal/capabilities/task"
 	"github.com/fxbin/yifold/internal/cli"
 	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/domain"
 	"github.com/fxbin/yifold/internal/runtime/lock"
 )
 
@@ -36,6 +37,12 @@ func b97GoalWatchFixture(t *testing.T, short ...bool) *boundedGoalFixtureV3 {
 	t.Helper()
 	q := newBoundedGoalFourFixtureV3(t)
 	q.grantActual(t, short...)
+	b97GoalWatchCredential(t)
+	return q
+}
+
+func b97GoalWatchCredential(t *testing.T) {
+	t.Helper()
 	// Existing real CLI fixture uses a synthetic local credential. Background
 	// process must not inherit its ambient value, only the original scoped fake
 	// HOME's ordinary private credential file.
@@ -50,7 +57,6 @@ func b97GoalWatchFixture(t *testing.T, short ...bool) *boundedGoalFixtureV3 {
 	if e := os.WriteFile(filepath.Join(dir, "keys.env"), []byte("YIFOLD_E2E_SIGNAL_KEY=e2e-task-fixture\n"), 0600); e != nil {
 		t.Fatal(e)
 	}
-	return q
 }
 
 func b97GoalWatchArgs(q *boundedGoalFixtureV3, action string, added ...string) []string {
@@ -470,4 +476,319 @@ func TestB98GoalWatchFullOriginalFourStageActualE2E(t *testing.T) {
 	observe(3)
 	q.assertCounts(t, 3, 2, 3, 2, 3, 2, 3, 2)
 	t.Log("Initiating CLI reaped before any independent A acceptance; one original detached launch/consume and three original tail claims kept identical through B/C/D separate tool/Workflow/Task gates, 20 total synthetic physical requests, 12 original distinct Runs, separate parent acceptance and stable cold original aggregate; no new watcher, auto approval or real model.")
+}
+
+func b99TakeoverArgs(q *boundedGoalFixtureV3, launch b97GoalWatchReceipt, consent bool) []string {
+	args := b97GoalWatchArgs(q, "goal-watch-takeover", "--launch-digest", launch.LaunchDigest)
+	if consent {
+		args = append(args, "--allow-stopped-goal-watch-takeover")
+	}
+	return args
+}
+
+func b99TakeoverWatch(t *testing.T, q *boundedGoalFixtureV3, launch b97GoalWatchReceipt) *boundedWatchProcessV3 {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 180*time.Second)
+	w := &boundedWatchProcessV3{progress: &boundedWatchProgressV3{ready: map[app.TaskID]chan struct{}{}, notified: map[app.TaskID]bool{}}, done: make(chan struct{})}
+	for _, row := range q.tasks[1:3] {
+		w.progress.ready[row.ID] = make(chan struct{})
+	}
+	w.cmd = q.g.f.command(ctx, b99TakeoverArgs(q, launch, true)...)
+	clean := make([]string, 0, len(w.cmd.Env))
+	for _, v := range w.cmd.Env {
+		if !strings.HasPrefix(v, "YIFOLD_E2E_SIGNAL_KEY=") {
+			clean = append(clean, v)
+		}
+	}
+	w.cmd.Env = clean
+	w.cmd.Stdout, w.cmd.Stderr = &w.out, w.progress
+	if e := w.cmd.Start(); e != nil {
+		cancel()
+		t.Fatal(e)
+	}
+	go func() { w.err = w.cmd.Wait(); close(w.done) }()
+	t.Cleanup(func() {
+		cancel()
+		select {
+		case <-w.done:
+		case <-time.After(5 * time.Second):
+			t.Error("own foreground takeover process did not exit")
+		}
+	})
+	return w
+}
+
+func TestB99StoppedGoalWatchTakeoverActualE2E(t *testing.T) {
+	q := b97GoalWatchFixture(t)
+	g, f := q.g, q.g.f
+	launch := b97GoalWatchCheck(t, q, b97GoalWatchInvoke(t, q, 0, b97GoalWatchArgs(q, "goal-watch-start", "--allow-background-goal-watch")...), "child_consumed")
+	stop := b97GoalWatchArgs(q, "goal-watch-stop", "--launch-digest", launch.LaunchDigest, "--allow-stop-background-goal-watch")
+	stopped := false
+	t.Cleanup(func() {
+		if !stopped {
+			b97GoalWatchInvoke(t, q, 0, stop...)
+		}
+	})
+	prefix := strings.TrimSuffix(q.grantPath, "-grant.v1")
+	takeoverPath := prefix + "-background-takeover.v1"
+	neverTaken := func() {
+		t.Helper()
+		if _, e := os.Lstat(takeoverPath); !errors.Is(e, os.ErrNotExist) {
+			t.Fatal("unconfirmed or forbidden takeover consumed original slot", e)
+		}
+	}
+	neverTaken()
+	q.read(t, 0)
+	if out := b97GoalWatchInvoke(t, q, -1, b99TakeoverArgs(q, launch, true)...); len(out) != 0 {
+		t.Fatal("original observer not stopped")
+	}
+	neverTaken()
+	b97GoalWatchCheck(t, q, b97GoalWatchInvoke(t, q, 0, stop...), "stop_recorded")
+	stopped = true
+	if out := b97GoalWatchInvoke(t, q, -1, b99TakeoverArgs(q, launch, true)...); len(out) != 0 {
+		t.Fatal("original A not independently accepted")
+	}
+	neverTaken()
+	original := g.journals(t, 1)
+	if len(original) != 1 {
+		t.Fatal("unexpected original first Run")
+	}
+	q.assertCounts(t, 2, 0, 0, 0, 0, 0, 0, 0)
+	// No process-liveness assertion: old child may still be polling, and
+	// the durable stop alone fences it before the old shared claim boundary.
+	g.acceptWithTargets(t, g.a.ID, g.old, q.originalFile, q.criteria[0], 0, threeFixedTargets)
+	time.Sleep(1100 * time.Millisecond)
+	q.read(t, 0)
+	q.assertCounts(t, 3, 2, 0, 0, 0, 0, 0, 0)
+	before := g.journals(t, 3)
+	originalMarkers := map[string]threePhysicalClaim{}
+	for _, kind := range []string{"launch", "consume", "stop"} {
+		path := prefix + "-background-" + kind + ".v1"
+		originalMarkers[path] = q.readPin(t, path)
+	}
+	if out := f.run(t, cli.ExitFailed, q.args("watch-goal-bounded-sequence", false)...); len(out) != 0 {
+		t.Fatal("old ordinary foreground ignored background stop")
+	}
+	if out := b97GoalWatchInvoke(t, q, -1, b99TakeoverArgs(q, launch, false)...); len(out) != 0 {
+		t.Fatal("missing explicit takeover consent")
+	}
+	wrong := launch
+	wrong.LaunchDigest = "sha256:" + strings.Repeat("d", 64)
+	if out := b97GoalWatchInvoke(t, q, -1, b99TakeoverArgs(q, wrong, true)...); len(out) != 0 {
+		t.Fatal("wrong original launch")
+	}
+	neverTaken()
+	if !reflect.DeepEqual(before, g.journals(t, 3)) {
+		t.Fatal("invalid takeover changed original history")
+	}
+	w := b99TakeoverWatch(t, q, launch)
+	w.wait(t, q.tasks[1].ID) // actual old baseline exits before waiting here
+	if _, e := os.Lstat(takeoverPath); e != nil {
+		t.Fatal("actual takeover returned without new durable slot", e)
+	}
+	pin := q.readPin(t, takeoverPath)
+	type coldView struct {
+		b97GoalWatchReceipt
+		TakeoverDigest string `json:"takeover_digest"`
+	}
+	cold := func(n int) {
+		t.Helper()
+		receipt := twoRoundJSON[coldView](t, b97GoalWatchInvoke(t, q, 0, b97GoalWatchArgs(q, "goal-watch-status")...))
+		if receipt.Status != "stop_recorded" || receipt.LaunchDigest != launch.LaunchDigest || receipt.GrantDigest != launch.GrantDigest || receipt.ReviewDigest != launch.ReviewDigest || !receipt.ExpiresAt.Equal(launch.ExpiresAt) || !contract.ValidEvidenceDigest(receipt.TakeoverDigest) {
+			t.Fatal("cold exact old stop and new recorded takeover facts", receipt)
+		}
+		q.read(t, n)
+		for path, old := range originalMarkers {
+			p := q.readPin(t, path)
+			if !os.SameFile(p.info, old.info) || !bytes.Equal(p.raw, old.raw) {
+				t.Fatal("old durable marker changed", path)
+			}
+		}
+		p := q.readPin(t, takeoverPath)
+		if !os.SameFile(p.info, pin.info) || !bytes.Equal(p.raw, pin.raw) {
+			t.Fatal("foreground takeover marker changed")
+		}
+	}
+	cold(1)
+	if got := f.get(t, q.tasks[1].ID); got.Workflow == nil || got.Workflow.PendingApproval == nil || got.WorkflowBinding == nil || got.WorkflowBinding.GoalSequenceDigest != q.review.Original.Checkpoint.SequenceDigest {
+		t.Fatal("not exact original B Ask")
+	}
+	q.assertCounts(t, 3, 2, 2, 0, 0, 0, 0, 0)
+	if out := b97GoalWatchInvoke(t, q, -1, b99TakeoverArgs(q, launch, true)...); len(out) != 0 {
+		t.Fatal("second foreground takeover admitted")
+	}
+	if out := b97GoalWatchInvoke(t, q, -1, b97GoalWatchArgs(q, "goal-watch-start", "--allow-background-goal-watch")...); len(out) != 0 {
+		t.Fatal("old detached launch restarted")
+	}
+	for i := 1; i < len(q.tasks); i++ {
+		if i == 2 {
+			w.wait(t, q.tasks[i].ID)
+		}
+		if i == 3 {
+			returned := w.final(t)
+			if !reflect.DeepEqual(returned, f.get(t, q.tasks[i].ID)) {
+				t.Fatal("wrong exact original D Ask")
+			}
+		}
+		cold(i)
+		for j := i + 1; j < len(q.tasks); j++ {
+			if !reflect.DeepEqual(f.get(t, q.tasks[j].ID).Task, q.tasks[j]) {
+				t.Fatal("future original Task changed before current independent gate", j)
+			}
+		}
+		g.acceptWithTargets(t, q.tasks[i].ID, g.old, q.originalFile, q.criteria[i], i, threeFixedTargets, func() {
+			if i < 3 {
+				time.Sleep(1100 * time.Millisecond)
+				w.still(t)
+			}
+			cold(i)
+			for j := i + 1; j < len(q.tasks); j++ {
+				if !reflect.DeepEqual(f.get(t, q.tasks[j].ID).Task, q.tasks[j]) {
+					t.Fatal("Workflow-only approval dispatched next original", j)
+				}
+			}
+		})
+	}
+	cold(3)
+	q.assertCounts(t, 3, 2, 3, 2, 3, 2, 3, 2)
+	all := g.journals(t, 12)
+	for id, prior := range before {
+		if !reflect.DeepEqual(all[id], prior) {
+			t.Fatal("original accepted A history changed", id)
+		}
+	}
+	if f.get(t, g.goal.ID).State != task.Active {
+		t.Fatal("takeover implicitly accepted parent")
+	}
+	t.Log("Actual detached parent reaped; explicit original stop fences old observer regardless of liveness; accepted A then one foreground handoff under same V3 grant, 20 physical synthetic requests/12 original Runs, no restart, no automatic approvals or parent acceptance.")
+}
+
+func TestB99StoppedGoalWatchTakeoverRejectsOriginalClaimActualE2E(t *testing.T) {
+	fault := &boundedMiddleFaultV3{}
+	q := newBoundedGoalFourFixtureV3(t, fault)
+	q.grantActual(t)
+	b97GoalWatchCredential(t)
+	g, f := q.g, q.g.f
+	launch := b97GoalWatchCheck(t, q, b97GoalWatchInvoke(t, q, 0, b97GoalWatchArgs(q, "goal-watch-start", "--allow-background-goal-watch")...), "child_consumed")
+	stop := b97GoalWatchArgs(q, "goal-watch-stop", "--launch-digest", launch.LaunchDigest, "--allow-stop-background-goal-watch")
+	g.acceptWithTargets(t, g.a.ID, g.old, q.originalFile, q.criteria[0], 0, threeFixedTargets)
+	wait := time.Now().Add(30 * time.Second)
+	for {
+		b := f.get(t, q.tasks[1].ID)
+		if b.Workflow != nil && b.Workflow.PendingApproval != nil {
+			break
+		}
+		if time.Now().After(wait) {
+			t.Fatal("actual original B Ask missing")
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	q.read(t, 1)
+	g.acceptWithTargets(t, q.tasks[1].ID, g.old, q.originalFile, q.criteria[1], 1, threeFixedTargets)
+	select {
+	case <-fault.arrived:
+	case <-time.After(30 * time.Second):
+		t.Fatal("actual original detached C physical request not observed")
+	}
+	c := f.get(t, q.tasks[2].ID)
+	if c.Workflow == nil || c.WorkflowBinding == nil || !c.WorkflowBinding.Attached || c.Workflow.PendingApproval != nil || len(c.Workflow.Steps) == 0 || c.Workflow.Steps[0].RunID == "" {
+		t.Fatal("original actual in-flight C identity missing", c)
+	}
+	q.read(t, 2)
+	journals := g.journals(t, 7)
+	inflight := journals[c.Workflow.Steps[0].RunID]
+	if len(inflight) == 0 || inflight[len(inflight)-1].Type != domain.EventModelRequestStarted || fault.total.Load() != 11 || fault.unknown.Load() != 1 {
+		t.Fatal("actual incomplete C request missing")
+	}
+	takeover := b99TakeoverArgs(q, launch, true)
+	if out := b97GoalWatchInvoke(t, q, -1, takeover...); len(out) != 0 {
+		t.Fatal("in-flight unknown original claim admitted")
+	}
+	if !reflect.DeepEqual(journals, g.journals(t, 7)) || fault.total.Load() != 11 || fault.unknown.Load() != 1 {
+		t.Fatal("in-flight original unknown changed or duplicate send")
+	}
+	// Release only our own synthetic HTTP handler without a model response.
+	// Never find or kill an unknown detached OS PID. The original request may
+	// now record an error; the original shared claim is not a retry token.
+	select {
+	case fault.release <- struct{}{}:
+	case <-time.After(3 * time.Second):
+		t.Fatal("own synthetic request no longer blocked before release")
+	}
+	// Read-only probe of the original workspace lease before explicit stop,
+	// without resending any original command or model request.
+	paths, e := filepath.Glob(filepath.Join(f.state, "workspaces", "*", "run.lock"))
+	if e != nil || len(paths) != 1 {
+		t.Fatal("original workspace lease missing", e)
+	}
+	info, e := os.Lstat(paths[0])
+	if e != nil {
+		t.Fatal(e)
+	}
+	wait = time.Now().Add(30 * time.Second)
+	for {
+		held, e := lock.AcquireExistingPinned(paths[0], info)
+		if e == nil {
+			if e = held.Release(); e != nil {
+				t.Fatal(e)
+			}
+			break
+		}
+		if !errors.Is(e, lock.ErrHeld) || time.Now().After(wait) {
+			t.Fatal("original workspace lease not available after synthetic failure", e)
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	b97GoalWatchCheck(t, q, b97GoalWatchInvoke(t, q, 0, stop...), "stop_recorded")
+	before := g.journals(t, 7)
+	if out := b97GoalWatchInvoke(t, q, -1, takeover...); len(out) != 0 {
+		t.Fatal("previously claimed original tail admitted after durable stop")
+	}
+	if _, e = os.Lstat(strings.TrimSuffix(q.grantPath, "-grant.v1") + "-background-takeover.v1"); !errors.Is(e, os.ErrNotExist) {
+		t.Fatal("claimed original tail consumed new takeover proof", e)
+	}
+	if !reflect.DeepEqual(before, g.journals(t, 7)) || !reflect.DeepEqual(q.tasks[3], f.get(t, q.tasks[3].ID).Task) || fault.total.Load() != 11 || fault.unknown.Load() != 1 {
+		t.Fatal("old stopped claim re-dispatched or changed future D")
+	}
+	q.read(t, 2)
+	t.Log("One original detached C physically withheld request with durable ModelRequestStarted, no change or repeat through takeover attempt; release only own synthetic handler, original explicit stop, already claimed tail cannot take over, no D request or new slot. No detached PID kill.")
+}
+
+func TestB99StoppedGoalWatchTakeoverRejectsPreparedOrExpiredActualE2E(t *testing.T) {
+	for _, expiry := range []bool{false, true} {
+		name := "prepared"
+		if expiry {
+			name = "expired"
+		}
+		t.Run(name, func(t *testing.T) {
+			q := b97GoalWatchFixture(t, expiry)
+			g, f := q.g, q.g.f
+			launch := b97GoalWatchCheck(t, q, b97GoalWatchInvoke(t, q, 0, b97GoalWatchArgs(q, "goal-watch-start", "--allow-background-goal-watch")...), "child_consumed")
+			b97GoalWatchCheck(t, q, b97GoalWatchInvoke(t, q, 0, b97GoalWatchArgs(q, "goal-watch-stop", "--launch-digest", launch.LaunchDigest, "--allow-stop-background-goal-watch")...), "stop_recorded")
+			g.acceptWithTargets(t, g.a.ID, g.old, q.originalFile, q.criteria[0], 0, threeFixedTargets)
+			if expiry {
+				if wait := time.Until(q.decision.ExpiresAt); wait > 0 {
+					time.Sleep(wait + 10*time.Millisecond)
+				}
+			} else {
+				f.run(t, 0, "task", "prepare-goal-next", q.originalFile, "--task-id", string(g.b.ID), "--sequence-digest", q.review.Original.Checkpoint.SequenceDigest, "--plan-digest", q.plans[1].Digest, "--config-fingerprint", q.review.Tail[0].Admission.ConfigFingerprint)
+				b := f.get(t, g.b.ID)
+				if b.WorkflowBinding == nil || b.WorkflowBinding.Attached || b.Workflow != nil {
+					t.Fatal("actual independently prepared B fixture absent", b)
+				}
+			}
+			before, b := g.journals(t, 3), f.get(t, g.b.ID)
+			if out := b97GoalWatchInvoke(t, q, -1, b99TakeoverArgs(q, launch, true)...); len(out) != 0 {
+				t.Fatal("prepared or expired original admitted")
+			}
+			if _, e := os.Lstat(strings.TrimSuffix(q.grantPath, "-grant.v1") + "-background-takeover.v1"); !errors.Is(e, os.ErrNotExist) {
+				t.Fatal("precondition rejection created takeover record", e)
+			}
+			q.read(t, 0)
+			q.assertCounts(t, 3, 2, 0, 0, 0, 0, 0, 0)
+			if !reflect.DeepEqual(before, g.journals(t, 3)) || !reflect.DeepEqual(b, f.get(t, b.ID)) {
+				t.Fatal("precondition failure modified original")
+			}
+		})
+	}
 }
