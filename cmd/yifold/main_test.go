@@ -28,24 +28,24 @@ func TestCredentialFreeProjectVerificationNamespace(t *testing.T) {
 }
 
 func TestOfflineTaskEvidenceSkipsCredentialPreload(t *testing.T) {
-	for _, name := range []string{"issue-plan-check", "delivery-check", "pr-snapshot-check", "pr-checkout-inspect", "issue-observe", "pr-ci-observe"} {
+	for _, name := range []string{"issue-plan-check", "delivery-check", "pr-snapshot-check", "pr-checkout-inspect", "issue-observe", "pr-ci-observe", "resume-goal-handoff"} {
 		if !credentialFreeCommand([]string{"task", name}) {
 			t.Errorf("%s loaded credentials", name)
 		}
 	}
-	if credentialFreeCommand([]string{"task", "run"}) {
+	if credentialFreeCommand([]string{"task", "run"}) || credentialFreeCommand([]string{"task", "complete"}) || credentialFreeCommand([]string{"task", "resume-goal-handoff-other"}) {
 		t.Fatal("task run must retain its normal credential policy")
 	}
 }
 
 func TestReviewedSkillCommandsSkipAmbientCredentialPreload(t *testing.T) {
 	for _, scope := range []string{"skills", "skill"} {
-		for _, action := range []string{"inspect-source", "review-source", "install-reviewed", "status-reviewed", "enable-reviewed"} {
+		for _, action := range []string{"inspect-source", "review-source", "install-reviewed", "status-reviewed", "enable-reviewed", "review-candidate", "review-candidate-source", "disable-reviewed"} {
 			if !credentialFreeCommand([]string{scope, action}) {
 				t.Fatalf("%s %s loaded credentials", scope, action)
 			}
 		}
-		for _, action := range []string{"review-source-other", "enable", "install"} {
+		for _, action := range []string{"review-source-other", "review-candidate-other", "review-candidate-source-other", "disable-reviewed-other", "enable", "install", "disable"} {
 			if credentialFreeCommand([]string{scope, action}) {
 				t.Fatalf("%s %s changed legacy policy", scope, action)
 			}

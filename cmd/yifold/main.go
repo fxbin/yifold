@@ -50,7 +50,8 @@ func credentialFreeCommand(args []string) bool {
 	}
 	if len(args) >= 2 && (args[0] == "skills" || args[0] == "skill") {
 		switch args[1] {
-		case "inspect-source", "review-source", "install-reviewed", "status-reviewed", "enable-reviewed":
+		case "inspect-source", "review-source", "review-candidate", "review-candidate-source",
+			"install-reviewed", "status-reviewed", "enable-reviewed", "disable-reviewed":
 			return true
 		}
 	}
@@ -71,7 +72,7 @@ func credentialFreeCommand(args []string) bool {
 		case "issue-observe", "pr-ci-observe": // 旧命令只输出迁移提示。
 			return true
 		case "issue-plan-check", "pr-checkout-inspect", "pr-snapshot-check", "delivery-check",
-			"draft-goal-next-batch", "review-prepared-goal-worker-memory", "review-prepared-skill":
+			"draft-goal-next-batch", "review-prepared-goal-worker-memory", "review-prepared-skill", "resume-goal-handoff":
 			return true
 		}
 	}
