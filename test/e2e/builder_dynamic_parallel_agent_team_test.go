@@ -25,6 +25,7 @@ import (
 	"github.com/fxbin/yifold/internal/app"
 	"github.com/fxbin/yifold/internal/config"
 	"github.com/fxbin/yifold/internal/contract"
+	"github.com/fxbin/yifold/internal/core/agent"
 	"github.com/fxbin/yifold/internal/domain"
 	"github.com/fxbin/yifold/internal/ports"
 )
@@ -34,6 +35,21 @@ func TestB89DynamicParallelBuilderRootsInterruptedE2E(t *testing.T) {
 	b89DynamicParallelBuilderRoots(t, true)
 }
 func b89DynamicParallelBuilderRoots(t *testing.T, interrupted bool) {
+	b90DynamicParallelBuilderTeam(t, interrupted, "")
+}
+func TestB90DynamicParallelBuilderJoinE2E(t *testing.T) {
+	b90DynamicParallelBuilderTeam(t, false, "accept")
+}
+func TestB90DynamicParallelBuilderJoinRejectedE2E(t *testing.T) {
+	b90DynamicParallelBuilderTeam(t, false, "reject")
+}
+func TestB90DynamicParallelBuilderJoinInterruptedE2E(t *testing.T) {
+	b90DynamicParallelBuilderTeam(t, false, "interrupt")
+}
+func TestB90DynamicParallelBuilderJoinToolRefusedE2E(t *testing.T) {
+	b90DynamicParallelBuilderTeam(t, false, "tool")
+}
+func b90DynamicParallelBuilderTeam(t *testing.T, interrupted bool, joinMode string) {
 	t.Helper()
 	physical := func() string {
 		p, e := filepath.EvalSymlinks(t.TempDir())
@@ -62,6 +78,9 @@ func b89DynamicParallelBuilderRoots(t *testing.T, interrupted bool) {
 	bothReached, releaseRoots, westDisconnected := make(chan struct{}), make(chan struct{}), make(chan struct{})
 	firstRoots := map[string]bool{}
 	allowRootRequests := false
+	allowJoinRequests := false
+	var expectedJoinContext string
+	joinReached, joinDisconnected := make(chan struct{}), make(chan struct{})
 	snapshot := func() []string { mu.Lock(); defer mu.Unlock(); return append([]string(nil), order...) }
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
@@ -128,6 +147,29 @@ func b89DynamicParallelBuilderRoots(t *testing.T, interrupted bool) {
 				b87Stream(w, nil, b87Proposal)
 				return
 			}
+		case "join":
+			if !allowJoinRequests || ordinal != 1 || len(req.Messages) != 3 || req.Messages[0].Role != "system" || req.Messages[1].Role != "user" || req.Messages[1].Content != agent.SessionContextBlock(expectedJoinContext) || last.Role != "user" || last.Content != "Compare both original inventories without deciding acceptance." {
+				reject("unexpected join or context")
+				return
+			}
+			if joinMode == "interrupt" {
+				close(joinReached)
+				mu.Unlock()
+				select {
+				case <-r.Context().Done():
+				case <-time.After(12 * time.Second):
+					t.Error("Join client not disconnected")
+				}
+				close(joinDisconnected)
+				mu.Lock()
+				return
+			}
+			if joinMode == "tool" {
+				b87Stream(w, &ports.ToolCall{ID: "forbidden-join-tool", Name: "read_file", Arguments: json.RawMessage(`{"path":"east.txt"}`)}, "")
+				return
+			}
+			b87Stream(w, nil, "east=31; west=27; difference=4")
+			return
 		case "east", "west":
 			if !allowRootRequests {
 				reject("unexpected model send before exact review file")
@@ -525,6 +567,239 @@ func b89DynamicParallelBuilderRoots(t *testing.T, interrupted bool) {
 		if !reflect.DeepEqual(snapshot(), before) || !reflect.DeepEqual(status(), completed) {
 			t.Fatal("replay changed original pair")
 		}
+
+		if joinMode != "" {
+			// Added after the real roots finish: valid unrelated project guidance
+			// is not part of the user's explicit two-answer Join material.
+			if joinMode == "accept" {
+				if e := os.WriteFile(filepath.Join(workspace, "AGENTS.md"), []byte("# Synthetic unrelated Join guidance\nDo not send this file to the Join model.\n"), 0600); e != nil {
+					t.Fatal(e)
+				}
+			}
+			teamStatus := func() app.BuilderAgentParallelJoinViewV1 {
+				var v app.BuilderAgentParallelJoinViewV1
+				read(invoke(true, false, "workflow", "builder-agent-parallel-join-status", launch), &v)
+				return v
+			}
+			base := teamStatus()
+			if base.Status != "roots_succeeded" || base.Sequence != 1 || base.Join != nil || base.Roots != completed.Roots {
+				t.Fatal("roots were not same original team", base)
+			}
+			var jr app.BuilderAgentParallelJoinReviewV1
+			read(invoke(true, true, "workflow", "builder-agent-parallel-join-preview", launch), &jr)
+			if jr.Claim.RootClaimHash != base.EventHash || jr.Claim.Claims[0].Allowance != 1 || jr.Claim.ContextDigest != fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(jr.Context))) || jr.Claim.ContextBytes != int64(len(jr.Context)) || jr.Goal != "Compare both original inventories without deciding acceptance." {
+				t.Fatal("wrong fresh join review", jr)
+			}
+			var material [2]struct {
+				StepID string       `json:"step_id"`
+				RunID  domain.RunID `json:"run_id"`
+				Answer string       `json:"answer"`
+			}
+			if json.Unmarshal([]byte(jr.Context), &material) != nil {
+				t.Fatal("invalid context")
+			}
+			expectedAnswers := [2]string{b87AAnswer, b87BAnswer}
+			for i, m := range material {
+				r := completed.Roots[i]
+				p := jr.Claim.Roots[i]
+				if m.StepID != r.StepID || m.RunID != r.RunID || m.Answer != expectedAnswers[i] || p.StepID != r.StepID || p.RunID != r.RunID || p.Sequence != r.Sequence || p.EventHash != r.EventHash || p.AnswerDigest != r.ResponseDigest || p.AnswerBytes != int64(len(expectedAnswers[i])) || jr.Claim.Claims[0].RunID == r.RunID {
+					t.Fatal("root answer not exact", i)
+				}
+			}
+			writeReview := func(name string, v any) string {
+				t.Helper()
+				path := filepath.Join(tmp, name)
+				raw, e := json.Marshal(v)
+				if e != nil {
+					t.Fatal(e)
+				}
+				if e = os.WriteFile(path, raw, 0600); e != nil {
+					t.Fatal(e)
+				}
+				return path
+			}
+			joinFile := writeReview("join-review.json", jr)
+			joinArgs := []string{"workflow", "builder-agent-parallel-join-start", launch, joinFile, "--confirm-digest", jr.Claim.ReviewDigest}
+			wrong := jr
+			wrong.Context += "tampered"
+			wrongArgs := append([]string{}, joinArgs...)
+			wrongArgs[3] = writeReview("join-wrong.json", wrong)
+			invoke(false, true, wrongArgs...)
+			wrong = jr
+			wrong.Claim.Roots[0].EventHash = strings.Repeat("a", 64)
+			wrongArgs[3] = writeReview("join-wrong-head.json", wrong)
+			invoke(false, true, wrongArgs...)
+			wrongArgs = append([]string{}, joinArgs...)
+			wrongArgs[5] = "sha256:" + strings.Repeat("a", 64)
+			invoke(false, true, wrongArgs...)
+			invoke(false, false, "workflow", "builder-agent-parallel-human-preview", launch, "--decision", "accepted", "--note", "Premature approval")
+			if !reflect.DeepEqual(before, snapshot()) || !reflect.DeepEqual(base, teamStatus()) {
+				t.Fatal("wrong proof touched original team")
+			}
+			mu.Lock()
+			allowJoinRequests = true
+			expectedJoinContext = jr.Context
+			mu.Unlock()
+			if joinMode == "interrupt" {
+				jctx, jcancel := context.WithTimeout(ctx, 20*time.Second)
+				defer jcancel()
+				jc := newCommand(jctx, true, joinArgs...)
+				var jout, jerr bytes.Buffer
+				jc.Stdout, jc.Stderr = &jout, &jerr
+				if e := jc.Start(); e != nil {
+					t.Fatal(e)
+				}
+				joinedWaited := false
+				defer func() {
+					if !joinedWaited {
+						_ = jc.Process.Kill()
+						_ = jc.Wait()
+					}
+				}()
+				select {
+				case <-joinReached:
+				case <-time.After(8 * time.Second):
+					t.Fatal("original Join physical request not reached")
+				}
+				live := teamStatus()
+				if live.Status != "join_unconfirmed" || live.Sequence != 2 || live.Join == nil || live.Join.RunID != jr.Claim.Claims[0].RunID || live.Join.ModelAttempts != 1 || live.Roots != completed.Roots {
+					t.Fatal("missing durable actual Join", live)
+				}
+				if e := jc.Process.Kill(); e != nil {
+					t.Fatal(e)
+				}
+				if e := jc.Wait(); e == nil {
+					t.Fatal("killed Join appeared success")
+				}
+				joinedWaited = true
+				select {
+				case <-joinDisconnected:
+				case <-time.After(5 * time.Second):
+					t.Fatal("Join not disconnected")
+				}
+				if !reflect.DeepEqual(live, teamStatus()) {
+					t.Fatal("cold changed unknown")
+				}
+				invoke(false, true, joinArgs...)
+				invoke(false, true, "resume", string(live.Join.RunID))
+				invoke(false, false, "workflow", "builder-agent-parallel-human-preview", launch, "--decision", "accepted", "--note", "Unconfirmed never accepted")
+				ca := []string{"workflow", "builder-agent-parallel-join-cancel", launch, "--run-id", string(live.Join.RunID), "--expected-seq", strconv.FormatUint(live.Join.Sequence, 10), "--expected-event-hash", live.Join.EventHash, "--reason", "Stop original interrupted Join"}
+				var stopped app.BuilderAgentParallelJoinViewV1
+				read(invoke(true, true, ca...), &stopped)
+				if stopped.Status != "join_stopped" || stopped.Sequence != 2 || stopped.Join.RunID != live.Join.RunID || stopped.Join.Status != "failed" || stopped.Roots != completed.Roots || stopped.Decision != nil {
+					t.Fatal("original Join stop wrong", stopped)
+				}
+				invoke(false, true, ca...)
+				invoke(false, true, joinArgs...)
+				if !reflect.DeepEqual(stopped, teamStatus()) {
+					t.Fatal("stale cancel/retry changed team")
+				}
+			} else if joinMode == "tool" {
+				invoke(false, true, joinArgs...)
+				v := teamStatus()
+				if v.Status != "join_stopped" || v.Join == nil || v.Join.ModelAttempts != 1 || v.Join.Reads != 0 || v.Decision != nil || v.Roots != completed.Roots {
+					t.Fatal("unexpected Join tool handling", v)
+				}
+				invoke(false, false, "workflow", "builder-agent-parallel-human-preview", launch, "--decision", "accepted", "--note", "Forbidden tool no acceptance")
+				invoke(false, true, joinArgs...)
+			} else {
+				var joined app.BuilderAgentParallelJoinViewV1
+				joinCtx, stopJoin := context.WithTimeout(ctx, 30*time.Second)
+				defer stopJoin()
+				joinCommand := newCommand(joinCtx, true, joinArgs...)
+				var joinStderr bytes.Buffer
+				joinCommand.Stderr = &joinStderr
+				joinRaw, joinErr := joinCommand.Output()
+				if joinErr != nil {
+					cold := teamStatus()
+					hasProjectRef := false
+					if cold.Join != nil {
+						in, e := svc.Inspect(ctx, workspace, state, cfg, cold.Join.RunID, true)
+						if e == nil && len(in.Events) > 0 {
+							var created struct {
+								Project json.RawMessage `json:"project_instructions_ref"`
+							}
+							_ = json.Unmarshal(in.Events[0].Payload, &created)
+							hasProjectRef = len(created.Project) != 0
+						}
+					}
+					t.Fatalf("explicit Join failed: %v/status=%s/project_ref=%v/calls=%v/stderr=%s", joinErr, cold.Status, hasProjectRef, snapshot(), joinStderr.String())
+				}
+				read(joinRaw, &joined)
+				if joined.Status != "waiting_human" || joined.Sequence != 2 || joined.Roots != completed.Roots || joined.Join == nil || joined.Join.RunID != jr.Claim.Claims[0].RunID || joined.Join.ModelAttempts != 1 || joined.Join.Reads != 0 || joined.Decision != nil || !reflect.DeepEqual(joined, teamStatus()) {
+					t.Fatal("same original team Join mismatch", joined)
+				}
+				inv, e := svc.Inspect(ctx, workspace, state, cfg, joined.Join.RunID, true)
+				if e != nil || inv.Projection.SessionID != jr.Claim.Claims[0].SessionID || len(inv.Events) == 0 || inv.Events[0].EventID != jr.Claim.Claims[0].CreationEventID {
+					t.Fatal("new actual distinct Run", e)
+				}
+				var joinCreated struct {
+					Project json.RawMessage `json:"project_instructions_ref"`
+				}
+				if json.Unmarshal(inv.Events[0].Payload, &joinCreated) != nil || len(joinCreated.Project) != 0 {
+					t.Fatal("Join froze unrelated project instructions")
+				}
+				// Independently parse the actual original inputs and actual Join answer;
+				// this fixture oracle is separate from production evidence validation.
+				var a, b, gotA, gotB, gotDiff int
+				rawA, e := os.ReadFile(filepath.Join(workspace, b87APath))
+				if e != nil {
+					t.Fatal(e)
+				}
+				rawB, e := os.ReadFile(filepath.Join(workspace, b87BPath))
+				if e != nil {
+					t.Fatal(e)
+				}
+				if n, _ := fmt.Sscanf(string(rawA), "east boxes: %d", &a); n != 1 {
+					t.Fatal("bad east oracle")
+				}
+				if n, _ := fmt.Sscanf(string(rawB), "west boxes: %d", &b); n != 1 {
+					t.Fatal("bad west oracle")
+				}
+				if n, _ := fmt.Sscanf(inv.Projection.LastAssistantMessage, "east=%d; west=%d; difference=%d", &gotA, &gotB, &gotDiff); n != 3 || gotA != a || gotB != b || gotDiff != a-b {
+					t.Fatal("independent real Join oracle failed")
+				}
+				decision := "accepted"
+				if joinMode == "reject" {
+					decision = "rejected"
+				}
+				var human app.BuilderAgentParallelHumanReviewV1
+				read(invoke(true, false, "workflow", "builder-agent-parallel-human-preview", launch, "--decision", decision, "--note", "Explicit independent fixture comparison reviewed"), &human)
+				if human.Answer != inv.Projection.LastAssistantMessage || human.Decision.JoinClaimHash != joined.EventHash || human.Decision.Join.RunID != joined.Join.RunID || human.Decision.Join.EventHash != joined.Join.EventHash || human.Decision.HumanStepID != "human-gate" {
+					t.Fatal("wrong human review", human)
+				}
+				humanFile := writeReview("human-review.json", human)
+				ha := []string{"workflow", "builder-agent-parallel-human-decide", launch, humanFile, "--confirm-digest", human.Decision.ReviewDigest}
+				wrongHuman := human
+				wrongHuman.Answer += " tampered"
+				badHA := append([]string{}, ha...)
+				badHA[3] = writeReview("wrong-human.json", wrongHuman)
+				invoke(false, false, badHA...)
+				if !reflect.DeepEqual(joined, teamStatus()) {
+					t.Fatal("wrong human proof changed state")
+				}
+				var final app.BuilderAgentParallelJoinViewV1
+				read(invoke(true, false, ha...), &final)
+				if final.Status != decision || final.Sequence != 3 || final.Roots != completed.Roots || final.Join == nil || *final.Join != *joined.Join || final.Decision == nil || final.Decision.Actor != "human" || !reflect.DeepEqual(final, teamStatus()) {
+					t.Fatal("explicit decision not exact", final)
+				}
+				invoke(false, false, ha...)
+				invoke(false, true, joinArgs...)
+				if !reflect.DeepEqual(final, teamStatus()) {
+					t.Fatal("replay changed final facts")
+				}
+			}
+			after := snapshot()
+			if len(after) != len(before)+1 || after[len(after)-1] != "join:1" || !reflect.DeepEqual(after[:len(before)], before) || !reflect.DeepEqual(status(), completed) {
+				t.Fatal("unexpected Join physical sends or changed original roots", after)
+			}
+			if _, e := svc.Run(ctx, app.RunOptions{Task: "forbidden generic Join identity takeover", Workspace: workspace, StateDir: state, Config: cfg, PreassignedRunID: jr.Claim.Claims[0].RunID}); e == nil {
+				t.Fatal("generic joined ID takeover")
+			}
+			if !reflect.DeepEqual(after, snapshot()) {
+				t.Fatal("generic Join takeover sent request")
+			}
+		}
 	}
 	for path, body := range map[string]string{b87APath: b87ABody, b87BPath: b87BBody} {
 		raw, e := os.ReadFile(filepath.Join(workspace, path))
@@ -533,7 +808,15 @@ func b89DynamicParallelBuilderRoots(t *testing.T, interrupted bool) {
 		}
 	}
 	rows, err := os.ReadDir(workspace)
-	if err != nil || len(rows) != 2 {
+	wantFiles := 2
+	if joinMode == "accept" {
+		wantFiles = 3
+		raw, e := os.ReadFile(filepath.Join(workspace, "AGENTS.md"))
+		if e != nil || string(raw) != "# Synthetic unrelated Join guidance\nDo not send this file to the Join model.\n" {
+			t.Fatal("unrelated original guidance changed", e)
+		}
+	}
+	if err != nil || len(rows) != wantFiles {
 		t.Fatal("root wrote workspace", rows, err)
 	}
 	callsBefore := snapshot()
@@ -546,8 +829,12 @@ func b89DynamicParallelBuilderRoots(t *testing.T, interrupted bool) {
 		t.Fatal("generic identity takeover sent request")
 	}
 	runs, err := (app.Service{}).ListRuns(ctx, workspace, state, cfg)
-	if err != nil || len(runs) != 2 {
-		t.Fatal("not exactly two original root Runs; no downstream", runs, err)
+	wantRuns := 2
+	if joinMode != "" {
+		wantRuns = 3
 	}
-	t.Logf("physical overlap confirmed before release, interrupted=%v calls=%v; no downstream or real model", interrupted, snapshot())
+	if err != nil || len(runs) != wantRuns {
+		t.Fatal("wrong exact original Runs; no extra downstream", runs, err)
+	}
+	t.Logf("physical overlap confirmed before release, interrupted=%v join=%s calls=%v; no unapproved downstream or real model", interrupted, joinMode, snapshot())
 }

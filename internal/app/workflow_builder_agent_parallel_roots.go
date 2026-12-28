@@ -41,8 +41,16 @@ type BuilderAgentParallelRootsReviewV1 struct {
 // ReadBuilderAgentParallelRootsReviewFileV1 只读明确选择的本机原审阅文件。
 // 相邻路径/成员大小写别名、链接、特殊文件或不稳定身份不能代替原记录。
 func ReadBuilderAgentParallelRootsReviewFileV1(path, expected string) (BuilderAgentParallelRootsReviewV1, error) {
-	var zero BuilderAgentParallelRootsReviewV1
-	const maxBytes = 32 * 1024
+	return readBuilderParallelReviewFileV1(path, expected, 32*1024, func(v BuilderAgentParallelRootsReviewV1) string { return v.Claim.ReviewDigest })
+}
+func ReadBuilderAgentParallelJoinReviewFileV1(path, expected string) (BuilderAgentParallelJoinReviewV1, error) {
+	return readBuilderParallelReviewFileV1(path, expected, 256*1024, func(v BuilderAgentParallelJoinReviewV1) string { return v.Claim.ReviewDigest })
+}
+func ReadBuilderAgentParallelHumanReviewFileV1(path, expected string) (BuilderAgentParallelHumanReviewV1, error) {
+	return readBuilderParallelReviewFileV1(path, expected, 256*1024, func(v BuilderAgentParallelHumanReviewV1) string { return v.Decision.ReviewDigest })
+}
+func readBuilderParallelReviewFileV1[T any](path, expected string, maxBytes int64, digest func(T) string) (T, error) {
+	var zero T
 	if !filepath.IsAbs(path) || filepath.Clean(path) != path || !contract.ValidEvidenceDigest(expected) {
 		return zero, workflow.ErrConflict
 	}
@@ -86,8 +94,8 @@ func ReadBuilderAgentParallelRootsReviewFileV1(path, expected string) (BuilderAg
 	if e != nil {
 		return zero, workflow.ErrConflict
 	}
-	var out BuilderAgentParallelRootsReviewV1
-	if json.Unmarshal(normalized, &out) != nil || out.Claim.ReviewDigest != expected {
+	var out T
+	if json.Unmarshal(normalized, &out) != nil || digest(out) != expected {
 		return zero, workflow.ErrConflict
 	}
 	canonical, e := canonicaljson.Marshal(out)
@@ -399,7 +407,7 @@ func (w *builderParallelWaveV1) verify(ctx context.Context) error {
 		return workflow.ErrConflict
 	}
 	r, e := w.store.ReadBuilderAgentParallelRootsV1(ctx, w.s.hash, w.reservation.Claim.LaunchID)
-	if e != nil || r.Event.EventHash != w.reservation.Event.EventHash {
+	if e != nil || r.Event.EventHash != w.reservation.Event.EventHash || r.Join != nil {
 		return workflow.ErrConflict
 	}
 	ad, e := builderParallelAdmissionV1(w.s, w.cfg)

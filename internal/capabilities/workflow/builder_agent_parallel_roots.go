@@ -60,6 +60,10 @@ type BuilderAgentParallelRootsReservationV1 struct {
 	WorkspaceHash string
 	Event         Event
 	Claim         BuilderAgentParallelRootsClaimV1
+	JoinEvent     *Event
+	Join          *BuilderAgentParallelJoinClaimV1
+	DecisionEvent *Event
+	Decision      *BuilderAgentParallelHumanDecisionV1
 }
 
 var builderParallelRunID = regexp.MustCompile(`^run_[0-9]{1,20}_[A-Za-z0-9_-]{22}$`)
@@ -168,7 +172,7 @@ func NewBuilderAgentParallelRootsEventV1(workspace string, c BuilderAgentParalle
 // future events rather than treating them as dispatch or success.
 func ProjectBuilderAgentParallelRootsV1(events []Event) (BuilderAgentParallelRootsReservationV1, error) {
 	var out BuilderAgentParallelRootsReservationV1
-	if len(events) != 1 {
+	if len(events) < 1 || len(events) > 3 {
 		return out, ErrConflict
 	}
 	e := events[0]
@@ -194,5 +198,24 @@ func ProjectBuilderAgentParallelRootsV1(events []Event) (BuilderAgentParallelRoo
 	if err != nil || hash != e.EventHash {
 		return out, ErrConflict
 	}
-	return BuilderAgentParallelRootsReservationV1{WorkflowID: e.WorkflowID, WorkspaceHash: e.WorkspaceHash, Event: e, Claim: c}, nil
+	out = BuilderAgentParallelRootsReservationV1{WorkflowID: e.WorkflowID, WorkspaceHash: e.WorkspaceHash, Event: e, Claim: c}
+	if len(events) > 1 {
+		j := events[1]
+		claim, err := decodeBuilderParallelFollowupV1[BuilderAgentParallelJoinClaimV1](j, 2, BuilderAgentParallelJoinClaimedV1)
+		if err != nil || j.WorkflowID != e.WorkflowID || j.WorkspaceHash != e.WorkspaceHash || j.PrevHash != e.EventHash || j.EventID == e.EventID || !builderParallelJoinAgainstV1(out, claim, j.OccurredAt) {
+			return BuilderAgentParallelRootsReservationV1{}, ErrConflict
+		}
+		out.JoinEvent = &j
+		out.Join = &claim
+	}
+	if len(events) > 2 {
+		h := events[2]
+		decision, err := decodeBuilderParallelFollowupV1[BuilderAgentParallelHumanDecisionV1](h, 3, BuilderAgentParallelHumanDecidedV1)
+		if err != nil || h.WorkflowID != e.WorkflowID || h.WorkspaceHash != e.WorkspaceHash || h.PrevHash != out.JoinEvent.EventHash || h.EventID == e.EventID || h.EventID == out.JoinEvent.EventID || !builderParallelHumanAgainstV1(out, decision, h.OccurredAt) {
+			return BuilderAgentParallelRootsReservationV1{}, ErrConflict
+		}
+		out.DecisionEvent = &h
+		out.Decision = &decision
+	}
+	return out, nil
 }

@@ -66,13 +66,13 @@ func loadTaskParallelEventsV2(ctx context.Context, tx *sql.Tx, id workflow.ID) (
 		WHEN schema_version IN (?, ?, ?) AND length(payload_json) > ? THEN NULL
 		WHEN schema_version = ? AND (typeof(payload_json) <> 'blob' OR length(payload_json) > ?) THEN NULL
 		WHEN schema_version = ? AND (typeof(payload_json) <> 'blob' OR length(payload_json) > ?) THEN NULL
-		WHEN (schema_version = ? OR event_type = ?) AND (typeof(payload_json) <> 'blob' OR length(payload_json) > ?) THEN NULL ELSE payload_json END,
+		WHEN (schema_version = ? OR event_type IN (?, ?, ?)) AND (typeof(payload_json) <> 'blob' OR length(payload_json) > ?) THEN NULL ELSE payload_json END,
 		prev_hash, event_hash FROM workflow_events WHERE workflow_id = ? ORDER BY seq ASC LIMIT ?`,
 		workflow.TaskParallelBatchSecondEventSchemaV2, workflow.TaskParallelDecisionDeliveryEventSchemaV1, workflow.TaskParallelDecisionDeliveryEventSchemaV2, workflow.TaskParallelDecisionDeliveryEventSchemaV3,
 		workflow.TaskParallelDecisionDeliveryEventSchemaV1, workflow.TaskParallelDecisionDeliveryEventSchemaV2, workflow.TaskParallelDecisionDeliveryEventSchemaV3, taskParallelDecisionDeliveryStorePayloadMaxV1,
 		workflow.GoalWorkerMemoryIntentEventSchemaV1, workflow.MaxGoalWorkerMemoryIntentPayloadBytes,
 		workflow.ManualSkillStartIntentEventSchemaV1, workflow.MaxManualSkillStartIntentPayloadBytes,
-		workflow.BuilderAgentParallelRootsSchemaV1, workflow.BuilderAgentParallelRootsClaimedV1, workflow.BuilderAgentParallelRootsMaxPayloadV1, id, maxRead)
+		workflow.BuilderAgentParallelRootsSchemaV1, workflow.BuilderAgentParallelRootsClaimedV1, workflow.BuilderAgentParallelJoinClaimedV1, workflow.BuilderAgentParallelHumanDecidedV1, workflow.BuilderAgentParallelRootsMaxPayloadV1, id, maxRead)
 	if err != nil {
 		return nil, err
 	}
@@ -172,8 +172,8 @@ func taskParallelOwnerIDsV2(ctx context.Context, tx *sql.Tx, workspace string, r
 			return nil, err
 		}
 	}
-	query := `SELECT DISTINCT e.workflow_id FROM workflow_events e, json_each(CAST(e.payload_json AS TEXT), '$.claims') c WHERE e.workspace_hash = ? AND e.event_type IN (?, ?, ?, ?, ?, ?, ?) AND ((? != '' AND json_extract(c.value, '$.run_id') = ?) OR (? != '' AND json_extract(c.value, '$.creation_event_id') = ?))`
-	args := []any{workspace, workflow.TaskParallelWaveClaimedV2, workflow.TaskParallelBatchWaveClaimedV1, workflow.TaskParallelBatchSecondWaveClaimedV2, workflow.TaskParallelDecisionDeliveryWaveClaimedV1, workflow.TaskParallelDecisionDeliveryWaveClaimedV2, workflow.TaskParallelDecisionDeliveryWaveClaimedV3, workflow.BuilderAgentParallelRootsClaimedV1, runID, runID, creationID, creationID}
+	query := `SELECT DISTINCT e.workflow_id FROM workflow_events e, json_each(CAST(e.payload_json AS TEXT), '$.claims') c WHERE e.workspace_hash = ? AND e.event_type IN (?, ?, ?, ?, ?, ?, ?, ?) AND ((? != '' AND json_extract(c.value, '$.run_id') = ?) OR (? != '' AND json_extract(c.value, '$.creation_event_id') = ?))`
+	args := []any{workspace, workflow.TaskParallelWaveClaimedV2, workflow.TaskParallelBatchWaveClaimedV1, workflow.TaskParallelBatchSecondWaveClaimedV2, workflow.TaskParallelDecisionDeliveryWaveClaimedV1, workflow.TaskParallelDecisionDeliveryWaveClaimedV2, workflow.TaskParallelDecisionDeliveryWaveClaimedV3, workflow.BuilderAgentParallelRootsClaimedV1, workflow.BuilderAgentParallelJoinClaimedV1, runID, runID, creationID, creationID}
 	if includeLegacy {
 		query += ` UNION SELECT DISTINCT workflow_id FROM workflow_events WHERE workspace_hash = ? AND event_type = ? AND ((? != '' AND json_extract(CAST(payload_json AS TEXT), '$.run_id') = ?) OR (? != '' AND json_extract(CAST(payload_json AS TEXT), '$.creation_event_id') = ?))`
 		args = append(args, workspace, workflow.EventStepStarted, runID, runID, creationID, creationID)
@@ -482,12 +482,12 @@ func taskParallelReservationsWithDeliverySlotsTxV1(ctx context.Context, tx *sql.
 // 同一保留世代识别表供普通追加拒绝和全工作区负向保留扫描共用。
 // 不能只看首行或前缀：损坏的外来标识/后续混入事件仍必须失败关闭。
 // schema8 仅普通 Goal 历史引用创建锚，不是并行 Run 领取，故不列入保留谓词。
-const taskParallelReservedEventPredicateV2 = "(schema_version IN (?, ?, ?, ?, ?, ?, ?) OR event_type IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?))"
+const taskParallelReservedEventPredicateV2 = "(schema_version IN (?, ?, ?, ?, ?, ?, ?) OR event_type IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?))"
 
 func taskParallelReservedEventArgsV2() []any {
 	return []any{
 		workflow.TaskParallelEventSchemaV2, workflow.TaskParallelBatchEventSchemaV1, workflow.TaskParallelBatchSecondEventSchemaV2, workflow.TaskParallelDecisionDeliveryEventSchemaV1, workflow.TaskParallelDecisionDeliveryEventSchemaV2, workflow.TaskParallelDecisionDeliveryEventSchemaV3, workflow.BuilderAgentParallelRootsSchemaV1,
-		workflow.BuilderAgentParallelRootsClaimedV1, workflow.TaskParallelCreatedV2, workflow.TaskParallelWaveClaimedV2, workflow.TaskParallelRunBoundV2,
+		workflow.BuilderAgentParallelRootsClaimedV1, workflow.BuilderAgentParallelJoinClaimedV1, workflow.BuilderAgentParallelHumanDecidedV1, workflow.TaskParallelCreatedV2, workflow.TaskParallelWaveClaimedV2, workflow.TaskParallelRunBoundV2,
 		workflow.TaskParallelAttemptObservedV2, workflow.TaskParallelGateDecidedV2, workflow.TaskParallelFinishedV2,
 		workflow.TaskParallelBatchCreatedV1, workflow.TaskParallelBatchWaveClaimedV1, workflow.TaskParallelBatchRunBoundV1,
 		workflow.TaskParallelBatchAttemptObservedV1, workflow.TaskParallelBatchGateDecidedV1, workflow.TaskParallelBatchFinishedV1,

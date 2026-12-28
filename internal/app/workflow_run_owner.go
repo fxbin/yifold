@@ -141,7 +141,7 @@ func runCreationMarksWorkflow(event domain.Event) (bool, error) {
 	if err := json.Unmarshal(event.Payload, &created); err != nil {
 		return false, fmt.Errorf("%w: invalid run creation: %w", ErrStateCorrupt, err)
 	}
-	return created.TaskRef != nil && (created.TaskRef.MediaType == workflowRunLinkMediaType || created.TaskRef.MediaType == workflowScriptPlanMediaType || created.TaskRef.MediaType == builderParallelRootMediaV1 || created.TaskRef.MediaType == taskParallelProgramPlanMediaTypeV2 || created.TaskRef.MediaType == taskParallelBatchRunMediaTypeV1 || created.TaskRef.MediaType == taskParallelBatchProgramMediaTypeV1 || isTaskParallelBatchSecondRunMediaV2(created.TaskRef.MediaType) || isDecisionDeliveryGenericExcludedMedia(created.TaskRef.MediaType)), nil
+	return created.TaskRef != nil && (created.TaskRef.MediaType == workflowRunLinkMediaType || created.TaskRef.MediaType == workflowScriptPlanMediaType || builderParallelMediaV1(created.TaskRef.MediaType) || created.TaskRef.MediaType == taskParallelProgramPlanMediaTypeV2 || created.TaskRef.MediaType == taskParallelBatchRunMediaTypeV1 || created.TaskRef.MediaType == taskParallelBatchProgramMediaTypeV1 || isTaskParallelBatchSecondRunMediaV2(created.TaskRef.MediaType) || isDecisionDeliveryGenericExcludedMedia(created.TaskRef.MediaType)), nil
 }
 
 // requireStandaloneContinuation 在 Run 锁内校验普通续链的前驱归属。
@@ -208,7 +208,7 @@ func rejectTaskParallelControlEventsV2(stateDir, hash string, events []domain.Ev
 	if first.Type != domain.EventRunCreated || first.WorkspaceHash != hash || json.Unmarshal(first.Payload, &created) != nil {
 		return ErrStateCorrupt
 	}
-	if hasBoundedWorkflowApprovalEventV1(events) || created.TaskRef != nil && (created.TaskRef.MediaType == builderParallelRootMediaV1 || created.TaskRef.MediaType == taskParallelProgramPlanMediaTypeV2 || created.TaskRef.MediaType == taskParallelBatchRunMediaTypeV1 || created.TaskRef.MediaType == taskParallelBatchProgramMediaTypeV1 || isTaskParallelBatchSecondRunMediaV2(created.TaskRef.MediaType) || isDecisionDeliveryGenericExcludedMedia(created.TaskRef.MediaType)) {
+	if hasBoundedWorkflowApprovalEventV1(events) || created.TaskRef != nil && (builderParallelMediaV1(created.TaskRef.MediaType) || created.TaskRef.MediaType == taskParallelProgramPlanMediaTypeV2 || created.TaskRef.MediaType == taskParallelBatchRunMediaTypeV1 || created.TaskRef.MediaType == taskParallelBatchProgramMediaTypeV1 || isTaskParallelBatchSecondRunMediaV2(created.TaskRef.MediaType) || isDecisionDeliveryGenericExcludedMedia(created.TaskRef.MediaType)) {
 		return ErrWorkflowRunControlled
 	}
 	if created.TaskRef == nil || created.TaskRef.MediaType != workflowRunLinkMediaType {

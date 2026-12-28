@@ -110,7 +110,7 @@ type RunOptions struct {
 	// taskParallelV2 只由实际 V2 原子领取的私有协调器装配。
 	taskParallelV2 *taskParallelRunV2
 	// Only the explicit confirmed Builder roots coordinator can construct this permit.
-	builderParallelRoot *builderParallelMemberV1
+	builderParallelRoot builderParallelRunPermitV1
 	// sideAdmissionStateDir 定位隔离宿主的准入根，不改变本次写入根。
 	sideAdmissionStateDir *string
 }
@@ -422,7 +422,7 @@ func (service Service) run(ctx context.Context, options RunOptions, bind func(*B
 			if json.Unmarshal(prior[0].Payload, &p) != nil {
 				return RunResult{}, ErrStateCorrupt
 			}
-			if p.TaskRef != nil && p.TaskRef.MediaType == builderParallelRootMediaV1 {
+			if p.TaskRef != nil && builderParallelMediaV1(p.TaskRef.MediaType) {
 				return RunResult{}, ErrWorkflowRunControlled
 			}
 		}
@@ -489,7 +489,11 @@ func (service Service) run(ctx context.Context, options RunOptions, bind func(*B
 		return RunResult{}, err
 	}
 	var projectInstructionsRef *contract.Ref
-	if !config.IsolatedPreset(options.Config.Preset) {
+	// A confirmed Join is only authorized to consume its two exact parent
+	// answers. It must not read or freeze new project guidance. Existing
+	// roots and ordinary runs keep their original project instruction policy.
+	_, builderJoin := options.builderParallelRoot.(*builderParallelJoinPermitV1)
+	if !builderJoin && !config.IsolatedPreset(options.Config.Preset) {
 		projectInstructionsRef, err = freezeProjectInstructions(boot.Workspace, boot.Artifacts, options.DisableUserInstructions)
 		if err != nil {
 			return RunResult{}, err
@@ -541,7 +545,7 @@ func (service Service) run(ctx context.Context, options RunOptions, bind func(*B
 		ProjectInstructionsRef   *contract.Ref `json:"project_instructions_ref,omitempty"`
 	}{RunCreatedPayload: domain.RunCreatedPayload{Task: options.Task, Workspace: boot.Workspace.Root, ConfigFingerprint: configFingerprint, Build: build, SessionID: sessionID, PrevRunID: options.PrevRunID, ForkSource: options.ForkSource, ParentRunID: options.ParentRunID}, ConfigRef: configRef, TaskRef: taskRef, WorkflowMaxModelRequests: workflowLimit, PriorContextRef: priorContextRef, ProjectInstructionsRef: projectInstructionsRef})}
 	if options.builderParallelRoot != nil {
-		if err := options.builderParallelRoot.wave.verify(ctx); err != nil {
+		if err := options.builderParallelRoot.verify(ctx); err != nil {
 			return RunResult{}, err
 		}
 		created.EventID = options.builderParallelRoot.claim().CreationEventID

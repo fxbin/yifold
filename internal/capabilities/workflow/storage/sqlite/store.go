@@ -345,12 +345,12 @@ func (store *Store) InstancesWithRun(ctx context.Context, workspaceHash string, 
 var loadWorkflowEventsSQL = fmt.Sprintf(`SELECT schema_version, event_id, workflow_id, workspace_hash, seq, occurred_at, event_type,
 		CASE WHEN schema_version = %d AND (typeof(payload_json) <> 'blob' OR length(payload_json) > %d) THEN NULL
 		     WHEN schema_version = %d AND (typeof(payload_json) <> 'blob' OR length(payload_json) > %d) THEN NULL
-		     WHEN (schema_version = %d OR event_type = '%s') AND (typeof(payload_json) <> 'blob' OR length(payload_json) > %d) THEN NULL
+		     WHEN (schema_version = %d OR event_type IN ('%s','%s','%s')) AND (typeof(payload_json) <> 'blob' OR length(payload_json) > %d) THEN NULL
 		     ELSE payload_json END, prev_hash, event_hash
 		FROM workflow_events WHERE workflow_id = ? ORDER BY seq ASC`,
 	workflow.GoalWorkerMemoryIntentEventSchemaV1, workflow.MaxGoalWorkerMemoryIntentPayloadBytes,
 	workflow.ManualSkillStartIntentEventSchemaV1, workflow.MaxManualSkillStartIntentPayloadBytes,
-	workflow.BuilderAgentParallelRootsSchemaV1, workflow.BuilderAgentParallelRootsClaimedV1, workflow.BuilderAgentParallelRootsMaxPayloadV1)
+	workflow.BuilderAgentParallelRootsSchemaV1, workflow.BuilderAgentParallelRootsClaimedV1, workflow.BuilderAgentParallelJoinClaimedV1, workflow.BuilderAgentParallelHumanDecidedV1, workflow.BuilderAgentParallelRootsMaxPayloadV1)
 
 // workflowEventRow 限定读取当前行所需的观察错误与扫描端口。
 type workflowEventRow interface {
@@ -403,11 +403,11 @@ func scanWorkflowEvent(rows workflowEventRow) (workflow.Event, error) {
 		occurredAt != event.OccurredAt.UTC().Format(time.RFC3339Nano) {
 		return workflow.Event{}, fmt.Errorf("%w: invalid manual skill start intent creation timestamp", ErrPersistedContent)
 	}
-	if event.SchemaVersion == workflow.BuilderAgentParallelRootsSchemaV1 || event.Type == workflow.BuilderAgentParallelRootsClaimedV1 {
+	if event.SchemaVersion == workflow.BuilderAgentParallelRootsSchemaV1 || event.Type == workflow.BuilderAgentParallelRootsClaimedV1 || event.Type == workflow.BuilderAgentParallelJoinClaimedV1 || event.Type == workflow.BuilderAgentParallelHumanDecidedV1 {
 		if occurredAt != event.OccurredAt.UTC().Format(time.RFC3339Nano) {
 			return workflow.Event{}, fmt.Errorf("%w: noncanonical builder parallel roots time", ErrPersistedContent)
 		}
-		if _, err := workflow.ProjectBuilderAgentParallelRootsV1([]workflow.Event{event}); err != nil {
+		if err := workflow.ValidateBuilderAgentParallelEventV1(event); err != nil {
 			return workflow.Event{}, fmt.Errorf("%w: invalid builder parallel roots event", ErrPersistedContent)
 		}
 	}
