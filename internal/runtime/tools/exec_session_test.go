@@ -4,6 +4,8 @@ package tools
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -87,7 +89,10 @@ func TestIsSensitiveInput(t *testing.T) {
 
 // TestExecSessionLifecycle 锁定 open/write/read/close 与输入摘要。
 func TestExecSessionLifecycle(t *testing.T) {
-	workspace := Workspace{} // 零值边界按 Resolve 处理
+	workspace, err := NewWorkspace(t.TempDir(), nil, 0, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
 	backend := newFakeSessionBackend()
 	backend.readOut = "hello"
 	tool := ExecSession{Workspace: workspace, Backend: backend}
@@ -133,5 +138,63 @@ func TestExecSessionLifecycle(t *testing.T) {
 func TestExecSessionSideEffectProcess(t *testing.T) {
 	if got := (ExecSession{}).SideEffect(); got != contract.SideEffectProcess {
 		t.Fatalf("副作用应为 process，得到 %q", got)
+	}
+}
+
+// TestExecSessionOpenUsesResolvedWorkspace binds the backend cwd to the
+// exact physical location checked by the tool, not the host process cwd.
+func TestExecSessionOpenUsesResolvedWorkspace(t *testing.T) {
+	// A zero workspace must not silently open a host-relative session.
+	emptyBackend := newFakeSessionBackend()
+	got := (ExecSession{Backend: emptyBackend}).Execute(context.Background(), json.RawMessage(`{"action":"open","cwd":"."}`))
+	if got.OK || got.Code != "invalid_cwd" || len(emptyBackend.opened) != 0 {
+		t.Fatalf("no physical workspace reached backend: %+v", got)
+	}
+	root := t.TempDir()
+	workspace, err := NewWorkspace(root, nil, 0, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nested := filepath.Join(workspace.Root, "nested")
+	if err := os.Mkdir(nested, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(workspace.Root, "file"), []byte("x"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct{ name, cwd, want string }{
+		{"root", ".", workspace.Root},
+		{"nested", "nested", nested},
+		{"normalized", "nested/..", workspace.Root},
+		{"missing", "missing", ""},
+		{"file", "file", ""},
+		{"outside", "..", ""},
+		{"absolute", nested, ""},
+	}
+	if err := os.Symlink(nested, filepath.Join(workspace.Root, "inside")); err == nil {
+		tests = append(tests, struct{ name, cwd, want string }{"internal link", "inside", nested})
+	}
+	if err := os.Symlink(t.TempDir(), filepath.Join(workspace.Root, "outside")); err == nil {
+		tests = append(tests, struct{ name, cwd, want string }{"external link", "outside", ""})
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			backend := newFakeSessionBackend()
+			tool := ExecSession{Workspace: workspace, Backend: backend}
+			raw, err := json.Marshal(SessionRequest{Action: SessionOpen, CWD: tc.cwd, SessionID: "exact"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := tool.Execute(context.Background(), raw)
+			if tc.want == "" {
+				if got.OK || got.Code != "invalid_cwd" || len(backend.opened) != 0 {
+					t.Fatalf("invalid cwd reached backend: %+v, %+v", got, backend.opened)
+				}
+				return
+			}
+			if !got.OK || len(backend.opened) != 1 || backend.opened["exact"] != tc.want {
+				t.Fatalf("backend cwd=%q want physical %q; result=%+v", backend.opened["exact"], tc.want, got)
+			}
+		})
 	}
 }

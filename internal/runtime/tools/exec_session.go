@@ -5,6 +5,8 @@ package tools
 import (
 	"context"
 	"fmt"
+	"os"
+	"path/filepath"
 	"time"
 
 	"encoding/json"
@@ -71,10 +73,18 @@ func (tool ExecSession) Execute(ctx context.Context, raw json.RawMessage) contra
 	if tool.Backend == nil {
 		return contract.ToolFailure("not_configured", "session backend is not configured")
 	}
+	var cwd string
 	if request.Action == SessionOpen {
-		if _, _, err := tool.Workspace.Resolve(request.CWD); err != nil {
-			return contract.ToolFailure("invalid_cwd", "cwd 越出工作区边界")
+		resolved, _, err := tool.Workspace.Resolve(request.CWD)
+		if err != nil || !filepath.IsAbs(resolved) {
+			return contract.ToolFailure("invalid_cwd", "cwd 越出工作区边界或未配置物理工作区")
 		}
+		info, err := os.Stat(resolved)
+		if err != nil || !info.IsDir() {
+			return contract.ToolFailure("invalid_cwd", "cwd 必须是工作区内已存在的目录")
+		}
+		// 后端与验证端必须使用同一个物理目录，不允许相对路径依赖宿主 cwd。
+		cwd = resolved
 	}
 	switch request.Action {
 	case SessionOpen:
@@ -82,7 +92,7 @@ func (tool ExecSession) Execute(ctx context.Context, raw json.RawMessage) contra
 		if sessionID == "" {
 			sessionID = "sess-" + fmt.Sprint(time.Now().UTC().UnixNano())
 		}
-		if err := tool.Backend.Open(sessionID, request.CWD, nil); err != nil {
+		if err := tool.Backend.Open(sessionID, cwd, nil); err != nil {
 			return contract.ToolFailure("session_open_failed", err.Error())
 		}
 		payload, _ := json.Marshal(SessionResult{Action: SessionOpen, SessionID: sessionID})
