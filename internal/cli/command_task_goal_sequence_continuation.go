@@ -21,10 +21,11 @@ import (
 )
 
 const (
-	goalSequenceReviewActionV2 = "review-goal-sequence-continuation"
-	goalSequenceGrantActionV2  = "grant-goal-sequence-continuation"
-	goalSequenceWatchActionV2  = "watch-goal-sequence-continuation"
-	goalSequenceReadActionV2   = "read-goal-sequence-continuation"
+	goalSequenceReviewActionV2     = "review-goal-sequence-continuation"
+	goalSequenceGrantActionV2      = "grant-goal-sequence-continuation"
+	goalSequenceWatchActionV2      = "watch-goal-sequence-continuation"
+	goalSequenceReadActionV2       = "read-goal-sequence-continuation"
+	goalSequencePlanRepairActionV1 = "review-goal-sequence-plan-repair"
 )
 
 type goalSequenceCLIArgsV2 struct {
@@ -40,7 +41,7 @@ func goalSequenceUsageV2(action string) string {
 	switch action {
 	case goalSequenceGrantActionV2:
 		old = goalDeferredGrantAction
-	case goalSequenceWatchActionV2:
+	case goalSequenceWatchActionV2, goalSequencePlanRepairActionV1:
 		old = goalDeferredWaitAction
 	case goalSequenceReadActionV2:
 		old = goalDeferredReadAction
@@ -54,7 +55,7 @@ func parseGoalSequenceCLIArgsV2(action string, args []string) (goalSequenceCLIAr
 		switch action {
 		case goalSequenceGrantActionV2:
 			old = goalDeferredGrantAction
-		case goalSequenceWatchActionV2:
+		case goalSequenceWatchActionV2, goalSequencePlanRepairActionV1:
 			old = goalDeferredWaitAction
 		case goalSequenceReadActionV2:
 			old = goalDeferredReadAction
@@ -135,6 +136,8 @@ func decodeGoalSequenceReviewV2(raw []byte, expected string) (app.GoalSequenceCo
 }
 func (command Command) goalSequenceFailureV2(action string, e error) int {
 	switch action {
+	case goalSequencePlanRepairActionV1:
+		fmt.Fprintln(command.Stderr, "original goal plan repair not confirmed; no grant renewal or dispatch")
 	case goalSequenceGrantActionV2:
 		fmt.Fprintln(command.Stderr, "original three-stage grant not confirmed; use read-goal-sequence-continuation with the exact original review and grant or decision; do not retry")
 	case goalSequenceWatchActionV2:
@@ -272,6 +275,15 @@ func (command Command) taskGoalSequenceContinuationV2(ctx context.Context, actio
 			return command.goalSequenceFailureV2(action, e)
 		}
 		return command.writeJSONOutput(label, g)
+	case goalSequencePlanRepairActionV1:
+		review, e := command.Service.ReviewGoalSequencePlanRepairV1(ctx, scope, r, p.grantDigest)
+		if ctx.Err() != nil {
+			return command.goalSequenceFailureV2(action, ctx.Err())
+		}
+		if e != nil || !validGoalSequencePlanRepairCLI(r, p.grantDigest, review) {
+			return command.goalSequenceFailureV2(action, e)
+		}
+		return command.writeJSONOutput(label, review)
 	case goalSequenceReadActionV2:
 		o, e := command.Service.ReadGoalSequenceContinuationV2(ctx, scope, r, p.grantDigest)
 		if ctx.Err() != nil {
@@ -302,4 +314,53 @@ func (command Command) taskGoalSequenceContinuationV2(ctx context.Context, actio
 		}
 		return command.reportGoalSequenceWatchV2(ctx, p, r, o, cold, v, e)
 	}
+}
+
+// 仅报告原授权范围内的新建议。原授权、原前缀及候选身份不随建议升级。
+func validGoalSequencePlanRepairCLI(r app.GoalSequenceContinuationReviewV2, grant string, v app.GoalSequencePlanRepairReviewV1) bool {
+	original := r.Original
+	h := v.Handoff
+	if v.Version != 1 || !v.ReviewOnly || v.OriginalReviewDigest != r.Digest || v.OriginalGrantDigest != grant ||
+		v.OriginalExpiresAt.IsZero() || v.OriginalSequenceDigest != original.Checkpoint.SequenceDigest ||
+		v.OriginalTotalMaxModelRequests != r.TotalMaxModelRequests || v.ProposedTotalMaxModelRequests > r.TotalMaxModelRequests ||
+		len(original.Sequence.Candidates) != 3 || len(h.Sequence.Candidates) != 3 || len(v.Changes) < 1 || len(v.Changes) > 2 ||
+		h.Version != original.Version || h.Checkpoint.SequenceVersion != original.Checkpoint.SequenceVersion || h.Checkpoint.Total != 3 || h.Checkpoint.AcceptedPrefix != 1 || !h.Checkpoint.ReviewOnly || h.Checkpoint.Status != "review_required" ||
+		h.Checkpoint.GoalTaskID != original.Checkpoint.GoalTaskID || h.Checkpoint.GoalRevision != original.Checkpoint.GoalRevision ||
+		h.Checkpoint.TaskID != r.Tail[0].TaskID || h.Checkpoint.CriterionID != r.Tail[0].CriterionID || h.Checkpoint.SequenceDigest == v.OriginalSequenceDigest || !contract.ValidEvidenceDigest(h.Checkpoint.SequenceDigest) ||
+		h.Sequence.Candidates[0] != original.Sequence.Candidates[0] || !contract.ValidEvidenceDigest(v.Digest) {
+		return false
+	}
+	unsigned := v
+	unsigned.Digest = ""
+	body, e := canonicaljson.Fingerprint("yifold.goal-sequence-plan-repair.review.v1", unsigned)
+	if e != nil || body != v.Digest {
+		return false
+	}
+	changes := 0
+	total := r.FirstMaxModelRequests
+	for i, item := range r.Tail {
+		before, after := original.Sequence.Candidates[i+1], h.Sequence.Candidates[i+1]
+		if before.TaskID != after.TaskID || before.CriterionID != after.CriterionID || before.Plan.TaskRevision != after.Plan.TaskRevision {
+			return false
+		}
+		cap := item.Admission.MaxModelRequests
+		if before != after {
+			if changes >= len(v.Changes) {
+				return false
+			}
+			c := v.Changes[changes]
+			changes++
+			if c.Ordinal != i+2 || c.TaskID != before.TaskID || c.CriterionID != before.CriterionID || c.OriginalPlan != before.Plan || c.CurrentPlan != after.Plan ||
+				c.CurrentPlan.DefinitionRevision <= before.Plan.DefinitionRevision || c.CurrentPlan.Digest == before.Plan.Digest || !contract.ValidEvidenceDigest(c.CurrentPlan.Digest) || c.OriginalMaxModelRequests != cap ||
+				c.CurrentMaxModelRequests == 0 || c.CurrentMaxModelRequests > cap {
+				return false
+			}
+			cap = c.CurrentMaxModelRequests
+		}
+		if total > v.OriginalTotalMaxModelRequests || cap > v.OriginalTotalMaxModelRequests-total {
+			return false
+		}
+		total += cap
+	}
+	return changes == len(v.Changes) && total == v.ProposedTotalMaxModelRequests
 }

@@ -45,7 +45,7 @@ func TestGoalSequenceCLIExactFlagsV2(t *testing.T) {
 	for _, c := range []struct {
 		action string
 		args   []string
-	}{{goalSequenceReviewActionV2, review}, {goalSequenceGrantActionV2, grant}, {goalSequenceWatchActionV2, grantDigest}, {goalSequenceReadActionV2, grant}, {goalSequenceReadActionV2, grantDigest}} {
+	}{{goalSequenceReviewActionV2, review}, {goalSequenceGrantActionV2, grant}, {goalSequenceWatchActionV2, grantDigest}, {goalSequenceReadActionV2, grant}, {goalSequenceReadActionV2, grantDigest}, {goalSequencePlanRepairActionV1, grantDigest}} {
 		p, ok := parseGoalSequenceCLIArgsV2(c.action, c.args)
 		if !ok || p.file != file || p.workspace != root || p.state != root || !p.json {
 			t.Fatal("valid strict scope rejected", c.action)
@@ -67,6 +67,12 @@ func TestGoalSequenceCLIExactFlagsV2(t *testing.T) {
 		{"relative file", goalSequenceReviewActionV2, append([]string{"review.json"}, review[1:]...)},
 		{"extra candidate", goalSequenceReviewActionV2, add(review, "--next-task", "task_any")},
 		{"duplicate JSON", goalSequenceWatchActionV2, add(grantDigest, "--json")},
+		{"repair no grant", goalSequencePlanRepairActionV1, base},
+		{"repair decision", goalSequencePlanRepairActionV1, grant},
+		{"repair renew", goalSequencePlanRepairActionV1, add(grantDigest, "--expires-at", at.Add(15*time.Minute).Format(time.RFC3339Nano))},
+		{"repair extra candidate", goalSequencePlanRepairActionV1, add(grantDigest, "--next-task", "task_other")},
+		{"repair duplicate grant", goalSequencePlanRepairActionV1, add(grantDigest, "--expect-grant-digest", sha)},
+		{"repair changed cap", goalSequencePlanRepairActionV1, add(grantDigest, "--max-model-requests", "6")},
 		{"watch no grant", goalSequenceWatchActionV2, base},
 		{"watch duration override", goalSequenceWatchActionV2, add(grantDigest, "--duration", "60")},
 		{"watch changed cap", goalSequenceWatchActionV2, add(grantDigest, "--c-max-model-requests", "6")},
