@@ -52,7 +52,7 @@ func credentialFreeCommand(args []string) bool {
 		switch args[1] {
 		case "inspect-source", "review-source", "review-candidate", "review-candidate-source",
 			"install-reviewed", "status-reviewed", "enable-reviewed", "disable-reviewed",
-			"list-configured", "show-configured", "review-accepted-reuse", "review-learning-opportunities", "compare-observed-reuse", "review-author-draft":
+			"list-configured", "show-configured", "review-accepted-reuse", "review-learning-opportunities", "compare-observed-reuse", "review-author-draft", "create-reviewed-author-task", "read-reviewed-author-task":
 			return true
 		}
 	}
