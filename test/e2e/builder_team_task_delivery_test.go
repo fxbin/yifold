@@ -47,7 +47,7 @@ func b91SHA(s string) string { return fmt.Sprintf("sha256:%x", sha256.Sum256([]b
 
 func TestB91AcceptedTeamDataToOrdinaryTaskDeliveryE2E(t *testing.T) {
 	b90DynamicParallelBuilderTeam(t, false, "accept", func(original b90TeamDecisionFixture) {
-		t.Run("independent-implementation", func(t *testing.T) { b91DeliverAcceptedTeamData(t, original, false) })
+		t.Run("independent-implementation", func(t *testing.T) { b91DeliverAcceptedTeamData(t, original, false, false) })
 	})
 }
 
@@ -56,11 +56,20 @@ func TestB91AcceptedTeamDataToOrdinaryTaskDeliveryE2E(t *testing.T) {
 // Git/human oracle instead of duplicating it or inventing an execution route.
 func TestB93CreatedAcceptedTeamTaskToDeliveryE2E(t *testing.T) {
 	b90DynamicParallelBuilderTeam(t, false, "accept", func(original b90TeamDecisionFixture) {
-		t.Run("exact-created-task-to-delivery", func(t *testing.T) { b91DeliverAcceptedTeamData(t, original, true) })
+		t.Run("exact-created-task-to-delivery", func(t *testing.T) { b91DeliverAcceptedTeamData(t, original, true, false) })
 	})
 }
 
-func b91DeliverAcceptedTeamData(t *testing.T, original b90TeamDecisionFixture, atomicCreate bool) {
+// The ordinary Task is explicitly placed in an independently created parent
+// Goal BEFORE preparing/dispatching it. The parent has its own human decision;
+// the accepted source Join and child completion cannot replace that decision.
+func TestB94AcceptedTeamTaskBoundGoalAggregateE2E(t *testing.T) {
+	b90DynamicParallelBuilderTeam(t, false, "accept", func(original b90TeamDecisionFixture) {
+		t.Run("exact-team-created-child-to-parent-acceptance", func(t *testing.T) { b91DeliverAcceptedTeamData(t, original, true, true) })
+	})
+}
+
+func b91DeliverAcceptedTeamData(t *testing.T, original b90TeamDecisionFixture, atomicCreate, aggregateGoal bool) {
 	t.Helper()
 	ctx := t.Context()
 	accepted := original.View
@@ -375,7 +384,7 @@ func b91DeliverAcceptedTeamData(t *testing.T, original b90TeamDecisionFixture, a
 		childEnv := []string{"YIFOLD_B87_CHILD=1", "YIFOLD_B87_ENDPOINT=" + server.URL, "YIFOLD_B87_CA=" + cert}
 		if atomicCreate && len(args) >= 2 && args[0] == "task" {
 			switch args[1] {
-			case "preview-accepted-join", "create-accepted-join", "read-accepted-join":
+			case "preview-accepted-join", "create-accepted-join", "read-accepted-join", "review-goal-aggregate-acceptance", "confirm-goal-aggregate-acceptance", "read-goal-aggregate-acceptance":
 				// Existing B92 real CLI child traps ANY provider construction.
 				child = "-test.run=^TestB92AcceptedJoinTaskCLIChild$"
 				childEnv = []string{"YIFOLD_B92_CHILD=1"}
@@ -427,12 +436,29 @@ func b91DeliverAcceptedTeamData(t *testing.T, original b90TeamDecisionFixture, a
 	var id string
 	var createArgs, coldArgs []string
 	var review app.AcceptedJoinTaskDraftV1
-	assertOneTarget := func() {
+	var goalParent app.Task
+	var goalHandoffFile, goalSequenceDigest string
+	assertTargetRows := func() {
 		t.Helper()
 		var catalog app.TaskCatalogPage
 		read(run(0, "task", "list"), &catalog)
-		if len(catalog.Tasks) != 1 || string(catalog.Tasks[0].ID) != id {
-			t.Fatal("not the one preallocated ordinary target Task", catalog.Tasks)
+		// B93 remains exactly one target. B94 adds only the explicitly created
+		// separate parent Goal, never an alternative/replacement child Task.
+		want := map[app.TaskID]bool{app.TaskID(id): true}
+		if goalParent.ID != "" {
+			want[goalParent.ID] = true
+		}
+		if len(catalog.Tasks) != len(want) {
+			t.Fatal("unexpected target catalog size", catalog.Tasks)
+		}
+		for _, row := range catalog.Tasks {
+			if !want[row.ID] {
+				t.Fatal("unexpected target Task identity", row.ID)
+			}
+			delete(want, row.ID)
+		}
+		if len(want) != 0 {
+			t.Fatal("missing original target Task identity")
 		}
 	}
 	if atomicCreate {
@@ -480,7 +506,7 @@ func b91DeliverAcceptedTeamData(t *testing.T, original b90TeamDecisionFixture, a
 			t.Fatal("initial target mutated or mixed identity")
 		}
 		restored = initial.Task
-		assertOneTarget()
+		assertTargetRows()
 		if runs, e := svc.ListRuns(ctx, workspace, state, cfg); e != nil || len(runs) != 0 {
 			t.Fatal("accepted Join registration dispatched", e, runs)
 		}
@@ -513,6 +539,25 @@ func b91DeliverAcceptedTeamData(t *testing.T, original b90TeamDecisionFixture, a
 			t.Fatal("exact user selection not restored")
 		}
 	}
+	if aggregateGoal {
+		read(run(0, "task", "create", "Independently deliver and accept the inventory reconciliation implementation as one reviewed Goal", "--accept", b91Criterion, "--criterion-id", "inventory", "--check", "inventory-test"), &goalParent)
+		if goalParent.ID == "" || goalParent.ID == restored.ID || goalParent.Revision != 1 || goalParent.State != task.Active || goalParent.WorkflowBinding != nil || goalParent.Completion != nil || goalParent.GoalAggregateAcceptance != nil || goalParent.WorkspaceHash != restored.WorkspaceHash || !reflect.DeepEqual(goalParent.Definition.Criteria, restored.Definition.Criteria) {
+			t.Fatal("separate explicit user Goal scope or criterion mismatch")
+		}
+		assertTargetRows()
+		count("probe:1", "probe:2")
+	}
+	assertParentUnaccepted := func() {
+		t.Helper()
+		if !aggregateGoal {
+			return
+		}
+		var v app.TaskView
+		read(run(0, "task", "get", string(goalParent.ID)), &v)
+		if !reflect.DeepEqual(v.Task, goalParent) || len(v.Assignments) != 0 || v.Workflow != nil {
+			t.Fatal("parent Goal advanced without separate human acceptance")
+		}
+	}
 	var plan app.TaskPlan
 	read(run(0, "task", "plan", id, "--expected-revision", "0", "--max-model-requests", "5"), &plan)
 	if plan.TaskRevision != restored.Revision || !atomicCreate && plan.Digest == oldPlan.Digest || len(plan.Definition.Nodes) != 4 || plan.Definition.MaxModelRequests != 5 || !strings.Contains(plan.Definition.Nodes[0].Prompt, handoff.TaskProgressSummary) || !strings.Contains(plan.Definition.Nodes[0].Prompt, b91Goal) {
@@ -527,30 +572,82 @@ func b91DeliverAcceptedTeamData(t *testing.T, original b90TeamDecisionFixture, a
 	if saved.Revision != 1 || saved.ID != plan.Definition.ID || !reflect.DeepEqual(saved.Nodes, plan.Definition.Nodes) {
 		t.Fatal("saved plan drift")
 	}
-	anchor := []string{id, "--task-revision", num(restored.Revision), "--definition-revision", "1", "--plan-digest", plan.Digest}
-	var admission app.ReviewedTaskExecutionAdmission
-	read(run(0, append([]string{"task", "plan-admission"}, anchor...)...), &admission)
-	anchor = append(anchor, "--config-fingerprint", admission.ConfigFingerprint)
-	run(0, append([]string{"task", "prepare-reviewed-plan"}, anchor...)...)
 	get := func() app.TaskView { t.Helper(); var v app.TaskView; read(run(0, "task", "get", id), &v); return v }
+	var startArgs []string
+	if aggregateGoal {
+		raw := run(0, "task", "build-goal-sequence", string(goalParent.ID), "--task-revision", "1", "--handoff", "--item", "inventory:"+id+":1:1")
+		var handoff app.GoalHandoff
+		read(raw, &handoff)
+		if handoff.Checkpoint.GoalTaskID != goalParent.ID || handoff.Checkpoint.GoalRevision != 1 || handoff.Checkpoint.Status != "review_required" || handoff.Checkpoint.AcceptedPrefix != 0 || handoff.Checkpoint.Total != 1 || handoff.Checkpoint.TaskID != restored.ID || len(handoff.Sequence.Candidates) != 1 || handoff.Sequence.Candidates[0].TaskID != restored.ID || handoff.Sequence.Candidates[0].Plan.Digest != plan.Digest || !contract.ValidEvidenceDigest(handoff.Checkpoint.SequenceDigest) {
+			t.Fatal("original reviewed child not frozen in parent Goal")
+		}
+		goalSequenceDigest = handoff.Checkpoint.SequenceDigest
+		goalHandoffFile = filepath.Join(tmp, "original-goal-handoff.json")
+		if e = os.WriteFile(goalHandoffFile, raw, 0600); e != nil {
+			t.Fatal(e)
+		}
+		runScoped(cli.ExitFailed, true, "task", "review-goal-aggregate-acceptance", goalHandoffFile, "--integration-task", id)
+		var gate app.GoalNextAdmission
+		read(run(0, "task", "review-goal-next", goalHandoffFile), &gate)
+		if gate.Preview.TaskID != restored.ID || gate.Preview.GoalTaskID != goalParent.ID || gate.Preview.SequenceDigest != goalSequenceDigest || gate.Admission.TaskID != restored.ID || gate.Admission.Anchor.Digest != plan.Digest || gate.Admission.Anchor.TaskRevision != 1 || gate.Admission.MaxModelRequests != 5 {
+			t.Fatal("wrong original Goal-next review")
+		}
+		prepare := func(selected string) []string {
+			return []string{"task", "prepare-goal-next", goalHandoffFile, "--task-id", selected, "--sequence-digest", goalSequenceDigest, "--plan-digest", plan.Digest, "--config-fingerprint", gate.Admission.ConfigFingerprint}
+		}
+		run(cli.ExitFailed, prepare(string(goalParent.ID))...)
+		var binding task.WorkflowBinding
+		read(run(0, prepare(id)...), &binding)
+		if binding.AuthorizedRevision != 1 || binding.Attached || binding.WorkflowID == "" || binding.ReviewedPlanDigest != plan.Digest || binding.MaxModelRequests != 5 {
+			t.Fatal("original Goal preparation drifted")
+		}
+		var loc app.PreparedGoalTaskLocation
+		read(run(0, "task", "resume-goal-handoff", goalHandoffFile, "--locate-prepared"), &loc)
+		if loc.TaskID != restored.ID || loc.TaskRevision != 2 || loc.WorkflowID != binding.WorkflowID || loc.SequenceDigest != goalSequenceDigest || loc.Plan != gate.Admission.Anchor || loc.ConfigFingerprint != binding.ConfigFingerprint || !loc.ReviewOnly || loc.AttachedBeforeDispatch {
+			t.Fatal("Goal-next cold prepared identity mismatch", loc)
+		}
+		start := func(digest string) []string {
+			return []string{"task", "start-goal-next", id, "--goal-handoff", goalHandoffFile, "--sequence-digest", digest, "--revision", num(loc.TaskRevision), "--workflow-id", loc.WorkflowID, "--definition-revision", num(loc.Plan.DefinitionRevision)}
+		}
+		run(cli.ExitFailed, start("sha256:"+strings.Repeat("e", 64))...)
+		startArgs = start(goalSequenceDigest)
+		assertParentUnaccepted()
+	} else {
+		anchor := []string{id, "--task-revision", num(restored.Revision), "--definition-revision", "1", "--plan-digest", plan.Digest}
+		var admission app.ReviewedTaskExecutionAdmission
+		read(run(0, append([]string{"task", "plan-admission"}, anchor...)...), &admission)
+		anchor = append(anchor, "--config-fingerprint", admission.ConfigFingerprint)
+		run(0, append([]string{"task", "prepare-reviewed-plan"}, anchor...)...)
+		wrong := append([]string{}, anchor...)
+		wrong[len(wrong)-1] = "sha256:" + strings.Repeat("b", 64)
+		run(cli.ExitUsage, append([]string{"task", "run-reviewed-plan"}, wrong...)...)
+		startArgs = append([]string{"task", "run-reviewed-plan"}, anchor...)
+	}
 	prepared := get()
 	if prepared.ID != restored.ID || prepared.WorkflowBinding == nil || prepared.WorkflowBinding.Attached || prepared.Workflow != nil || prepared.Completion != nil || prepared.Progress.Summary != handoff.TaskProgressSummary {
 		t.Fatal("preparation dispatched or changed selected data")
 	}
 	count("probe:1", "probe:2")
-	wrong := append([]string{}, anchor...)
-	wrong[len(wrong)-1] = "sha256:" + strings.Repeat("b", 64)
-	run(cli.ExitUsage, append([]string{"task", "run-reviewed-plan"}, wrong...)...)
-	count("probe:1", "probe:2")
 	mu.Lock()
 	expectedWorkerPrompt = plan.Definition.Nodes[0].Prompt
 	mu.Unlock()
-	run(cli.ExitApproval, append([]string{"task", "run-reviewed-plan"}, anchor...)...)
+	run(cli.ExitApproval, startArgs...)
 	pending := get()
 	if pending.Workflow == nil || pending.Workflow.PendingApproval == nil || pending.Workflow.ResumeIndex != 0 || readFile("inventory.go") != b91Before {
 		t.Fatal("missing exact write Ask or premature write")
 	}
 	count("probe:1", "probe:2", "worker:1", "worker:2")
+	if aggregateGoal {
+		if pending.WorkflowBinding == nil || !pending.WorkflowBinding.Attached || pending.WorkflowBinding.GoalSequenceDigest != goalSequenceDigest {
+			t.Fatal("original Goal binding absent on actual dispatch")
+		}
+		run(cli.ExitFailed, startArgs...)
+		if !reflect.DeepEqual(pending, get()) {
+			t.Fatal("original Goal start replay changed pending child")
+		}
+		assertParentUnaccepted()
+		count("probe:1", "probe:2", "worker:1", "worker:2")
+	}
 	approveArgs := func(v app.TaskView) []string {
 		p := v.Workflow.PendingApproval
 		return []string{"workflow", "approve", v.Workflow.WorkflowID, v.Workflow.Steps[v.Workflow.ResumeIndex].ID, "--seq", num(v.Workflow.Sequence), "--reason", "explicit original fixture operation approval", "--run", string(p.RunID), "--operation", string(p.OperationID), "--fingerprint", p.Fingerprint}
@@ -637,14 +734,24 @@ func b91DeliverAcceptedTeamData(t *testing.T, original b90TeamDecisionFixture, a
 		t.Fatal("wrong local delivery receipt")
 	}
 	run(cli.ExitFailed, "task", "delivery-check", id, "--head", parent, "--expect-seq", num(w.Sequence))
-	run(cli.ExitFailed, "task", "complete", id, "--revision", num(gate.Revision), "--run", string(runs[2]))
+	complete := func(want int, revision uint64, rid domain.RunID) {
+		t.Helper()
+		args := []string{"task", "complete", id, "--revision", num(revision), "--run", string(rid)}
+		if aggregateGoal {
+			args = append(args, "--goal-handoff", goalHandoffFile, "--sequence-digest", goalSequenceDigest)
+		}
+		run(want, args...)
+	}
+	assertParentUnaccepted()
+	complete(cli.ExitFailed, gate.Revision, runs[2])
 	run(0, "workflow", "approve", w.WorkflowID, "accept", "--seq", num(w.Sequence), "--reason", "explicit independent delivery human acceptance")
 	approved := get()
 	if approved.State != task.Active || approved.Completion != nil || approved.Workflow == nil || !approved.Workflow.Finished || approved.Workflow.FinishState != "completed" {
 		t.Fatal("workflow decision silently completed Task")
 	}
-	run(cli.ExitFailed, "task", "complete", id, "--revision", num(approved.Revision), "--run", string(runs[1]))
-	run(0, "task", "complete", id, "--revision", num(approved.Revision), "--run", string(runs[2]))
+	assertParentUnaccepted()
+	complete(cli.ExitFailed, approved.Revision, runs[1])
+	complete(0, approved.Revision, runs[2])
 	final := get()
 	if final.State != task.Completed || final.Completion == nil || final.Completion.RunID != runs[2] || final.Completion.WorkflowID != w.WorkflowID || !atomicCreate && final.Progress.Summary != handoff.TaskProgressSummary || git("status", "--short") != "" {
 		t.Fatal("explicit ordinary target completion not exact")
@@ -655,19 +762,93 @@ func b91DeliverAcceptedTeamData(t *testing.T, original b90TeamDecisionFixture, a
 	}
 	count("probe:1", "probe:2", "worker:1", "worker:2", "worker:3", "review:1", "review:2")
 	if atomicCreate {
-		assertOneTarget()
+		assertTargetRows()
 		var actual app.AcceptedJoinTaskCreateViewV1
 		read(runScoped(0, false, coldArgs...), &actual)
 		if actual.Status != "present_current_only" || actual.TaskID != review.TaskID || actual.Revision != final.Revision || actual.State != string(task.Completed) || actual.Authorization != "none" || final.ID != review.TaskID {
 			t.Fatal("post-delivery cold must identify only current original Task, not attribute historical initial progress", actual)
 		}
 		runScoped(cli.ExitFailed, true, createArgs...)
-		assertOneTarget()
+		assertTargetRows()
 		if afterReplay := get(); final.ID != afterReplay.ID || !reflect.DeepEqual(final, afterReplay) {
 			t.Fatal("original proof replay changed completed Task")
 		}
 		count("probe:1", "probe:2", "worker:1", "worker:2", "worker:3", "review:1", "review:2")
 		t.Logf("B93 exact accepted Join-created Task %s rev1 through all reviewed steps to current-only completed rev%d; no replacement Task", id, final.Revision)
+	}
+	if aggregateGoal {
+		assertParentUnaccepted()
+		// Child has two independent human gates. Parent still needs its own
+		// distinct reviewed decision and no fake singular Run/effect.
+		finalHandoffRaw := run(0, "task", "resume-goal-handoff", goalHandoffFile, "--refresh-checkpoint")
+		var fh app.GoalHandoff
+		read(finalHandoffRaw, &fh)
+		if fh.Checkpoint.Status != "listed_tasks_accepted" || fh.Checkpoint.AcceptedPrefix != 1 || fh.Checkpoint.Total != 1 || fh.Checkpoint.SequenceDigest != goalSequenceDigest || fh.Checkpoint.GoalTaskID != goalParent.ID || final.WorkflowBinding == nil || final.WorkflowBinding.GoalSequenceDigest != goalSequenceDigest {
+			t.Fatal("original accepted Goal child identity not proved")
+		}
+		path := filepath.Join(tmp, "final-goal-handoff.json")
+		if e = os.WriteFile(path, finalHandoffRaw, 0600); e != nil {
+			t.Fatal(e)
+		}
+		var review app.GoalAggregateAcceptanceReviewV1
+		parentReview := runScoped(0, true, "task", "review-goal-aggregate-acceptance", path, "--integration-task", id)
+		read(parentReview, &review)
+		if !review.ReviewOnly || review.ParentTaskID != goalParent.ID || review.ParentTaskRevision != 1 || review.IntegrationTaskID != final.ID || review.IntegrationTaskRevision != final.Revision || review.FinalHandoff.Checkpoint.SequenceDigest != goalSequenceDigest || len(review.Children) != 1 || review.Children[0].Pin.TaskID != final.ID || review.Children[0].Pin.TaskRevision != final.Revision || review.Children[0].Pin.CriterionID != "inventory" || review.Children[0].Worker.RunID != runs[0] || review.Children[0].Program.RunID != runs[1] || review.Children[0].Review.RunID != runs[2] || len(review.IntegrationProgramProof.Checks) != 1 || review.IntegrationProgramProof.Checks[0].CheckID != "inventory-test" || review.IntegrationProgramProof.RunID != runs[1] || !contract.ValidEvidenceDigest(review.Digest) {
+			t.Fatal("parent review not exact original child/Program/Review evidence")
+		}
+		assertParentUnaccepted()
+		reviewPath := filepath.Join(tmp, "parent-aggregate-review.json")
+		if e = os.WriteFile(reviewPath, parentReview, 0600); e != nil {
+			t.Fatal(e)
+		}
+		decisionAt := time.Now().UTC() // separate human timestamp AFTER actual child acceptance.
+		confirm := []string{"task", "confirm-goal-aggregate-acceptance", reviewPath, "--expect-review-digest", review.Digest, "--accepted-at", decisionAt.Format(time.RFC3339Nano), "--reason", "Explicit independent parent acceptance after actual child and fixed program review"}
+		runScoped(cli.ExitUsage, true, confirm...)
+		assertParentUnaccepted()
+		confirm = append(confirm, "--allow-complete")
+		var parent app.TaskView
+		read(runScoped(0, true, confirm...), &parent)
+		a := parent.GoalAggregateAcceptance
+		if parent.ID != goalParent.ID || parent.Revision != 2 || parent.State != task.Completed || parent.SchemaVersion != app.GoalAggregateAcceptedSchemaVersionV1 || parent.Completion != nil || parent.WorkflowBinding != nil || parent.Workflow != nil || len(parent.Assignments) != 0 || len(parent.Progress.Remaining) != 0 || a == nil || a.ReviewDigest != review.Digest || a.IntegrationTaskID != final.ID || a.IntegrationTaskRevision != final.Revision || len(a.Children) != 1 || a.Children[0] != review.Children[0].Pin || !contract.ValidEvidenceDigest(a.DecisionDigest) || !a.AcceptedAt.Equal(decisionAt) {
+			t.Fatal("parent completed without exact aggregate or created a singular parent Run")
+		}
+		var cold app.GoalAggregateAcceptanceReceiptV1
+		read(runScoped(0, false, "task", "read-goal-aggregate-acceptance", string(parent.ID), "--result-revision", "2", "--expect-review-digest", review.Digest, "--expect-decision-digest", a.DecisionDigest), &cold)
+		if !reflect.DeepEqual(cold.Review, review) || cold.DecisionDigest != a.DecisionDigest || !cold.Decision.AllowComplete || !cold.Decision.AcceptedAt.Equal(decisionAt) {
+			t.Fatal("cold parent receipt not exact")
+		}
+		runScoped(cli.ExitFailed, true, confirm...)
+		var afterParent app.TaskView
+		read(run(0, "task", "get", string(parent.ID)), &afterParent)
+		if !reflect.DeepEqual(afterParent, parent) || !reflect.DeepEqual(final, get()) {
+			t.Fatal("parent acceptance/replay changed original completed child or parent")
+		}
+		assertTargetRows()
+		if after, e := svc.ListRuns(ctx, workspace, state, cfg); e != nil || len(after) != 3 || !reflect.DeepEqual(again, after) {
+			t.Fatal("parent acceptance unexpectedly created/changed Run", e)
+		}
+		count("probe:1", "probe:2", "worker:1", "worker:2", "worker:3", "review:1", "review:2")
+		if git("status", "--short") != "" || git("rev-parse", "HEAD") != head {
+			t.Fatal("parent acceptance changed actual repository")
+		}
+		t.Logf("B94 original accepted Join-created child=%s actual Goal-sequence=%s; independent parent=%s rev2 aggregate accepted with one child, no parent Run", final.ID, goalSequenceDigest, parent.ID)
+	} else if atomicCreate {
+		// B93 standalone completed child has no Goal sequence. Do not retrofit
+		// its actual delivery as a new Goal child with a synthetic binding.
+		if final.WorkflowBinding == nil || final.WorkflowBinding.GoalSequenceDigest != "" {
+			t.Fatal("ordinary standalone delivery gained implicit Goal identity")
+		}
+		prior, e := task.New(final.WorkspaceHash, task.Definition{Goal: "hypothetical separate parent only for domain negative", Criteria: final.Definition.Criteria}, time.Now().UTC())
+		if e != nil {
+			t.Fatal(e)
+		}
+		d, e := task.GoalAggregateTaskDigestV1(final.Task)
+		if e != nil {
+			t.Fatal(e)
+		}
+		if task.ValidateGoalAggregateChildV1(prior, final.Task, task.GoalAggregateChildPinV1{TaskID: final.ID, TaskRevision: final.Revision, TaskDigest: d, CriterionID: "inventory"}) == nil {
+			t.Fatal("standalone accepted child without original Goal sequence retroactively attributed")
+		}
 	}
 	assertSourceNoTask()
 	if !bytes.Equal(raw, original.Invoke(true, false, args...)) || !reflect.DeepEqual(accepted, original.Status()) {
