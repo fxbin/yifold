@@ -52,7 +52,7 @@ func credentialFreeCommand(args []string) bool {
 		switch args[1] {
 		case "inspect-source", "review-source", "review-candidate", "review-candidate-source",
 			"install-reviewed", "status-reviewed", "enable-reviewed", "disable-reviewed",
-			"list-configured", "show-configured", "review-accepted-reuse", "review-accepted-transfer", "install-accepted-candidate", "install-accepted-transfer", "review-learning-opportunities", "compare-observed-reuse", "review-author-draft", "create-reviewed-author-task", "read-reviewed-author-task", "review-author-plan", "prepare-reviewed-author-plan", "read-author-plan":
+			"list-configured", "show-configured", "review-accepted-reuse", "review-accepted-transfer", "review-accepted-author-history", "install-accepted-candidate", "install-accepted-transfer", "review-learning-opportunities", "compare-observed-reuse", "review-author-draft", "review-mcp-author-draft", "create-reviewed-author-task", "read-reviewed-author-task", "review-author-plan", "prepare-reviewed-author-plan", "read-author-plan":
 			return true
 		}
 	}
@@ -74,7 +74,7 @@ func credentialFreeCommand(args []string) bool {
 			return true
 		case "issue-plan-check", "pr-checkout-inspect", "pr-snapshot-check", "delivery-check",
 			"draft-goal-next-batch", "review-prepared-goal-worker-memory", "review-prepared-skill", "resume-goal-handoff", "review-goal-continuation", "read-goal-continuation",
-			"review-deferred-goal-continuation", "grant-deferred-goal-continuation", "read-deferred-goal-continuation", "review-goal-sequence-continuation", "grant-goal-sequence-continuation", "read-goal-sequence-continuation", "review-goal-sequence-plan-repair":
+			"review-deferred-goal-continuation", "grant-deferred-goal-continuation", "read-deferred-goal-continuation", "review-goal-sequence-continuation", "grant-goal-sequence-continuation", "read-goal-sequence-continuation", "review-goal-sequence-plan-repair", "preview-accepted-join", "create-accepted-join", "read-accepted-join":
 			return true
 		}
 	}
