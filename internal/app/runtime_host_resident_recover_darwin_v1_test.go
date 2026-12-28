@@ -124,7 +124,7 @@ func TestB87ResidentRecoveryChild(t *testing.T) {
 	onEvent := func(event domain.Event) {
 		edge := false
 		switch proof.Mode {
-		case "closed", "live", "expired", "limit":
+		case "closed", "live", "expired", "limit", "safe-turn-live":
 			var p domain.TurnClosedPayload
 			edge = event.Type == domain.EventTurnClosed && json.Unmarshal(event.Payload, &p) == nil && p.Outcome == "continue"
 		case "terminal", "terminal-live":
@@ -151,8 +151,8 @@ func TestB87ResidentRecoveryChild(t *testing.T) {
 				time.Sleep(time.Second)
 			} // test child is killed/reaped only by its parent
 		}
-		if proof.Mode == "terminal-live" {
-			if e := os.WriteFile(proofPath+".ready", []byte("actual durable terminal"), 0600); e != nil {
+		if proof.Mode == "terminal-live" || proof.Mode == "safe-turn-live" {
+			if e := os.WriteFile(proofPath+".ready", []byte("actual durable selected boundary"), 0600); e != nil {
 				os.Exit(97)
 			}
 			deadline := time.Now().Add(10 * time.Second)

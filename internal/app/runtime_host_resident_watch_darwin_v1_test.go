@@ -49,7 +49,7 @@ func b89WatchChild(t *testing.T, scope TaskScope, prepared TaskView, mode string
 			<-done
 		}
 	})
-	if mode == "terminal-live" {
+	if mode == "terminal-live" || mode == "safe-turn-live" {
 		deadline := time.Now().Add(8 * time.Second)
 		for {
 			if _, e := os.Lstat(proof + ".ready"); e == nil {

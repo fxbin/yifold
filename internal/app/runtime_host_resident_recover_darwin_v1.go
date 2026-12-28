@@ -142,7 +142,8 @@ func (service Service) recoverResidentWorker(ctx context.Context, scope TaskScop
 	// receipt sample and physical root identities. Never reacquire a different
 	// original just because the HostID is the same. Existing public recovery
 	// calls intentionally pass nil and establish their own fresh proof.
-	if expectedWatchProof != nil && (!throughProgram || !expectedWatchProof.same(proof)) {
+	safeTurnWatch := expectedWatchProof != nil && !throughProgram
+	if expectedWatchProof != nil && (!expectedWatchProof.same(proof) || safeTurnWatch && !ResidentSafeTurnWatchConfigSupported(scope.Config)) {
 		return block(nil)
 	}
 	s := proof.attempt.Selection
@@ -260,6 +261,9 @@ func (service Service) recoverResidentWorker(ctx context.Context, scope TaskScop
 	}
 	entered := false
 	guard := func(checkCtx context.Context, fresh []domain.Event, projection domain.RunProjection) error {
+		if safeTurnWatch && !ResidentSafeTurnWatchConfigSupported(configuration) {
+			return ErrResidentWorkerRecoveryBlocked
+		}
 		if len(fresh) == 0 || projection.ID != run.ID || projection.LastSeq != head.Seq || fresh[len(fresh)-1].EventHash != head.EventHash {
 			return ErrResidentWorkerRecoveryBlocked
 		}
@@ -301,6 +305,9 @@ func (service Service) recoverResidentWorker(ctx context.Context, scope TaskScop
 		}
 	}()
 	defer func() { cancel(); <-watchDone }()
+	if safeTurnWatch && !ResidentSafeTurnWatchConfigSupported(configuration) {
+		return block(nil)
+	}
 	_, runErr := service.Resume(runCtx, ResumeOptions{RunID: run.ID, Workspace: scope.Workspace, StateDir: scope.StateDir, Config: configuration, OnEvent: onEvent, residentRecoveryGuard: guard})
 	if !entered {
 		return block(runErr)

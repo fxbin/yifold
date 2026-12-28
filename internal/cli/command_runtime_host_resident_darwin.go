@@ -186,6 +186,7 @@ func (command Command) runtimeHostResidentStartSelected(ctx context.Context, arg
 	definitionRevision := flags.Uint64("definition-revision", 0, "exact prepared definition revision")
 	var credentialFile, digest string
 	var watch time.Duration
+	var watchSafeTurn bool
 	if !pilot {
 		flags.Func("watch-recovery", "after matching ACK, wait at most this duration and recover only the original completed terminal Worker to Program Ask", func(value string) error {
 			d, e := time.ParseDuration(value)
@@ -193,6 +194,15 @@ func (command Command) runtimeHostResidentStartSelected(ctx context.Context, arg
 				return errors.New("watch-recovery requires one positive duration up to 2h")
 			}
 			watch = d
+			return nil
+		})
+		flags.Func("watch-safe-turn-recovery", "after matching ACK, wait at most this duration; only original settled safe turn may resume within its original budget", func(value string) error {
+			d, e := time.ParseDuration(value)
+			if e != nil || d <= 0 || d > hostSuperviseMax || watch != 0 {
+				return errors.New("choose only one positive watch mode duration up to 2h")
+			}
+			watch = d
+			watchSafeTurn = true
 			return nil
 		})
 	}
@@ -216,9 +226,16 @@ func (command Command) runtimeHostResidentStartSelected(ctx context.Context, arg
 	if err != nil {
 		return ExitUsage
 	}
-	if watch > 0 && !app.ResidentTerminalWatchConfigSupported(scope.Config) {
-		fmt.Fprintln(command.Stderr, "Resident watch requires the original narrow coding and fixed Program Ask configuration; no host started.")
-		return ExitDenied
+	if watch > 0 {
+		if watchSafeTurn {
+			if !app.ResidentSafeTurnWatchConfigSupported(scope.Config) {
+				fmt.Fprintln(command.Stderr, "Safe-turn watch requires the original narrow coding configuration and no ambient configured credential override; no host started.")
+				return ExitDenied
+			}
+		} else if !app.ResidentTerminalWatchConfigSupported(scope.Config) {
+			fmt.Fprintln(command.Stderr, "Resident watch requires the original narrow coding and fixed Program Ask configuration; no host started.")
+			return ExitDenied
+		}
 	}
 	id, err := residentRandomID(app.RuntimeHostControlIDBytes)
 	if err != nil {
@@ -240,11 +257,11 @@ func (command Command) runtimeHostResidentStartSelected(ctx context.Context, arg
 		return ExitFailed
 	}
 	request := residentStartRequest{Attempt: attempt, Nonce: nonce, Workspace: control.Workspace, StateDir: control.StateDir, ConfigPath: configPath, CredentialFile: credentialFile}
-	return command.launchResidentChild(ctx, request, control, watch)
+	return command.launchResidentChild(ctx, request, control, watch, watchSafeTurn)
 }
 
 // launchResidentChild 只运行当前 YiFold 本体，独立会话、封闭标准流，父进程退出不取消子进程。
-func (command Command) launchResidentChild(ctx context.Context, request residentStartRequest, control app.RuntimeHostControlScope, watch time.Duration) int {
+func (command Command) launchResidentChild(ctx context.Context, request residentStartRequest, control app.RuntimeHostControlScope, watch time.Duration, watchSafeTurn bool) int {
 	var originalConfig runtimeHostAttendPath
 	if watch > 0 {
 		var e error
@@ -338,7 +355,7 @@ func (command Command) launchResidentChild(ctx context.Context, request resident
 	if !hostControlStillBound(control, request.Attempt.HostID, hostInfo) {
 		return ExitReconcile
 	}
-	return command.watchResidentAfterACK(ctx, request, control, originalConfig, hostInfo, watch, exited)
+	return command.watchResidentAfterACKMode(ctx, request, control, originalConfig, hostInfo, watch, exited, watchSafeTurn)
 }
 
 // residentParentHandshake 仅在 READY 已确认、宿主 ID 已成功公布且根上下文有效时发送 GO。

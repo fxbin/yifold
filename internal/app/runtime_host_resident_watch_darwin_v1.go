@@ -17,6 +17,21 @@ import (
 // never recovered; unknowns stop. No process signaling or new credential read.
 // Original B88 Boot retains its own exact scoped credential resolution and gate.
 func (service Service) WatchResidentTerminalRecovery(ctx context.Context, scope TaskScope, expected ResidentHostLaunchAttempt, maxWait time.Duration, childExited <-chan struct{}) (ResidentTerminalWatchResult, error) {
+	return service.watchResidentOriginalRecovery(ctx, scope, expected, maxWait, childExited, true)
+}
+
+// WatchResidentSafeTurnRecovery is separately selected; it resumes only the
+// original actual safe nonterminal turn and does not start its Program or tail.
+func (service Service) WatchResidentSafeTurnRecovery(ctx context.Context, scope TaskScope, expected ResidentHostLaunchAttempt, maxWait time.Duration, childExited <-chan struct{}) (ResidentSafeTurnWatchResult, error) {
+	out, e := service.watchResidentOriginalRecovery(ctx, scope, expected, maxWait, childExited, false)
+	return ResidentSafeTurnWatchResult(out), e
+}
+
+func (service Service) watchResidentOriginalRecovery(ctx context.Context, scope TaskScope, expected ResidentHostLaunchAttempt, maxWait time.Duration, childExited <-chan struct{}, throughProgram bool) (ResidentTerminalWatchResult, error) {
+	supported := ResidentTerminalWatchConfigSupported(scope.Config)
+	if !throughProgram {
+		supported = ResidentSafeTurnWatchConfigSupported(scope.Config)
+	}
 	result := ResidentTerminalWatchResult{HostID: expected.HostID, Status: "unconfirmed"}
 	block := func(e error) (ResidentTerminalWatchResult, error) {
 		return result, errors.Join(ErrResidentWorkerRecoveryBlocked, e)
@@ -25,7 +40,7 @@ func (service Service) WatchResidentTerminalRecovery(ctx context.Context, scope 
 	if e != nil || expected.PilotDigest != "" || maxWait <= 0 || maxWait > 2*time.Hour || childExited == nil ||
 		!filepath.IsAbs(scope.Workspace) || filepath.Clean(scope.Workspace) != scope.Workspace ||
 		!filepath.IsAbs(scope.StateDir) || filepath.Clean(scope.StateDir) != scope.StateDir ||
-		expected.ConfigFingerprint != scope.Config.Fingerprint() || !ResidentTerminalWatchConfigSupported(scope.Config) ||
+		expected.ConfigFingerprint != scope.Config.Fingerprint() || !supported ||
 		expected.ScopeDigest != residentDigest([]byte("yifold-resident-scope-v1\x00"+scope.Workspace+"\x00"+scope.StateDir)) {
 		return block(e)
 	}
@@ -112,10 +127,14 @@ func (service Service) WatchResidentTerminalRecovery(ctx context.Context, scope 
 	if e != nil || !owner.RecoveryOnlyEligible || owner.DispatchAuthorized || !bound() || watchCtx.Err() != nil {
 		return block(e)
 	}
-	// Existing B88 independently reacquires its original physical lease and repeats
-	// all original terminal/stop/current-config/deadline/frozen-Program checks.
-	// Exactly one invocation; no fallback to safe-turn recover.
-	recovered, e := service.recoverResidentWorker(watchCtx, scope, expected.HostID, nil, true, &proof)
+	// Recheck the explicit mode before entering its original recovery path.
+	if !throughProgram && !ResidentSafeTurnWatchConfigSupported(scope.Config) {
+		return block(nil)
+	}
+	// Existing B87/B88 independently reacquires its original lease and repeats
+	// the selected mode's original immutable boundary. Exactly one invocation.
+	// Never try the other mode if this mode rejects or returns unknown.
+	recovered, e := service.recoverResidentWorker(watchCtx, scope, expected.HostID, nil, throughProgram, &proof)
 	if recovered.Status != "" {
 		result.Recovery = &recovered
 	}
