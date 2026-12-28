@@ -13,7 +13,7 @@ import (
 )
 
 const builderParallelRootSettleActionV1 = "builder-agent-parallel-roots-settle"
-const builderParallelRootSettleUsageV1 = "Usage: yifold workflow builder-agent-parallel-roots-settle <launch-id> --run-id <original> --expected-seq <n> --expected-event-hash <hash> --workspace <absolute> --state-dir <absolute> --config <absolute> --json"
+const builderParallelRootSettleUsageV1 = "Usage: yifold workflow builder-agent-parallel-roots-settle <launch-id> --run-id <original> --expected-seq <n> --expected-event-hash <hash> --workspace <absolute> --state-dir <absolute> --config <absolute> --json [--from-finished-response]"
 
 var builderSettleLaunchShapeV1 = regexp.MustCompile("^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$")
 var builderSettleRunShapeV1 = regexp.MustCompile("^run_[0-9]{1,20}_[A-Za-z0-9_-]{22}$")
@@ -21,11 +21,12 @@ var builderSettleRunShapeV1 = regexp.MustCompile("^run_[0-9]{1,20}_[A-Za-z0-9_-]
 type builderSettleArgsV1 struct {
 	launch, run, head, workspace, state, config string
 	seq                                         uint64
+	fromResponse                                bool
 }
 
 func parseBuilderSettleArgsV1(args []string) (builderSettleArgsV1, bool) {
 	var p builderSettleArgsV1
-	if len(args) != 14 || !builderSettleLaunchShapeV1.MatchString(args[0]) || string(contract.Redact([]byte(args[0]))) != args[0] {
+	if (len(args) != 14 && len(args) != 15) || !builderSettleLaunchShapeV1.MatchString(args[0]) || string(contract.Redact([]byte(args[0]))) != args[0] {
 		return p, false
 	}
 	p.launch = args[0]
@@ -37,6 +38,10 @@ func parseBuilderSettleArgsV1(args []string) (builderSettleArgsV1, bool) {
 			return builderSettleArgsV1{}, false
 		}
 		seen[flag] = true
+		if flag == "--from-finished-response" {
+			p.fromResponse = true
+			continue
+		}
 		if flag == "--json" {
 			continue
 		}
@@ -84,13 +89,19 @@ func (command Command) workflowBuilderAgentParallelRootSettleV1(ctx context.Cont
 	if e != nil {
 		return fail(e)
 	}
-	got, e := command.Service.SettleBuilderAgentParallelRootV1(ctx, app.WorkflowScope{Workspace: p.workspace, StateDir: p.state, Config: cfg}, p.launch, domain.RunID(p.run), p.seq, p.head)
+	settle := command.Service.SettleBuilderAgentParallelRootV1
+	suffix := uint64(1)
+	if p.fromResponse {
+		settle = command.Service.SettleBuilderAgentParallelRootResponseV1
+		suffix = 5
+	}
+	got, e := settle(ctx, app.WorkflowScope{Workspace: p.workspace, StateDir: p.state, Config: cfg}, p.launch, domain.RunID(p.run), p.seq, p.head)
 	if e != nil || ctx.Err() != nil || got.Status != "roots_succeeded" {
 		return fail(e)
 	}
 	selected := false
 	for _, r := range got.Roots {
-		if r.RunID == domain.RunID(p.run) && r.Sequence == p.seq+1 && contract.ValidEvidenceDigest("sha256:"+r.EventHash) && contract.ValidEvidenceDigest(r.ResponseDigest) {
+		if r.RunID == domain.RunID(p.run) && r.Sequence == p.seq+suffix && contract.ValidEvidenceDigest("sha256:"+r.EventHash) && contract.ValidEvidenceDigest(r.ResponseDigest) {
 			selected = true
 		}
 	}

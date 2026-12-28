@@ -2,6 +2,8 @@ package app
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"os"
@@ -16,6 +18,7 @@ import (
 	"github.com/fxbin/yifold/internal/core/agent"
 	"github.com/fxbin/yifold/internal/domain"
 	"github.com/fxbin/yifold/internal/ports"
+	"github.com/fxbin/yifold/internal/runtime/artifact"
 	"github.com/fxbin/yifold/internal/runtime/lock"
 )
 
@@ -26,6 +29,7 @@ type builderRootSettlementSampleV1 struct {
 	events      [2][]domain.Event
 	projection  domain.RunProjection
 	response    string
+	budget      agent.ReadOnlyFinalResponseBudget
 	deadline    time.Time
 }
 
@@ -94,7 +98,17 @@ func builderRootManualSettlementAllowedV1(r workflow.BuilderAgentParallelRootsRe
 // SettleBuilderAgentParallelRootV1 only records the original already complete
 // readonly final turn under the exact original launch, head and lease. It
 // never constructs a provider, launches a root, invokes a tool, or starts Join.
-func (service Service) SettleBuilderAgentParallelRootV1(ctx context.Context, input WorkflowScope, launch string, run domain.RunID, seq uint64, head string) (out BuilderAgentParallelRootsViewV1, retErr error) {
+func (service Service) SettleBuilderAgentParallelRootV1(ctx context.Context, input WorkflowScope, launch string, run domain.RunID, seq uint64, head string) (BuilderAgentParallelRootsViewV1, error) {
+	return service.settleBuilderAgentParallelRoot(ctx, input, launch, run, seq, head, false)
+}
+
+// SettleBuilderAgentParallelRootResponseV1 explicitly settles a durable final
+// response before the original final turn was closed. It never sends or executes.
+func (service Service) SettleBuilderAgentParallelRootResponseV1(ctx context.Context, input WorkflowScope, launch string, run domain.RunID, seq uint64, head string) (BuilderAgentParallelRootsViewV1, error) {
+	return service.settleBuilderAgentParallelRoot(ctx, input, launch, run, seq, head, true)
+}
+
+func (service Service) settleBuilderAgentParallelRoot(ctx context.Context, input WorkflowScope, launch string, run domain.RunID, seq uint64, head string, fromResponse bool) (out BuilderAgentParallelRootsViewV1, retErr error) {
 	if ctx == nil || ctx.Err() != nil || launch == "" || run == "" || seq == 0 || !contract.ValidEvidenceDigest("sha256:"+head) {
 		return out, workflow.ErrConflict
 	}
@@ -155,8 +169,16 @@ func (service Service) SettleBuilderAgentParallelRootV1(ctx context.Context, inp
 				}
 				z.index = i
 				z.projection = p
-				z.response, e = agent.RecoverableClosedReadOnlyFinalResponse(ev)
-				if e != nil || builderRootEmptyVerificationV1(ev, p, s.scope.StateDir, s.hash) != nil {
+				if fromResponse {
+					z.budget = agent.ReadOnlyFinalResponseBudget{ModelRequests: c.Allowance, MaxTurns: cfg.Budget.MaxTurns, MaxToolCalls: cfg.Budget.MaxToolCalls, MaxInputTokens: cfg.Budget.MaxInputTokens, MaxOutputTokens: cfg.Budget.MaxOutputTokens, MaxCostUSD: cfg.Budget.MaxCostUSD, InputTokenUSD: cfg.Pricing.InputTokenUSD, OutputTokenUSD: cfg.Pricing.OutputTokenUSD}
+					z.response, e = agent.RecoverableOpenReadOnlyFinalResponse(ev, z.budget)
+				} else {
+					z.response, e = agent.RecoverableClosedReadOnlyFinalResponse(ev)
+					if e == nil {
+						e = builderRootEmptyVerificationV1(ev, p, s.scope.StateDir, s.hash)
+					}
+				}
+				if e != nil {
 					return builderRootSettlementSampleV1{}, errors.Join(workflow.ErrConflict, e)
 				}
 				z.deadline, e = builderRootSettlementDeadlineV1(r, p, cfg, time.Now().UTC())
@@ -206,24 +228,75 @@ func (service Service) SettleBuilderAgentParallelRootV1(ctx context.Context, inp
 		return out, workflow.ErrConflict
 	}
 	draft := domain.EventDraft{RunID: run, WorkspaceHash: s.hash, Type: domain.EventRunCompleted, Payload: contract.MustEncodeRedactedJSON(domain.RunCompletedPayload{FinalResponse: fresh.response})}
-	if e = fresh.projection.ValidateDraft(draft); e != nil {
+	var drafts [5]domain.EventDraft
+	var verifyObservation func() bool
+	if fromResponse {
+		ws, hash, e := workspaceFor(s.scope.Workspace, cfg)
+		if e != nil || hash != s.hash || !physical() {
+			return out, errors.Join(workflow.ErrConflict, e)
+		}
+		observationView := ws.ObservationView(cfg.Verification.VolatilePaths)
+		ob, e := observationView.Observation()
+		if e != nil || !physical() || commitCtx.Err() != nil {
+			return out, errors.Join(workflow.ErrConflict, e)
+		}
+		artifactRoot := manifestArtifactRoot(s.scope.StateDir, s.hash)
+		canonical, ai, e := reviewedSkillPhysicalDirectory(artifactRoot)
+		if e != nil || canonical != artifactRoot || ai.Mode().Perm() != 0o700 || !physical() {
+			return out, errors.Join(workflow.ErrConflict, e)
+		}
+		hashes := filepath.Join(artifactRoot, "sha256")
+		canonical, hi, e := reviewedSkillPhysicalDirectory(hashes)
+		if e != nil || canonical != hashes || hi.Mode().Perm() != 0o700 || !physical() {
+			return out, errors.Join(workflow.ErrConflict, e)
+		}
+		unchangedArtifacts := func() bool {
+			return physical() && builderRootSamePrivateDirectory(artifactRoot, ai) && builderRootSamePrivateDirectory(hashes, hi)
+		}
+		artifacts := &builderRootNewVerificationArtifact{Store: artifact.Store{Root: artifactRoot, PreviewSize: cfg.Output.MaxPreviewBytes, MaxBytes: cfg.Output.MaxArtifactBytes}, unchanged: unchangedArtifacts}
+		drafts, e = agent.PrepareOpenReadOnlyFinalDrafts(fresh.events[fresh.index], fresh.budget, ob, artifacts)
+		if e != nil || !unchangedArtifacts() {
+			return out, errors.Join(workflow.ErrConflict, e)
+		}
+		verifyObservation = func() bool {
+			current, e := observationView.Observation()
+			return e == nil && current == ob && unchangedArtifacts() && artifacts.confirm() && commitCtx.Err() == nil
+		}
+
+	} else if e = fresh.projection.ValidateDraft(draft); e != nil {
 		return out, e
 	}
 	// Last sample of exact original immutable claim, admission, both peer/target
 	// heads, pinned identity and deadline before the one SQLite exact-head CAS.
 	last, e := sample(j)
-	if e != nil || !reflect.DeepEqual(fresh, last) || commitCtx.Err() != nil {
+	if e != nil || !reflect.DeepEqual(fresh, last) || commitCtx.Err() != nil || (fromResponse && !verifyObservation()) {
 		return out, errors.Join(workflow.ErrConflict, e)
 	}
-	appended, e := j.AppendExactHead(commitCtx, seq, head, draft)
-	if e != nil {
-		return out, e
+	var appended []domain.Event
+	if fromResponse {
+		all, e := j.AppendExactFinalResponseHead(commitCtx, seq, head, drafts)
+		if e != nil {
+			return out, e
+		}
+		appended = all[:]
+	} else {
+		event, e := j.AppendExactHead(commitCtx, seq, head, draft)
+		if e != nil {
+			return out, e
+		}
+		appended = []domain.Event{event}
 	}
 	coldCtx, stop := context.WithTimeout(context.WithoutCancel(ctx), workflowCommitTimeout)
 	defer stop()
 	target, e := j.Load(coldCtx, run)
-	if e != nil || len(target) != len(fresh.events[fresh.index])+1 || !reflect.DeepEqual(target[:len(target)-1], fresh.events[fresh.index]) || !reflect.DeepEqual(target[len(target)-1], appended) || !physical() {
+	if e != nil || len(target) != len(fresh.events[fresh.index])+len(appended) || !reflect.DeepEqual(target[:len(target)-len(appended)], fresh.events[fresh.index]) || !reflect.DeepEqual(target[len(target)-len(appended):], appended) || !physical() {
 		return out, errors.Join(workflow.ErrConflict, e)
+	}
+	if fromResponse {
+		p, e := domain.Replay(target)
+		if e != nil || p.State != domain.RunCompleted || p.VerificationSucceeded || p.LastAssistantMessage != fresh.response || builderRootEmptyVerificationV1(target, p, s.scope.StateDir, s.hash) != nil {
+			return out, errors.Join(workflow.ErrConflict, e)
+		}
 	}
 	peerID := fresh.heads[1-fresh.index].RunID
 	peer, e := j.Load(coldCtx, peerID)
@@ -235,8 +308,82 @@ func (service Service) SettleBuilderAgentParallelRootV1(ctx context.Context, inp
 		return out, errors.Join(workflow.ErrConflict, e)
 	}
 	observed, e := service.ReadBuilderAgentParallelRootsV1(coldCtx, input, launch)
-	if e != nil || observed.Status != "roots_succeeded" || observed.Roots[1-fresh.index] != fresh.heads[1-fresh.index] || observed.Roots[fresh.index].RunID != run || observed.Roots[fresh.index].Sequence != seq+1 || observed.Roots[fresh.index].EventHash != appended.EventHash || observed.Roots[fresh.index].ResponseDigest != workflow.BuilderAgentParallelGoalDigestV1(fresh.response) || !physical() {
+	if e != nil || observed.Status != "roots_succeeded" || observed.Roots[1-fresh.index] != fresh.heads[1-fresh.index] || observed.Roots[fresh.index].RunID != run || observed.Roots[fresh.index].Sequence != seq+uint64(len(appended)) || observed.Roots[fresh.index].EventHash != appended[len(appended)-1].EventHash || observed.Roots[fresh.index].ResponseDigest != workflow.BuilderAgentParallelGoalDigestV1(fresh.response) || !physical() {
 		return out, errors.Join(workflow.ErrConflict, e)
 	}
 	return observed, nil
+}
+
+// The selected shard is the digest of the new actual verification plan. Stable
+// aliases in the existing private state never become a new write destination.
+type builderRootNewVerificationArtifact struct {
+	artifact.Store
+	unchanged           func() bool
+	shard, file         string
+	shardInfo, fileInfo os.FileInfo
+	ref                 contract.Ref
+}
+
+func (a *builderRootNewVerificationArtifact) Put(content []byte, media string) (contract.Ref, error) {
+	bad := func() (contract.Ref, error) { return contract.Ref{}, workflow.ErrConflict }
+	if a.shard != "" || !a.unchanged() || media != "application/json" {
+		return bad()
+	}
+	digest := sha256.Sum256(contract.RedactJSON(content))
+	h := hex.EncodeToString(digest[:])
+	a.shard = filepath.Join(a.Root, "sha256", h[:2])
+	a.file = filepath.Join(a.shard, h)
+	si, e := os.Lstat(a.shard)
+	if e == nil {
+		canonical, info, e := reviewedSkillPhysicalDirectory(a.shard)
+		if e != nil || canonical != a.shard || info.Mode().Perm() != 0o700 || !os.SameFile(si, info) {
+			return bad()
+		}
+	} else if !os.IsNotExist(e) {
+		return bad()
+	}
+	fi, e := os.Lstat(a.file)
+	if e == nil && (!fi.Mode().IsRegular() || fi.Mode().Perm() != 0o600) || e != nil && !os.IsNotExist(e) {
+		return bad()
+	}
+	if !a.unchanged() {
+		return bad()
+	}
+	ref, e := a.Store.Put(content, media)
+	if e != nil {
+		return contract.Ref{}, e
+	}
+	a.ref = ref
+	canonical, info, e := reviewedSkillPhysicalDirectory(a.shard)
+	if e != nil || canonical != a.shard || info.Mode().Perm() != 0o700 || si != nil && !os.SameFile(si, info) {
+		return bad()
+	}
+	a.shardInfo = info
+	a.fileInfo, e = os.Lstat(a.file)
+	if e != nil || !a.fileInfo.Mode().IsRegular() || a.fileInfo.Mode().Perm() != 0o600 || fi != nil && !os.SameFile(fi, a.fileInfo) || ref.SHA256 != "sha256:"+h || !a.unchanged() {
+		return bad()
+	}
+	return ref, nil
+}
+func (a *builderRootNewVerificationArtifact) confirm() bool {
+	if !a.unchanged() || a.shardInfo == nil || a.fileInfo == nil || !builderRootSamePrivateDirectory(a.shard, a.shardInfo) {
+		return false
+	}
+	f, e := os.Lstat(a.file)
+	if e != nil || !f.Mode().IsRegular() || f.Mode().Perm() != 0o600 || !os.SameFile(f, a.fileInfo) {
+		return false
+	}
+	_, e = a.Store.OpenBounded(a.ref, 16*1024)
+	return e == nil && a.unchanged() && builderRootSamePrivateDirectory(a.shard, a.shardInfo)
+}
+func (a *builderRootNewVerificationArtifact) OpenBounded(ref contract.Ref, max int64) ([]byte, error) {
+	if ref != a.ref || !a.confirm() {
+		return nil, workflow.ErrConflict
+	}
+	return a.Store.OpenBounded(ref, max)
+}
+
+func builderRootSamePrivateDirectory(path string, expected os.FileInfo) bool {
+	current, e := os.Lstat(path)
+	return e == nil && current.IsDir() && current.Mode() == expected.Mode() && current.Mode().Perm() == 0o700 && os.SameFile(current, expected)
 }

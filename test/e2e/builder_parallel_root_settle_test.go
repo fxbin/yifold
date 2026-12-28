@@ -19,7 +19,9 @@ import (
 
 	"github.com/fxbin/yifold/internal/app"
 	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/contract"
 	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/ports"
 )
 
 const b95FaultEnv = "YIFOLD_B95_ROOT_SETTLE_PROOF"
@@ -27,6 +29,7 @@ const b95FaultEnv = "YIFOLD_B95_ROOT_SETTLE_PROOF"
 type b95FaultProof struct {
 	Workspace, State, ReviewPath, ConfigPath, Digest string
 	West                                             domain.RunID
+	StopAtResponse                                   bool
 }
 
 func TestB95ParallelRootFinalChild(t *testing.T) {
@@ -58,12 +61,31 @@ func TestB95ParallelRootFinalChild(t *testing.T) {
 		t.Fatal("wrong original review", e)
 	}
 	sink := func(ev domain.Event) {
-		if ev.RunID != q.West || ev.Type != domain.EventTurnClosed {
+		if ev.RunID != q.West {
 			return
 		}
-		var p domain.TurnClosedPayload
-		if json.Unmarshal(ev.Payload, &p) != nil || p.Outcome != "final" {
-			return
+		if q.StopAtResponse {
+			if ev.Type != domain.EventModelResponseFinished {
+				return
+			}
+			var r struct {
+				Text      string            `json:"text"`
+				ToolCalls []json.RawMessage `json:"tool_calls"`
+				Stop      string            `json:"stop_reason"`
+				Usage     *ports.Usage      `json:"usage"`
+				Estimated bool              `json:"usage_estimated"`
+			}
+			if json.Unmarshal(ev.Payload, &r) != nil || r.Text != b87BAnswer || len(r.ToolCalls) != 0 || r.Stop != "stop" || r.Usage == nil || r.Estimated {
+				return
+			}
+		} else {
+			if ev.Type != domain.EventTurnClosed {
+				return
+			}
+			var p domain.TurnClosedPayload
+			if json.Unmarshal(ev.Payload, &p) != nil || p.Outcome != "final" {
+				return
+			}
 		}
 		if e := os.WriteFile(path+".ready", []byte(fmt.Sprintf("%d %s", ev.Seq, ev.EventHash)), 0600); e != nil {
 			os.Exit(97)
@@ -78,6 +100,17 @@ func TestB95ParallelRootFinalChild(t *testing.T) {
 
 func TestB95ParallelRootSettlementActualE2E(t *testing.T) {
 	for _, mode := range []string{"final", "unknown"} {
+		t.Run(mode, func(t *testing.T) {
+			b90DynamicParallelBuilderTeamWithRootFault(t, func(f b95RootFaultFixture) { b95ActualRootFault(t, f, mode) })
+		})
+	}
+}
+
+// B96 extends only the actual test fixture's interruption point; old B95
+// modes remain byte-identical checks. The physical TLS endpoints are the
+// existing isolated test server and no production fault flag is introduced.
+func TestB96ParallelRootFinishedResponseActualE2E(t *testing.T) {
+	for _, mode := range []string{"response", "response-unknown"} {
 		t.Run(mode, func(t *testing.T) {
 			b90DynamicParallelBuilderTeamWithRootFault(t, func(f b95RootFaultFixture) { b95ActualRootFault(t, f, mode) })
 		})
@@ -162,7 +195,8 @@ func b95ActualRootFault(t *testing.T, f b95RootFaultFixture, mode string) {
 		return v
 	}
 	path := filepath.Join(f.TempDir, "b95-root-fault.json")
-	q := b95FaultProof{Workspace: f.Workspace, State: f.State, ReviewPath: f.ReviewFile, ConfigPath: f.ConfigPath, Digest: f.Review.Claim.ReviewDigest, West: f.Review.Claim.Claims[1].RunID}
+	responseMode := strings.HasPrefix(mode, "response")
+	q := b95FaultProof{Workspace: f.Workspace, State: f.State, ReviewPath: f.ReviewFile, ConfigPath: f.ConfigPath, Digest: f.Review.Claim.ReviewDigest, West: f.Review.Claim.Claims[1].RunID, StopAtResponse: responseMode}
 	raw, e := json.Marshal(q)
 	if e != nil {
 		t.Fatal(e)
@@ -208,7 +242,7 @@ func b95ActualRootFault(t *testing.T, f b95RootFaultFixture, mode string) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	if mode == "final" {
+	if mode == "final" || mode == "response" {
 		close(f.ReleaseWestFinal)
 		for {
 			marker, e := os.ReadFile(path + ".ready")
@@ -242,6 +276,22 @@ func b95ActualRootFault(t *testing.T, f b95RootFaultFixture, mode string) {
 		if last.Type != domain.EventTurnClosed || json.Unmarshal(last.Payload, &p) != nil || p.Outcome != "final" || west.Projection.LastAssistantMessage != b87BAnswer || west.Projection.CurrentTurn != nil {
 			t.Fatal("no original full final answer")
 		}
+	} else if mode == "response" {
+		var p struct {
+			Text      string            `json:"text"`
+			Calls     []json.RawMessage `json:"tool_calls"`
+			Stop      string            `json:"stop_reason"`
+			Usage     *ports.Usage      `json:"usage"`
+			Estimated bool              `json:"usage_estimated"`
+		}
+		if last.Type != domain.EventModelResponseFinished || last.TurnID == nil || last.AttemptID == nil || west.Projection.CurrentTurn == nil || *last.TurnID != *west.Projection.CurrentTurn || json.Unmarshal(last.Payload, &p) != nil || p.Text != b87BAnswer || len(p.Calls) != 0 || p.Stop != "stop" || p.Usage == nil || p.Estimated || p.Usage.PromptTokens != 1 || p.Usage.CompletionTokens != 1 || p.Usage.TotalTokens != 2 {
+			t.Fatal("actual original paid final response missing or incomplete", p)
+		}
+		for _, ev := range west.Events {
+			if ev.TurnID != nil && *ev.TurnID == *last.TurnID && (ev.Type == domain.EventAssistantMessageAppended || ev.Type == domain.EventVerificationStarted || ev.Type == domain.EventVerificationFinished || ev.Type == domain.EventTurnClosed) {
+				t.Fatal("fault was after original paid response cut", ev.Type)
+			}
+		}
 	} else if last.Type != domain.EventModelRequestStarted {
 		t.Fatal("unknown second model request missing")
 	}
@@ -261,6 +311,9 @@ func b95ActualRootFault(t *testing.T, f b95RootFaultFixture, mode string) {
 		assertWorkspace()
 	}
 	f.Invoke(false, true, args...) // existing workspace lock: original child still live
+	if responseMode {
+		f.Invoke(false, true, append(append([]string(nil), args...), "--from-finished-response")...)
+	}
 	if !reflect.DeepEqual(physical, f.Snapshot()) || !reflect.DeepEqual(west.Events, read(q.West).Events) {
 		t.Fatal("live owner bypass")
 	}
@@ -282,6 +335,21 @@ func b95ActualRootFault(t *testing.T, f b95RootFaultFixture, mode string) {
 	if !reflect.DeepEqual(physical, f.Snapshot()) {
 		t.Fatal("old route dispatched")
 	}
+	if mode == "final" {
+		// New open-response mode must never accept the old closed cut.
+		f.Invoke(false, true, append(append([]string(nil), args...), "--from-finished-response")...)
+		if !reflect.DeepEqual(partial, f.Status()) || !reflect.DeepEqual(west.Events, read(q.West).Events) {
+			t.Fatal("wrong open-response mode accepted closed head")
+		}
+	}
+	if responseMode {
+		f.Invoke(false, true, args...) // original B95 closed-only default
+		if !reflect.DeepEqual(partial, f.Status()) || !reflect.DeepEqual(west.Events, read(q.West).Events) {
+			t.Fatal("old settlement silently accepted open/unknown")
+		}
+		args = append(args, "--from-finished-response")
+	}
+
 	wrong := append([]string(nil), args...)
 	wrong[6] = "1"
 	f.Invoke(false, true, wrong...)
@@ -312,7 +380,7 @@ func b95ActualRootFault(t *testing.T, f b95RootFaultFixture, mode string) {
 		t.Fatal("scope mismatch created state", entries, e)
 	}
 	assertConserved()
-	if mode == "unknown" {
+	if mode == "unknown" || mode == "response-unknown" {
 		f.Invoke(false, true, args...)
 		if !reflect.DeepEqual(partial, f.Status()) || !reflect.DeepEqual(west.Events, read(q.West).Events) || !reflect.DeepEqual(physical, f.Snapshot()) {
 			t.Fatal("unknown model request falsely completed")
@@ -321,17 +389,67 @@ func b95ActualRootFault(t *testing.T, f b95RootFaultFixture, mode string) {
 		t.Logf("actual unknown West original seq=%d hash=%s refused, completed peer unchanged", last.Seq, last.EventHash)
 		return
 	}
-	t.Logf("old actual cold roots: East terminal, West original final TurnClosed seq=%d hash=%s; old generic resume/start/join blocked; no additional physical request", last.Seq, last.EventHash)
+	t.Logf("old actual cold roots: East terminal, West original %s seq=%d hash=%s; old generic resume/start/join blocked; no additional physical request", last.Type, last.Seq, last.EventHash)
+	appendCount := 1
+	if responseMode {
+		appendCount = 5
+	}
 	var completed app.BuilderAgentParallelRootsViewV1
 	if e = json.Unmarshal(f.Invoke(true, true, args...), &completed); e != nil {
 		t.Fatal(e)
 	}
-	if completed.Status != "roots_succeeded" || completed.Roots[0] != partial.Roots[0] || completed.Roots[1].RunID != q.West || completed.Roots[1].Sequence != last.Seq+1 || completed.Roots[1].ModelAttempts != 2 || completed.Roots[1].Reads != 1 {
+	if completed.Status != "roots_succeeded" || completed.Roots[0] != partial.Roots[0] || completed.Roots[1].RunID != q.West || completed.Roots[1].Sequence != last.Seq+uint64(appendCount) || completed.Roots[1].ModelAttempts != 2 || completed.Roots[1].Reads != 1 {
 		t.Fatal("wrong original settlement", completed)
 	}
 	after := read(q.West)
-	if len(after.Events) != len(west.Events)+1 || !reflect.DeepEqual(after.Events[:len(west.Events)], west.Events) || after.Events[len(after.Events)-1].Type != domain.EventRunCompleted || after.Projection.LastAssistantMessage != b87BAnswer || !reflect.DeepEqual(east.Events, read(partial.Roots[0].RunID).Events) || !reflect.DeepEqual(completed, f.Status()) || !reflect.DeepEqual(physical, f.Snapshot()) {
+	if len(after.Events) != len(west.Events)+appendCount || !reflect.DeepEqual(after.Events[:len(west.Events)], west.Events) || after.Events[len(after.Events)-1].Type != domain.EventRunCompleted || after.Projection.LastAssistantMessage != b87BAnswer || !reflect.DeepEqual(east.Events, read(partial.Roots[0].RunID).Events) || !reflect.DeepEqual(completed, f.Status()) || !reflect.DeepEqual(physical, f.Snapshot()) {
 		t.Fatal("original peer/target/prefix/request drift")
+	}
+	if responseMode {
+		suffix := after.Events[len(west.Events):]
+		want := []domain.EventType{domain.EventAssistantMessageAppended, domain.EventVerificationStarted, domain.EventVerificationFinished, domain.EventTurnClosed, domain.EventRunCompleted}
+		for i, ev := range suffix {
+			if ev.Type != want[i] || ev.RunID != q.West || ev.Seq != last.Seq+uint64(i+1) {
+				t.Fatal("wrong actual recovery suffix", ev.Type, ev.Seq)
+			}
+			if i < 4 && (ev.TurnID == nil || *ev.TurnID != *last.TurnID) {
+				t.Fatal("new event not original current turn")
+			}
+		}
+		var a domain.AssistantMessagePayload
+		var v struct {
+			ID                  string        `json:"verification_id"`
+			Ref                 *contract.Ref `json:"plan_ref"`
+			Mutation            uint64        `json:"last_mutation_seq"`
+			Observation         string        `json:"workspace_observation"`
+			CommandsFingerprint string        `json:"commands_fingerprint"`
+		}
+		var result domain.VerificationFinishedPayload
+		var close domain.TurnClosedPayload
+		var done domain.RunCompletedPayload
+		if json.Unmarshal(suffix[0].Payload, &a) != nil || a.Text != b87BAnswer ||
+			json.Unmarshal(suffix[1].Payload, &v) != nil || v.Ref == nil || v.ID == "" || v.Mutation != 0 || !contract.ValidEvidenceDigest(v.Observation) ||
+			json.Unmarshal(suffix[2].Payload, &result) != nil || result.VerificationID != v.ID || result.OK || len(result.EvidenceRef) != 0 ||
+			json.Unmarshal(suffix[3].Payload, &close) != nil || close.Outcome != "final" ||
+			json.Unmarshal(suffix[4].Payload, &done) != nil || done.FinalResponse != b87BAnswer || after.Projection.VerificationSucceeded || after.Projection.State != domain.RunCompleted {
+			t.Fatal("false final verification or response reconstruction")
+		}
+		raw, e := svc.ReadRunArtifact(f.Workspace, f.State, f.Config, *v.Ref)
+		if e != nil {
+			t.Fatal(e)
+		}
+		var plan struct {
+			ID          string            `json:"verification_id"`
+			Commands    []json.RawMessage `json:"commands"`
+			Mutation    uint64            `json:"last_mutation_seq"`
+			Acceptance  json.RawMessage   `json:"acceptance"`
+			Config      string            `json:"config_fingerprint"`
+			Fingerprint string            `json:"commands_fingerprint"`
+		}
+		zero, e := contract.FingerprintVerificationCommands(nil)
+		if e != nil || json.Unmarshal(raw, &plan) != nil || plan.ID != v.ID || len(plan.Commands) != 0 || len(plan.Acceptance) != 0 || plan.Config != f.Review.Claim.WorkerConfigFingerprint || plan.Mutation != 0 || plan.Fingerprint != zero || v.CommandsFingerprint != zero {
+			t.Fatal("not actual zero-command frozen plan", plan, e)
+		}
 	}
 	assertConserved()
 	f.Invoke(false, true, args...) // original stale head / no repeat
@@ -343,5 +461,5 @@ func b95ActualRootFault(t *testing.T, f b95RootFaultFixture, mode string) {
 		t.Fatal("read-only explicit Join review not original")
 	}
 	assertConserved()
-	t.Logf("only one original RunCompleted appended, East unchanged, West=%s, exact physical local TLS trace unchanged, subsequent explicit Join preview 0 sends", q.West)
+	t.Logf("original suffix=%d events, one RunCompleted, East unchanged, West=%s, exact physical local TLS trace unchanged, subsequent explicit Join preview 0 sends", appendCount, q.West)
 }

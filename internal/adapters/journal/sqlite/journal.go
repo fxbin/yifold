@@ -274,7 +274,18 @@ func (journal *Journal) appendExpectedHead(ctx context.Context, expectedSeq uint
 	if err != nil {
 		return domain.Event{}, err
 	}
-	_, err = transaction.ExecContext(ctx, `INSERT INTO events(
+	if err := insertJournalEvent(ctx, transaction, event); err != nil {
+		return domain.Event{}, err
+	}
+
+	if err := transaction.Commit(); err != nil {
+		return domain.Event{}, fmt.Errorf("commit journal event: %w", err)
+	}
+	return event, nil
+}
+
+func insertJournalEvent(ctx context.Context, transaction *sql.Tx, event domain.Event) error {
+	_, err := transaction.ExecContext(ctx, `INSERT INTO events(
 		run_id, workspace_hash, seq, event_id, schema_version, occurred_at, event_type,
 		turn_id, operation_id, attempt_id, payload_json, prev_hash, event_hash
 	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -283,12 +294,9 @@ func (journal *Journal) appendExpectedHead(ctx context.Context, expectedSeq uint
 		nullableID(event.TurnID), nullableID(event.OperationID), nullableID(event.AttemptID),
 		[]byte(event.Payload), event.PrevHash, event.EventHash)
 	if err != nil {
-		return domain.Event{}, fmt.Errorf("insert journal event: %w", err)
+		return fmt.Errorf("insert journal event: %w", err)
 	}
-	if err := transaction.Commit(); err != nil {
-		return domain.Event{}, fmt.Errorf("commit journal event: %w", err)
-	}
-	return event, nil
+	return nil
 }
 
 // Load 按序号升序读取指定运行的全部持久化事件。

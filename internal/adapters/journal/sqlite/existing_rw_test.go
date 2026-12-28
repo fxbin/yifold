@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/fxbin/yifold/internal/contract"
 	"github.com/fxbin/yifold/internal/domain"
 )
 
@@ -132,5 +133,107 @@ func TestExistingJournalRWExactHeadV1(t *testing.T) {
 			t.Fatal(e)
 		}
 		d.Close()
+	}
+}
+
+func TestExistingJournalAtomicFinalResponseHeadV1(t *testing.T) {
+	ctx := context.Background()
+	root, e := filepath.EvalSymlinks(t.TempDir())
+	if e != nil {
+		t.Fatal(e)
+	}
+	path := filepath.Join(root, "runs.db")
+	j, e := Open(path)
+	if e != nil {
+		t.Fatal(e)
+	}
+	rid, turn, attempt := domain.NewRunID(), domain.NewTurnID(), domain.NewAttemptID()
+	mk := func(kind domain.EventType, tid *domain.TurnID, aid *domain.AttemptID, payload any) domain.EventDraft {
+		return domain.EventDraft{RunID: rid, WorkspaceHash: "workspace", Type: kind, TurnID: tid, AttemptID: aid, Payload: contract.MustEncodeRedactedJSON(payload)}
+	}
+	var before []domain.Event
+	for i, d := range []domain.EventDraft{
+		mk(domain.EventRunCreated, nil, nil, domain.RunCreatedPayload{Task: "answer", Workspace: "/workspace"}),
+		mk(domain.EventRunStarted, nil, nil, map[string]any{}),
+		mk(domain.EventTurnOpened, &turn, nil, map[string]any{"turn": 1}),
+		mk(domain.EventModelRequestStarted, &turn, &attempt, map[string]any{"provider": "fixture", "model": "fixture"}),
+		mk(domain.EventModelResponseFinished, &turn, &attempt, map[string]any{"text": "actual final", "stop_reason": "stop"}),
+	} {
+		event, e := j.Append(ctx, uint64(i), d)
+		if e != nil {
+			t.Fatal(e)
+		}
+		before = append(before, event)
+	}
+	if e = j.Close(); e != nil {
+		t.Fatal(e)
+	}
+	info, e := os.Lstat(path)
+	if e != nil {
+		t.Fatal(e)
+	}
+	j, e = OpenExistingReadWriteContext(ctx, path, info)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer j.Close()
+	head := before[len(before)-1]
+	fp, e := contract.FingerprintVerificationCommands(nil)
+	if e != nil {
+		t.Fatal(e)
+	}
+	fakeDigest := "sha256:" + strings.Repeat("a", 64) // adapter test: App owns actual artifact proof
+	ref := contract.Ref{SHA256: fakeDigest, Bytes: 1, MediaType: "application/json"}
+	drafts := [5]domain.EventDraft{
+		mk(domain.EventAssistantMessageAppended, &turn, nil, domain.AssistantMessagePayload{Text: "actual final"}),
+		mk(domain.EventVerificationStarted, &turn, nil, map[string]any{"verification_id": "verify_fixture", "last_mutation_seq": 0, "plan_ref": ref, "commands_fingerprint": fp, "workspace_observation": fakeDigest}),
+		mk(domain.EventVerificationFinished, &turn, nil, domain.VerificationFinishedPayload{VerificationID: "verify_fixture", OK: false}),
+		mk(domain.EventTurnClosed, &turn, nil, domain.TurnClosedPayload{Outcome: "final"}),
+		mk(domain.EventRunCompleted, nil, nil, domain.RunCompletedPayload{FinalResponse: "actual final"}),
+	}
+	mustUnchanged := func() {
+		t.Helper()
+		actual, e := j.Load(ctx, rid)
+		if e != nil || !reflect.DeepEqual(actual, before) {
+			t.Fatal("partial prefix modified", actual, e)
+		}
+	}
+	if _, e = j.AppendExactFinalResponseHead(ctx, head.Seq, strings.Repeat("b", 64), drafts); e == nil {
+		t.Fatal("wrong hash")
+	}
+	mustUnchanged()
+	if _, e = j.AppendExactFinalResponseHead(ctx, head.Seq-1, head.EventHash, drafts); e == nil {
+		t.Fatal("wrong seq")
+	}
+	mustUnchanged()
+	// The first two actual SQLite inserts would be valid; the third rejects false
+	// verification, so the entire transaction must roll back, even earlier rows.
+	invalid := drafts
+	invalid[2] = mk(domain.EventVerificationFinished, &turn, nil, domain.VerificationFinishedPayload{VerificationID: "verify_fixture", OK: true})
+	if _, e = j.AppendExactFinalResponseHead(ctx, head.Seq, head.EventHash, invalid); e == nil {
+		t.Fatal("false verification accepted")
+	}
+	mustUnchanged()
+	// A later domain/event ID failure also rolls back the first four inserts.
+	invalid = drafts
+	invalid[4].EventID = head.EventID
+	if _, e = j.AppendExactFinalResponseHead(ctx, head.Seq, head.EventHash, invalid); e == nil {
+		t.Fatal("duplicate event ID accepted")
+	}
+	mustUnchanged()
+	added, e := j.AppendExactFinalResponseHead(ctx, head.Seq, head.EventHash, drafts)
+	if e != nil {
+		t.Fatal(e)
+	}
+	actual, e := j.Load(ctx, rid)
+	if e != nil || len(actual) != len(before)+5 || !reflect.DeepEqual(actual[:len(before)], before) || !reflect.DeepEqual(actual[len(before):], added[:]) {
+		t.Fatal("wrong exact atomic suffix", e)
+	}
+	projection, e := domain.Replay(actual)
+	if e != nil || projection.State != domain.RunCompleted || projection.VerificationSucceeded || projection.LastAssistantMessage != "actual final" {
+		t.Fatal("wrong projection", projection, e)
+	}
+	if _, e = j.AppendExactFinalResponseHead(ctx, head.Seq, head.EventHash, drafts); e == nil {
+		t.Fatal("stale repeat")
 	}
 }
