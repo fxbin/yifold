@@ -505,7 +505,7 @@ func (manager *Manager) ModelResult(name string, result contract.ToolResult) con
 		data, err := json.Marshal(struct {
 			Matches    []matchSummary `json:"matches"`
 			NextAction string         `json:"next_action"`
-		}{matches, "matching tools are declared in the next model request"})
+		}{matches, "matches are from observed catalogs only; matching tools are declared in the next model request; other configured servers may remain unobserved"})
 		if err == nil {
 			result.Data = data
 		}
@@ -556,6 +556,11 @@ func (manager *Manager) search(raw json.RawMessage) contract.ToolResult {
 	terms := strings.FieldsFunc(strings.ToLower(arguments.Query), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '_' && r != '-' })
 	manager.mu.RLock()
 	defer manager.mu.RUnlock()
+	// 已配置不是已观察；未观察的目录不能当成实际空匹配，也不自动连接。
+	_, selectedObserved := manager.catalogs[arguments.Server]
+	if (arguments.Server == "" && len(manager.catalogs) == 0) || (arguments.Server != "" && !selectedObserved) {
+		return contract.ToolFailure("mcp_catalog_not_observed", "search has no observed MCP catalog for this selection; explicitly discover a configured server first")
+	}
 	matches := make([]rankedTool, 0)
 	for server, snapshot := range manager.catalogs {
 		if arguments.Server != "" && arguments.Server != server {

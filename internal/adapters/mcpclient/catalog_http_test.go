@@ -906,3 +906,74 @@ func TestAcceptedEvidenceRejectsTamperingAndHiddenExposureAtomically(t *testing.
 		t.Fatalf("未知工具不应连接或调用：%s", fmt.Sprint(result))
 	}
 }
+
+// 原配置存在并不等于已发现目录；真正读到空匹配仍为成功，不自动请求任何服务器。
+func TestMCPToolSearchDistinguishesUnobservedCatalog(t *testing.T) {
+	fixture := newRPCFixture(t, contractTool("inventory_lookup", "fixture exact inventory"))
+	server := contractHTTPServer(fixture)
+	server.Exposure = config.MCPExposureDeferred
+	manager := contractManager(t, server, 0)
+	for _, raw := range []json.RawMessage{
+		json.RawMessage(`{"query":"inventory"}`),
+		json.RawMessage(`{"query":"inventory","server":"offline"}`),
+	} {
+		result := manager.Execute(t.Context(), SearchTool, raw)
+		if result.OK || result.Code != "mcp_catalog_not_observed" || fixture.count("initialize") != 0 || fixture.count("tools/list") != 0 || fixture.count("tools/call") != 0 {
+			t.Errorf("unobserved incorrectly reported as empty success: ok=%t code=%s", result.OK, result.Code)
+		}
+	}
+	discovery, catalog := discoverContract(t, manager)
+	if err := manager.AcceptResult(DiscoverTool, discovery); err != nil {
+		t.Fatal(err)
+	}
+	before := fixture.count("tools/list")
+	empty := manager.Execute(t.Context(), SearchTool, json.RawMessage(`{"query":"nonmatchingword","server":"offline"}`))
+	var result Exposure
+	if !empty.OK || json.Unmarshal(empty.Data, &result) != nil || len(result.Loaded) != 0 {
+		t.Fatal("observed no-match was not accurately reported")
+	}
+	selected := manager.Execute(t.Context(), SearchTool, json.RawMessage(`{"query":"inventory","server":"offline","limit":1}`))
+	if !selected.OK || json.Unmarshal(selected.Data, &result) != nil || len(result.Loaded) != 1 || result.Loaded[0].Tool != definitionNamed(t, catalog, "inventory_lookup") || fixture.count("tools/list") != before || fixture.count("tools/call") != 0 {
+		t.Fatal("search changed from pure original catalog selection")
+	}
+	if hasSpec(manager.Specs(), result.Loaded[0].Tool.Name) {
+		t.Fatal("search result activated before durable acceptance")
+	}
+	if err := manager.AcceptResult(SearchTool, selected); err != nil || !hasSpec(manager.Specs(), result.Loaded[0].Tool.Name) {
+		t.Fatal("original exact result was not accepted", err)
+	}
+}
+
+// 只观察一个已配置目录时，可以搜索原快照，但不把未发现的另一目录说成已覆盖。
+func TestMCPToolSearchPartialConfiguredScope(t *testing.T) {
+	first := newRPCFixture(t, contractTool("inventory_lookup", "fixture inventory"))
+	second := newRPCFixture(t, contractTool("unseen_inventory", "fixture inventory"))
+	one, two := contractHTTPServer(first), contractHTTPServer(second)
+	one.Exposure, two.Exposure = config.MCPExposureDeferred, config.MCPExposureDeferred
+	two.Name = "unseen"
+	workspace, err := tools.NewWorkspace(t.TempDir(), nil, 0, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	manager, err := New(config.MCPConfig{Servers: []config.MCPServerConfig{one, two}}, workspace,
+		tools.ExecCommand{Workspace: workspace, Backend: tools.ExecBackendHost, Grace: 50 * time.Millisecond}, filepath.Join(t.TempDir(), "auth"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer manager.Close()
+	discovery, _ := discoverContract(t, manager)
+	if err := manager.AcceptResult(DiscoverTool, discovery); err != nil {
+		t.Fatal(err)
+	}
+	observed := first.count("tools/list")
+	result := manager.Execute(t.Context(), SearchTool, json.RawMessage(`{"query":"inventory","limit":8}`))
+	var exposure Exposure
+	if !result.OK || json.Unmarshal(result.Data, &exposure) != nil || len(exposure.Loaded) != 1 || exposure.Loaded[0].Server != "offline" ||
+		!strings.Contains(string(manager.ModelResult(SearchTool, result).Data), "observed catalogs only") {
+		t.Error("partial local search falsely said all configured sources were covered")
+	}
+	unseen := manager.Execute(t.Context(), SearchTool, json.RawMessage(`{"query":"inventory","server":"unseen"}`))
+	if unseen.OK || unseen.Code != "mcp_catalog_not_observed" || second.count("initialize") != 0 || second.count("tools/list") != 0 || first.count("tools/list") != observed {
+		t.Error("unseen configured selection falsely treated as empty or caused remote connection")
+	}
+}
