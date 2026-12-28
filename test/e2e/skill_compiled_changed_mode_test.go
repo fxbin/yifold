@@ -182,6 +182,7 @@ func proveChangedCompiledSkillRejected(t *testing.T, f taskCLI, scope app.TaskSc
 	if v, e := svc.ReadAcceptedManualSkillReuse(ctx, scope, q); e == nil || v.HistoricalOnly {
 		t.Fatal("failed stale load misclassified as accepted history")
 	}
+	proveFailedReuseHistoricalE2E(t, f, scope, failed, source, wa, pa, worker, program)
 	// The two private arm directories are owned by the outer test, so the
 	// original stale negative is cold re-read even after the later fresh Task.
 	recheck := func(t *testing.T) {
