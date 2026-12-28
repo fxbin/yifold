@@ -735,7 +735,16 @@ type subcommandReuseProviderB97 struct {
 	mu                sync.Mutex
 	calls             int
 	sha, source, mode string
+	group             string // optional, used only by the independent nested practice fixture
 	loaded            *contract.SkillContent
+}
+
+// 旧单级测试不提供group；两级fixture以独立argv token使用已核次级提示。
+func subcommandPracticeArgvB97(group, mode, input string) []string {
+	if group == "" {
+		return []string{"./fixture-cli", mode, input}
+	}
+	return []string{"./fixture-cli", group, mode, input}
 }
 
 func (p *subcommandReuseProviderB97) serve(w http.ResponseWriter, r *http.Request) {
@@ -779,8 +788,15 @@ func (p *subcommandReuseProviderB97) serve(w http.ResponseWriter, r *http.Reques
 			reject("loaded current manual package is not exact accepted bytes")
 			return
 		}
-		mode := ""
+		mode, group := "", ""
 		for _, line := range strings.Split(contents[0].Instructions, "\n") {
+			if p.group != "" && strings.HasPrefix(line, "GROUP=") {
+				if group != "" {
+					reject("ambiguous candidate group")
+					return
+				}
+				group = strings.TrimPrefix(line, "GROUP=")
+			}
 			if strings.HasPrefix(line, "COMMAND=") {
 				if mode != "" {
 					reject("ambiguous candidate command")
@@ -789,16 +805,16 @@ func (p *subcommandReuseProviderB97) serve(w http.ResponseWriter, r *http.Reques
 				mode = strings.TrimPrefix(line, "COMMAND=")
 			}
 		}
-		if mode == "" || mode != p.mode {
+		if mode == "" || mode != p.mode || group != p.group {
 			reject("current selected actual command not from reviewed candidate")
 			return
 		}
 		p.loaded = &contents[0]
-		learnSSE(w, "subcommand-reuse", n, "exec_command", encode(contract.ExecArguments{Argv: []string{"./fixture-cli", mode, "reuse-c.txt"}, CWD: ".", TimeoutMS: 5000, MaxOutputBytes: 4096}), "")
+		learnSSE(w, "subcommand-reuse", n, "exec_command", encode(contract.ExecArguments{Argv: subcommandPracticeArgvB97(group, mode, "reuse-c.txt"), CWD: ".", TimeoutMS: 5000, MaxOutputBytes: 4096}), "")
 	case 3:
 		var result contract.ToolResult
 		var d learnExecResult
-		if last.Role != "tool" || json.Unmarshal([]byte(last.Content), &result) != nil || !result.OK || result.Truncated || json.Unmarshal(result.Data, &d) != nil || d.OutputCapped || d.ExitCode != 0 || d.Stdout != "birch-c\noak-c\nwillow-c\n" || !reflect.DeepEqual(d.Argv, []string{"./fixture-cli", p.mode, "reuse-c.txt"}) {
+		if last.Role != "tool" || json.Unmarshal([]byte(last.Content), &result) != nil || !result.OK || result.Truncated || json.Unmarshal(result.Data, &d) != nil || d.OutputCapped || d.ExitCode != 0 || d.Stdout != "birch-c\noak-c\nwillow-c\n" || !reflect.DeepEqual(d.Argv, subcommandPracticeArgvB97(p.group, p.mode, "reuse-c.txt")) {
 			reject("actual fresh C result absent")
 			return
 		}
@@ -808,8 +824,15 @@ func (p *subcommandReuseProviderB97) serve(w http.ResponseWriter, r *http.Reques
 	}
 }
 
-func proveSubcommandAdoptAndReuseB97(t *testing.T, f subcommandCLIEnvB97, accepted app.TaskView, proof app.WorkspaceSkillCandidateSourceReview, body, mode string) {
+func proveSubcommandAdoptAndReuseB97(t *testing.T, f subcommandCLIEnvB97, accepted app.TaskView, proof app.WorkspaceSkillCandidateSourceReview, body, mode string, group ...string) {
 	t.Helper()
+	selectedGroup := ""
+	if len(group) > 1 || len(group) == 1 && group[0] == "" {
+		t.Fatal("invalid isolated group fixture")
+	}
+	if len(group) == 1 {
+		selectedGroup = group[0]
+	}
 	source := filepath.Dir(filepath.Join(f.workspace, filepath.FromSlash(subcommandCandidateB97)))
 	target := filepath.Join(f.workspace, ".agent", "skills", subcommandSkillB97, "SKILL.md")
 	if _, e := os.Lstat(target); !os.IsNotExist(e) {
@@ -856,7 +879,7 @@ func proveSubcommandAdoptAndReuseB97(t *testing.T, f subcommandCLIEnvB97, accept
 	if raw, e := os.ReadFile(target); e != nil || string(raw) != body || goalMemorySHA(string(raw)) != proof.SkillSHA256 {
 		t.Fatal("installed actual package differs from accepted source")
 	}
-	p := &subcommandReuseProviderB97{t: t, sha: proof.SkillSHA256, mode: mode}
+	p := &subcommandReuseProviderB97{t: t, sha: proof.SkillSHA256, mode: mode, group: selectedGroup}
 	provider := httptest.NewServer(http.HandlerFunc(p.serve))
 	defer provider.Close()
 	cfgFile := filepath.Join(f.home, "reuse.yaml")
@@ -945,7 +968,7 @@ func proveSubcommandAdoptAndReuseB97(t *testing.T, f subcommandCLIEnvB97, accept
 			skills++
 		case "exec_command":
 			var d learnExecResult
-			if ev.OperationID == nil || *ev.OperationID != ask.OperationID || json.Unmarshal(q.Result.Data, &d) != nil || d.ExitCode != 0 || d.Stdout != "birch-c\noak-c\nwillow-c\n" || !reflect.DeepEqual(d.Argv, []string{"./fixture-cli", mode, "reuse-c.txt"}) {
+			if ev.OperationID == nil || *ev.OperationID != ask.OperationID || json.Unmarshal(q.Result.Data, &d) != nil || d.ExitCode != 0 || d.Stdout != "birch-c\noak-c\nwillow-c\n" || !reflect.DeepEqual(d.Argv, subcommandPracticeArgvB97(selectedGroup, mode, "reuse-c.txt")) {
 				t.Fatal("fresh independent approved command proof invalid")
 			}
 			execs++

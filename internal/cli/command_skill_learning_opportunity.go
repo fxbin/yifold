@@ -136,7 +136,11 @@ func (command Command) reviewLearningOpportunities(ctx context.Context, args []s
 	if r.DocumentedPractice != nil {
 		fmt.Fprintf(command.Stdout, "Observed first documented practices: %d; status: %s; coverage: %s\n", len(r.DocumentedPractice.Observations), r.DocumentedPractice.Status, r.DocumentedPractice.Coverage)
 		for _, o := range r.DocumentedPractice.Observations {
-			fmt.Fprintf(command.Stdout, "Command digest %s: help #%d, practice #%d (no failed invocation required)\n", o.CommandDigest, o.Help.TerminalSequence, o.Practice.TerminalSequence)
+			if o.GroupHelp != nil {
+				fmt.Fprintf(command.Stdout, "Command digest %s: root help #%d, group help #%d, practice #%d (no failed invocation required)\n", o.CommandDigest, o.Help.TerminalSequence, o.GroupHelp.TerminalSequence, o.Practice.TerminalSequence)
+			} else {
+				fmt.Fprintf(command.Stdout, "Command digest %s: help #%d, practice #%d (no failed invocation required)\n", o.CommandDigest, o.Help.TerminalSequence, o.Practice.TerminalSequence)
+			}
 		}
 	}
 	fmt.Fprintln(command.Stdout, "Observed history only. No skill drafted, installed or enabled; independent effect not measured.")

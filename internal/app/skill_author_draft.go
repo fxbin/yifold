@@ -434,7 +434,13 @@ func (service Service) ReviewSkillAuthorDraft(ctx context.Context, sourceState s
 			return z, ErrTaskUnverified
 		}
 		var ok bool
-		if practiceOnly != nil {
+		if practiceOnly != nil && practiceOnly.GroupHelp != nil {
+			groupHelp, verified := documentedPracticeGroupHelp(events, *practiceOnly.GroupHelp, a)
+			if !verified {
+				return z, ErrTaskUnverified
+			}
+			shape, ok = documentedNestedPracticeArgumentShape(a.Argv, observedHelp, groupHelp)
+		} else if practiceOnly != nil {
 			shape, ok = documentedPracticeArgumentShape(a.Argv, observedHelp)
 		} else {
 			shape, ok = skillAuthorArgumentShape(a.Argv, observedHelp)
@@ -466,6 +472,9 @@ func (service Service) ReviewSkillAuthorDraft(ctx context.Context, sourceState s
 	goal := fmt.Sprintf("依据原本机CLI观察（独立效果仍待验证）编写未安装的候选技能，只能在 %s 创建单一非可执行 SKILL.md；不安装、不启用、不启动其它任务。\n原Run %s：失败制品 %s；帮助制品 %s；实践制品 %s。\nObserved argv shape: %s\n仅保留原帮助中明确出现的首个%s提示，后续参数全部占位；未推断CLI参数语法，须重新核实，不得直接重放或复制原输入/路径/凭据。用明确选定的独立固定程序检查 %s 验证新样本和坏输入，保留原审批与权限边界。", path, q.Learning.RunID, selected.Failure.ResultSHA256, selected.Help.ResultSHA256, selected.Practice.ResultSHA256, string(shapeRaw), hint, q.CheckID)
 	if practiceOnly != nil {
 		goal = fmt.Sprintf("依据原本机CLI先查帮助及首次成功实践的观察（独立效果仍待验证）编写未安装的候选技能，只能在 %s 创建单一非可执行 SKILL.md；不安装、不启用、不启动其它任务。\n原Run %s：帮助制品 %s；实践制品 %s。未要求或制造失败。\nObserved argv shape: %s\n仅保留原帮助中明确出现的首个子命令提示，后续参数全部占位；未推断CLI参数语法，须重新核实，不得直接重放或复制原输入/路径/凭据。用明确选定的独立固定程序检查 %s 验证新样本和坏输入，保留原审批与权限边界。", path, q.Learning.RunID, helpWitness.ResultSHA256, practiceWitness.ResultSHA256, string(shapeRaw), q.CheckID)
+	}
+	if practiceOnly != nil && practiceOnly.GroupHelp != nil {
+		goal = fmt.Sprintf("依据原本机CLI根帮助、同组帮助及成功实践的观察（独立效果仍待验证）编写未安装的候选技能，只能在 %s 创建单一非可执行 SKILL.md；不安装、不启用、不启动其它任务。\n原Run %s：根帮助制品 %s；组帮助制品 %s；实践制品 %s。未要求或制造失败。\nObserved argv shape: %s\n仅保留两份原帮助分别明确出现的组及子命令两级提示，后续参数全部占位；未推断更深CLI参数语法，须重新核实，不得直接重放或复制原输入/路径/凭据。用明确选定的独立固定程序检查 %s 验证新样本和坏输入，保留原审批与权限边界。", path, q.Learning.RunID, helpWitness.ResultSHA256, practiceOnly.GroupHelp.ResultSHA256, practiceWitness.ResultSHA256, string(shapeRaw), q.CheckID)
 	}
 	criterion := contract.AcceptanceCriterion{ID: q.CheckID, Statement: skillAuthorAcceptanceStatement, Required: true, Checks: []string{q.CheckID}}
 	acceptance, e := contract.NewAcceptanceContract([]contract.AcceptanceCriterion{criterion})
