@@ -242,5 +242,6 @@ func checkCompletedGoalFollowupDraftB101(t *testing.T, f twoRoundGoalFixture, g 
 	if f.git(t, "rev-parse", "HEAD") != head || f.git(t, "rev-parse", "HEAD^{tree}") != tree || f.git(t, "status", "--porcelain") != "" {
 		t.Fatal("candidate changed project tree")
 	}
+	checkCompletedGoalFollowupCreationB102(t, f, g, parent, receipt, newTask, runs, counts, retain)
 	t.Log("B101 actual completed Goal exact historical followup, explicit selected subset and fresh separate proposed cap, current missing checks only, zero Task/Run/authority/physical requests or DB changes during review; separately explicit ordinary new active rev1 no binding/Run; prior two accepted parents/six children/18 Journals and three grants/four claims unchanged")
 }
