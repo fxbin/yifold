@@ -91,7 +91,7 @@ func proveMCPAuthorTaskCreationE2E(t *testing.T, fixture taskCLI, draftArgs []st
 	if !reflect.DeepEqual(original, after) {
 		t.Fatal("read-only ordinary plan changed author task")
 	}
-	if _, e := os.Lstat(filepath.Join(fixture.workspace, "candidate-skill", "mcp-learning-fixture")); !os.IsNotExist(e) {
+	if _, e := os.Lstat(filepath.Join(fixture.workspace, "candidate-skill", author.name())); !os.IsNotExist(e) {
 		t.Fatal("author candidate already written", e)
 	}
 	proveMCPAuthorPlanPreparationE2E(t, fixture, create, read, result, plan, runDraft, author)

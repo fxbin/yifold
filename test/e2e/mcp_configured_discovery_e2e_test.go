@@ -47,6 +47,8 @@ type b90MCPFixture struct {
 	counts       b90MCPCounts
 	drift        bool
 	secondSample bool
+	manualSample string
+	manualCount  int
 }
 
 func (f *b90MCPFixture) snapshot() b90MCPCounts {
@@ -152,6 +154,9 @@ func (f *b90MCPFixture) serve(w http.ResponseWriter, r *http.Request) {
 		sample, count := "synthetic-sample", 1
 		if f.secondSample {
 			sample, count = "second-synthetic-sample", 2
+		}
+		if f.manualSample != "" {
+			sample, count = f.manualSample, f.manualCount
 		}
 		if f.drift || f.counts.Business != count || json.Unmarshal(message.Params, &p) != nil ||
 			p.Name != b90MCPOriginal || !reflect.DeepEqual(p.Arguments, map[string]string{"lookup": sample}) {
@@ -931,6 +936,7 @@ func TestConfiguredMCPDeferredDiscoveryActualCLI(t *testing.T) {
 				t.Logf("explicit historical MCP author definition confirmed %s; no Task/candidate/Program/model/external operation performed by review", draft.ReviewDigest)
 				authorModel.bind(draft.Definition, app.SkillMCPLearningObservation{Server: o.Server, Alias: o.Alias, CatalogDigest: o.CatalogDigest, ToolDigest: o.ToolDigest})
 				proveMCPAuthorTaskCreationE2E(t, taskCLI{binary, workspace, authorState, authorCfg}, draftArgs, draft.ReviewDigest, draft.Definition, runDraft, authorModel)
+
 				if rpc.snapshot() != actual || model.count() != sourceModelAttempts || !reflect.DeepEqual(cold().Events, view.Events) {
 					t.Fatal("explicit local author task creation changed original source authority or invoked model/external")
 				}
@@ -1026,6 +1032,9 @@ func TestConfiguredMCPDeferredDiscoveryActualCLI(t *testing.T) {
 					t.Fatal("new independent actual catalog/definition mismatch")
 				}
 				t.Logf("independent reuse source=%s target=%s new_protocol_probes=%d new_initialize=%d new_list=%d new_delete=%d new_business=%d new_model_substitutes=%d; source history unchanged; no actual LLM", id, fresh, after.DiscoverProbe-actual.DiscoverProbe, after.Initialize-actual.Initialize, after.List-actual.List, after.Close-actual.Close, after.Business-actual.Business, model.count()-sourceModelAttempts)
+				t.Run("explicit_manual_candidate_and_fresh_practice_B96", func(t *testing.T) {
+					proveMCPManualAuthorPracticeB96(t, binary, home, workspace, state, view, o, authorState, authorCfg, authorModel.proof, rpc, mcp.URL)
+				})
 			}
 			t.Logf("actual mode=%s protocol_probes=%d initialize=%d list=%d delete=%d business=%d model_substitutes=%d; no real external or actual LLM", mode, actual.DiscoverProbe, actual.Initialize, actual.List, actual.Close, actual.Business, sourceModelAttempts)
 		})

@@ -36,7 +36,24 @@ type mcpAuthorProviderB95 struct {
 	workerRun            string
 	artifactSequence     uint64
 	artifactRef          contract.Ref
+	manual               bool
+	proof                app.WorkspaceSkillCandidateSourceReview
 }
+
+func (p *mcpAuthorProviderB95) name() string {
+	if p.manual {
+		return "mcp-manual-practice-fixture"
+	}
+	return "mcp-learning-fixture"
+}
+func (p *mcpAuthorProviderB95) path() string { return "candidate-skill/" + p.name() + "/SKILL.md" }
+func (p *mcpAuthorProviderB95) checkID() string {
+	if p.manual {
+		return "mcp-manual-procedure"
+	}
+	return "mcp-procedure"
+}
+func (p *mcpAuthorProviderB95) verifier() string { return "verify-" + p.checkID() }
 
 func (p *mcpAuthorProviderB95) bind(d app.TaskDefinition, o app.SkillMCPLearningObservation) {
 	p.mu.Lock()
@@ -45,7 +62,10 @@ func (p *mcpAuthorProviderB95) bind(d app.TaskDefinition, o app.SkillMCPLearning
 		p.t.Fatal("one distinct reviewed original author goal")
 	}
 	p.goal, p.accepted, p.criterion = d.Goal, d.AcceptanceDigest, d.Criteria[0]
-	p.body = fmt.Sprintf("---\nname: mcp-learning-fixture\ndescription: Independently checked historical local MCP navigation procedure; not authority.\n---\n# Historical navigation only\nserver=%s\nalias=%s\ncatalog=%s\ndefinition=%s\nRequire fresh discovery under current configured scope and separate business approval for each new input. Compare the current catalog and definition before use; stop on unknown, denial, mismatch or error; no automatic retry. Never reuse old permission, parameters, schemas, response bodies or credentials. Historical procedure checking is not confirmation of external business correctness.\n", o.Server, o.Alias, o.CatalogDigest, o.ToolDigest)
+	p.body = fmt.Sprintf("---\nname: %s\ndescription: Independently checked historical local MCP navigation procedure; not authority.\n---\n# Historical navigation only\nserver=%s\nalias=%s\ncatalog=%s\ndefinition=%s\nRequire fresh discovery under current configured scope and separate business approval for each new input. Compare the current catalog and definition before use; stop on unknown, denial, mismatch or error; no automatic retry. Never reuse old permission, parameters, schemas, response bodies or credentials. Historical procedure checking is not confirmation of external business correctness.\n", p.name(), o.Server, o.Alias, o.CatalogDigest, o.ToolDigest)
+	if p.manual {
+		p.body = strings.Replace(p.body, "\n---\n# Historical", "\ndisable-model-invocation: true\nuser-invocable: true\n---\n# Historical", 1)
+	}
 }
 func (p *mcpAuthorProviderB95) snapshot() (int, int, string) {
 	p.mu.Lock()
@@ -136,7 +156,7 @@ func (p *mcpAuthorProviderB95) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		found := 0
 		for _, a := range x.Artifacts {
-			if a.Path == mcpAuthorCandidatePathB95 && a.RunID == x.TargetRunID && a.EventSequence > 0 && a.EventType == domain.EventOperationSucceeded && contract.ValidEvidenceDigest(a.Ref.SHA256) && a.Ref.Bytes > 0 {
+			if a.Path == p.path() && a.RunID == x.TargetRunID && a.EventSequence > 0 && a.EventType == domain.EventOperationSucceeded && contract.ValidEvidenceDigest(a.Ref.SHA256) && a.Ref.Bytes > 0 {
 				found++
 				if p.workerRun != "" && (p.workerRun != x.TargetRunID || p.artifactSequence != a.EventSequence || p.artifactRef != a.Ref) {
 					fail("original artifact changed")
@@ -157,7 +177,7 @@ func (p *mcpAuthorProviderB95) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	switch {
 	case role == "worker" && n == 1:
-		learnSSE(w, role, n, "apply_patch", encode(map[string]string{"path": mcpAuthorCandidatePathB95, "mode": "create", "expected_sha256": "absent", "content": p.body}), "")
+		learnSSE(w, role, n, "apply_patch", encode(map[string]string{"path": p.path(), "mode": "create", "expected_sha256": "absent", "content": p.body}), "")
 	case role == "worker" && n == 2:
 		var x contract.ToolResult
 		var data struct {
@@ -165,13 +185,13 @@ func (p *mcpAuthorProviderB95) serve(w http.ResponseWriter, r *http.Request) {
 			BeforeHash string `json:"before_hash"`
 			AfterHash  string `json:"after_hash"`
 		}
-		if json.Unmarshal([]byte(last.Content), &x) != nil || !x.OK || x.Truncated || x.SHA256 != goalMemorySHA(p.body) || json.Unmarshal(x.Data, &data) != nil || data.Path != mcpAuthorCandidatePathB95 || data.BeforeHash != "absent" || data.AfterHash != x.SHA256 {
+		if json.Unmarshal([]byte(last.Content), &x) != nil || !x.OK || x.Truncated || x.SHA256 != goalMemorySHA(p.body) || json.Unmarshal(x.Data, &data) != nil || data.Path != p.path() || data.BeforeHash != "absent" || data.AfterHash != x.SHA256 {
 			fail(fmt.Sprintf("actual candidate patch proof missing: ok=%t code=%s truncated=%t sha=%s expected=%s path=%q before=%s after=%s bytes=%d", x.OK, x.Code, x.Truncated, x.SHA256, goalMemorySHA(p.body), data.Path, data.BeforeHash, data.AfterHash, x.Bytes))
 			return
 		}
 		learnSSE(w, role, n, "", nil, "仅创建未安装的候选说明；等待独立检查。")
 	case role == "review" && n == 1:
-		learnSSE(w, role, n, "read_file", encode(map[string]any{"path": mcpAuthorCandidatePathB95, "offset": 0, "limit": len(p.body)}), "")
+		learnSSE(w, role, n, "read_file", encode(map[string]any{"path": p.path(), "offset": 0, "limit": len(p.body)}), "")
 	case role == "review" && n == 2:
 		var x contract.ToolResult
 		var data struct {
@@ -179,7 +199,7 @@ func (p *mcpAuthorProviderB95) serve(w http.ResponseWriter, r *http.Request) {
 			TotalBytes    int64 `json:"total_bytes"`
 			Offset, Limit int64
 		}
-		if json.Unmarshal([]byte(last.Content), &x) != nil || !x.OK || x.Truncated || x.SHA256 != goalMemorySHA(p.body) || x.Bytes != int64(len(p.body)) || json.Unmarshal(x.Data, &data) != nil || data.Path != mcpAuthorCandidatePathB95 || data.Content != p.body || data.Offset != 0 || data.Limit < data.TotalBytes || data.TotalBytes != int64(len(p.body)) {
+		if json.Unmarshal([]byte(last.Content), &x) != nil || !x.OK || x.Truncated || x.SHA256 != goalMemorySHA(p.body) || x.Bytes != int64(len(p.body)) || json.Unmarshal(x.Data, &data) != nil || data.Path != p.path() || data.Content != p.body || data.Offset != 0 || data.Limit < data.TotalBytes || data.TotalBytes != int64(len(p.body)) {
 			fail("actual full independent read not proved")
 			return
 		}
@@ -202,7 +222,7 @@ func proveMCPAuthorExecutionB95(t *testing.T, f taskCLI, created app.SkillAuthor
 	scope := app.TaskScope{Workspace: f.workspace, StateDir: f.state, Config: cfg}
 	id := string(created.TaskID)
 	num := func(n uint64) string { return strconv.FormatUint(n, 10) }
-	bodyPath := filepath.Join(f.workspace, filepath.FromSlash(mcpAuthorCandidatePathB95))
+	bodyPath := filepath.Join(f.workspace, filepath.FromSlash(p.path()))
 	requireAbsent := func() {
 		t.Helper()
 		if _, e := os.Lstat(bodyPath); !os.IsNotExist(e) {
@@ -234,7 +254,14 @@ func proveMCPAuthorExecutionB95(t *testing.T, f taskCLI, created app.SkillAuthor
 	// absent; do not imply automatic directory creation or enlarge authority.
 	parent := filepath.Join(f.workspace, "candidate-skill")
 	target := filepath.Dir(bodyPath)
-	for _, dir := range []string{parent, target} {
+	dirs := []string{parent, target}
+	if p.manual {
+		if fi, err := os.Lstat(parent); err != nil || !fi.IsDir() || fi.Mode()&os.ModeSymlink != 0 {
+			t.Fatal("previous author parent must remain physical", err)
+		}
+		dirs = []string{target}
+	}
+	for _, dir := range dirs {
 		if _, err := os.Lstat(dir); !os.IsNotExist(err) {
 			t.Fatalf("original author destination not absent: %v", err)
 		}
@@ -277,19 +304,19 @@ func proveMCPAuthorExecutionB95(t *testing.T, f taskCLI, created app.SkillAuthor
 	}
 	// Test same fixed script bytes on a separate test-owned bad fixture. This is
 	// not a second Program in the author Run nor a mutation of its accepted file.
-	verifier, e := os.ReadFile(filepath.Join(f.workspace, "verify-mcp-procedure"))
+	verifier, e := os.ReadFile(filepath.Join(f.workspace, p.verifier()))
 	if e != nil {
 		t.Fatal(e)
 	}
 	badRoot := t.TempDir()
-	badPath := filepath.Join(badRoot, filepath.FromSlash(mcpAuthorCandidatePathB95))
+	badPath := filepath.Join(badRoot, filepath.FromSlash(p.path()))
 	if e = os.MkdirAll(filepath.Dir(badPath), 0700); e != nil {
 		t.Fatal(e)
 	}
 	if e = os.WriteFile(badPath, []byte(body+"\nsynthetic-sample\n"), 0600); e != nil {
 		t.Fatal(e)
 	}
-	checkPath := filepath.Join(badRoot, "verify-mcp-procedure")
+	checkPath := filepath.Join(badRoot, p.verifier())
 	if e = os.WriteFile(checkPath, verifier, 0700); e != nil {
 		t.Fatal(e)
 	}
@@ -359,7 +386,7 @@ func proveMCPAuthorExecutionB95(t *testing.T, f taskCLI, created app.SkillAuthor
 			}
 			if name == "exec_command" {
 				var x learnExecResult
-				if json.Unmarshal(v.Result.Data, &x) != nil || x.ExitCode != 0 || x.OutputCapped || !reflect.DeepEqual(x.Argv, []string{"./verify-mcp-procedure"}) {
+				if json.Unmarshal(v.Result.Data, &x) != nil || x.ExitCode != 0 || x.OutputCapped || !reflect.DeepEqual(x.Argv, []string{"./" + p.verifier()}) {
 					t.Fatal("actual fixed Program not proved")
 				}
 			}
@@ -385,11 +412,11 @@ func proveMCPAuthorExecutionB95(t *testing.T, f taskCLI, created app.SkillAuthor
 	if result.State != task.Completed || result.Completion == nil || result.Completion.RunID != report.ReviewRunID || result.ID != created.TaskID {
 		t.Fatal("original author Task not accepted")
 	}
-	packageView, e := svc.ReviewWorkspaceSkillCandidate(ctx, f.workspace, cfg, "mcp-learning-fixture")
+	packageView, e := svc.ReviewWorkspaceSkillCandidate(ctx, f.workspace, cfg, p.name())
 	if e != nil || !packageView.ReviewOnly || packageView.PackageFiles != 1 {
 		t.Fatal("uninstalled candidate package proof missing", e)
 	}
-	q := app.WorkspaceSkillCandidateSourceQuery{WorkspaceSkillCandidateInstallSelection: app.WorkspaceSkillCandidateInstallSelection{WorkspaceHash: packageView.WorkspaceHash, Name: packageView.Name, PackageDigest: packageView.PackageDigest, PackageFiles: packageView.PackageFiles, PackageBytes: packageView.PackageBytes}, SourceTaskID: result.ID, SourceTaskRevision: result.Revision, SourceCriterionID: "mcp-procedure"}
+	q := app.WorkspaceSkillCandidateSourceQuery{WorkspaceSkillCandidateInstallSelection: app.WorkspaceSkillCandidateInstallSelection{WorkspaceHash: packageView.WorkspaceHash, Name: packageView.Name, PackageDigest: packageView.PackageDigest, PackageFiles: packageView.PackageFiles, PackageBytes: packageView.PackageBytes}, SourceTaskID: result.ID, SourceTaskRevision: result.Revision, SourceCriterionID: p.checkID()}
 	proof, e := svc.ReviewWorkspaceSkillCandidateSource(ctx, scope, q)
 	if e != nil || !proof.ReviewOnly || proof.SkillSHA256 != goalMemorySHA(body) || proof.WorkerRunID != workerRun || proof.ProgramRunID != programRun {
 		t.Fatal("actual accepted author provenance absent", e)
@@ -400,5 +427,6 @@ func proveMCPAuthorExecutionB95(t *testing.T, f taskCLI, created app.SkillAuthor
 	if !reflect.DeepEqual(inspect(report.ReviewRunID).Events, ri.Events) {
 		t.Fatal("acceptance rewrote original review")
 	}
+	p.proof = proof
 	t.Logf("original independent MCP author Task %s actually accepted; candidate %s source hash %s, fixed Program invalid local sample rejected, one patch two tool and two human gates, 2+2 local model substitutes; candidate procedure only, no install, no live capability claim", result.ID, proof.PackageDigest, proof.SkillSHA256)
 }

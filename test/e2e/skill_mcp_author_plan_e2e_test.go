@@ -67,8 +67,12 @@ func proveMCPAuthorPlanPreparationE2E(t *testing.T, fixture taskCLI, createArgs,
 		t.Fatal("mixed old/new scope flags accepted", c)
 	}
 	root := filepath.Join(fixture.workspace, "candidate-skill")
-	path := filepath.Join(root, "mcp-learning-fixture")
-	if e := os.Mkdir(root, 0700); e != nil {
+	path := filepath.Join(root, author.name())
+	if author.manual {
+		if info, e := os.Lstat(root); e != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+			t.Fatal("previous candidate root changed", e)
+		}
+	} else if e := os.Mkdir(root, 0700); e != nil {
 		t.Fatal(e)
 	}
 	if e := os.Mkdir(path, 0700); e != nil {
@@ -81,7 +85,11 @@ func proveMCPAuthorPlanPreparationE2E(t *testing.T, fixture taskCLI, createArgs,
 	if c, raw := runDraft(prepareArgs...); c != cli.ExitFailed || len(bytes.TrimSpace(raw)) != 0 {
 		t.Fatal("candidate drift accepted", c)
 	}
-	for _, p := range []string{drift, path, root} {
+	remove := []string{drift, path, root}
+	if author.manual {
+		remove = []string{drift, path}
+	}
+	for _, p := range remove {
 		if e := os.Remove(p); e != nil {
 			t.Fatal(e)
 		}
@@ -144,7 +152,11 @@ func proveMCPAuthorPlanPreparationE2E(t *testing.T, fixture taskCLI, createArgs,
 	if e != nil || !os.SameFile(info, afterInfo) || c != cli.ExitOK || json.Unmarshal(raw, &cold) != nil || !reflect.DeepEqual(cold, prepared) {
 		t.Fatal("exact prepared plan cold read depended on present config", c, e)
 	}
-	if _, e = os.Lstat(root); !os.IsNotExist(e) {
+	absent := root
+	if author.manual {
+		absent = path
+	}
+	if _, e = os.Lstat(absent); !os.IsNotExist(e) {
 		t.Fatal("plan preparation wrote candidate", e)
 	}
 	t.Logf("original MCP author plan %s explicit review and prepared exact cap4, cold config absent same original Task %s; no Run/model or candidate check execution", plan.Digest, created.TaskID)
