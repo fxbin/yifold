@@ -225,6 +225,9 @@ func (service Service) assembleBootWithWaveScope(workspacePath, stateDir string,
 	boot.Skill = skillTool
 	if skillTool != nil {
 		available = append(available, skillTool)
+		if skillTool.DeferredDiscovery {
+			available = append(available, skills.NewSkillSearch(skillTool))
+		}
 	}
 	static, err := tools.NewRegistry(available...)
 	if err != nil {
@@ -246,6 +249,7 @@ func (service Service) assembleBootWithWaveScope(workspacePath, stateDir string,
 		return nil, bootAssemblyFailure(boot, err)
 	}
 	gate.CommandPresenceEnabled = cfg.Preset == config.PresetCoding && cfg.Tools.CommandPresence
+	gate.SkillSearchEnabled = skillTool != nil && skillTool.DeferredDiscovery && cfg.Preset == config.PresetCoding
 	boot.Gate = gate
 	if catalog != nil {
 		operationPolicy, err := mcpcapability.NewOperationPolicy(mcpRegistry, gate, cfg.Policy.Exec)

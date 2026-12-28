@@ -12,7 +12,9 @@ import (
 // 额外只读技能根（绝对路径或明确的 ~/ 路径），同样不授予执行权限。
 type SkillsConfig struct {
 	Enabled bool `yaml:"enabled" json:"enabled"`
-	Shared  bool `yaml:"shared" json:"shared"`
+	// DeferredDiscovery 只收窄模型可见元数据，保留原按名加载和源权限。
+	DeferredDiscovery bool `yaml:"deferred_discovery" json:"deferred_discovery,omitempty"`
+	Shared            bool `yaml:"shared" json:"shared"`
 	// Skillshare 为 true 时挂载默认 skillshare skills 源目录（若存在）。
 	Skillshare bool `yaml:"skillshare" json:"skillshare"`
 	// ExtraDirs 是额外只读技能根（推荐 skillshare 源路径或团队共享目录）。
@@ -23,6 +25,9 @@ type SkillsConfig struct {
 func validateSkills(skills *SkillsConfig, preset string) error {
 	if skills == nil {
 		return nil
+	}
+	if skills.DeferredDiscovery && (!skills.Enabled || preset != PresetCoding) {
+		return errors.New("skills.deferred_discovery requires enabled coding skills")
 	}
 	if (skills.Shared || skills.Skillshare || len(skills.ExtraDirs) > 0) && !skills.Enabled {
 		return errors.New("skills.shared/skillshare/extra_dirs require skills.enabled")

@@ -31,6 +31,7 @@ const (
 // Skill 组合发现目录与从成功回执投影的激活状态；只由 Agent 单写入者使用。
 type Skill struct {
 	Catalog              *SkillCatalog
+	DeferredDiscovery    bool
 	explicit             map[string]bool
 	active               map[string]contract.SkillContent
 	reviewedManual       *ReviewedManualPin
@@ -89,6 +90,9 @@ func (skill *Skill) available(entry SkillEntry) bool {
 
 // Spec 只展示可用名称与用途，不提前把正文或脚本加入模型上下文。
 func (skill *Skill) Spec() ports.ToolSpec {
+	if skill.DeferredDiscovery {
+		return skill.deferredSpec()
+	}
 	entries := []SkillEntry{}
 	if skill.Catalog != nil {
 		for _, entry := range skill.Catalog.entries {

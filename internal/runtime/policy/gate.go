@@ -55,6 +55,8 @@ type Gate struct {
 	ToolRules      []ToolRule
 	// CommandPresenceEnabled 仅由已验证的 coding 装配显式设置。
 	CommandPresenceEnabled bool
+	// SkillSearchEnabled 仅由同一有效技能目录的 coding 宿主显式设置。
+	SkillSearchEnabled bool
 	// ToolConstraints 仅收紧候选效果，不能改写审批身份或执行绑定。
 	ToolConstraints []ToolConstraint
 }
@@ -123,6 +125,12 @@ func (gate *Gate) decideBase(toolName string, raw json.RawMessage) (Decision, er
 		}
 	}
 	switch toolName {
+	case "skill_search":
+		effect := Deny
+		if gate.SkillSearchEnabled {
+			effect = Allow
+		}
+		return Decision{Effect: effect, RuleID: "skill_search_metadata", Fingerprint: fingerprint(toolName, raw), Summary: "search configured skill metadata without loading or execution"}, nil
 	case "command_presence":
 		effect := Deny
 		if gate.CommandPresenceEnabled && (gate.ExecMode == Ask || gate.ExecMode == Allow) {

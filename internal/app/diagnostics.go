@@ -219,6 +219,9 @@ func (service Service) Doctor(ctx context.Context, workspacePath, stateDir strin
 	capabilities := toolCapabilities(workspace, configuration.Preset, configuration.Tools)
 	if configuration.Skills != nil && configuration.Skills.Enabled {
 		capabilities = append(capabilities, ToolCapability{Name: "skill", SideEffect: string(contract.SideEffectNone)})
+		if configuration.Skills.DeferredDiscovery && configuration.Preset == config.PresetCoding {
+			capabilities = append(capabilities, ToolCapability{Name: "skill_search", SideEffect: string(contract.SideEffectNone)})
+		}
 	}
 	if hasEnabledMCP(configuration.MCP) {
 		capabilities = append(capabilities, ToolCapability{Name: "mcp_discover", SideEffect: string(contract.SideEffectProcess)}, ToolCapability{Name: "tool_search", SideEffect: string(contract.SideEffectNone)})

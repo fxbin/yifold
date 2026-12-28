@@ -120,7 +120,7 @@ func (service Service) configuredSkillTool(workspace string, cfg config.Config) 
 	if err != nil {
 		return nil, err
 	}
-	return &skills.Skill{Catalog: catalog}, nil
+	return &skills.Skill{Catalog: catalog, DeferredDiscovery: cfg.Skills.DeferredDiscovery}, nil
 }
 
 // SkillsWithConfig 按配置装配技能根：原生/共享之外，可选 skillshare 默认源
