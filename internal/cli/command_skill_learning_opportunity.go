@@ -1,0 +1,96 @@
+package cli
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/domain"
+)
+
+const learningOpportunityUsage = "Usage: yifold skills review-learning-opportunities <run-id> --workspace <absolute-directory> --state-dir <absolute-directory> --expect-workspace-hash <sha256> [--task-id <id> --task-revision <n> --criterion-id <id>] [--json]"
+
+func (command Command) reviewLearningOpportunities(ctx context.Context, args []string) int {
+	if len(args) == 1 && (args[0] == "--help" || args[0] == "-h") {
+		fmt.Fprintln(command.Stdout, learningOpportunityUsage)
+		return ExitOK
+	}
+	var q app.SkillLearningQuery
+	keys := map[string]bool{"--workspace": true, "--state-dir": true, "--expect-workspace-hash": true, "--task-id": true, "--task-revision": true, "--criterion-id": true}
+	values := map[string]string{}
+	jsonOut := false
+	usage := func() int { fmt.Fprintln(command.Stderr, learningOpportunityUsage); return ExitUsage }
+	for i := 0; i < len(args); i++ {
+		token := args[i]
+		if token == "--json" {
+			if jsonOut {
+				return usage()
+			}
+			jsonOut = true
+			continue
+		}
+		if keys[token] {
+			if i+1 >= len(args) || values[token] != "" {
+				return usage()
+			}
+			i++
+			value := args[i]
+			if value == "" || strings.HasPrefix(value, "-") {
+				return usage()
+			}
+			values[token] = value
+			continue
+		}
+		if strings.HasPrefix(token, "-") || q.RunID != "" {
+			return usage()
+		}
+		q.RunID = domain.RunID(token)
+	}
+	if !reviewedSkillAbsolutePath(values["--workspace"]) || !reviewedSkillAbsolutePath(values["--state-dir"]) {
+		return usage()
+	}
+	q.WorkspaceHash = values["--expect-workspace-hash"]
+	if len(values) == 6 {
+		revision, ok := preparedSkillCLIRevision(values["--task-revision"])
+		if !ok {
+			return usage()
+		}
+		q.TaskID = app.TaskID(values["--task-id"])
+		q.TaskRevision = revision
+		q.CriterionID = values["--criterion-id"]
+	} else if len(values) != 3 {
+		return usage()
+	}
+	if !q.Valid() {
+		return usage()
+	}
+	if ctx.Err() != nil {
+		return ExitCancelled
+	}
+	failure := func(err error) int {
+		if ctx.Err() != nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			return ExitCancelled
+		}
+		fmt.Fprintln(command.Stderr, "original learning observations not confirmed")
+		return ExitFailed
+	}
+	if !reviewedSkillDirectory(values["--workspace"]) || !reviewedSkillDirectory(values["--state-dir"]) {
+		return failure(nil)
+	}
+	r, err := command.Service.ReadSkillLearningOpportunities(ctx, app.TaskScope{Workspace: values["--workspace"], StateDir: values["--state-dir"], Config: config.Defaults()}, q)
+	if err != nil || ctx.Err() != nil || r.RunID != q.RunID || r.WorkspaceHash != q.WorkspaceHash || !r.ReviewOnly || !r.EffectNotMeasured || r.CandidateCreated {
+		return failure(err)
+	}
+	if jsonOut {
+		return command.writeJSONOutput("skills review-learning-opportunities", r)
+	}
+	fmt.Fprintf(command.Stdout, "Original run: %s; observed procedures: %d; status: %s; coverage: %s\n", r.RunID, len(r.Observations), r.Status, r.Coverage)
+	for _, o := range r.Observations {
+		fmt.Fprintf(command.Stdout, "Command digest %s: failure #%d, help #%d, practice #%d\n", o.CommandDigest, o.Failure.TerminalSequence, o.Help.TerminalSequence, o.Practice.TerminalSequence)
+	}
+	fmt.Fprintln(command.Stdout, "Observed history only. No skill drafted, installed or enabled; independent effect not measured.")
+	return ExitOK
+}

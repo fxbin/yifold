@@ -390,6 +390,7 @@ func TestFormalTaskLearnReviewedSkillAndReuseE2E(t *testing.T) {
 	exploreCfg.Verification.Commands = nil
 	exploreCfg.Verification.AutoAfterPatch = false
 	exploration := runFormalExploration(t, svc, workspace, exploreState, exploreCfg, p)
+	reviewActualLearningOpportunityCLI(t, binary, workspace, exploreState, home, exploreCfg, exploration)
 	if exploration.Mode != local.Mode || formalLearningGit(t, workspace, "rev-parse", "HEAD") != local.Parent || formalLearningGit(t, workspace, "status", "--porcelain=v1", "--untracked-files=all") != "" {
 		t.Fatal("独立前置探测修改原Git或未真实获得动态MODE")
 	}
@@ -402,6 +403,7 @@ func TestFormalTaskLearnReviewedSkillAndReuseE2E(t *testing.T) {
 	p.phase, p.authorGoal = "formal", goal
 	p.mu.Unlock()
 	accepted := acceptFormalLearningCandidate(t, f, local.Parent, goal, p.draft)
+	reviewAcceptedLearningAnchorCLI(t, binary, workspace, state, home, accepted, exploration)
 	counts, learned, workerTarget, _ := p.stats()
 	if !reflect.DeepEqual(counts, map[string]int{"explore": 4, "worker": 2, "review": 2}) || learned != local.Mode || accepted.Completion == nil || accepted.Workflow == nil || accepted.Workflow.Verification == nil || workerTarget != string(accepted.Workflow.Verification.WorkerRunID) || accepted.State != "completed" {
 		t.Fatal("原正式任务未精确验收三阶段/预算/真实学习", counts, accepted.State)

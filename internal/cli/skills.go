@@ -15,12 +15,15 @@ import (
 // skillsCommand 管理显式本地技能包；安装不执行脚本，也不隐式改写运行配置。
 func (command Command) skillsCommand(ctx context.Context, arguments []string) int {
 	if len(arguments) == 0 {
-		fmt.Fprintln(command.Stderr, "skills requires list, show, list-configured, show-configured, review-accepted-reuse, inspect-source, review-source, review-candidate, review-candidate-source, install, install-reviewed, status-reviewed, enable-reviewed, disable-reviewed, remove, enable or disable")
+		fmt.Fprintln(command.Stderr, "skills requires list, show, list-configured, show-configured, review-accepted-reuse, review-learning-opportunities, inspect-source, review-source, review-candidate, review-candidate-source, install, install-reviewed, status-reviewed, enable-reviewed, disable-reviewed, remove, enable or disable")
 		return ExitUsage
 	}
 	action := arguments[0]
 	if action == "list-configured" || action == "show-configured" {
 		return command.configuredSkillCommand(ctx, action, arguments[1:])
+	}
+	if action == "review-learning-opportunities" {
+		return command.reviewLearningOpportunities(ctx, arguments[1:])
 	}
 	if action == "review-accepted-reuse" {
 		return command.reviewAcceptedSkillReuse(ctx, arguments[1:])
