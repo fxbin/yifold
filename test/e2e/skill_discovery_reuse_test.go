@@ -526,7 +526,7 @@ LC_ALL=C /usr/bin/sort -u "$2"
 	actual("b.txt", 0, learnBResult)
 	actual("invalid.txt", 5, "")
 	// 未安装对照也必须通过相同真实B，只是在实际exec_help额外1命令。
-	control, _ := runPhase("control", learnTaskControl, []string{"exec_command", "exec_command"}, []string{"exec_command", "exec_command"})
+	control, controlEvents := runPhase("control", learnTaskControl, []string{"exec_command", "exec_command"}, []string{"exec_command", "exec_command"})
 	if p.count("control") != 3 || control.ID == explore.ID || len(catalog().Entries()) != 0 {
 		t.Fatal("未安装对照不是独立成功")
 	}
@@ -586,6 +586,10 @@ LC_ALL=C /usr/bin/sort -u "$2"
 	}
 	if loaded != 1 {
 		t.Fatal("原运行没有唯一成功技能快照", loaded)
+	}
+	reviewMatchedSkillReuseE2E(t, binary, workspace, state, home, cfg, control, reuse, controlEvents, reuseEvents, observed)
+	if p.count("control") != 3 || p.count("reuse") != 3 {
+		t.Fatal("历史对照触发额外模型请求")
 	}
 	prior, err := svc.Inspect(t.Context(), workspace, state, cfg, explore.ID, true)
 	if err != nil || !reflect.DeepEqual(prior.Events, exploreEvents) {

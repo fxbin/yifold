@@ -88,6 +88,7 @@ Usage:
   yifold skills show-configured <name> --workspace <absolute-directory> [--config <absolute-path>] [--json]
   yifold skills review-accepted-reuse <name> --workspace <absolute-directory> --state-dir <absolute-directory> --expect-workspace-hash <sha256> --expect-package-digest <sha256> --task-id <id> --task-revision <n> --criterion-id <id> [--json]
   yifold skills review-learning-opportunities <run-id> --workspace <absolute-directory> --state-dir <absolute-directory> --expect-workspace-hash <sha256> [--task-id <id> --task-revision <n> --criterion-id <id>] [--json]
+  yifold skills compare-observed-reuse --baseline-run <id> --variant-run <id> --workspace <absolute-directory> --state-dir <absolute-directory> --expect-workspace-hash <sha256> --skill <name> --skill-sha256 <sha256> --skill-source-digest <sha256> [--json]
   yifold skills inspect-source <local-directory> [--compare-content-package | --require-text-resource <path> ...] [--json]
   yifold skills review-source <absolute-directory> [--json]
   yifold skills review-candidate <name> --workspace <absolute-directory> [--json]
