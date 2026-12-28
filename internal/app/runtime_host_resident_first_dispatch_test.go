@@ -17,6 +17,11 @@ import (
 // 真实准备、两程本机合成准入及原宿主领取。不会调用真实模型或接触用户配置。
 func residentFirstDispatchFixture(t *testing.T) (TaskScope, TaskView, PreparedTaskFirstStartOptions) {
 	t.Helper()
+	return residentFirstDispatchFixtureWithLimits(t, 4, "")
+}
+
+func residentFirstDispatchFixtureWithLimits(t *testing.T, limit uint64, wall string) (TaskScope, TaskView, PreparedTaskFirstStartOptions) {
+	t.Helper()
 	physical := func() string {
 		t.Helper()
 		p, e := filepath.EvalSymlinks(t.TempDir())
@@ -35,6 +40,9 @@ func residentFirstDispatchFixture(t *testing.T) (TaskScope, TaskView, PreparedTa
 	}
 	http := newPublicParallelV2HTTPFixture(t, workspace)
 	cfg := withTestProvider(config.Defaults())
+	if wall != "" {
+		cfg.Budget.MaxWallTime = wall
+	}
 	cfg.Provider.BaseURL, cfg.Provider.Model = http.endpoint, http.model
 	cfg.Provider.Admission, cfg.Provider.APIKeyEnv = config.ProviderAdmissionRequired, taskParallelNoCredentialV2
 	cfg.Provider.Protocol = config.ProtocolOpenAIChatCompletions
@@ -66,11 +74,11 @@ func residentFirstDispatchFixture(t *testing.T) (TaskScope, TaskView, PreparedTa
 	if e != nil {
 		t.Fatal(e)
 	}
-	plan, e := s.PreviewTaskPlanWithLimit(ctx, scope, task.ID, 0, 4)
+	plan, e := s.PreviewTaskPlanWithLimit(ctx, scope, task.ID, 0, limit)
 	if e != nil {
 		t.Fatal(e)
 	}
-	def, e := s.SaveTaskPlanWithLimit(ctx, scope, task.ID, task.Revision, 0, plan.Digest, 4)
+	def, e := s.SaveTaskPlanWithLimit(ctx, scope, task.ID, task.Revision, 0, plan.Digest, limit)
 	if e != nil {
 		t.Fatal(e)
 	}

@@ -139,6 +139,7 @@ type ResumeOptions struct {
 	// verificationSubject 由工作流提供。恢复独立审查前在锁内核对观察。
 	verificationSubject   string
 	sideAdmissionStateDir *string
+	residentRecoveryGuard func(context.Context, []domain.Event, domain.RunProjection) error
 }
 
 // ReconcileOptions 描述人工记录悬而未决副作用判定的输入。

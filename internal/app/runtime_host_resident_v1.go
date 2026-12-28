@@ -316,6 +316,10 @@ func (service Service) RecordResidentHostDispatch(ctx context.Context, scope Tas
 
 // StartResidentPreparedTaskWithLaunchRecord permits only the still-held original resident owner.
 func (service Service) StartResidentPreparedTaskWithLaunchRecord(ctx context.Context, scope TaskScope, control RuntimeHostControlScope, lease *ResidentHostLease, base, host *os.Root, attempt ResidentHostLaunchAttempt, digest string) (TaskView, error) {
+	return service.startResidentPreparedTaskWithLaunchRecord(ctx, scope, control, lease, base, host, attempt, digest, nil)
+}
+
+func (service Service) startResidentPreparedTaskWithLaunchRecord(ctx context.Context, scope TaskScope, control RuntimeHostControlScope, lease *ResidentHostLease, base, host *os.Root, attempt ResidentHostLaunchAttempt, digest string, onEvent EventSink) (TaskView, error) {
 	if attempt.PilotDigest != "" || service.residentHostFirstStart != nil {
 		return TaskView{}, ErrTaskConflict
 	}
@@ -325,7 +329,7 @@ func (service Service) StartResidentPreparedTaskWithLaunchRecord(ctx context.Con
 	}
 	service.residentHostFirstStart = p
 	s := attempt.Selection
-	return service.StartManualHostPreparedTaskWithLaunchRecord(ctx, scope, s.Task, PreparedTaskFirstStartOptions{Revision: s.Revision, WorkflowID: workflow.ID(s.Workflow), DefinitionRevision: s.DefinitionRevision}, attempt.HostID)
+	return service.StartManualHostPreparedTaskWithLaunchRecord(ctx, scope, s.Task, PreparedTaskFirstStartOptions{Revision: s.Revision, WorkflowID: workflow.ID(s.Workflow), DefinitionRevision: s.DefinitionRevision, OnEvent: onEvent}, attempt.HostID)
 }
 
 // requireResidentPreparedAuthority is read-only; no control directory is created when no resident claim exists.

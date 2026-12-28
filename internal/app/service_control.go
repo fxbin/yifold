@@ -91,6 +91,11 @@ func (service Service) Resume(ctx context.Context, options ResumeOptions) (outco
 	if projection.State != domain.RunRunning {
 		return RunResult{ID: options.RunID}, errors.New("run is not resumable")
 	}
+	if options.residentRecoveryGuard != nil {
+		if err := options.residentRecoveryGuard(ctx, events, projection); err != nil {
+			return RunResult{ID: options.RunID}, err
+		}
+	}
 	if expected := options.ExpectedApprovalOperationID; expected != "" &&
 		(projection.PendingApproval == nil || projection.PendingApproval.OperationID != expected) {
 		return RunResult{ID: options.RunID}, errors.New("pending run approval operation changed")

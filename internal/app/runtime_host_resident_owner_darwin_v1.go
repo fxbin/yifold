@@ -433,6 +433,7 @@ func InspectResidentHostOwner(scope RuntimeHostControlScope, hostID string, sele
 type ResidentHostRecoveryObserver struct {
 	observation ResidentHostOwnerObservation
 	release     func() error
+	verify      func() error
 }
 
 // AcquireResidentHostRecovery 独占原实体锁，并在两轮精确原记录及确定缺席证据下允许冷查；不创建或替换任何记录。
@@ -460,8 +461,26 @@ func AcquireResidentHostRecovery(scope RuntimeHostControlScope, hostID string, s
 		!residentScopeUnchanged(scope, base, baseInfo, lockInfo) {
 		return deny()
 	}
+	verify := func() error {
+		if !residentScopeUnchanged(scope, base, baseInfo, lockInfo) {
+			return ErrResidentHostRecoveryBlocked
+		}
+		current, e := readResidentOriginal(scope, base, lockInfo, hostID, selection, attemptDigest)
+		if e != nil || current != first || processowner.ObserveBirthIdentity(first.Owner) != processowner.BirthAbsent || !residentScopeUnchanged(scope, base, baseInfo, lockInfo) {
+			return ErrResidentHostRecoveryBlocked
+		}
+		return nil
+	}
 	return &ResidentHostRecoveryObserver{observation: ResidentHostOwnerObservation{Receipt: first, OwnerState: processowner.BirthAbsent, LeaseState: ResidentLeaseFree,
-		RecoveryOnlyEligible: true, DispatchAuthorized: false, RequiresOriginalJournalReview: true}, release: release}, nil
+		RecoveryOnlyEligible: true, DispatchAuthorized: false, RequiresOriginalJournalReview: true}, release: release, verify: verify}, nil
+}
+
+// verifyOriginal supports a new observation while this exact existing lease remains held.
+func (observer *ResidentHostRecoveryObserver) verifyOriginal() error {
+	if observer == nil || observer.release == nil || observer.verify == nil {
+		return ErrResidentHostRecoveryBlocked
+	}
+	return observer.verify()
 }
 
 // Observation 返回获得恢复观察锁时的原记录，不宣称仍未发生后续 Journal 变化。
