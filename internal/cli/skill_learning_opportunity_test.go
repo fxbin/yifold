@@ -62,6 +62,8 @@ func TestLearningOpportunityCLIContract(t *testing.T) {
 	a = append([]string{}, args...)
 	a[0] = "bad-run"
 	check(context.Background(), ExitUsage, a)
+	check(context.Background(), ExitUsage, append(append([]string{}, args...), "--include-mcp", "--include-mcp"))
+	check(context.Background(), ExitFailed, append(append([]string{}, args...), "--include-mcp"))
 	if providers != 0 {
 		t.Fatal("offline learning check constructed provider")
 	}

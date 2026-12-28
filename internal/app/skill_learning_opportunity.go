@@ -56,6 +56,7 @@ type SkillLearningObservation struct {
 
 // SkillLearningReview reports observed retry-free procedural evidence, not skill effectiveness.
 type SkillLearningReview struct {
+	MCPLearning       *SkillMCPLearningReview    `json:"mcp_learning,omitempty"`
 	RunID             domain.RunID               `json:"run_id"`
 	WorkspaceHash     string                     `json:"workspace_hash"`
 	Status            string                     `json:"status"`
@@ -239,6 +240,14 @@ func learningObservations(events []domain.Event) ([]SkillLearningObservation, st
 // ReadSkillLearningOpportunities detects observed procedures without drafting or
 // activating anything. Optional accepted-task anchoring is never inferred.
 func (service Service) ReadSkillLearningOpportunities(ctx context.Context, input TaskScope, q SkillLearningQuery) (SkillLearningReview, error) {
+	return service.readSkillLearningOpportunities(ctx, input, q, false)
+}
+
+// ReadSkillLearningOpportunitiesIncludingMCP 仅增加历史观察，不改变旧作者查询或权限。
+func (service Service) ReadSkillLearningOpportunitiesIncludingMCP(ctx context.Context, input TaskScope, q SkillLearningQuery) (SkillLearningReview, error) {
+	return service.readSkillLearningOpportunities(ctx, input, q, true)
+}
+func (service Service) readSkillLearningOpportunities(ctx context.Context, input TaskScope, q SkillLearningQuery, includeMCP bool) (SkillLearningReview, error) {
 	var z SkillLearningReview
 	if ctx == nil || ctx.Err() != nil || !q.Valid() || input.Workspace == "" || input.StateDir == "" {
 		return z, ErrTaskUnverified
@@ -291,6 +300,14 @@ func (service Service) ReadSkillLearningOpportunities(ctx context.Context, input
 		return z, ErrTaskUnverified
 	}
 	rows, coverage := learningObservations(events)
+	var mcpLearning *SkillMCPLearningReview
+	if includeMCP {
+		if ctx.Err() != nil {
+			return z, ErrTaskUnverified
+		}
+		currentReview := mcpLearningObservations(events)
+		mcpLearning = &currentReview
+	}
 	status := "none_observed"
 	if len(rows) > 0 {
 		status = "observed_needs_independent_review"
@@ -305,5 +322,5 @@ func (service Service) ReadSkillLearningOpportunities(ctx context.Context, input
 	if err != nil || !reflect.DeepEqual(again, events) || !current() {
 		return z, ErrTaskUnverified
 	}
-	return SkillLearningReview{RunID: q.RunID, WorkspaceHash: hash, Status: status, ReviewOnly: true, EffectNotMeasured: true, CandidateCreated: false, Coverage: coverage, Source: source, Observations: rows}, nil
+	return SkillLearningReview{MCPLearning: mcpLearning, RunID: q.RunID, WorkspaceHash: hash, Status: status, ReviewOnly: true, EffectNotMeasured: true, CandidateCreated: false, Coverage: coverage, Source: source, Observations: rows}, nil
 }

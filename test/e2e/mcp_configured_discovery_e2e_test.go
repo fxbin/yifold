@@ -42,16 +42,25 @@ func b90MCPAlias() string {
 
 type b90MCPCounts struct{ DiscoverProbe, Initialize, List, Business, Close, Initialized int }
 type b90MCPFixture struct {
-	t      *testing.T
-	mu     sync.Mutex
-	counts b90MCPCounts
-	drift  bool
+	t            *testing.T
+	mu           sync.Mutex
+	counts       b90MCPCounts
+	drift        bool
+	secondSample bool
 }
 
 func (f *b90MCPFixture) snapshot() b90MCPCounts {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.counts
+}
+func (f *b90MCPFixture) allowSecondSyntheticSample() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.counts.Business != 1 {
+		f.t.Fatal("source business not complete")
+	}
+	f.secondSample = true
 }
 func (f *b90MCPFixture) changeSchema() {
 	f.mu.Lock()
@@ -140,8 +149,12 @@ func (f *b90MCPFixture) serve(w http.ResponseWriter, r *http.Request) {
 			Name      string            `json:"name"`
 			Arguments map[string]string `json:"arguments"`
 		}
-		if f.drift || f.counts.Business != 1 || json.Unmarshal(message.Params, &p) != nil ||
-			p.Name != b90MCPOriginal || !reflect.DeepEqual(p.Arguments, map[string]string{"lookup": "synthetic-sample"}) {
+		sample, count := "synthetic-sample", 1
+		if f.secondSample {
+			sample, count = "second-synthetic-sample", 2
+		}
+		if f.drift || f.counts.Business != count || json.Unmarshal(message.Params, &p) != nil ||
+			p.Name != b90MCPOriginal || !reflect.DeepEqual(p.Arguments, map[string]string{"lookup": sample}) {
 			reject("wrong or repeated business request")
 			return
 		}
@@ -161,14 +174,27 @@ func (f *b90MCPFixture) serve(w http.ResponseWriter, r *http.Request) {
 }
 
 type b90MCPModel struct {
-	t            *testing.T
-	rpc          *b90MCPFixture
-	mu           sync.Mutex
-	mode         string
-	calls        int
-	searchBefore b90MCPCounts
+	t                       *testing.T
+	rpc                     *b90MCPFixture
+	mu                      sync.Mutex
+	mode                    string
+	calls                   int
+	searchBefore            b90MCPCounts
+	reuse                   bool
+	reuseBase               b90MCPCounts
+	reuseServer, reuseAlias string
 }
 
+func (m *b90MCPModel) allowSecondRun(base b90MCPCounts, server, alias string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.calls != 5 || server != b90MCPName || alias != b90MCPAlias() {
+		m.t.Fatal("historical navigation mismatch")
+	}
+	m.reuse = true
+	m.reuseBase = base
+	m.reuseServer, m.reuseAlias = server, alias
+}
 func (m *b90MCPModel) count() int { m.mu.Lock(); defer m.mu.Unlock(); return m.calls }
 func (m *b90MCPModel) serve(w http.ResponseWriter, r *http.Request) {
 	m.mu.Lock()
@@ -203,6 +229,55 @@ func (m *b90MCPModel) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	if byName["mcp_discover"] == nil || byName["tool_search"] == nil {
 		reject("configured generic MCP helper absent")
+		return
+	}
+	if m.reuse {
+		stage := n - 5
+		if stage <= 2 && len(aliases) != 0 || stage >= 3 && !reflect.DeepEqual(aliases, []string{m.reuseAlias}) {
+			reject("fresh run inherited old alias or failed explicit selection")
+			return
+		}
+		var last contract.ToolResult
+		if stage > 1 {
+			message := input.Messages[len(input.Messages)-1]
+			if message.Role != "tool" || json.Unmarshal([]byte(message.Content), &last) != nil {
+				reject("missing new run result")
+				return
+			}
+		}
+		switch stage {
+		case 1:
+			if m.rpc.snapshot() != m.reuseBase {
+				reject("new run implicit connection")
+				return
+			}
+			if message := input.Messages[len(input.Messages)-1]; message.Role != "user" || !strings.Contains(message.Content, m.reuseServer) || !strings.Contains(message.Content, m.reuseAlias) || strings.Contains(message.Content, "synthetic-sample") && !strings.Contains(message.Content, "second-synthetic-sample") {
+				reject("wrong explicit user-selected navigation")
+				return
+			}
+			learnSSE(w, "mcp-reuse", n, "mcp_discover", encode(map[string]string{"server": m.reuseServer}), "")
+		case 2:
+			m.searchBefore = m.rpc.snapshot()
+			if !last.OK || m.searchBefore.Initialize != m.reuseBase.Initialize+1 || m.searchBefore.Business != m.reuseBase.Business {
+				reject("new discover not independently authorized")
+				return
+			}
+			learnSSE(w, "mcp-reuse", n, "tool_search", encode(map[string]any{"query": "exact inventory", "server": m.reuseServer, "limit": 1}), "")
+		case 3:
+			if !last.OK || m.rpc.snapshot() != m.searchBefore {
+				reject("new search made external request")
+				return
+			}
+			learnSSE(w, "mcp-reuse", n, m.reuseAlias, encode(map[string]string{"lookup": "second-synthetic-sample"}), "")
+		case 4:
+			if !last.OK || m.rpc.snapshot().Business != m.reuseBase.Business+1 {
+				reject("wrong new business evidence")
+				return
+			}
+			learnSSE(w, "mcp-reuse", n, "", nil, "独立新任务完成协议返回观察。")
+		default:
+			reject("unexpected reuse model request")
+		}
 		return
 	}
 	if n <= 3 && len(aliases) != 0 || n >= 4 && !reflect.DeepEqual(aliases, []string{b90MCPAlias()}) {
@@ -370,10 +445,41 @@ func TestConfiguredMCPDeferredDiscoveryActualCLI(t *testing.T) {
 				}
 				return view
 			}
+			readReport := func(args ...string) (int, []byte) {
+				t.Helper()
+				ctx, cancel := context.WithTimeout(t.Context(), 25*time.Second)
+				defer cancel()
+				c := exec.CommandContext(ctx, binary, args...)
+				c.Dir = workspace
+				c.Env = []string{"HOME=" + home, "USERPROFILE=" + home, "PATH=/usr/bin:/bin", "LC_ALL=C", "AGENT_BASE_URL=invalid-current-fixture"}
+				var stderr bytes.Buffer
+				c.Stderr = &stderr
+				raw, e := c.Output()
+				if ctx.Err() != nil {
+					t.Fatal(ctx.Err())
+				}
+				code := 0
+				if e != nil {
+					var x *exec.ExitError
+					if !errors.As(e, &x) {
+						t.Fatal(e)
+					}
+					code = x.ExitCode()
+				}
+				if strings.Contains(string(raw)+stderr.String(), b90MCPAuth) {
+					t.Fatal("credential leak")
+				}
+				return code, raw
+			}
 			first := cold()
 			firstAsk := first.Projection.PendingApproval
 			if firstAsk == nil || firstAsk.OperationID == "" || !contract.ValidEvidenceDigest(firstAsk.Fingerprint) || rpc.snapshot() != (b90MCPCounts{}) || model.count() != 2 {
 				t.Fatal("connection happened before exact discover approval")
+			}
+			// Pending/unknown original work cannot be promoted by the historical query.
+			pendingArgs := []string{"skills", "review-learning-opportunities", string(id), "--workspace", workspace, "--state-dir", state, "--expect-workspace-hash", first.Projection.WorkspaceHash, "--include-mcp", "--json"}
+			if c, raw := readReport(pendingArgs...); c != cli.ExitFailed || len(bytes.TrimSpace(raw)) != 0 || rpc.snapshot() != (b90MCPCounts{}) || model.count() != 2 || !reflect.DeepEqual(cold().Events, first.Events) {
+				t.Fatal("unfinished run accepted as historical learning", c)
 			}
 			wrong := "sha256:" + strings.Repeat("a", 64)
 			wrongProof := func(view app.InspectResult) {
@@ -479,6 +585,9 @@ func TestConfiguredMCPDeferredDiscoveryActualCLI(t *testing.T) {
 					t.Fatal("denial changed original Run identity", e)
 				}
 
+				if c, raw := readReport(pendingArgs...); c != cli.ExitFailed || len(bytes.TrimSpace(raw)) != 0 || rpc.snapshot() != beforeSecond || model.count() != 4 {
+					t.Fatal("denied source promoted", c)
+				}
 				t.Logf("actual mode=deny protocol_probes=%d initialize=%d list=%d delete=%d business=%d model_substitutes=%d", beforeSecond.DiscoverProbe, beforeSecond.Initialize, beforeSecond.List, beforeSecond.Close, beforeSecond.Business, model.count())
 				return
 			}
@@ -527,7 +636,195 @@ func TestConfiguredMCPDeferredDiscoveryActualCLI(t *testing.T) {
 			if runs, e := svc.ListRuns(t.Context(), workspace, state, cfg); e != nil || len(runs) != 1 || runs[0].ID != id {
 				t.Fatal("cold calls changed original Run identity", e)
 			}
-			t.Logf("actual mode=%s protocol_probes=%d initialize=%d list=%d delete=%d business=%d model_substitutes=%d; no real external or actual LLM", mode, actual.DiscoverProbe, actual.Initialize, actual.List, actual.Close, actual.Business, model.count())
+			// Actual historical CLI is explicitly invoked without any config/provider arguments.
+			reportArgs := []string{"skills", "review-learning-opportunities", string(id), "--workspace", workspace, "--state-dir", state, "--expect-workspace-hash", view.Projection.WorkspaceHash, "--json"}
+
+			legacyCode, legacyRaw := readReport(reportArgs...)
+			if legacyCode != cli.ExitOK || bytes.Contains(legacyRaw, []byte(`"mcp_learning"`)) || !bytes.Contains(legacyRaw, []byte(`"status":"none_observed"`)) {
+				t.Fatal("wrong default historical report", legacyCode, string(legacyRaw))
+			}
+			reportCode, reportRaw := readReport(append(append([]string{}, reportArgs...), "--include-mcp")...)
+			sourceModelAttempts := model.count()
+			// Old CLI RED: explicit opt-in unsupported. New report nested only, no original content.
+			if reportCode != cli.ExitOK {
+				t.Fatalf("explicit MCP historical report unavailable, code=%d", reportCode)
+			}
+			// Local oracle type intentionally compiles against B90 so the same actual test can show old CLI RED.
+			var report struct {
+				RunID             domain.RunID `json:"run_id"`
+				WorkspaceHash     string       `json:"workspace_hash"`
+				ReviewOnly        bool         `json:"review_only"`
+				EffectNotMeasured bool         `json:"effect_not_measured"`
+				CandidateCreated  bool         `json:"candidate_created"`
+				MCPLearning       *struct {
+					Status                       string `json:"status"`
+					Coverage                     string `json:"coverage"`
+					CurrentCapabilityNotVerified bool   `json:"current_capability_not_verified"`
+					ReuseAuthority               bool   `json:"reuse_authority"`
+					Observations                 []struct {
+						Server            string                        `json:"server"`
+						Alias             string                        `json:"alias"`
+						CatalogDigest     string                        `json:"catalog_digest"`
+						ToolDigest        string                        `json:"tool_digest"`
+						UnobservedSearch  app.SkillLearningWitness      `json:"unobserved_search"`
+						Discovery         app.SkillLearningWitness      `json:"discovery"`
+						ExposureSearch    app.SkillLearningWitness      `json:"exposure_search"`
+						Business          app.SkillLearningWitness      `json:"business"`
+						DiscoveryApproval app.SkillReuseApprovalWitness `json:"discovery_approval"`
+						BusinessApproval  app.SkillReuseApprovalWitness `json:"business_approval"`
+					} `json:"observations"`
+				} `json:"mcp_learning"`
+			}
+			if json.Unmarshal(reportRaw, &report) != nil || report.RunID != id || report.WorkspaceHash != view.Projection.WorkspaceHash || !report.ReviewOnly || !report.EffectNotMeasured || report.CandidateCreated || report.MCPLearning == nil || !report.MCPLearning.CurrentCapabilityNotVerified || report.MCPLearning.ReuseAuthority {
+				t.Fatal("wrong MCP historical report contract")
+			}
+			for _, forbidden := range []string{b90MCPResult, b90MCPAuth, "synthetic-sample", mcp.URL, provider.URL, "input_schema", "original_name", "exact inventory fixture method", workspace, state} {
+				if bytes.Contains(reportRaw, []byte(forbidden)) {
+					t.Fatal("historical report exposed body/path/credential")
+				}
+			}
+			wrongScope := append([]string{}, reportArgs...)
+			for i, v := range wrongScope {
+				if v == "--expect-workspace-hash" {
+					wrongScope[i+1] = "sha256:" + strings.Repeat("d", 64)
+				}
+			}
+			if c, raw := readReport(append(wrongScope, "--include-mcp")...); c != cli.ExitFailed || len(bytes.TrimSpace(raw)) != 0 {
+				t.Fatal("wrong workspace original hash accepted", c)
+			}
+			plainArgs := append([]string{}, reportArgs[:len(reportArgs)-1]...)
+			plainCode, plain := readReport(append(plainArgs, "--include-mcp")...)
+			if plainCode != cli.ExitOK || !bytes.Contains(plain, []byte("observed CLI procedures")) || !bytes.Contains(plain, []byte("Observed MCP procedures")) || !bytes.Contains(plain, []byte("no reuse authority")) {
+				t.Fatal("ambiguous opt-in text", plainCode)
+			}
+			if rpc.snapshot() != actual || model.count() != 5 || !reflect.DeepEqual(cold().Events, view.Events) {
+				t.Fatal("historical read caused side effect or rewrote source")
+			}
+			if mode == "drift" {
+				if len(report.MCPLearning.Observations) != 0 {
+					t.Fatal("failed business was treated as learning success")
+				}
+			} else {
+				if report.MCPLearning.Status != "observed_needs_independent_review" || report.MCPLearning.Coverage != "complete" || len(report.MCPLearning.Observations) != 1 {
+					t.Fatal("actual successful source MCP steps not observed", report.MCPLearning)
+				}
+				o := report.MCPLearning.Observations[0]
+				if o.Server != b90MCPName || o.Alias != b90MCPAlias() || o.CatalogDigest != catalogDigest || o.DiscoveryApproval.OperationID != firstAsk.OperationID || o.BusinessApproval.OperationID != ask.OperationID || !contract.ValidEvidenceDigest(o.ToolDigest) {
+					t.Fatal("historical witness wrong owner")
+				}
+				// Each returned event reference must bind the exact originally cold-read event.
+				eventAt := func(seq uint64, hash string, op domain.OperationID) bool {
+					for _, ev := range view.Events {
+						if ev.Seq == seq {
+							return ev.EventHash == hash && ev.OperationID != nil && *ev.OperationID == op
+						}
+					}
+					return false
+				}
+				for _, w := range []app.SkillLearningWitness{o.UnobservedSearch, o.Discovery, o.ExposureSearch, o.Business} {
+					if !eventAt(w.TerminalSequence, w.TerminalEventHash, w.OperationID) || !eventAt(w.AppendedSequence, w.AppendedEventHash, w.OperationID) || !contract.ValidEvidenceDigest(w.ResultSHA256) {
+						t.Fatal("wrong original witness")
+					}
+				}
+				for _, w := range []app.SkillReuseApprovalWitness{o.DiscoveryApproval, o.BusinessApproval} {
+					if !eventAt(w.AskSequence, w.AskEventHash, w.OperationID) || !eventAt(w.GrantSequence, w.GrantEventHash, w.OperationID) {
+						t.Fatal("wrong original human approval witness")
+					}
+				}
+				if c, _ := readReport(append(append([]string{}, reportArgs...), "--include-mcp", "--include-mcp")...); c != cli.ExitUsage {
+					t.Fatal("duplicate opt-in accepted")
+				}
+				// The operator explicitly selects harmless historical metadata. The second run never gets old catalog or authority.
+				rpc.allowSecondSyntheticSample()
+				model.allowSecondRun(actual, o.Server, o.Alias)
+				if c, _ := invoke("run", "Explicitly selected historical navigation: server "+o.Server+"; alias "+o.Alias+". New independent lookup for second-synthetic-sample; repeat discovery and request fresh permissions."); c != cli.ExitApproval {
+					t.Fatal("fresh discover Ask absent", c)
+				}
+				newRuns, e := svc.ListRuns(t.Context(), workspace, state, cfg)
+				if e != nil || len(newRuns) != 2 {
+					t.Fatal("new run not distinct", e)
+				}
+				var fresh domain.RunID
+				for _, r := range newRuns {
+					if r.ID != id {
+						fresh = r.ID
+					}
+				}
+				if fresh == "" {
+					t.Fatal("same source id reused")
+				}
+				newCold := func() app.InspectResult {
+					t.Helper()
+					v, e := svc.Inspect(t.Context(), workspace, state, cfg, fresh, true)
+					if e != nil || v.Projection.ID != fresh {
+						t.Fatal("new cold proof", e)
+					}
+					return v
+				}
+				one := newCold().Projection.PendingApproval
+				if one == nil || one.OperationID == firstAsk.OperationID || rpc.snapshot() != actual || model.count() != 6 {
+					t.Fatal("new connection before grant")
+				}
+				// Original fingerprints may be semantic equivalents across distinct Runs; use a demonstrably wrong proof here, not unsupported global nonce claims.
+				if c, _ := invoke("resume", string(fresh), "--approve", wrong); c != cli.ExitFailed || rpc.snapshot() != actual || model.count() != 6 {
+					t.Fatal("wrong new proof changed facts")
+				}
+				if c, _ := invoke("resume", string(fresh), "--approve", one.Fingerprint); c != cli.ExitApproval {
+					t.Fatal("fresh business Ask absent", c)
+				}
+				two := newCold().Projection.PendingApproval
+				afterDiscover := rpc.snapshot()
+				if two == nil || two.OperationID == one.OperationID || afterDiscover.Business != actual.Business || afterDiscover.Initialize != actual.Initialize+1 || model.count() != 8 {
+					t.Fatal("new business before separate grant")
+				}
+				if c, _ := invoke("resume", string(fresh), "--approve", two.Fingerprint); c != cli.ExitOK {
+					t.Fatal("fresh second sample failed", c)
+				}
+				after := rpc.snapshot()
+				if after.Business != actual.Business+1 || after.Initialize != actual.Initialize+2 || after.List != actual.List+2 || after.DiscoverProbe != actual.DiscoverProbe+2 || model.count() != 9 || newCold().Projection.State != domain.RunCompleted || !reflect.DeepEqual(cold().Events, view.Events) {
+					t.Fatal("new run affected original or repeated business", after)
+				}
+				if c, _ := invoke("resume", string(fresh), "--approve", two.Fingerprint); c != cli.ExitFailed || rpc.snapshot() != after || model.count() != 9 {
+					t.Fatal("new terminal repeat dispatched")
+				}
+				// Re-narrow actual new catalog and exposure from new persisted facts, not from historical authorization.
+				discoveryMatches, exposureMatches := 0, 0
+				for _, ev := range newCold().Events {
+					if ev.Type != domain.EventOperationSucceeded {
+						continue
+					}
+					var p struct {
+						ToolName string              `json:"tool_name"`
+						Result   contract.ToolResult `json:"result"`
+					}
+					if json.Unmarshal(ev.Payload, &p) != nil {
+						t.Fatal("new receipt malformed")
+					}
+					switch p.ToolName {
+					case "mcp_discover":
+						var v struct{ Server, Digest string }
+						if json.Unmarshal(p.Result.Data, &v) == nil && v.Server == o.Server && v.Digest == o.CatalogDigest {
+							discoveryMatches++
+						}
+					case "tool_search":
+						var v struct {
+							Loaded []struct {
+								Server        string
+								CatalogDigest string `json:"catalog_digest"`
+								Tool          struct{ Name, Digest string }
+							}
+						}
+						if json.Unmarshal(p.Result.Data, &v) == nil && len(v.Loaded) == 1 && v.Loaded[0].Server == o.Server && v.Loaded[0].CatalogDigest == o.CatalogDigest && v.Loaded[0].Tool.Name == o.Alias && v.Loaded[0].Tool.Digest == o.ToolDigest {
+							exposureMatches++
+						}
+					}
+				}
+				if discoveryMatches != 1 || exposureMatches != 1 {
+					t.Fatal("new independent actual catalog/definition mismatch")
+				}
+				t.Logf("independent reuse source=%s target=%s new_protocol_probes=%d new_initialize=%d new_list=%d new_delete=%d new_business=%d new_model_substitutes=%d; source history unchanged; no actual LLM", id, fresh, after.DiscoverProbe-actual.DiscoverProbe, after.Initialize-actual.Initialize, after.List-actual.List, after.Close-actual.Close, after.Business-actual.Business, model.count()-sourceModelAttempts)
+			}
+			t.Logf("actual mode=%s protocol_probes=%d initialize=%d list=%d delete=%d business=%d model_substitutes=%d; no real external or actual LLM", mode, actual.DiscoverProbe, actual.Initialize, actual.List, actual.Close, actual.Business, sourceModelAttempts)
 		})
 	}
 }
