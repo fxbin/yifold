@@ -26,6 +26,11 @@ import (
 
 // acceptFormalLearningCandidate 只批准测试操作者逐项观察的原工具，然后独立完成原工作流、原任务。
 func acceptFormalLearningCandidate(t *testing.T, fixture taskCLI, parent, goal string, expectedDraft func() string, explicit ...formalAuthorPreparedInput) app.TaskView {
+	return acceptFormalLearningVariant(t, fixture, parent, goal, expectedDraft, nil, explicit...)
+}
+
+func acceptFormalLearningVariant(t *testing.T, fixture taskCLI, parent, goal string, expectedDraft func() string, variant *formalLearningVariant, explicit ...formalAuthorPreparedInput) app.TaskView {
+	spec := variant.value()
 	t.Helper()
 	ctx := t.Context()
 	svc := app.Service{}
@@ -34,7 +39,7 @@ func acceptFormalLearningCandidate(t *testing.T, fixture taskCLI, parent, goal s
 		t.Fatal(err)
 	}
 	scope := app.TaskScope{Workspace: fixture.workspace, StateDir: fixture.state, Config: cfg}
-	candidate := filepath.Join(fixture.workspace, filepath.FromSlash(learnSkillRelative))
+	candidate := filepath.Join(fixture.workspace, filepath.FromSlash(spec.Relative()))
 	number := func(v uint64) string { return strconv.FormatUint(v, 10) }
 	if strings.TrimSpace(goal) == "" || !strings.Contains(goal, "run_") || !strings.Contains(goal, "--canonical-") {
 		t.Fatal("formal author task must explicitly receive prior exploration run identifier and learned mode")
@@ -191,7 +196,7 @@ func acceptFormalLearningCandidate(t *testing.T, fixture taskCLI, parent, goal s
 			if toolName != "apply_patch" || json.Unmarshal(raw, &x) != nil {
 				t.Fatal("expected exact candidate create")
 			}
-			if x.Path != learnSkillRelative || x.Mode != "create" || x.ExpectedSHA256 != "absent" || x.Content == "" || x.Content != expectedDraft() {
+			if x.Path != spec.Relative() || x.Mode != "create" || x.ExpectedSHA256 != "absent" || x.Content == "" || x.Content != expectedDraft() {
 				t.Fatal("wrong candidate approval content or precondition")
 			}
 		} else {
@@ -296,7 +301,7 @@ func acceptFormalLearningCandidate(t *testing.T, fixture taskCLI, parent, goal s
 			BeforeHash string `json:"before_hash"`
 			AfterHash  string `json:"after_hash"`
 		}
-		if json.Unmarshal(event.Payload, &x) != nil || x.ToolName != "apply_patch" || !x.Result.OK || json.Unmarshal(x.Result.Data, &data) != nil || data.Path != learnSkillRelative || data.BeforeHash != "absent" || data.AfterHash != draftSHA || x.Result.SHA256 != draftSHA {
+		if json.Unmarshal(event.Payload, &x) != nil || x.ToolName != "apply_patch" || !x.Result.OK || json.Unmarshal(x.Result.Data, &data) != nil || data.Path != spec.Relative() || data.BeforeHash != "absent" || data.AfterHash != draftSHA || x.Result.SHA256 != draftSHA {
 			t.Fatal("worker original patch did not produce exact candidate")
 		}
 		patchMatches++
@@ -325,7 +330,7 @@ func acceptFormalLearningCandidate(t *testing.T, fixture taskCLI, parent, goal s
 		if x.ToolName != "read_file" {
 			continue
 		}
-		if !x.Result.OK || x.Result.Truncated || x.Result.SHA256 != draftSHA || json.Unmarshal(x.Result.Data, &data) != nil || data.Path != learnSkillRelative || data.Content != draft || x.Result.Bytes != int64(len(raw)) || data.Offset != 0 || data.Limit < data.TotalBytes || data.TotalBytes != int64(len(raw)) {
+		if !x.Result.OK || x.Result.Truncated || x.Result.SHA256 != draftSHA || json.Unmarshal(x.Result.Data, &data) != nil || data.Path != spec.Relative() || data.Content != draft || x.Result.Bytes != int64(len(raw)) || data.Offset != 0 || data.Limit < data.TotalBytes || data.TotalBytes != int64(len(raw)) {
 			t.Fatal("review did not actually read the exact candidate")
 		}
 		readMatches++
@@ -338,7 +343,7 @@ func acceptFormalLearningCandidate(t *testing.T, fixture taskCLI, parent, goal s
 	if program.Projection.State != domain.RunCompleted || !program.Projection.VerificationSucceeded || program.Projection.LastMutationSeq != 0 {
 		t.Fatal("program not an independent successful fixed check")
 	}
-	outputExpected := "CANDIDATE_SHA256=" + draftSHA + "\nB_OUTPUT=alpha-b|market-b\nINVALID_EXIT=5\nCANDIDATE_UNINSTALLED=true\n"
+	outputExpected := "CANDIDATE_SHA256=" + draftSHA + "\n" + spec.CheckOutputLine + "\nINVALID_EXIT=5\nCANDIDATE_UNINSTALLED=true\n"
 	outputMatches, finished, programStarts := 0, 0, 0
 	for _, event := range program.Events {
 		switch event.Type {
@@ -375,17 +380,17 @@ func acceptFormalLearningCandidate(t *testing.T, fixture taskCLI, parent, goal s
 		t.Fatal("Program one-shot independent evidence missing")
 	}
 	// 测试操作者明确制作同一候选提交；产品交付检查无 Git 写权限。
-	if status := formalLearningGit(t, fixture.workspace, "status", "--short", "--untracked-files=all"); status != "?? "+learnSkillRelative {
+	if status := formalLearningGit(t, fixture.workspace, "status", "--short", "--untracked-files=all"); status != "?? "+spec.Relative() {
 		t.Fatalf("unexpected candidate changes: %q", status)
 	}
-	formalLearningGit(t, fixture.workspace, "add", "--", learnSkillRelative)
+	formalLearningGit(t, fixture.workspace, "add", "--", spec.Relative())
 	formalLearningGit(t, fixture.workspace, "commit", "-qm", "formal learning candidate")
 	head := formalLearningGit(t, fixture.workspace, "rev-parse", "HEAD")
 	tree := formalLearningGit(t, fixture.workspace, "rev-parse", "HEAD^{tree}")
 	if formalLearningGit(t, fixture.workspace, "rev-parse", "HEAD^") != parent {
 		t.Fatal("candidate parent drift")
 	}
-	if blob := []byte(formalLearningGit(t, fixture.workspace, "show", "HEAD:"+learnSkillRelative)); string(blob) != draft || goalMemoryRefSHA(blob) != draftSHA {
+	if blob := []byte(formalLearningGit(t, fixture.workspace, "show", "HEAD:"+spec.Relative())); string(blob) != draft || goalMemoryRefSHA(blob) != draftSHA {
 		t.Fatal("Git blob not exactly reviewed candidate")
 	}
 	check := func(expected int, h string, seq uint64) []byte {

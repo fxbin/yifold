@@ -271,5 +271,6 @@ func proveChangedCompiledFormalSkillReuseE2E(t *testing.T, binary string, source
 		}
 		compiled := buildCompiledSkillFixtureMode(t, newMode)
 		proveFormalSkillStudyE2E(t, binary, source, raw, sourceProof, compiled, old)
+		proveEvolvedCompiledSkillE2E(t, binary, source, raw, sourceProof, compiled, old)
 	})
 }

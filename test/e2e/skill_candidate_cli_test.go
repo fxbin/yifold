@@ -23,8 +23,9 @@ import (
 	"github.com/fxbin/yifold/internal/domain"
 )
 
-func reviewFormalLearningCandidateCLI(t *testing.T, binary, workspace, state, home string, cfg config.Config, accepted app.TaskView, approvedRaw string) (app.WorkspaceSkillCandidateReview, app.WorkspaceSkillCandidateSourceReview) {
+func reviewFormalLearningCandidateCLI(t *testing.T, binary, workspace, state, home string, cfg config.Config, accepted app.TaskView, approvedRaw string, variant ...*formalLearningVariant) (app.WorkspaceSkillCandidateReview, app.WorkspaceSkillCandidateSourceReview) {
 	t.Helper()
+	spec := chooseFormalLearningVariant(variant)
 	cli := func(want int, args ...string) []byte {
 		t.Helper()
 		ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
@@ -56,19 +57,19 @@ func reviewFormalLearningCandidateCLI(t *testing.T, binary, workspace, state, ho
 		return out
 	}
 	// 独立读出原文件与链事实，不能从 CLI 返回反向创造验收。
-	original := filepath.Join(workspace, learnSkillRelative)
+	original := filepath.Join(workspace, spec.Relative())
 	raw, err := os.ReadFile(original)
 	if err != nil || string(raw) != approvedRaw {
 		t.Fatal("original author artifact unavailable", err)
 	}
 	svc := app.Service{}
-	expected, err := svc.ReviewWorkspaceSkillCandidate(t.Context(), workspace, cfg, learnSkillName)
+	expected, err := svc.ReviewWorkspaceSkillCandidate(t.Context(), workspace, cfg, spec.Name)
 	if err != nil || !expected.ReviewOnly || expected.PackageFiles != 1 || expected.PackageBytes != int64(len(raw)) {
 		t.Fatal("actual author candidate unavailable", err)
 	}
 	var observed app.WorkspaceSkillCandidateReview
 	var fields map[string]json.RawMessage
-	read := cli(0, "review-candidate", learnSkillName, "--workspace", workspace, "--json")
+	read := cli(0, "review-candidate", spec.Name, "--workspace", workspace, "--json")
 	if json.Unmarshal(read, &observed) != nil || json.Unmarshal(read, &fields) != nil || len(fields) != 6 || !reflect.DeepEqual(observed, expected) || bytes.Count(read, []byte("\n")) != 1 {
 		t.Fatal("headless exact candidate identity did not match actual accepted package")
 	}

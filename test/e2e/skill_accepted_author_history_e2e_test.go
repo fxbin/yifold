@@ -39,7 +39,7 @@ func proveAcceptedAuthorHistoryE2E(t *testing.T, source, target app.TaskScope, e
 		return got
 	}
 	verify()
-	candidate := filepath.Dir(filepath.Join(source.Workspace, filepath.FromSlash(learnSkillRelative)))
+	candidate := filepath.Dir(filepath.Join(source.Workspace, filepath.Join("candidate-skill", expected.Name, "SKILL.md")))
 	retained := filepath.Join(filepath.Dir(candidate), "fixture-retained-for-history")
 	info, e := os.Lstat(candidate)
 	if e != nil || !info.IsDir() {

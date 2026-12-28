@@ -19,8 +19,9 @@ import (
 	"github.com/fxbin/yifold/internal/config"
 )
 
-func createActualReviewedAuthorTaskCLI(t *testing.T, binary, workspace, sourceState, targetState, home, configPath, commandDigest string, cfg config.Config, exploration formalExplorationEvidence, draft app.SkillAuthorDraft) formalAuthorPreparedInput {
+func createActualReviewedAuthorTaskCLI(t *testing.T, binary, workspace, sourceState, targetState, home, configPath, commandDigest string, cfg config.Config, exploration formalExplorationEvidence, draft app.SkillAuthorDraft, variant ...*formalLearningVariant) formalAuthorPreparedInput {
 	t.Helper()
+	spec := chooseFormalLearningVariant(variant)
 	hash, e := app.WorkspaceHash(workspace, cfg)
 	if e != nil {
 		t.Fatal(e)
@@ -29,9 +30,9 @@ func createActualReviewedAuthorTaskCLI(t *testing.T, binary, workspace, sourceSt
 	reason := "explicit isolated reviewed candidate author task"
 	common := []string{string(exploration.RunID), "--workspace", workspace, "--source-state-dir", sourceState, "--state-dir", targetState, "--command-digest", commandDigest, "--json"}
 	review := append([]string{"skills", "review-author-draft"}, common...)
-	review = append(review, "--config", configPath, "--expect-workspace-hash", hash, "--candidate-name", learnSkillName, "--check-id", formalLearningCriterionID, "--max-model-requests", "4")
+	review = append(review, "--config", configPath, "--expect-workspace-hash", hash, "--candidate-name", spec.Name, "--check-id", formalLearningCriterionID, "--max-model-requests", "4")
 	create := append([]string{"skills", "create-reviewed-author-task"}, common...)
-	create = append(create, "--config", configPath, "--expect-workspace-hash", hash, "--candidate-name", learnSkillName, "--check-id", formalLearningCriterionID, "--max-model-requests", "4", "--expect-review-digest", draft.ReviewDigest, "--accepted-at", accepted, "--reason", reason)
+	create = append(create, "--config", configPath, "--expect-workspace-hash", hash, "--candidate-name", spec.Name, "--check-id", formalLearningCriterionID, "--max-model-requests", "4", "--expect-review-digest", draft.ReviewDigest, "--accepted-at", accepted, "--reason", reason)
 	cold := append([]string{"skills", "read-reviewed-author-task"}, common...)
 	cold = append(cold, "--expect-review-digest", draft.ReviewDigest, "--accepted-at", accepted, "--reason", reason)
 	run := func(want int, args []string) []byte {
@@ -104,7 +105,7 @@ func createActualReviewedAuthorTaskCLI(t *testing.T, binary, workspace, sourceSt
 	if json.Unmarshal(run(0, create), &result) != nil || result.Status != "created" || result.TaskID == "" || result.Current == nil || result.Current.ID != result.TaskID || result.Current.Revision != 1 || !reflect.DeepEqual(result.Current.Definition, draft.Definition) || result.Current.WorkflowBinding != nil || result.Current.Completion != nil {
 		t.Fatal("actual author task not exact review")
 	}
-	if _, e = os.Lstat(filepath.Join(workspace, learnSkillRelative)); !os.IsNotExist(e) {
+	if _, e = os.Lstat(filepath.Join(workspace, spec.Relative())); !os.IsNotExist(e) {
 		t.Fatal("creation wrote candidate", e)
 	}
 	var coldResult app.SkillAuthorCreateObservation
@@ -167,5 +168,5 @@ func createActualReviewedAuthorTaskCLI(t *testing.T, binary, workspace, sourceSt
 		t.Fatal("original claim changed after duplicates")
 	}
 	t.Logf("original explicit author task %s; independently reserved fault original %s; no candidate/model/task retry", result.TaskID, reserved.TaskID)
-	return prepareActualReviewedAuthorPlanCLI(t, binary, workspace, home, *result.Current, create)
+	return prepareActualReviewedAuthorPlanCLI(t, binary, workspace, home, *result.Current, create, variant...)
 }

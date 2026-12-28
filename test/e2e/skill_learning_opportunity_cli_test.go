@@ -18,8 +18,9 @@ import (
 	"github.com/fxbin/yifold/internal/config"
 )
 
-func reviewActualLearningOpportunityCLI(t *testing.T, binary, workspace, state, home string, cfg config.Config, exploration formalExplorationEvidence) string {
+func reviewActualLearningOpportunityCLI(t *testing.T, binary, workspace, state, home string, cfg config.Config, exploration formalExplorationEvidence, variant ...*formalLearningVariant) string {
 	t.Helper()
+	spec := chooseFormalLearningVariant(variant)
 	hash, err := app.WorkspaceHash(workspace, cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -60,10 +61,10 @@ func reviewActualLearningOpportunityCLI(t *testing.T, binary, workspace, state, 
 		t.Fatalf("actual observed learning receipt incomplete: %s", out)
 	}
 	o := receipt.Observations[0]
-	if o.Help.ResultSHA256 != exploration.HelpRef.SHA256 || o.Practice.ResultSHA256 != exploration.SuccessRef.SHA256 || o.Failure.ResultSHA256 == "" || o.CommandDigest == "" {
+	if o.Help.ResultSHA256 != exploration.HelpRef.SHA256 || o.Practice.ResultSHA256 != exploration.SuccessRef.SHA256 || o.Failure.ResultSHA256 == "" || o.Failure.ResultSHA256 != exploration.FailureRef.SHA256 || o.CommandDigest == "" {
 		t.Fatal("actual original tool receipts not bound")
 	}
-	for _, secret := range []string{workspace, state, home, exploration.Mode, "./fixture-cli", "a.txt", "e2e-task-fixture"} {
+	for _, secret := range append([]string{workspace, state, home, exploration.Mode, "./fixture-cli", "a.txt", "e2e-task-fixture"}, spec.PrivateProbeData()...) {
 		if strings.Contains(string(out), secret) {
 			t.Fatalf("learning observation unexpectedly exposed private/raw data")
 		}

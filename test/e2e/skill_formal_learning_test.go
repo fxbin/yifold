@@ -35,6 +35,7 @@ const (
 
 type formalLearningProvider struct {
 	t                                                    *testing.T
+	variant                                              *formalLearningVariant // nil is unchanged original A/B/C
 	mu                                                   sync.Mutex
 	counts                                               map[string]int
 	phase, mode, expectedDraft, approvedSHA, reviewerRun string
@@ -60,6 +61,7 @@ func (p *formalLearningProvider) stats() (map[string]int, string, string, *contr
 }
 
 func (p *formalLearningProvider) serve(w http.ResponseWriter, r *http.Request) {
+	spec := p.variant.value()
 	var call struct {
 		Model    string          `json:"model"`
 		Messages []ports.Message `json:"messages"`
@@ -98,7 +100,7 @@ func (p *formalLearningProvider) serve(w http.ResponseWriter, r *http.Request) {
 				currentMode, _, _ = strings.Cut(remainder, "\n")
 			}
 		}
-		exploreGoal = exploreGoal || m.Content == formalLearningExploreTask
+		exploreGoal = exploreGoal || m.Content == spec.ExploreTask
 		reuseGoal = reuseGoal || m.Content == formalLearningReuseTask
 		if _, fragment, found := strings.Cut(m.Content, "冻结验证上下文：\n"); found {
 			extracted, _, ok := strings.Cut(fragment, "\n仅输出")
@@ -143,7 +145,7 @@ func (p *formalLearningProvider) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		available[tool.Function.Name] = true
 		if tool.Function.Name == "skill" {
-			if (role == "reuse") != strings.Contains(tool.Function.Description, learnSkillName) {
+			if (role == "reuse") != strings.Contains(tool.Function.Description, spec.Name) {
 				reject("候选可用性非明确采用后才可见")
 				return
 			}
@@ -181,7 +183,7 @@ func (p *formalLearningProvider) serve(w http.ResponseWriter, r *http.Request) {
 		var exactSeq uint64
 		var exactRef contract.Ref
 		for _, artifact := range f.Artifacts {
-			if artifact.Path == learnSkillRelative && artifact.RunID == f.TargetRunID && artifact.EventSequence > 0 && artifact.EventType == domain.EventOperationSucceeded && contract.ValidEvidenceDigest(artifact.Ref.SHA256) && artifact.Ref.Bytes > 0 {
+			if artifact.Path == spec.Relative() && artifact.RunID == f.TargetRunID && artifact.EventSequence > 0 && artifact.EventType == domain.EventOperationSucceeded && contract.ValidEvidenceDigest(artifact.Ref.SHA256) && artifact.Ref.Bytes > 0 {
 				found++
 				exactSeq, exactRef = artifact.EventSequence, artifact.Ref
 			}
@@ -223,11 +225,11 @@ func (p *formalLearningProvider) serve(w http.ResponseWriter, r *http.Request) {
 	case "explore":
 		switch n {
 		case 1:
-			execTool("./fixture-cli", "--legacy", "a.txt")
+			execTool("./fixture-cli", spec.OldMode, spec.ProbeFile)
 			return
 		case 2:
-			data, ok := readExec([]string{"./fixture-cli", "--legacy", "a.txt"}, 2, "")
-			if !ok || !strings.Contains(data.Stderr, "use --help") {
+			data, ok := readExec([]string{"./fixture-cli", spec.OldMode, spec.ProbeFile}, 2, "")
+			if !ok || !spec.FailureMatches(data) {
 				reject("缺真实未知参数失败")
 				return
 			}
@@ -243,10 +245,10 @@ func (p *formalLearningProvider) serve(w http.ResponseWriter, r *http.Request) {
 			p.mu.Lock()
 			p.mode = mode
 			p.mu.Unlock()
-			execTool("./fixture-cli", mode, "a.txt")
+			execTool("./fixture-cli", mode, spec.ProbeFile)
 			return
 		case 4:
-			if _, ok := readExec([]string{"./fixture-cli", learned, "a.txt"}, 0, learnAResult); !ok {
+			if _, ok := readExec([]string{"./fixture-cli", learned, spec.ProbeFile}, 0, spec.ProbeOutput); !ok {
 				reject("A未实际得到准确结果，不产候选")
 				return
 			}
@@ -256,11 +258,11 @@ func (p *formalLearningProvider) serve(w http.ResponseWriter, r *http.Request) {
 	case "worker":
 		switch n {
 		case 1:
-			candidate := learnedDraft(currentMode)
+			candidate := spec.Draft(currentMode)
 			p.mu.Lock()
 			p.expectedDraft = candidate
 			p.mu.Unlock()
-			learnSSE(w, role, n, "apply_patch", encode(map[string]string{"path": learnSkillRelative, "mode": "create", "expected_sha256": "absent", "content": candidate}), "")
+			learnSSE(w, role, n, "apply_patch", encode(map[string]string{"path": spec.Relative(), "mode": "create", "expected_sha256": "absent", "content": candidate}), "")
 			return
 		case 2:
 			var result contract.ToolResult
@@ -269,7 +271,7 @@ func (p *formalLearningProvider) serve(w http.ResponseWriter, r *http.Request) {
 				BeforeHash string `json:"before_hash"`
 				AfterHash  string `json:"after_hash"`
 			}
-			if json.Unmarshal([]byte(last.Content), &result) != nil || !result.OK || result.Truncated || json.Unmarshal(result.Data, &data) != nil || data.Path != learnSkillRelative || data.BeforeHash != "absent" || data.AfterHash != goalMemorySHA(draft) || result.SHA256 != goalMemorySHA(draft) {
+			if json.Unmarshal([]byte(last.Content), &result) != nil || !result.OK || result.Truncated || json.Unmarshal(result.Data, &data) != nil || data.Path != spec.Relative() || data.BeforeHash != "absent" || data.AfterHash != goalMemorySHA(draft) || result.SHA256 != goalMemorySHA(draft) {
 				reject("正式Task候选真实原写入未核SHA")
 				return
 			}
@@ -279,7 +281,7 @@ func (p *formalLearningProvider) serve(w http.ResponseWriter, r *http.Request) {
 	case "review":
 		switch n {
 		case 1:
-			learnSSE(w, role, n, "read_file", encode(map[string]any{"path": learnSkillRelative, "offset": 0, "limit": len(draft)}), "")
+			learnSSE(w, role, n, "read_file", encode(map[string]any{"path": spec.Relative(), "offset": 0, "limit": len(draft)}), "")
 			return
 		case 2:
 			var result contract.ToolResult
@@ -288,7 +290,7 @@ func (p *formalLearningProvider) serve(w http.ResponseWriter, r *http.Request) {
 				TotalBytes    int64 `json:"total_bytes"`
 				Offset, Limit int64
 			}
-			if json.Unmarshal([]byte(last.Content), &result) != nil || !result.OK || result.Code != "ok" || result.Truncated || result.Bytes != int64(len(draft)) || result.SHA256 != goalMemorySHA(draft) || json.Unmarshal(result.Data, &data) != nil || data.Path != learnSkillRelative || data.Content != draft || data.TotalBytes != int64(len(draft)) || data.Offset != 0 || data.Limit < data.TotalBytes {
+			if json.Unmarshal([]byte(last.Content), &result) != nil || !result.OK || result.Code != "ok" || result.Truncated || result.Bytes != int64(len(draft)) || result.SHA256 != goalMemorySHA(draft) || json.Unmarshal(result.Data, &data) != nil || data.Path != spec.Relative() || data.Content != draft || data.TotalBytes != int64(len(draft)) || data.Offset != 0 || data.Limit < data.TotalBytes {
 				reject("独审未实际读取完整原候选字节/SHA")
 				return
 			}
@@ -302,7 +304,7 @@ func (p *formalLearningProvider) serve(w http.ResponseWriter, r *http.Request) {
 				reject("新复用任务不应已经自动加载")
 				return
 			}
-			learnSSE(w, role, n, "skill", encode(map[string]string{"name": learnSkillName}), "")
+			learnSSE(w, role, n, "skill", encode(map[string]string{"name": spec.Name}), "")
 			return
 		case 2:
 			if len(skillBlocks) != 1 {
@@ -312,7 +314,7 @@ func (p *formalLearningProvider) serve(w http.ResponseWriter, r *http.Request) {
 			_, body, ok := strings.Cut(skillBlocks[0], "\n")
 			var actual []contract.SkillContent
 			var receipt contract.ToolResult
-			if !ok || json.Unmarshal([]byte(body), &actual) != nil || len(actual) != 1 || json.Unmarshal([]byte(last.Content), &receipt) != nil || !receipt.OK || actual[0].Name != learnSkillName || actual[0].Scope != "workspace" || actual[0].SHA256 != approved || !contract.ValidEvidenceDigest(actual[0].SourceDigest) {
+			if !ok || json.Unmarshal([]byte(body), &actual) != nil || len(actual) != 1 || json.Unmarshal([]byte(last.Content), &receipt) != nil || !receipt.OK || actual[0].Name != spec.Name || actual[0].Scope != "workspace" || actual[0].SHA256 != approved || !contract.ValidEvidenceDigest(actual[0].SourceDigest) {
 				reject("实际成功复用材料和原人工采用摘要不符")
 				return
 			}
@@ -673,16 +675,17 @@ func TestFormalTaskLearnReviewedSkillAndReuseE2E(t *testing.T) {
 
 // formalExplorationEvidence 是独立真实前置Run的用户可明确引用事实，不代表程序自动赋权。
 type formalExplorationEvidence struct {
-	RunID               domain.RunID
-	Mode                string
-	HelpRef, SuccessRef contract.Ref
-	Events              []domain.Event
+	RunID                           domain.RunID
+	Mode                            string
+	FailureRef, HelpRef, SuccessRef contract.Ref
+	Events                          []domain.Event
 }
 
 func runFormalExploration(t *testing.T, svc app.Service, workspace, state string, cfg config.Config, p *formalLearningProvider) formalExplorationEvidence {
 	t.Helper()
+	spec := p.variant.value()
 	var witness formalExplorationEvidence
-	result, err := svc.Run(t.Context(), app.RunOptions{Task: formalLearningExploreTask, Workspace: workspace, StateDir: state, Config: cfg})
+	result, err := svc.Run(t.Context(), app.RunOptions{Task: spec.ExploreTask, Workspace: workspace, StateDir: state, Config: cfg})
 	witness.RunID = result.ID
 	for i := 0; i < 3; i++ {
 		var waiting *ports.WaitingApprovalError
@@ -718,7 +721,7 @@ func runFormalExploration(t *testing.T, svc app.Service, workspace, state string
 				t.Fatal("前置探测缺真实help模式")
 			}
 		}
-		want := [][]string{{"./fixture-cli", "--legacy", "a.txt"}, {"./fixture-cli", "--help"}, {"./fixture-cli", witness.Mode, "a.txt"}}[i]
+		want := [][]string{{"./fixture-cli", spec.OldMode, spec.ProbeFile}, {"./fixture-cli", "--help"}, {"./fixture-cli", witness.Mode, spec.ProbeFile}}[i]
 		proposals, asks := 0, 0
 		for _, event := range current.Events {
 			if event.OperationID == nil || *event.OperationID != waiting.OperationID {
@@ -772,18 +775,19 @@ func runFormalExploration(t *testing.T, svc app.Service, workspace, state string
 				t.Fatal("原探测实际命令回执不完整", event.Seq)
 			}
 			switch {
-			case reflect.DeepEqual(data.Argv, []string{"./fixture-cli", "--legacy", "a.txt"}):
-				if event.Type != domain.EventOperationFailed || x.Result.OK || data.ExitCode != 2 || !strings.Contains(data.Stderr, "use --help") {
+			case reflect.DeepEqual(data.Argv, []string{"./fixture-cli", spec.OldMode, spec.ProbeFile}):
+				if event.Type != domain.EventOperationFailed || x.Result.OK || data.ExitCode != 2 || !spec.FailureMatches(data) {
 					t.Fatal("原未知参数实际错误不符")
 				}
+				witness.FailureRef = *x.ResultRef
 				failed++
 			case reflect.DeepEqual(data.Argv, []string{"./fixture-cli", "--help"}):
 				if event.Type != domain.EventOperationSucceeded || !x.Result.OK || data.ExitCode != 0 || *x.ResultRef != witness.HelpRef {
 					t.Fatal("原help结果引用不同")
 				}
 				help++
-			case reflect.DeepEqual(data.Argv, []string{"./fixture-cli", witness.Mode, "a.txt"}):
-				if event.Type != domain.EventOperationSucceeded || !x.Result.OK || data.ExitCode != 0 || data.Stdout != learnAResult {
+			case reflect.DeepEqual(data.Argv, []string{"./fixture-cli", witness.Mode, spec.ProbeFile}):
+				if event.Type != domain.EventOperationSucceeded || !x.Result.OK || data.ExitCode != 0 || data.Stdout != spec.ProbeOutput {
 					t.Fatal("原A实际成功回执不符")
 				}
 				witness.SuccessRef = *x.ResultRef

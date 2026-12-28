@@ -26,7 +26,7 @@ func proveAcceptedTransferInstallE2E(t *testing.T, source, target app.TaskScope,
 		t.Fatal(e)
 	}
 	path := filepath.Join(dir, "original-author-review.json")
-	sourceFile := filepath.Join(source.Workspace, filepath.FromSlash(learnSkillRelative))
+	sourceFile := filepath.Join(source.Workspace, filepath.Join("candidate-skill", sourceProof.Name, "SKILL.md"))
 	original, e := os.ReadFile(sourceFile)
 	if e != nil {
 		t.Fatal(e)

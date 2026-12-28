@@ -26,8 +26,9 @@ type formalAuthorPreparedInput struct {
 	Prepared app.Task
 }
 
-func prepareActualReviewedAuthorPlanCLI(t *testing.T, binary, workspace, home string, created app.Task, originalCreateArgs []string) formalAuthorPreparedInput {
+func prepareActualReviewedAuthorPlanCLI(t *testing.T, binary, workspace, home string, created app.Task, originalCreateArgs []string, variant ...*formalLearningVariant) formalAuthorPreparedInput {
 	t.Helper()
+	spec := chooseFormalLearningVariant(variant)
 	if len(originalCreateArgs) < 3 || originalCreateArgs[0] != "skills" || originalCreateArgs[1] != "create-reviewed-author-task" {
 		t.Fatal("need exact original author creation CLI scope")
 	}
@@ -94,7 +95,7 @@ func prepareActualReviewedAuthorPlanCLI(t *testing.T, binary, workspace, home st
 		t.Fatal("original cold plan proof drifted")
 	}
 	run(4, "prepare-reviewed-author-plan", raw)
-	if _, e := os.Lstat(filepath.Join(workspace, learnSkillRelative)); !os.IsNotExist(e) {
+	if _, e := os.Lstat(filepath.Join(workspace, spec.Relative())); !os.IsNotExist(e) {
 		t.Fatal("author preparation wrote candidate", e)
 	}
 	t.Logf("original author Task %s reviewed and prepared with frozen max %s (no Run/model; ordinary separate run-reviewed-plan remains required)", created.ID, strconv.FormatUint(review.Plan.Definition.MaxModelRequests, 10))

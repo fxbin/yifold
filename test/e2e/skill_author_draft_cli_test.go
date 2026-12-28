@@ -19,13 +19,14 @@ import (
 	"time"
 )
 
-func reviewActualLearningAuthorDraftCLI(t *testing.T, binary, workspace, sourceState, targetState, home, configPath, commandDigest string, cfg config.Config, exploration formalExplorationEvidence) app.SkillAuthorDraft {
+func reviewActualLearningAuthorDraftCLI(t *testing.T, binary, workspace, sourceState, targetState, home, configPath, commandDigest string, cfg config.Config, exploration formalExplorationEvidence, variant ...*formalLearningVariant) app.SkillAuthorDraft {
 	t.Helper()
+	spec := chooseFormalLearningVariant(variant)
 	hash, err := app.WorkspaceHash(workspace, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
-	args := []string{"skills", "review-author-draft", string(exploration.RunID), "--workspace", workspace, "--source-state-dir", sourceState, "--state-dir", targetState, "--config", configPath, "--expect-workspace-hash", hash, "--command-digest", commandDigest, "--candidate-name", learnSkillName, "--check-id", formalLearningCriterionID, "--max-model-requests", "4", "--json"}
+	args := []string{"skills", "review-author-draft", string(exploration.RunID), "--workspace", workspace, "--source-state-dir", sourceState, "--state-dir", targetState, "--config", configPath, "--expect-workspace-hash", hash, "--command-digest", commandDigest, "--candidate-name", spec.Name, "--check-id", formalLearningCriterionID, "--max-model-requests", "4", "--json"}
 	if entries, err := os.ReadDir(targetState); err != nil || len(entries) != 0 {
 		t.Fatal("target fixture state not empty before preview", err)
 	}
@@ -54,7 +55,7 @@ func reviewActualLearningAuthorDraftCLI(t *testing.T, binary, workspace, sourceS
 	}
 	raw := run(0, args)
 	var d app.SkillAuthorDraft
-	if json.Unmarshal(raw, &d) != nil || bytes.Count(raw, []byte("\n")) != 1 || !d.ReviewOnly || d.CandidateCreated || d.TaskCreated || !contract.ValidEvidenceDigest(d.ReviewDigest) || d.CandidatePath != learnSkillRelative || d.ConfigFingerprint != cfg.Fingerprint() || d.MaxModelRequests != 4 ||
+	if json.Unmarshal(raw, &d) != nil || bytes.Count(raw, []byte("\n")) != 1 || !d.ReviewOnly || d.CandidateCreated || d.TaskCreated || !contract.ValidEvidenceDigest(d.ReviewDigest) || d.CandidatePath != spec.Relative() || d.ConfigFingerprint != cfg.Fingerprint() || d.MaxModelRequests != 4 ||
 		!reflect.DeepEqual(d.ArgumentShape, []string{"./fixture-cli", exploration.Mode, "<ARG_1>"}) || !strings.Contains(d.Definition.Goal, exploration.HelpRef.SHA256) || !strings.Contains(d.Definition.Goal, exploration.SuccessRef.SHA256) {
 		t.Fatalf("author draft does not preserve only reviewed source coordinates and sanitized shape: %s", raw)
 	}
@@ -62,7 +63,7 @@ func reviewActualLearningAuthorDraftCLI(t *testing.T, binary, workspace, sourceS
 	if !reflect.DeepEqual(d.Definition.Criteria, []contract.AcceptanceCriterion{want}) || !reflect.DeepEqual(d.Definition.Acceptance, []string{formalLearningCriterionStatement}) {
 		t.Fatal("author draft lacks independent fixed program acceptance")
 	}
-	for _, private := range []string{workspace, sourceState, targetState, home, "a.txt", "apple-a", "zebra-a", "e2e-task-fixture"} {
+	for _, private := range append([]string{workspace, sourceState, targetState, home, "a.txt", "apple-a", "zebra-a", "e2e-task-fixture"}, spec.PrivateProbeData()...) {
 		if strings.Contains(string(raw), private) {
 			t.Fatal("author draft exposed original path, input or credential")
 		}
@@ -93,7 +94,7 @@ func reviewActualLearningAuthorDraftCLI(t *testing.T, binary, workspace, sourceS
 	if entries, err := os.ReadDir(targetState); err != nil || len(entries) != 0 {
 		t.Fatal("author review created task/lock/state files", err)
 	}
-	if _, err := os.Lstat(filepath.Join(workspace, learnSkillRelative)); !os.IsNotExist(err) {
+	if _, err := os.Lstat(filepath.Join(workspace, spec.Relative())); !os.IsNotExist(err) {
 		t.Fatal("author review wrote candidate", err)
 	}
 	return d

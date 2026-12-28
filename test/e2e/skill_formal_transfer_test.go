@@ -64,7 +64,8 @@ type formalTransferProvider struct {
 	calls                      map[string]int
 	rawSHA, mode, workerTarget string
 	loaded                     *contract.SkillContent
-	study                      *formalMatchedStudy // nil preserves original E fixture
+	transferVariant            *formalLearningVariant // nil preserves original E/F/G fixture
+	study                      *formalMatchedStudy    // nil preserves original E fixture
 }
 
 func (p *formalTransferProvider) facts() (map[string]int, string, string, *contract.SkillContent) {
@@ -83,6 +84,8 @@ func (p *formalTransferProvider) facts() (map[string]int, string, string, *contr
 }
 
 func (p *formalTransferProvider) serve(w http.ResponseWriter, r *http.Request) {
+	spec := p.transferVariant.value()
+	skillName := spec.Name
 	var call struct {
 		Model    string          `json:"model"`
 		Messages []ports.Message `json:"messages"`
@@ -95,7 +98,7 @@ func (p *formalTransferProvider) serve(w http.ResponseWriter, r *http.Request) {
 		reject("unexpected transfer mock request")
 		return
 	}
-	goalName, criterion, statement := transferGoal, transferCriterion, transferStatement
+	goalName, criterion, statement := spec.TransferGoal, spec.TransferCriterion, spec.TransferStatement
 	ordinary := p.study != nil && p.study.ordinary
 	if p.study != nil {
 		goalName, criterion, statement = matchedFormalGoal, matchedFormalCriterion, matchedFormalStatement
@@ -139,7 +142,7 @@ func (p *formalTransferProvider) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if role == "worker" {
-		if !goal || !toolSet["apply_patch"] || (ordinary && strings.Contains(skillDescription, learnSkillName)) || (!ordinary && !strings.Contains(skillDescription, learnSkillName)) {
+		if !goal || !toolSet["apply_patch"] || (ordinary && strings.Contains(skillDescription, skillName)) || (!ordinary && !strings.Contains(skillDescription, skillName)) {
 			reject("exact selected worker unavailable")
 			return
 		}
@@ -173,7 +176,7 @@ func (p *formalTransferProvider) serve(w http.ResponseWriter, r *http.Request) {
 			if ordinary {
 				learnSSE(w, role, n, "read_file", encode(map[string]any{"path": "fixture-cli", "offset": 0, "limit": p.study.sourceBytes}), "")
 			} else {
-				learnSSE(w, role, n, "skill", encode(map[string]string{"name": learnSkillName}), "")
+				learnSSE(w, role, n, "skill", encode(map[string]string{"name": skillName}), "")
 			}
 			return
 		case 2:
@@ -196,7 +199,7 @@ func (p *formalTransferProvider) serve(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			_, raw, ok := strings.Cut(blocks[0], "\n")
-			if !ok || json.Unmarshal([]byte(raw), &actual) != nil || len(actual) != 1 || json.Unmarshal([]byte(last.Content), &receipt) != nil || !receipt.OK || receipt.Truncated || actual[0].Name != learnSkillName || actual[0].Scope != "workspace" || actual[0].SHA256 != rawSHA || !contract.ValidEvidenceDigest(actual[0].SourceDigest) {
+			if !ok || json.Unmarshal([]byte(raw), &actual) != nil || len(actual) != 1 || json.Unmarshal([]byte(last.Content), &receipt) != nil || !receipt.OK || receipt.Truncated || actual[0].Name != skillName || actual[0].Scope != "workspace" || actual[0].SHA256 != rawSHA || !contract.ValidEvidenceDigest(actual[0].SourceDigest) {
 				reject("wrong exact loaded source")
 				return
 			}
@@ -287,8 +290,13 @@ func (p *formalTransferProvider) serve(w http.ResponseWriter, r *http.Request) {
 // sibling standalone D test. The original B68 source proof is actual earlier
 // App/CLI-equal evidence, not reconstructed from the target receipt.
 func proveFormalReviewedSkillTransferE2E(t *testing.T, binary string, source app.TaskScope, approvedRaw string, sourceProof app.WorkspaceSkillCandidateSourceReview) {
+	proveFormalReviewedSkillTransferVariant(t, binary, source, approvedRaw, sourceProof, nil)
+}
+
+func proveFormalReviewedSkillTransferVariant(t *testing.T, binary string, source app.TaskScope, approvedRaw string, sourceProof app.WorkspaceSkillCandidateSourceReview, variant *formalLearningVariant) {
+	spec := variant.value()
 	t.Helper()
-	if !sourceProof.ReviewOnly || sourceProof.Name != learnSkillName || sourceProof.PackageFiles != 1 || sourceProof.PackageBytes != int64(len(approvedRaw)) || sourceProof.SkillSHA256 != goalMemorySHA(approvedRaw) || !contract.ValidEvidenceDigest(sourceProof.PackageDigest) {
+	if !sourceProof.ReviewOnly || sourceProof.Name != spec.Name || sourceProof.PackageFiles != 1 || sourceProof.PackageBytes != int64(len(approvedRaw)) || sourceProof.SkillSHA256 != goalMemorySHA(approvedRaw) || !contract.ValidEvidenceDigest(sourceProof.PackageDigest) {
 		t.Fatal("no exact original B68 accepted author proof")
 	}
 	// The present-day B68 contract deliberately requires candidate availability
@@ -296,10 +304,10 @@ func proveFormalReviewedSkillTransferE2E(t *testing.T, binary string, source app
 	// cannot provide purely historical evidence. Do not remove the source.
 	qSource := app.WorkspaceSkillCandidateSourceQuery{WorkspaceSkillCandidateInstallSelection: sourceProof.WorkspaceSkillCandidateInstallSelection, SourceTaskID: sourceProof.Source.TaskID, SourceTaskRevision: sourceProof.Source.TaskRevision, SourceCriterionID: sourceProof.Source.CriterionID}
 	svc := app.Service{}
-	if v, e := svc.ReviewWorkspaceSkillCandidateSource(t.Context(), source, qSource); e == nil || !reflect.DeepEqual(v, app.WorkspaceSkillCandidateSourceReview{}) {
+	if v, e := svc.ReviewWorkspaceSkillCandidateSource(t.Context(), source, qSource); (variant == nil && (e == nil || !reflect.DeepEqual(v, app.WorkspaceSkillCandidateSourceReview{}))) || (variant != nil && (e != nil || !reflect.DeepEqual(v, sourceProof))) {
 		t.Fatal("anticipated existing current-candidate contract no longer distinguishes historical source; inspect product boundary")
 	}
-	t.Run("formal_sibling_selected_skill_new_E", func(t *testing.T) {
+	t.Run(spec.TransferSubtest, func(t *testing.T) {
 		temp := func() string {
 			t.Helper()
 			p, e := filepath.EvalSymlinks(t.TempDir())
@@ -320,15 +328,15 @@ func proveFormalReviewedSkillTransferE2E(t *testing.T, binary string, source app
 			}
 			return b
 		}
-		sourceCandidate := filepath.Join(source.Workspace, filepath.FromSlash(learnSkillRelative))
+		sourceCandidate := filepath.Join(source.Workspace, filepath.FromSlash(spec.Relative()))
 		raw := read(sourceCandidate)
-		if string(raw) != approvedRaw || !bytes.Equal(raw, []byte(formalLearningGit(t, source.Workspace, "show", "HEAD:"+learnSkillRelative))) {
+		if string(raw) != approvedRaw || !bytes.Equal(raw, []byte(formalLearningGit(t, source.Workspace, "show", "HEAD:"+spec.Relative()))) {
 			t.Fatal("source no longer original accepted Git bytes")
 		}
 		sourceCLI := read(filepath.Join(source.Workspace, "fixture-cli"))
 		sourceHead := formalLearningGit(t, source.Workspace, "rev-parse", "HEAD")
 		sourceIndex := read(filepath.Join(source.Workspace, ".git", "index"))
-		files := map[string][]byte{"fixture-cli": sourceCLI, "e.txt": []byte(transferInput), "invalid-e.txt": []byte(transferInvalidInput), "verify-transfer": []byte(transferVerifier)}
+		files := map[string][]byte{"fixture-cli": sourceCLI, spec.TransferFile: []byte(spec.TransferInput), "invalid-e.txt": []byte(transferInvalidInput), "verify-transfer": []byte(spec.TransferVerifier())}
 		for path, body := range files {
 			perm := os.FileMode(0600)
 			if path == "fixture-cli" || path == "verify-transfer" {
@@ -339,8 +347,12 @@ func proveFormalReviewedSkillTransferE2E(t *testing.T, binary string, source app
 			}
 		}
 		formalLearningGit(t, workspace, "init", "-q", "-b", "main", "--template=")
-		formalLearningGit(t, workspace, "add", "--", "fixture-cli", "e.txt", "invalid-e.txt", "verify-transfer")
-		formalLearningGit(t, workspace, "commit", "-q", "-m", "fixture: freeze sibling E and independent program")
+		formalLearningGit(t, workspace, "add", "--", "fixture-cli", spec.TransferFile, "invalid-e.txt", "verify-transfer")
+		message := "fixture: freeze sibling E and independent program"
+		if variant != nil {
+			message = "fixture: freeze sibling H sample and independent program"
+		}
+		formalLearningGit(t, workspace, "commit", "-q", "-m", message)
 		head, index := formalLearningGit(t, workspace, "rev-parse", "HEAD"), read(filepath.Join(workspace, ".git", "index"))
 		assertFrozen := func() {
 			t.Helper()
@@ -357,11 +369,11 @@ func proveFormalReviewedSkillTransferE2E(t *testing.T, binary string, source app
 			}
 		}
 		assertFrozen()
-		p := &formalTransferProvider{t: t, calls: map[string]int{}, rawSHA: sourceProof.SkillSHA256}
+		p := &formalTransferProvider{t: t, calls: map[string]int{}, rawSHA: sourceProof.SkillSHA256, transferVariant: variant}
 		server := httptest.NewServer(http.HandlerFunc(p.serve))
 		defer server.Close()
 		cfgPath := filepath.Join(home, ".yifold", "config.yaml")
-		cfgRaw := baseSignalConfig(server.URL) + "\npolicy:\n  write: ask\n  exec: ask\nskills:\n  enabled: true\nverification:\n  commands:\n    - id: " + transferCriterion + "\n      argv: [./verify-transfer]\n      cwd: .\n"
+		cfgRaw := baseSignalConfig(server.URL) + "\npolicy:\n  write: ask\n  exec: ask\nskills:\n  enabled: true\nverification:\n  commands:\n    - id: " + spec.TransferCriterion + "\n      argv: [./verify-transfer]\n      cwd: .\n"
 		if e := os.MkdirAll(filepath.Dir(cfgPath), 0700); e != nil {
 			t.Fatal(e)
 		}
@@ -407,12 +419,12 @@ func proveFormalReviewedSkillTransferE2E(t *testing.T, binary string, source app
 			Files  int    `json:"package_files"`
 			Bytes  int64  `json:"package_bytes"`
 		}
-		wantIdentity := identity{learnSkillName, sourceProof.PackageDigest, 1, int64(len(raw))}
+		wantIdentity := identity{spec.Name, sourceProof.PackageDigest, 1, int64(len(raw))}
 		var r identity
 		if json.Unmarshal(management(0, "skills", "review-source", filepath.Dir(sourceCandidate), "--json"), &r) != nil || r != wantIdentity {
 			t.Fatal("exact original package absent")
 		}
-		installed := filepath.Join(workspace, ".agent", "skills", learnSkillName)
+		installed := filepath.Join(workspace, ".agent", "skills", spec.Name)
 		status := func(disabled bool) {
 			t.Helper()
 			var v struct {
@@ -420,7 +432,7 @@ func proveFormalReviewedSkillTransferE2E(t *testing.T, binary string, source app
 				Action, Scope, Status string
 				Disabled              *bool
 			}
-			if json.Unmarshal(management(0, "skills", "status-reviewed", learnSkillName, "--workspace", workspace, "--json"), &v) != nil || v.identity != wantIdentity || v.Action != "status-reviewed" || v.Scope != "workspace" || v.Status != "found" || v.Disabled == nil || *v.Disabled != disabled {
+			if json.Unmarshal(management(0, "skills", "status-reviewed", spec.Name, "--workspace", workspace, "--json"), &v) != nil || v.identity != wantIdentity || v.Action != "status-reviewed" || v.Scope != "workspace" || v.Status != "found" || v.Disabled == nil || *v.Disabled != disabled {
 				t.Fatal("wrong explicit target state")
 			}
 		}
@@ -428,7 +440,7 @@ func proveFormalReviewedSkillTransferE2E(t *testing.T, binary string, source app
 		proveAcceptedTransferInstallE2E(t, source, scope, cfgPath, currentAuthorHistory, management)
 		status(true)
 		num := func(v uint64) string { return strconv.FormatUint(v, 10) }
-		created := twoRoundJSON[app.Task](t, f.run(t, 0, "task", "create", transferGoal, "--accept", transferStatement, "--criterion-id", transferCriterion, "--check", transferCriterion))
+		created := twoRoundJSON[app.Task](t, f.run(t, 0, "task", "create", spec.TransferGoal, "--accept", spec.TransferStatement, "--criterion-id", spec.TransferCriterion, "--check", spec.TransferCriterion))
 		id := string(created.ID)
 		plan := twoRoundJSON[app.TaskPlan](t, f.run(t, 0, "task", "plan", id, "--expected-revision", "0", "--max-model-requests", "5"))
 		saved := twoRoundJSON[app.WorkflowDefinition](t, f.run(t, 0, "task", "save-plan", id, "--task-revision", num(created.Revision), "--expected-revision", "0", "--plan-digest", plan.Digest, "--max-model-requests", "5"))
@@ -440,9 +452,9 @@ func proveFormalReviewedSkillTransferE2E(t *testing.T, binary string, source app
 		f.run(t, 0, append([]string{"task", "prepare-reviewed-plan"}, append(anchor, "--config-fingerprint", admission.ConfigFingerprint)...)...)
 		prepared := f.get(t, created.ID)
 		opts := app.PreparedTaskFirstStartOptions{Revision: prepared.Revision, WorkflowID: app.WorkflowID(prepared.WorkflowBinding.WorkflowID), DefinitionRevision: saved.Revision}
-		previewArgs := preparedSkillArgs(created.ID, opts, learnSkillName, wantIdentity.Digest)
+		previewArgs := preparedSkillArgs(created.ID, opts, spec.Name, wantIdentity.Digest)
 		f.run(t, cli.ExitFailed, append([]string{"task", "review-prepared-skill"}, previewArgs...)...)
-		management(0, "skills", "enable-reviewed", learnSkillName, "--workspace", workspace, "--expect-package-digest", wantIdentity.Digest, "--json")
+		management(0, "skills", "enable-reviewed", spec.Name, "--workspace", workspace, "--expect-package-digest", wantIdentity.Digest, "--json")
 		status(false)
 		if !bytes.Equal(read(filepath.Join(installed, "SKILL.md")), raw) {
 			t.Fatal("target copy differs from original source")
@@ -451,7 +463,7 @@ func proveFormalReviewedSkillTransferE2E(t *testing.T, binary string, source app
 		if !review.ReviewOnly || review.TaskID != created.ID || review.PreparedRevision != opts.Revision || review.PackageDigest != wantIdentity.Digest || review.SkillSHA256 != sourceProof.SkillSHA256 || review.PackageBytes != sourceProof.PackageBytes || review.MaxModelRequests != 5 {
 			t.Fatal("target original selected package review mismatch")
 		}
-		q := app.AcceptedManualSkillReuseQuery{WorkspaceHash: hash, TaskID: created.ID, TaskRevision: prepared.Revision, CriterionID: transferCriterion, Name: learnSkillName, PackageDigest: wantIdentity.Digest}
+		q := app.AcceptedManualSkillReuseQuery{WorkspaceHash: hash, TaskID: created.ID, TaskRevision: prepared.Revision, CriterionID: spec.TransferCriterion, Name: spec.Name, PackageDigest: wantIdentity.Digest}
 		rejectPremature := func(view app.TaskView) {
 			t.Helper()
 			query := q
@@ -578,7 +590,7 @@ func proveFormalReviewedSkillTransferE2E(t *testing.T, binary string, source app
 				}
 				if run == programRun {
 					var ex learnExecResult
-					if x.ToolName != "exec_command" || json.Unmarshal(x.Result.Data, &ex) != nil || !reflect.DeepEqual(ex.Argv, []string{"./verify-transfer"}) || ex.ExitCode != 0 || ex.OutputCapped || x.Result.Truncated || ex.Stdout != transferProgramOutput {
+					if x.ToolName != "exec_command" || json.Unmarshal(x.Result.Data, &ex) != nil || !reflect.DeepEqual(ex.Argv, []string{"./verify-transfer"}) || ex.ExitCode != 0 || ex.OutputCapped || x.Result.Truncated || ex.Stdout != spec.TransferProgramOutput {
 						t.Fatal("fixed independent Program actual E and bad-input evidence mismatch")
 					}
 					programPass++
@@ -606,7 +618,11 @@ func proveFormalReviewedSkillTransferE2E(t *testing.T, binary string, source app
 		if approvals != 2 || programPass != 1 || workerLoad != 1 || reviewRead != 1 {
 			t.Fatal("target actual gates and evidence mismatch", approvals, programPass, workerLoad, reviewRead)
 		}
-		f.run(t, 0, "workflow", "approve", gate.Workflow.WorkflowID, "accept", "--seq", num(gate.Workflow.Sequence), "--reason", "independent fixed E Program and Review accepted")
+		reason := "independent fixed E Program and Review accepted"
+		if variant != nil {
+			reason = "independent fixed H-three Program and Review accepted"
+		}
+		f.run(t, 0, "workflow", "approve", gate.Workflow.WorkflowID, "accept", "--seq", num(gate.Workflow.Sequence), "--reason", reason)
 		approved := f.get(t, created.ID)
 		rejectPremature(approved)
 		f.run(t, 0, "task", "complete", id, "--revision", num(approved.Revision), "--run", string(report.ReviewRunID))
@@ -616,7 +632,7 @@ func proveFormalReviewedSkillTransferE2E(t *testing.T, binary string, source app
 			t.Fatal("not genuinely accepted")
 		}
 		receipt, e := svc.ReadAcceptedManualSkillReuse(t.Context(), scope, q)
-		if e != nil || !receipt.HistoricalOnly || !receipt.EffectNotMeasured || receipt.Source.TaskID != created.ID || receipt.Source.TaskRevision != complete.Revision || receipt.Source.WorkspaceHash != hash || receipt.Source.CriterionID != transferCriterion || receipt.Name != sourceProof.Name || receipt.PackageDigest != sourceProof.PackageDigest || receipt.PackageBytes != sourceProof.PackageBytes || receipt.SkillSHA256 != sourceProof.SkillSHA256 || receipt.WorkerRunID != workerRun || receipt.ProgramRunID != programRun || receipt.Source.ReviewRunID != string(report.ReviewRunID) || !reflect.DeepEqual(receipt.CheckIDs, []string{transferCriterion}) {
+		if e != nil || !receipt.HistoricalOnly || !receipt.EffectNotMeasured || receipt.Source.TaskID != created.ID || receipt.Source.TaskRevision != complete.Revision || receipt.Source.WorkspaceHash != hash || receipt.Source.CriterionID != spec.TransferCriterion || receipt.Name != sourceProof.Name || receipt.PackageDigest != sourceProof.PackageDigest || receipt.PackageBytes != sourceProof.PackageBytes || receipt.SkillSHA256 != sourceProof.SkillSHA256 || receipt.WorkerRunID != workerRun || receipt.ProgramRunID != programRun || receipt.Source.ReviewRunID != string(report.ReviewRunID) || !reflect.DeepEqual(receipt.CheckIDs, []string{spec.TransferCriterion}) {
 			t.Fatal("actual accepted target proof does not match exact original author package", e)
 		}
 		seen := map[string]bool{}
@@ -643,15 +659,19 @@ func proveFormalReviewedSkillTransferE2E(t *testing.T, binary string, source app
 		cold()
 		// Explicit local target revocation; deletion only of these owned synthetic
 		// fixture files after revocation proves history does not depend on the current package.
-		management(0, "skills", "disable-reviewed", learnSkillName, "--workspace", workspace, "--expect-workspace-hash", hash, "--expect-package-digest", q.PackageDigest, "--package-files", "1", "--package-bytes", strconv.FormatInt(sourceProof.PackageBytes, 10), "--json")
-		status(true)
-		cold()
-		for _, path := range []string{filepath.Join(installed, ".yifold-disabled"), filepath.Join(installed, "SKILL.md"), installed} {
-			if e := os.Remove(path); e != nil {
-				t.Fatal(e)
+		if variant == nil {
+			management(0, "skills", "disable-reviewed", spec.Name, "--workspace", workspace, "--expect-workspace-hash", hash, "--expect-package-digest", q.PackageDigest, "--package-files", "1", "--package-bytes", strconv.FormatInt(sourceProof.PackageBytes, 10), "--json")
+			status(true)
+			cold()
+			for _, path := range []string{filepath.Join(installed, ".yifold-disabled"), filepath.Join(installed, "SKILL.md"), installed} {
+				if e := os.Remove(path); e != nil {
+					t.Fatal(e)
+				}
 			}
-		}
-		management(cli.ExitFailed, "skills", "status-reviewed", learnSkillName, "--workspace", workspace, "--json")
+			management(cli.ExitFailed, "skills", "status-reviewed", spec.Name, "--workspace", workspace, "--json")
+		} else {
+			status(false)
+		} // new version remains enabled until isolated TempDir cleanup
 		cold()
 		if fresh, e := svc.ReadAcceptedManualSkillReuse(t.Context(), scope, q); e != nil || !reflect.DeepEqual(fresh, receipt) {
 			t.Fatal("target history changed after removal", e)
@@ -670,6 +690,10 @@ func proveFormalReviewedSkillTransferE2E(t *testing.T, binary string, source app
 			t.Fatal("cold/management triggered model calls")
 		}
 		assertFrozen()
-		t.Logf("actual accepted source %s -> actual sibling accepted target %s via same package %s; 6 distinct Runs, target Worker3/Review2 local mock requests, exact 2 tool approvals and two human acceptance gates, fixed Program E+invalid, historical target after removal; original B68 source unavailable after adoption (current-package proof only), no causal or effect comparison", sourceProof.Source.TaskID, receipt.Source.TaskID, receipt.PackageDigest)
+		if variant != nil {
+			t.Logf("actual accepted new author %s -> independent accepted target %s, exact package %s, 6 original Runs; fixed Program H-three+bad, 2 tool and 2 human gates, Worker3/Review2 physical local substitutes; new target still enabled, source uninstalled; no causal claim", sourceProof.Source.TaskID, receipt.Source.TaskID, receipt.PackageDigest)
+		} else {
+			t.Logf("actual accepted source %s -> actual sibling accepted target %s via same package %s; 6 distinct Runs, target Worker3/Review2 local mock requests, exact 2 tool approvals and two human acceptance gates, fixed Program E+invalid, historical target after removal; original B68 source unavailable after adoption (current-package proof only), no causal or effect comparison", sourceProof.Source.TaskID, receipt.Source.TaskID, receipt.PackageDigest)
+		}
 	})
 }
