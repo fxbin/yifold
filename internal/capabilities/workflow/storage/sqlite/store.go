@@ -344,12 +344,12 @@ func (store *Store) InstancesWithRun(ctx context.Context, workspaceHash string, 
 // loadWorkflowEventsSQL 保持工作流行解码的固定字段顺序。
 var loadWorkflowEventsSQL = fmt.Sprintf(`SELECT schema_version, event_id, workflow_id, workspace_hash, seq, occurred_at, event_type,
 		CASE WHEN schema_version = %d AND (typeof(payload_json) <> 'blob' OR length(payload_json) > %d) THEN NULL
-		     WHEN schema_version = %d AND (typeof(payload_json) <> 'blob' OR length(payload_json) > %d) THEN NULL
+		     WHEN schema_version IN (%d, %d) AND (typeof(payload_json) <> 'blob' OR length(payload_json) > %d) THEN NULL
 		     WHEN (schema_version = %d OR event_type IN ('%s','%s','%s')) AND (typeof(payload_json) <> 'blob' OR length(payload_json) > %d) THEN NULL
 		     ELSE payload_json END, prev_hash, event_hash
 		FROM workflow_events WHERE workflow_id = ? ORDER BY seq ASC`,
 	workflow.GoalWorkerMemoryIntentEventSchemaV1, workflow.MaxGoalWorkerMemoryIntentPayloadBytes,
-	workflow.ManualSkillStartIntentEventSchemaV1, workflow.MaxManualSkillStartIntentPayloadBytes,
+	workflow.ManualSkillStartIntentEventSchemaV1, workflow.ManualSkillReferenceStartIntentEventSchemaV1, workflow.MaxManualSkillStartIntentPayloadBytes,
 	workflow.BuilderAgentParallelRootsSchemaV1, workflow.BuilderAgentParallelRootsClaimedV1, workflow.BuilderAgentParallelJoinClaimedV1, workflow.BuilderAgentParallelHumanDecidedV1, workflow.BuilderAgentParallelRootsMaxPayloadV1)
 
 // workflowEventRow 限定读取当前行所需的观察错误与扫描端口。
@@ -399,7 +399,7 @@ func scanWorkflowEvent(rows workflowEventRow) (workflow.Event, error) {
 		occurredAt != event.OccurredAt.UTC().Format(time.RFC3339Nano) {
 		return workflow.Event{}, fmt.Errorf("%w: invalid goal worker memory intent creation timestamp", ErrPersistedContent)
 	}
-	if event.SchemaVersion == workflow.ManualSkillStartIntentEventSchemaV1 &&
+	if (event.SchemaVersion == workflow.ManualSkillStartIntentEventSchemaV1 || event.SchemaVersion == workflow.ManualSkillReferenceStartIntentEventSchemaV1) &&
 		occurredAt != event.OccurredAt.UTC().Format(time.RFC3339Nano) {
 		return workflow.Event{}, fmt.Errorf("%w: invalid manual skill start intent creation timestamp", ErrPersistedContent)
 	}

@@ -20,10 +20,13 @@ import (
 // ReviewedManualPin is a single explicitly reviewed local skill content identity.
 // It is supplied by the host, never inferred from a task prompt or a model argument.
 type ReviewedManualPin struct {
-	Name          string `json:"name"`
-	SHA256        string `json:"sha256"`
-	SourceDigest  string `json:"source_digest"`
-	ContentDigest string `json:"content_digest"`
+	Name            string `json:"name"`
+	SHA256          string `json:"sha256"`
+	SourceDigest    string `json:"source_digest"`
+	ContentDigest   string `json:"content_digest"`
+	ReferencePath   string `json:"reference_path,omitempty"`
+	ReferenceSHA256 string `json:"reference_sha256,omitempty"`
+	ReferenceBytes  int64  `json:"reference_bytes,omitempty"`
 }
 
 var errReviewedManualSkill = errors.New("reviewed manual skill identity or enabled single-file content cannot be confirmed")
@@ -64,6 +67,12 @@ func (pin ReviewedManualPin) valid() bool {
 
 func (pin ReviewedManualPin) matches(content contract.SkillContent) bool {
 	digest, err := ReviewedManualContentDigest(content)
+	if pin.hasReference() {
+		if !pin.referenceValid() || len(content.Resources) != 2 || content.Resources[1] != (contract.SkillResource{Path: pin.ReferencePath, SHA256: pin.ReferenceSHA256, Bytes: pin.ReferenceBytes}) {
+			return false
+		}
+		digest, err = ReviewedManualReferenceContentDigest(content)
+	}
 	return err == nil && content.Name == pin.Name && content.SHA256 == pin.SHA256 &&
 		content.SourceDigest == pin.SourceDigest && digest == pin.ContentDigest
 }
@@ -145,7 +154,7 @@ func (store SkillStore) ReadReviewedManualInstalled(name string) (report Reviewe
 // loader rechecks the originally selected package at first real use; later
 // successful reads/replay use only the already settled historical snapshot.
 func (skill *Skill) BindReviewedManual(pin ReviewedManualPin, loader func(context.Context) (contract.SkillContent, error)) error {
-	if skill == nil || skill.reviewedManual != nil || len(skill.active) != 0 || !pin.valid() || loader == nil {
+	if skill == nil || skill.reviewedManual != nil || len(skill.active) != 0 || !pin.valid() || pin.hasReference() || loader == nil {
 		return errReviewedManualSkill
 	}
 	skill.reviewedManual = &pin
@@ -160,6 +169,9 @@ func (skill *Skill) executeReviewedManual(ctx context.Context, arguments SkillAr
 		return contract.ToolFailure(CodeSkillUnavailable, "reviewed manual skill unavailable")
 	}
 	if arguments.File != "" {
+		if pin.hasReference() {
+			return skill.executeReviewedManualReference(ctx, arguments)
+		}
 		return contract.ToolFailure(CodeSkillResourceUnavailable, "reviewed single-file skill does not permit resource reads")
 	}
 	if content, loaded := skill.active[arguments.Name]; loaded {
@@ -206,11 +218,17 @@ func (skill *Skill) ValidateReviewedManualSkillResultArguments(raw json.RawMessa
 	if args.Name != pin.Name {
 		return nil // another ordinary skill keeps the original historical acceptance rules
 	}
-	if args.File != "" {
+	if pin.hasReference() && !exactReviewedManualReferenceArguments(raw, args) {
 		return errReviewedManualSkill
 	}
+	if args.File != "" {
+		if !pin.hasReference() {
+			return errReviewedManualSkill
+		}
+		return skill.validateReviewedManualReferenceResult(resource, result)
+	}
 	var content contract.SkillContent
-	if json.Unmarshal(result.Data, &content) != nil || !pin.matches(content) {
+	if json.Unmarshal(result.Data, &content) != nil || !pin.matches(content) || pin.hasReference() && !exactReviewedReferenceJSON(result.Data, content) {
 		return errReviewedManualSkill
 	}
 	return nil

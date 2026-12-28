@@ -146,7 +146,7 @@ func TestDeferredSkillDiscoveryReviewedPinIsolation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pin := ReviewedManualPin{content.Name, content.SHA256, content.SourceDigest, digest}
+	pin := ReviewedManualPin{Name: content.Name, SHA256: content.SHA256, SourceDigest: content.SourceDigest, ContentDigest: digest}
 	catalog := &SkillCatalog{entries: []SkillEntry{
 		{Name: "selected-pin", Scope: "user", Description: "shadowed private metadata", ManualOnly: true, UserInvocable: true},
 		{Name: "other-manual", Scope: "user", Description: "selected other manual", ManualOnly: true, UserInvocable: true},

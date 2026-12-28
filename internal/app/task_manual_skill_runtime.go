@@ -45,6 +45,12 @@ func verifyManualSkillContent(intent *workflow.ManualSkillStartIntentV1, content
 		return ErrTaskConflict
 	}
 	digest, err := skills.ReviewedManualContentDigest(content)
+	if intent.HasReference() {
+		if len(content.Resources) != 2 || content.Resources[1] != (contract.SkillResource{Path: intent.ReferencePath, SHA256: intent.ReferenceSHA256, Bytes: intent.ReferenceBytes}) {
+			return ErrTaskConflict
+		}
+		digest, err = skills.ReviewedManualReferenceContentDigest(content)
+	}
 	if err != nil || digest != intent.ContentDigest {
 		return ErrTaskConflict
 	}
@@ -58,19 +64,26 @@ func bindManualSkillPin(boot *Boot, scope TaskScope, intent *workflow.ManualSkil
 		return ErrTaskConflict
 	}
 	frozen := *intent
-	return boot.Skill.BindReviewedManual(skills.ReviewedManualPin{Name: frozen.Name, SHA256: frozen.SkillSHA256, SourceDigest: frozen.SourceDigest, ContentDigest: frozen.ContentDigest}, func(ctx context.Context) (contract.SkillContent, error) {
-		report, content, err := (Service{}).recheckPreparedManualSkill(ctx, scope, frozen.Name, frozen.PackageDigest)
+	pin := skills.ReviewedManualPin{Name: frozen.Name, SHA256: frozen.SkillSHA256, SourceDigest: frozen.SourceDigest, ContentDigest: frozen.ContentDigest, ReferencePath: frozen.ReferencePath, ReferenceSHA256: frozen.ReferenceSHA256, ReferenceBytes: frozen.ReferenceBytes}
+	load := func(ctx context.Context) (contract.SkillContent, string, error) {
+		var raw string
+		report, content, err := (Service{}).recheckPreparedManualSkillMode(ctx, scope, frozen.Name, frozen.PackageDigest, frozen.HasReference(), &raw)
 		if err != nil {
-			return contract.SkillContent{}, err
+			return contract.SkillContent{}, "", err
 		}
-		if report.Name != frozen.Name || report.PackageDigest != frozen.PackageDigest || report.PackageFiles != 1 {
-			return contract.SkillContent{}, ErrTaskConflict
+		if report.Name != frozen.Name || report.PackageDigest != frozen.PackageDigest || report.PackageFiles != 1 && !frozen.HasReference() || report.PackageFiles != 2 && frozen.HasReference() {
+			return contract.SkillContent{}, "", ErrTaskConflict
 		}
 		if err := verifyManualSkillContent(&frozen, content); err != nil {
-			return contract.SkillContent{}, err
+			return contract.SkillContent{}, "", err
 		}
-		return content, nil
-	})
+		return content, raw, nil
+	}
+	loader := func(ctx context.Context) (contract.SkillContent, error) { c, _, e := load(ctx); return c, e }
+	if frozen.HasReference() {
+		return boot.Skill.BindReviewedManualReference(pin, loader, load)
+	}
+	return boot.Skill.BindReviewedManual(pin, loader)
 }
 
 // verifyManualSkillCreationLink binds the workflow's selection to the immutable
@@ -88,7 +101,11 @@ func verifyManualSkillCreationLink(store *artifact.Store, intent *workflow.Manua
 		return err
 	}
 	var link workflowRunLink
-	if json.Unmarshal(raw, &link) != nil || link.WorkflowID != string(wid) || link.StepID != taskWorkerStepID || link.MaxModelRequests != created.MaxModelRequests || link.GoalWorkerMemoryIntent != nil || !sameManualSkillStartIntent(link.ManualSkillStartIntent, intent) {
+	if json.Unmarshal(raw, &link) != nil || link.WorkflowID != string(wid) || link.StepID != taskWorkerStepID || link.MaxModelRequests != created.MaxModelRequests || link.GoalWorkerMemoryIntent != nil {
+		return ErrStateCorrupt
+	}
+	selected, ok := link.manualSelection()
+	if !ok || !sameManualSkillStartIntent(selected, intent) {
 		return ErrStateCorrupt
 	}
 	canonical, err := contract.EncodeRedactedJSON(link)
@@ -114,13 +131,17 @@ func verifyManualSkillRecordedAttempt(stateDir, hash string, snapshot *workflow.
 // its current body; only the real original Run can restore the same pin. Skill
 // history accepts the persisted content, while a later fresh load revalidates.
 func restoreManualSkillResumeBinding(stateDir string, boot *Boot, snapshot *workflow.Snapshot, first domain.Event, link workflowRunLink) error {
+	selected, ok := link.manualSelection()
+	if !ok {
+		return ErrStateCorrupt
+	}
 	if link.StepID != taskWorkerStepID {
-		if link.ManualSkillStartIntent != nil {
+		if selected != nil {
 			return ErrStateCorrupt
 		}
 		return nil
 	}
-	if !sameManualSkillStartIntent(snapshot.ManualSkillStartIntent, link.ManualSkillStartIntent) {
+	if !sameManualSkillStartIntent(snapshot.ManualSkillStartIntent, selected) {
 		return ErrStateCorrupt
 	}
 	intent := snapshot.ManualSkillStartIntent

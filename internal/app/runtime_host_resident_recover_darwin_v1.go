@@ -102,7 +102,7 @@ func validateResidentWorkerRecoveryLink(stateDir, hash string, first domain.Even
 	}
 	var link workflowRunLink
 	if contract.DecodeToolArguments(body, &link) != nil || link.WorkflowID != string(snapshot.WorkflowID) || link.StepID != taskWorkerStepID ||
-		link.MaxModelRequests != limit || link.GoalWorkerMemoryIntent != nil || link.ManualSkillStartIntent != nil {
+		link.MaxModelRequests != limit || link.GoalWorkerMemoryIntent != nil || link.ManualSkillStartIntent != nil || link.ManualSkillReferenceStartIntent != nil {
 		return ErrResidentWorkerRecoveryBlocked
 	}
 	return nil

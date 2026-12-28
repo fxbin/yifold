@@ -102,7 +102,7 @@ type acceptedManualSkillLoadWitness struct {
 // Preserve the first successful accepted result, not a count of repeated reads.
 func acceptedManualSkillReuseLoad(intent *workflow.ManualSkillStartIntentV1, events []domain.Event) (acceptedManualSkillLoadWitness, error) {
 	var zero acceptedManualSkillLoadWitness
-	if intent == nil || len(events) == 0 || events[0].Type != domain.EventRunCreated || events[0].RunID == "" {
+	if intent == nil || intent.HasReference() || len(events) == 0 || events[0].Type != domain.EventRunCreated || events[0].RunID == "" {
 		return zero, ErrTaskUnverified
 	}
 	source := &skills.Skill{}
@@ -207,7 +207,7 @@ func (service Service) ReadAcceptedManualSkillReuse(ctx context.Context, input T
 		return zero, ErrTaskUnverified
 	}
 	intent := snapshot.ManualSkillStartIntent
-	if intent.Name != q.Name || intent.PackageDigest != q.PackageDigest || intent.PreparedRevision != view.WorkflowBinding.AuthorizedRevision+1 ||
+	if intent.HasReference() || intent.Name != q.Name || intent.PackageDigest != q.PackageDigest || intent.PreparedRevision != view.WorkflowBinding.AuthorizedRevision+1 ||
 		intent.PreparedRevision >= q.TaskRevision || !contract.ValidEvidenceDigest(intent.ReviewDigest) {
 		return zero, ErrTaskUnverified
 	}

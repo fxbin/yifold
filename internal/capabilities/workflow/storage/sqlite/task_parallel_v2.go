@@ -65,13 +65,13 @@ func loadTaskParallelEventsV2(ctx context.Context, tx *sql.Tx, id workflow.ID) (
 		CASE WHEN schema_version IN (?, ?, ?, ?) AND typeof(payload_json) <> 'blob' THEN NULL
 		WHEN schema_version IN (?, ?, ?) AND length(payload_json) > ? THEN NULL
 		WHEN schema_version = ? AND (typeof(payload_json) <> 'blob' OR length(payload_json) > ?) THEN NULL
-		WHEN schema_version = ? AND (typeof(payload_json) <> 'blob' OR length(payload_json) > ?) THEN NULL
+		WHEN schema_version IN (?, ?) AND (typeof(payload_json) <> 'blob' OR length(payload_json) > ?) THEN NULL
 		WHEN (schema_version = ? OR event_type IN (?, ?, ?)) AND (typeof(payload_json) <> 'blob' OR length(payload_json) > ?) THEN NULL ELSE payload_json END,
 		prev_hash, event_hash FROM workflow_events WHERE workflow_id = ? ORDER BY seq ASC LIMIT ?`,
 		workflow.TaskParallelBatchSecondEventSchemaV2, workflow.TaskParallelDecisionDeliveryEventSchemaV1, workflow.TaskParallelDecisionDeliveryEventSchemaV2, workflow.TaskParallelDecisionDeliveryEventSchemaV3,
 		workflow.TaskParallelDecisionDeliveryEventSchemaV1, workflow.TaskParallelDecisionDeliveryEventSchemaV2, workflow.TaskParallelDecisionDeliveryEventSchemaV3, taskParallelDecisionDeliveryStorePayloadMaxV1,
 		workflow.GoalWorkerMemoryIntentEventSchemaV1, workflow.MaxGoalWorkerMemoryIntentPayloadBytes,
-		workflow.ManualSkillStartIntentEventSchemaV1, workflow.MaxManualSkillStartIntentPayloadBytes,
+		workflow.ManualSkillStartIntentEventSchemaV1, workflow.ManualSkillReferenceStartIntentEventSchemaV1, workflow.MaxManualSkillStartIntentPayloadBytes,
 		workflow.BuilderAgentParallelRootsSchemaV1, workflow.BuilderAgentParallelRootsClaimedV1, workflow.BuilderAgentParallelJoinClaimedV1, workflow.BuilderAgentParallelHumanDecidedV1, workflow.BuilderAgentParallelRootsMaxPayloadV1, id, maxRead)
 	if err != nil {
 		return nil, err

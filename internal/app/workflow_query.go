@@ -100,6 +100,8 @@ type WorkflowStatusView struct {
 	// ReviewedManualSkillSelectedV1 reports only the authoritative creation marker.
 	// It is not proof of loading, current package availability or execution consent.
 	ReviewedManualSkillSelectedV1 bool `json:"reviewed_manual_skill_selected_v1,omitempty"`
+	// ReviewedManualReferenceSkillSelectedV1 reports the separate two-document creation, not selection permission.
+	ReviewedManualReferenceSkillSelectedV1 bool `json:"reviewed_manual_reference_skill_selected_v1,omitempty"`
 }
 
 // WorkflowStatus 只读重放指定工作流链并返回状态视图；存储缺失、链损坏
@@ -360,7 +362,8 @@ func workflowViewFromSnapshot(snapshot *workflow.Snapshot) WorkflowStatusView {
 		RequiresReconcile: snapshot.RequiresReconcile,
 		Steps:             make([]WorkflowStepView, len(snapshot.Steps)),
 
-		ReviewedManualSkillSelectedV1: snapshot.ManualSkillStartIntent != nil,
+		ReviewedManualSkillSelectedV1:          snapshot.ManualSkillStartIntent != nil && !snapshot.ManualSkillStartIntent.HasReference(),
+		ReviewedManualReferenceSkillSelectedV1: snapshot.ManualSkillStartIntent != nil && snapshot.ManualSkillStartIntent.HasReference(),
 	}
 	for index, step := range snapshot.Steps {
 		view.Steps[index] = WorkflowStepView{

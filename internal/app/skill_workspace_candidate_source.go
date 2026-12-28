@@ -218,7 +218,7 @@ func candidateSourceOrdinary(v TaskView, q WorkspaceSkillCandidateSourceQuery) b
 		!contract.ValidEvidenceDigest(b.ReviewedPlanDigest) || b.PreparedGoalSequenceDigest != "" || b.GoalSequenceDigest != "" ||
 		b.RecurringSeriesID != "" || b.RecurringSlotIndex != 0 || b.DecisionDelivery != nil || b.DecisionThroughReview != nil || b.DecisionThroughReviewBounded != nil || b.GoalParallelBatch != nil ||
 		w.TaskID != string(v.ID) || w.TaskState != string(task.Completed) || w.WorkspaceHash != q.WorkspaceHash || w.WorkflowID != b.WorkflowID ||
-		w.Authorization != workflow.TaskWorkflowAuthorization || w.PlanMode != "" || w.HostLaunch != nil || w.Paused || w.ReviewedManualSkillSelectedV1 ||
+		w.Authorization != workflow.TaskWorkflowAuthorization || w.PlanMode != "" || w.HostLaunch != nil || w.Paused || w.ReviewedManualReferenceSkillSelectedV1 || w.ReviewedManualSkillSelectedV1 ||
 		w.PendingApproval != nil || w.PendingReconcile != nil || len(w.RequiresReconcile) != 0 || !w.Finished || w.FinishState != workflow.RunStateCompleted ||
 		w.ResumeIndex != -1 || len(w.Steps) != 4 || w.Verification == nil || w.Verification.Evaluation.Verdict != contract.VerdictPassed ||
 		w.Verification.Evaluation.AcceptanceDigest != v.Definition.AcceptanceDigest {

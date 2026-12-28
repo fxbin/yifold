@@ -239,7 +239,11 @@ func (execution workflowExecution) startBoundStepRun(ctx context.Context, snapsh
 		if snapshot.ResumeIndex != 0 || node.Kind != workflow.StepKindExecute || previous != "" || len(snapshot.Attempts[node.ID]) != 0 || snapshot.GoalWorkerMemoryIntent != nil {
 			return ErrTaskConflict
 		}
-		input.workflowLink.ManualSkillStartIntent = snapshot.ManualSkillStartIntent
+		if snapshot.ManualSkillStartIntent.HasReference() {
+			input.workflowLink.ManualSkillReferenceStartIntent = snapshot.ManualSkillStartIntent
+		} else {
+			input.workflowLink.ManualSkillStartIntent = snapshot.ManualSkillStartIntent
+		}
 	}
 	var goalMemoryText string
 	if snapshot.GoalWorkerMemoryIntent != nil && node.ID == taskWorkerStepID {
@@ -335,7 +339,7 @@ func (execution workflowExecution) startBoundStepRun(ctx context.Context, snapsh
 				return err
 			}
 		}
-		if input.workflowLink.ManualSkillStartIntent != nil {
+		if input.workflowLink.ManualSkillStartIntent != nil || input.workflowLink.ManualSkillReferenceStartIntent != nil {
 			current, err := execution.reload(ctx, snapshot.WorkflowID)
 			if err != nil {
 				return err

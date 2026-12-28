@@ -106,17 +106,18 @@ type HostLaunchRecordV1 struct {
 // RunCreatedPayload 是 workflow_run_created 的负载。Task 为可选的任务制品
 // 绑定：执行链写入方必须提供，缺失时恢复入口失败关闭而不是猜测任务正文。
 type RunCreatedPayload struct {
-	Steps                  []StepSpec                `json:"steps"`
-	PlanSHA256             string                    `json:"plan_sha256"`
-	ConfigFingerprint      string                    `json:"config_fingerprint"`
-	AuthorizationSource    string                    `json:"authorization_source"`
-	Task                   StepIO                    `json:"task,omitempty"`
-	Definition             *DefinitionRef            `json:"definition,omitempty"`
-	SessionID              string                    `json:"session_id,omitempty"`
-	TaskID                 string                    `json:"task_id,omitempty"`
-	HostLaunch             *HostLaunchRecordV1       `json:"host_launch_v1,omitempty"`
-	GoalWorkerMemoryIntent *GoalWorkerMemoryIntentV1 `json:"goal_worker_memory_intent_v1,omitempty"`
-	ManualSkillStartIntent *ManualSkillStartIntentV1 `json:"manual_skill_start_intent_v1,omitempty"`
+	Steps                           []StepSpec                `json:"steps"`
+	PlanSHA256                      string                    `json:"plan_sha256"`
+	ConfigFingerprint               string                    `json:"config_fingerprint"`
+	AuthorizationSource             string                    `json:"authorization_source"`
+	Task                            StepIO                    `json:"task,omitempty"`
+	Definition                      *DefinitionRef            `json:"definition,omitempty"`
+	SessionID                       string                    `json:"session_id,omitempty"`
+	TaskID                          string                    `json:"task_id,omitempty"`
+	HostLaunch                      *HostLaunchRecordV1       `json:"host_launch_v1,omitempty"`
+	GoalWorkerMemoryIntent          *GoalWorkerMemoryIntentV1 `json:"goal_worker_memory_intent_v1,omitempty"`
+	ManualSkillStartIntent          *ManualSkillStartIntentV1 `json:"manual_skill_start_intent_v1,omitempty"`
+	ManualSkillReferenceStartIntent *ManualSkillStartIntentV1 `json:"manual_skill_reference_start_intent_v1,omitempty"`
 }
 
 // StepStartedPayload 是 workflow_step_started 的负载。RunID 可选绑定驱动该
@@ -429,6 +430,10 @@ func Project(events []Event) (*Snapshot, error) {
 	if err != nil {
 		return nil, fmt.Errorf("workflow plan: %w", err)
 	}
+	manual := created.ManualSkillStartIntent
+	if created.ManualSkillReferenceStartIntent != nil {
+		manual = created.ManualSkillReferenceStartIntent
+	}
 	snapshot := &Snapshot{
 		WorkflowID:          events[0].WorkflowID,
 		WorkspaceHash:       events[0].WorkspaceHash,
@@ -441,7 +446,7 @@ func Project(events []Event) (*Snapshot, error) {
 		StepRuns:            make(map[string]string, len(created.Steps)),
 		ResumeIndex:         -1,
 		Definition:          created.Definition, SessionID: created.SessionID, Specs: created.Steps,
-		TaskID: created.TaskID, HostLaunch: created.HostLaunch, GoalWorkerMemoryIntent: created.GoalWorkerMemoryIntent, ManualSkillStartIntent: created.ManualSkillStartIntent, Attempts: make(map[string][]Attempt, len(created.Steps)),
+		TaskID: created.TaskID, HostLaunch: created.HostLaunch, GoalWorkerMemoryIntent: created.GoalWorkerMemoryIntent, ManualSkillStartIntent: manual, Attempts: make(map[string][]Attempt, len(created.Steps)),
 	}
 	stepIndex := make(map[string]int, len(created.Steps))
 	for index, spec := range created.Steps {

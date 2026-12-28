@@ -34,8 +34,8 @@ func verifyOrdinaryCreationIntentAppend(ctx context.Context, tx *sql.Tx, id work
 		return fmt.Errorf("%w: missing workflow creation", ErrPersistedContent)
 	}
 	var found int
-	err = tx.QueryRowContext(ctx, "SELECT 1 FROM workflow_events WHERE workflow_id = ? AND schema_version IN (?, ?) LIMIT 1",
-		id, workflow.GoalWorkerMemoryIntentEventSchemaV1, workflow.ManualSkillStartIntentEventSchemaV1).Scan(&found)
+	err = tx.QueryRowContext(ctx, "SELECT 1 FROM workflow_events WHERE workflow_id = ? AND schema_version IN (?, ?, ?) LIMIT 1",
+		id, workflow.GoalWorkerMemoryIntentEventSchemaV1, workflow.ManualSkillStartIntentEventSchemaV1, workflow.ManualSkillReferenceStartIntentEventSchemaV1).Scan(&found)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}

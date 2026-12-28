@@ -380,7 +380,7 @@ func (service Service) ReadFailedManualSkillReuse(ctx context.Context, input Tas
 		return z, ErrTaskUnverified
 	}
 	intent := snap.ManualSkillStartIntent
-	if intent.Name != q.Name || intent.PackageDigest != q.PackageDigest || intent.PreparedRevision != view.WorkflowBinding.AuthorizedRevision+1 || intent.PreparedRevision >= q.TaskRevision || !contract.ValidEvidenceDigest(intent.ReviewDigest) {
+	if intent.HasReference() || intent.Name != q.Name || intent.PackageDigest != q.PackageDigest || intent.PreparedRevision != view.WorkflowBinding.AuthorizedRevision+1 || intent.PreparedRevision >= q.TaskRevision || !contract.ValidEvidenceDigest(intent.ReviewDigest) {
 		return z, ErrTaskUnverified
 	}
 	def, e := verificationBoundDefinition(state, hash, snap)

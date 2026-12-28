@@ -254,7 +254,7 @@ func goalAggregateChildV1(ctx context.Context, scope TaskScope, hash string, par
 		w == nil || w.WorkflowID != b.WorkflowID || w.TaskID != string(child.ID) || w.WorkspaceHash != hash || w.TaskState != string(task.Completed) ||
 		w.ConfigFingerprint != configFingerprint || w.Authorization != workflow.TaskWorkflowAuthorization || w.PlanMode != "" || w.HostLaunch != nil ||
 		w.Paused || w.PendingApproval != nil || w.PendingReconcile != nil || len(w.RequiresReconcile) != 0 || w.OperationLiveness != "" ||
-		!w.Finished || w.FinishState != workflow.RunStateCompleted || w.LastRetry != nil || w.ReviewedManualSkillSelectedV1 || w.Verification == nil ||
+		!w.Finished || w.FinishState != workflow.RunStateCompleted || w.LastRetry != nil || w.ReviewedManualReferenceSkillSelectedV1 || w.ReviewedManualSkillSelectedV1 || w.Verification == nil ||
 		len(w.Steps) != 4 || w.Definition == nil || *w.Definition != taskWorkflowDefinitionRef(*b) {
 		return zero, none, ErrTaskUnverified
 	}

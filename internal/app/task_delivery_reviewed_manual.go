@@ -23,7 +23,7 @@ func reviewedManualDeliveryLoad(intent *workflow.ManualSkillStartIntentV1, event
 }
 
 func reviewedManualDeliveryLoadWithCompanions(intent *workflow.ManualSkillStartIntentV1, events []domain.Event, companions []TaskDeliveryManagedSkillCompanion) (int64, error) {
-	if intent == nil {
+	if intent == nil || intent.HasReference() {
 		return 0, ErrStateCorrupt
 	}
 	source := &skills.Skill{}
@@ -89,6 +89,9 @@ func reviewedManualDeliverySelectionWithCompanions(ctx context.Context, scope Ta
 		}
 		return nil, zero, nil
 	}
+	if intent.HasReference() {
+		return nil, zero, ErrTaskConflict
+	}
 	if len(companions) != 0 && !managedCompanionsExcludeSelected(intent.Name, companions) {
 		return nil, zero, ErrTaskConflict
 	}
@@ -126,7 +129,7 @@ func reviewedManualDeliverySelectionWithCompanions(ctx context.Context, scope Ta
 // neither current package contents nor identities become a new permission.
 func (service Service) reviewedManualDeliveryCurrent(ctx context.Context, scope TaskScope, intent *workflow.ManualSkillStartIntentV1, selection tools.ReviewedManualGitSelection) (reviewedWorkspaceSkillSelection, error) {
 	var zero reviewedWorkspaceSkillSelection
-	if intent == nil {
+	if intent == nil || intent.HasReference() {
 		return zero, ErrTaskConflict
 	}
 	selected, err := service.reviewedExistingWorkspaceSkill(scope.Workspace, intent.Name)

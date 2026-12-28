@@ -98,7 +98,7 @@ func TestReviewedSkillCommandsSkipAmbientCredentialPreload(t *testing.T) {
 			}
 		}
 	}
-	if !credentialFreeCommand([]string{"task", "review-prepared-skill"}) || credentialFreeCommand([]string{"task", "start-prepared-with-skill"}) || credentialFreeCommand([]string{"task", "review-prepared-skill-other"}) {
+	if !credentialFreeCommand([]string{"task", "review-prepared-reference-skill"}) || credentialFreeCommand([]string{"task", "start-prepared-with-reference-skill"}) || !credentialFreeCommand([]string{"task", "review-prepared-skill"}) || credentialFreeCommand([]string{"task", "start-prepared-with-skill"}) || credentialFreeCommand([]string{"task", "review-prepared-skill-other"}) {
 		t.Fatal("manual skill preview and explicit execution require distinct credential policies")
 	}
 }

@@ -93,7 +93,7 @@ func verifyGoalWorkerMemoryCreationLink(store *artifact.Store, intent *workflow.
 	}
 	var link workflowRunLink
 	if json.Unmarshal(raw, &link) != nil || link.WorkflowID != string(wid) || link.StepID != taskWorkerStepID ||
-		!sameGoalWorkerMemoryIntent(link.GoalWorkerMemoryIntent, intent) {
+		link.ManualSkillStartIntent != nil || link.ManualSkillReferenceStartIntent != nil || !sameGoalWorkerMemoryIntent(link.GoalWorkerMemoryIntent, intent) {
 		return ErrStateCorrupt
 	}
 	canonical, err := contract.EncodeRedactedJSON(link)
@@ -159,7 +159,7 @@ func verifyGoalWorkerMemoryResumeBinding(stateDir, hash string, snapshot *workfl
 // restoreUnboundedGoalWorkerMemoryRun 只处理新双锚明确标记的零额度上限 Run。
 // 普通旧 nil link 不进入该读取路径，故历史 detached 的既有兼容性不变。
 func restoreUnboundedGoalWorkerMemoryRun(ctx context.Context, stateDir string, boot *Boot, first domain.Event, link workflowRunLink) error {
-	if link.GoalWorkerMemoryIntent == nil || link.StepID != taskWorkerStepID || link.MaxModelRequests != 0 {
+	if link.GoalWorkerMemoryIntent == nil || link.ManualSkillStartIntent != nil || link.ManualSkillReferenceStartIntent != nil || link.StepID != taskWorkerStepID || link.MaxModelRequests != 0 {
 		return ErrStateCorrupt
 	}
 	store, err := openWorkflowStoreReadOnly(stateDir, boot.WorkspaceHash)

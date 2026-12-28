@@ -140,7 +140,7 @@ func (service Service) ReadGoalWorkerMemoryReceipt(ctx context.Context, input Ta
 	if err != nil {
 		return zero, err
 	}
-	if !sameGoalWorkerMemoryIntent(w.GoalWorkerMemoryIntent, link.GoalWorkerMemoryIntent) {
+	if link.GoalWorkerMemoryIntent != nil && (link.ManualSkillStartIntent != nil || link.ManualSkillReferenceStartIntent != nil) || !sameGoalWorkerMemoryIntent(w.GoalWorkerMemoryIntent, link.GoalWorkerMemoryIntent) {
 		return zero, ErrStateCorrupt
 	}
 	if w.TaskID == "" {

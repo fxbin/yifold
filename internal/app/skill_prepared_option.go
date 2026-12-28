@@ -72,7 +72,7 @@ func (service Service) acceptedTaskSkillOptionSource(ctx context.Context, scope 
 		return zero, ErrTaskUnverified
 	}
 	snap, e := readTaskWorkflowSnapshot(ctx, scope.StateDir, q.WorkspaceHash, view.Task)
-	if e != nil || snap.LastSeq != view.Workflow.Sequence || string(snap.WorkflowID) != view.Workflow.WorkflowID || snap.SessionID != view.Workflow.SessionID || !snap.Finished || snap.FinishState != workflow.RunStateCompleted || snap.HostLaunch != nil || snap.GoalWorkerMemoryIntent != nil || snap.ManualSkillStartIntent == nil {
+	if e != nil || snap.LastSeq != view.Workflow.Sequence || string(snap.WorkflowID) != view.Workflow.WorkflowID || snap.SessionID != view.Workflow.SessionID || !snap.Finished || snap.FinishState != workflow.RunStateCompleted || snap.HostLaunch != nil || snap.GoalWorkerMemoryIntent != nil || snap.ManualSkillStartIntent == nil || snap.ManualSkillStartIntent.HasReference() {
 		return zero, ErrTaskUnverified
 	}
 	intent := *snap.ManualSkillStartIntent

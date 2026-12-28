@@ -105,12 +105,16 @@ func appendAuthorizedWorkflowInstanceWithSelectedIntent(ctx context.Context, sco
 	}
 	fingerprint := scope.Config.Fingerprint()
 	specs := workflowStepSpecs(definition)
+	var reference *workflow.ManualSkillStartIntentV1
+	if manual != nil && manual.HasReference() {
+		reference, manual = manual, nil
+	}
 	created, err := store.Append(ctx, 0, workflow.EventDraft{
 		WorkflowID: id, WorkspaceHash: hash, Type: workflow.EventRunCreated,
 		Payload: contract.MustEncodeRedactedJSON(workflow.RunCreatedPayload{
 			Steps: specs, PlanSHA256: workflowPlanDigest(specs, ref.Artifact.SHA256, fingerprint),
 			ConfigFingerprint: fingerprint, AuthorizationSource: authorization,
-			Definition: &ref, SessionID: domain.NewID("session"), TaskID: taskID, HostLaunch: launch, GoalWorkerMemoryIntent: intent, ManualSkillStartIntent: manual,
+			Definition: &ref, SessionID: domain.NewID("session"), TaskID: taskID, HostLaunch: launch, GoalWorkerMemoryIntent: intent, ManualSkillStartIntent: manual, ManualSkillReferenceStartIntent: reference,
 		}),
 	})
 	if err != nil {

@@ -165,7 +165,7 @@ func TestReviewedManualPinnedLoadReplayAndDrift(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pin := ReviewedManualPin{original.Name, original.SHA256, original.SourceDigest, digest}
+	pin := ReviewedManualPin{Name: original.Name, SHA256: original.SHA256, SourceDigest: original.SourceDigest, ContentDigest: digest}
 	other := t.TempDir()
 	writeTestSkill(t, other, reviewed.Name, reviewedManualFlags, "Do not advertise shadowed metadata.")
 	writeTestSkill(t, other, "other-manual", reviewedManualFlags, "Other instructions.")

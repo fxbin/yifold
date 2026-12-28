@@ -22,6 +22,18 @@ func TestB99AcceptedReferenceTransferActualE2E(t *testing.T) {
 
 func proveB99ReferenceTransfer(t *testing.T, f taskCLI, scope app.TaskScope, proof app.WorkspaceSkillReferenceSourceReview, home string, bodies []string) {
 	t.Helper()
+	proveB99ReferenceTransferWith(t, f, scope, proof, home, bodies, nil)
+}
+
+type referenceTransferTarget struct {
+	binary, workspace, state, home string
+	proof                          app.WorkspaceSkillReferenceSourceReview
+	bodies                         []string
+	run                            func(int, ...string) []byte
+}
+
+func proveB99ReferenceTransferWith(t *testing.T, f taskCLI, scope app.TaskScope, proof app.WorkspaceSkillReferenceSourceReview, home string, bodies []string, after func(*testing.T, referenceTransferTarget)) {
+	t.Helper()
 	physical := func() string {
 		t.Helper()
 		p, e := filepath.EvalSymlinks(t.TempDir())
@@ -91,6 +103,16 @@ func proveB99ReferenceTransfer(t *testing.T, f taskCLI, scope app.TaskScope, pro
 			}
 		}
 		if exit != want || want != 0 && args[0] == "skills" && len(out) != 0 {
+			// A failed positive publication is never retried in this fixture.
+			// Cold-read the original proof, source and target existence so an
+			// intermittent refusal is distinguishable from an unknown publication.
+			if want == 0 && len(args) > 2 && args[0] == "skills" && args[1] == "install-accepted-reference-transfer" {
+				read, pe := app.ReadAcceptedReferenceCandidateReviewFile(args[2])
+				q := app.WorkspaceSkillReferenceSourceQuery{WorkspaceSkillCandidateSourceQuery: app.WorkspaceSkillCandidateSourceQuery{WorkspaceSkillCandidateInstallSelection: proof.WorkspaceSkillCandidateInstallSelection, SourceTaskID: proof.Source.TaskID, SourceTaskRevision: proof.Source.TaskRevision, SourceCriterionID: proof.Source.CriterionID}}
+				cold, ce := svc.ReviewWorkspaceSkillReferenceSource(ctx, scope, q)
+				_, te := os.Lstat(filepath.Join(targetWorkspace, ".agent", "skills", proof.Name))
+				t.Logf("failed positive cold-only: original proof exact=%t error=%v, current source exact=%t error=%v, target absent=%t", pe == nil && reflect.DeepEqual(read, proof), pe, ce == nil && reflect.DeepEqual(cold, proof), ce, os.IsNotExist(te))
+			}
 			t.Fatalf("actual CLI %v exit=%d want=%d", args[:2], exit, want)
 		}
 		return out
@@ -218,6 +240,9 @@ func proveB99ReferenceTransfer(t *testing.T, f taskCLI, scope app.TaskScope, pro
 	run(0, "skills", "enable-reviewed", proof.Name, "--workspace", targetWorkspace, "--expect-package-digest", proof.PackageDigest, "--json")
 	status(false)
 	proveB98ReferenceSample(t, targetWorkspace, targetState, proof, bodies, run)
+	if after != nil {
+		after(t, referenceTransferTarget{f.binary, targetWorkspace, targetState, home, proof, bodies, run})
+	}
 	fresh, e := svc.GetTask(ctx, scope, proof.Source.TaskID)
 	if e != nil || !reflect.DeepEqual(fresh, sourceTask) {
 		t.Fatal("original Task changed", e)

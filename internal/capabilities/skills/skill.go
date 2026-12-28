@@ -30,12 +30,13 @@ const (
 
 // Skill 组合发现目录与从成功回执投影的激活状态；只由 Agent 单写入者使用。
 type Skill struct {
-	Catalog              *SkillCatalog
-	DeferredDiscovery    bool
-	explicit             map[string]bool
-	active               map[string]contract.SkillContent
-	reviewedManual       *ReviewedManualPin
-	reviewedManualLoader func(context.Context) (contract.SkillContent, error)
+	Catalog                       *SkillCatalog
+	DeferredDiscovery             bool
+	explicit                      map[string]bool
+	active                        map[string]contract.SkillContent
+	reviewedManual                *ReviewedManualPin
+	reviewedManualLoader          func(context.Context) (contract.SkillContent, error)
+	reviewedManualReferenceLoader func(context.Context) (contract.SkillContent, string, error)
 }
 
 // SkillArguments 只允许按名称加载正文或读取已激活技能的相对资源。
@@ -125,6 +126,9 @@ func (skill *Skill) Execute(ctx context.Context, raw json.RawMessage) contract.T
 		return contract.ToolFailure("invalid_arguments", "invalid skill arguments")
 	}
 	if skill.reviewedManual != nil && arguments.Name == skill.reviewedManual.Name {
+		if skill.reviewedManual.hasReference() && !exactReviewedManualReferenceArguments(raw, arguments) {
+			return contract.ToolFailure("invalid_arguments", "invalid reviewed reference skill arguments")
+		}
 		return skill.executeReviewedManual(ctx, arguments)
 	}
 	if skill.Catalog == nil {
@@ -177,7 +181,7 @@ func (skill *Skill) accept(result contract.ToolResult) error {
 	}
 	if resource.File != "" {
 		if skill.reviewedManual != nil && resource.Name == skill.reviewedManual.Name {
-			return errReviewedManualSkill
+			return skill.validateReviewedManualReferenceResult(resource, result)
 		}
 		return nil
 	}
@@ -186,7 +190,7 @@ func (skill *Skill) accept(result contract.ToolResult) error {
 		return errors.New("invalid persisted skill content")
 	}
 	if pin := skill.reviewedManual; pin != nil && (content.Name == pin.Name || content.SourceDigest == pin.SourceDigest) {
-		if !pin.matches(content) || result.Truncated || result.SHA256 != content.SHA256 || result.Bytes != int64(len(content.Instructions)) {
+		if !pin.matches(content) || pin.hasReference() && !exactReviewedReferenceJSON(result.Data, content) || result.Truncated || result.SHA256 != content.SHA256 || result.Bytes != int64(len(content.Instructions)) {
 			return errReviewedManualSkill
 		}
 	}

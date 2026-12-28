@@ -134,7 +134,7 @@ func matchesTaskDeliverySelectionResult(q TaskDeliverySelection, v TaskView, got
 		got.WorkerRunID != report.WorkerRunID || got.ProgramRunID != report.ProgramRunID || got.ReviewRunID != report.ReviewRunID ||
 		got.Head != q.Head || !taskDeliverySelectionOIDOK(got.Tree) || !taskDeliverySelectionOIDOK(got.Parent) || got.Observation != review.Version ||
 		got.Files <= 0 || got.Files > 2049 || got.Bytes < 0 || got.Bytes > 16<<20 ||
-		got.Projection != expected.projection() || w.ReviewedManualSkillSelectedV1 != (expected.intent != nil) || got.Omitted != 0 || got.IssueSourceDigest != "" || got.RecurringSeriesID != "" || got.RecurringSlotIndex != 0 ||
+		got.Projection != expected.projection() || w.ReviewedManualReferenceSkillSelectedV1 || w.ReviewedManualSkillSelectedV1 != (expected.intent != nil) || got.Omitted != 0 || got.IssueSourceDigest != "" || got.RecurringSeriesID != "" || got.RecurringSlotIndex != 0 ||
 		got.ReworkAttemptsUsed < 0 || got.ReworkAttemptsUsed > b.ReworkAttempts {
 		return false
 	}
@@ -242,7 +242,7 @@ func nativeTaskDeliveryExpectedSelection(q TaskDeliverySelection, v TaskView, sc
 	if snapshot == nil || w == nil || b == nil || snapshot.TaskID != string(q.TaskID) || snapshot.WorkspaceHash != hash || hash != q.WorkspaceHash ||
 		string(snapshot.WorkflowID) != q.WorkflowID || snapshot.LastSeq != q.Sequence || snapshot.SessionID != w.SessionID ||
 		snapshot.Definition == nil || w.Definition == nil || *snapshot.Definition != *w.Definition || snapshot.ConfigFingerprint != b.ConfigFingerprint ||
-		w.ReviewedManualSkillSelectedV1 != (snapshot.ManualSkillStartIntent != nil) {
+		w.ReviewedManualReferenceSkillSelectedV1 || snapshot.ManualSkillStartIntent != nil && snapshot.ManualSkillStartIntent.HasReference() || w.ReviewedManualSkillSelectedV1 != (snapshot.ManualSkillStartIntent != nil) {
 		return empty, ErrTaskConflict
 	}
 	intent := snapshot.ManualSkillStartIntent

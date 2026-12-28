@@ -42,6 +42,9 @@ type PreparedTaskSkillStartReview struct {
 	SkillSHA256             string      `json:"skill_sha256"`
 	ContentDigest           string      `json:"content_digest"`
 	SourceDigest            string      `json:"source_digest"`
+	ReferencePath           string      `json:"reference_path,omitempty"`
+	ReferenceSHA256         string      `json:"reference_sha256,omitempty"`
+	ReferenceBytes          int64       `json:"reference_bytes,omitempty"`
 	PackageFiles            int         `json:"package_files"`
 	PackageBytes            int64       `json:"package_bytes"`
 	MaxModelRequests        uint64      `json:"max_model_requests"`
@@ -74,6 +77,10 @@ func manualSkillStartConfigValid(cfg config.Config) bool {
 
 // recheckPreparedManualSkill 严格定位 native 包，只允许同名原目标根；其它发现根只观测名称。
 func (service Service) recheckPreparedManualSkill(ctx context.Context, scope TaskScope, name, packageDigest string) (skills.ReviewedSkillPackage, contract.SkillContent, error) {
+	return service.recheckPreparedManualSkillMode(ctx, scope, name, packageDigest, false, nil)
+}
+
+func (service Service) recheckPreparedManualSkillMode(ctx context.Context, scope TaskScope, name, packageDigest string, reference bool, rawReference *string) (skills.ReviewedSkillPackage, contract.SkillContent, error) {
 	var z skills.ReviewedSkillPackage
 	var c contract.SkillContent
 	if err := ctx.Err(); err != nil {
@@ -112,11 +119,20 @@ func (service Service) recheckPreparedManualSkill(ctx context.Context, scope Tas
 			return z, c, err
 		}
 	}
-	report, content, err := selected.store.ReadReviewedManualInstalled(name)
+	var report skills.ReviewedSkillPackage
+	var content contract.SkillContent
+	var raw string
+	expectedFiles := 1
+	if reference {
+		expectedFiles = 2
+		report, content, raw, err = selected.store.ReadReviewedManualReferenceInstalled(name)
+	} else {
+		report, content, err = selected.store.ReadReviewedManualInstalled(name)
+	}
 	if err != nil {
 		return z, c, err
 	}
-	if report.Name != name || report.PackageDigest != packageDigest || report.PackageFiles != 1 || report.PackageBytes <= 0 || content.Name != name || content.Scope != "workspace" ||
+	if report.Name != name || report.PackageDigest != packageDigest || report.PackageFiles != expectedFiles || report.PackageBytes <= 0 || content.Name != name || content.Scope != "workspace" ||
 		!contract.ValidEvidenceDigest(content.SHA256) || !contract.ValidEvidenceDigest(content.SourceDigest) {
 		return z, c, ErrTaskConflict
 	}
@@ -138,6 +154,9 @@ func (service Service) recheckPreparedManualSkill(ctx context.Context, scope Tas
 	if err := ctx.Err(); err != nil {
 		return z, c, err
 	}
+	if rawReference != nil {
+		*rawReference = raw
+	}
 	return report, content, nil
 }
 
@@ -157,7 +176,16 @@ func (service Service) ReviewPreparedTaskSkillStart(ctx context.Context, input T
 	return service.reviewPreparedTaskSkillStart(ctx, input, id, options, name, packageDigest, nil)
 }
 
+// ReviewPreparedTaskReferenceSkillStart is separate from the single-file review.
+func (service Service) ReviewPreparedTaskReferenceSkillStart(ctx context.Context, input TaskScope, id TaskID, options PreparedTaskFirstStartOptions, name, packageDigest string) (PreparedTaskSkillStartReview, error) {
+	return service.reviewPreparedTaskSkillStartMode(ctx, input, id, options, name, packageDigest, nil, true)
+}
+
 func (service Service) reviewPreparedTaskSkillStart(ctx context.Context, input TaskScope, id TaskID, options PreparedTaskFirstStartOptions, name, packageDigest string, capture *manualSkillStartRequest) (PreparedTaskSkillStartReview, error) {
+	return service.reviewPreparedTaskSkillStartMode(ctx, input, id, options, name, packageDigest, capture, false)
+}
+
+func (service Service) reviewPreparedTaskSkillStartMode(ctx context.Context, input TaskScope, id TaskID, options PreparedTaskFirstStartOptions, name, packageDigest string, capture *manualSkillStartRequest, reference bool) (PreparedTaskSkillStartReview, error) {
 	var z PreparedTaskSkillStartReview
 	if ctx == nil || !manualSkillStartOptionsValid(options) || !workflow.DefinitionID(id).Valid() || !manualSkillStartConfigValid(input.Config) || !ValidReviewedWorkspaceSkillName(name) || !contract.ValidEvidenceDigest(packageDigest) {
 		return z, ErrTaskConflict
@@ -197,7 +225,7 @@ func (service Service) reviewPreparedTaskSkillStart(ctx context.Context, input T
 	if err != nil {
 		return z, err
 	}
-	pkg, content, err := service.recheckPreparedManualSkill(ctx, scope, name, packageDigest)
+	pkg, content, err := service.recheckPreparedManualSkillMode(ctx, scope, name, packageDigest, reference, nil)
 	if err != nil {
 		return z, err
 	}
@@ -205,6 +233,9 @@ func (service Service) reviewPreparedTaskSkillStart(ctx context.Context, input T
 		return z, errReviewedSkillRoot
 	}
 	contentDigest, err := skills.ReviewedManualContentDigest(content)
+	if reference {
+		contentDigest, err = skills.ReviewedManualReferenceContentDigest(content)
+	}
 	if err != nil || !contract.ValidEvidenceDigest(contentDigest) {
 		return z, ErrStateCorrupt
 	}
@@ -216,6 +247,11 @@ func (service Service) reviewPreparedTaskSkillStart(ctx context.Context, input T
 	out := PreparedTaskSkillStartReview{ReviewOnly: true, WorkspaceHash: hash, TaskID: id, PreparedRevision: options.Revision, WorkflowID: options.WorkflowID, DefinitionRevision: options.DefinitionRevision, ReviewedTaskRevision: b.AuthorizedRevision, ReviewedPlanDigest: b.ReviewedPlanDigest, DefinitionSHA256: b.DefinitionArtifact.SHA256, ConfigFingerprint: b.ConfigFingerprint, AcceptanceDigest: view.Definition.AcceptanceDigest,
 		Name: name, PackageDigest: packageDigest, SkillSHA256: content.SHA256, ContentDigest: contentDigest, SourceDigest: content.SourceDigest, PackageFiles: pkg.PackageFiles, PackageBytes: pkg.PackageBytes, MaxModelRequests: b.MaxModelRequests,
 		ProviderOrigin: provider.ProviderOrigin, ProviderModel: provider.ProviderModel, ProviderProtocol: provider.ProviderProtocol, ProviderAdmission: provider.ProviderAdmission, ProviderAdmissionStatus: provider.ProviderAdmissionStatus, MaxInputTokens: provider.MaxInputTokens, MaxOutputTokens: provider.MaxOutputTokens, MaxWallTime: provider.MaxWallTime}
+	if reference {
+		out.ReferencePath = content.Resources[1].Path
+		out.ReferenceSHA256 = content.Resources[1].SHA256
+		out.ReferenceBytes = content.Resources[1].Bytes
+	}
 	fresh, err := service.ReadPreparedTaskBinding(ctx, scope, anchor)
 	if err != nil {
 		return z, err
@@ -223,7 +259,11 @@ func (service Service) reviewPreparedTaskSkillStart(ctx context.Context, input T
 	if fresh.Status != "verified" || fresh.Facts == nil || fresh.Facts.InstanceObservation != "not_observed" || !fresh.Facts.ConfigMatches || fresh.Facts.ReviewedPlanDigest != out.ReviewedPlanDigest || fresh.Facts.FrozenArtifactDigest != out.DefinitionSHA256 || !reviewedSkillSameDirectory(packagePath, packageInfo) {
 		return z, ErrTaskConflict
 	}
-	out.ReviewDigest, err = canonicaljson.Fingerprint("yifold.task.manual-skill-start-review.v1", struct {
+	domain := "yifold.task.manual-skill-start-review.v1"
+	if reference {
+		domain = "yifold.task.manual-reference-skill-start-review.v1"
+	}
+	out.ReviewDigest, err = canonicaljson.Fingerprint(domain, struct {
 		StateDir  string                       `json:"state_dir"`
 		Review    PreparedTaskSkillStartReview `json:"review"`
 		Admission admissionCheckSeal           `json:"admission"`
@@ -235,18 +275,27 @@ func (service Service) reviewPreparedTaskSkillStart(ctx context.Context, input T
 		return z, err
 	}
 	if capture != nil {
-		*capture = manualSkillStartRequest{intent: workflow.ManualSkillStartIntentV1{PreparedRevision: out.PreparedRevision, ReviewDigest: out.ReviewDigest, Name: name, PackageDigest: packageDigest, SkillSHA256: out.SkillSHA256, ContentDigest: out.ContentDigest, SourceDigest: out.SourceDigest}, taskID: id, workflowID: options.WorkflowID, admissionGuard: goalWorkerMemoryStartAdmissionGuard{seal: seal, mode: out.ProviderAdmission, status: out.ProviderAdmissionStatus}, review: out, packageInfo: packageInfo}
+		*capture = manualSkillStartRequest{intent: workflow.ManualSkillStartIntentV1{PreparedRevision: out.PreparedRevision, ReviewDigest: out.ReviewDigest, Name: name, PackageDigest: packageDigest, SkillSHA256: out.SkillSHA256, ContentDigest: out.ContentDigest, SourceDigest: out.SourceDigest, ReferencePath: out.ReferencePath, ReferenceSHA256: out.ReferenceSHA256, ReferenceBytes: out.ReferenceBytes}, taskID: id, workflowID: options.WorkflowID, admissionGuard: goalWorkerMemoryStartAdmissionGuard{seal: seal, mode: out.ProviderAdmission, status: out.ProviderAdmissionStatus}, review: out, packageInfo: packageInfo}
 	}
 	return out, nil
 }
 
 // StartPreparedTaskWithReviewedSkill 重审精确选择并转交既有原首启路径；不恢复旧领取。
 func (service Service) StartPreparedTaskWithReviewedSkill(ctx context.Context, scope TaskScope, id TaskID, options PreparedTaskFirstStartOptions, name, packageDigest, expectedReviewDigest string) (TaskView, error) {
+	return service.startPreparedTaskWithReviewedSkillMode(ctx, scope, id, options, name, packageDigest, expectedReviewDigest, false)
+}
+
+// StartPreparedTaskWithReviewedReferenceSkill performs just the separately
+// confirmed original first Worker dispatch for a two-document selection.
+func (service Service) StartPreparedTaskWithReviewedReferenceSkill(ctx context.Context, scope TaskScope, id TaskID, options PreparedTaskFirstStartOptions, name, packageDigest, expectedReviewDigest string) (TaskView, error) {
+	return service.startPreparedTaskWithReviewedSkillMode(ctx, scope, id, options, name, packageDigest, expectedReviewDigest, true)
+}
+func (service Service) startPreparedTaskWithReviewedSkillMode(ctx context.Context, scope TaskScope, id TaskID, options PreparedTaskFirstStartOptions, name, packageDigest, expectedReviewDigest string, reference bool) (TaskView, error) {
 	if service.manualSkillStart != nil || service.goalWorkerMemory != nil || !contract.ValidEvidenceDigest(expectedReviewDigest) {
 		return TaskView{}, ErrTaskConflict
 	}
 	var request manualSkillStartRequest
-	actual, err := service.reviewPreparedTaskSkillStart(ctx, scope, id, options, name, packageDigest, &request)
+	actual, err := service.reviewPreparedTaskSkillStartMode(ctx, scope, id, options, name, packageDigest, &request, reference)
 	if err != nil {
 		return TaskView{}, err
 	}
@@ -271,7 +320,7 @@ func (service Service) recheckPreparedManualSkillIntent(ctx context.Context, inp
 	r := request.review
 	opts := PreparedTaskFirstStartOptions{Revision: r.PreparedRevision, WorkflowID: r.WorkflowID, DefinitionRevision: r.DefinitionRevision}
 	if !attached {
-		checked, err := service.reviewPreparedTaskSkillStart(ctx, scope, id, opts, r.Name, r.PackageDigest, nil)
+		checked, err := service.reviewPreparedTaskSkillStartMode(ctx, scope, id, opts, r.Name, r.PackageDigest, nil, request.intent.HasReference())
 		if err != nil {
 			return z, err
 		}
@@ -309,12 +358,15 @@ func (service Service) recheckPreparedManualSkillIntent(ctx context.Context, inp
 	if request.packageInfo == nil || !reviewedSkillSameDirectory(path, request.packageInfo) {
 		return z, errReviewedSkillRoot
 	}
-	pkg, content, err := service.recheckPreparedManualSkill(ctx, scope, r.Name, r.PackageDigest)
+	pkg, content, err := service.recheckPreparedManualSkillMode(ctx, scope, r.Name, r.PackageDigest, request.intent.HasReference(), nil)
 	if err != nil {
 		return z, err
 	}
 	digest, err := skills.ReviewedManualContentDigest(content)
-	if err != nil || digest != r.ContentDigest || content.SHA256 != r.SkillSHA256 || content.SourceDigest != r.SourceDigest || pkg.PackageBytes != r.PackageBytes || pkg.PackageFiles != r.PackageFiles || !reviewedSkillSameDirectory(path, request.packageInfo) {
+	if request.intent.HasReference() {
+		digest, err = skills.ReviewedManualReferenceContentDigest(content)
+	}
+	if err != nil || verifyManualSkillContent(&request.intent, content) != nil || digest != r.ContentDigest || content.SHA256 != r.SkillSHA256 || content.SourceDigest != r.SourceDigest || pkg.PackageBytes != r.PackageBytes || pkg.PackageFiles != r.PackageFiles || !reviewedSkillSameDirectory(path, request.packageInfo) {
 		return z, ErrTaskConflict
 	}
 	return content, nil

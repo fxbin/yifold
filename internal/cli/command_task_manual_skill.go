@@ -104,7 +104,8 @@ func preparedSkillCLIConfigFile(path string) bool {
 
 func (command Command) taskPreparedManualSkill(ctx context.Context, action string, args []string) int {
 	label := "task " + action
-	start := action == "start-prepared-with-skill"
+	reference := action == "review-prepared-reference-skill" || action == "start-prepared-with-reference-skill"
+	start := action == "start-prepared-with-skill" || action == "start-prepared-with-reference-skill"
 	usage := "Usage: yifold " + label + " <task-id> --prepared-revision <n> --workflow-id <id> --definition-revision <n> --skill <name> --expect-package-digest <sha256> --workspace <absolute-directory> --state-dir <absolute-directory> [--config <absolute-file>] [--json]"
 	if start {
 		usage += " --expect-review-digest <sha256>"
@@ -136,7 +137,11 @@ func (command Command) taskPreparedManualSkill(ctx context.Context, action strin
 	}
 	scope := app.TaskScope{Workspace: parsed.workspace, StateDir: parsed.stateDir, Config: cfg}
 	if !start {
-		review, err := command.Service.ReviewPreparedTaskSkillStart(ctx, scope, parsed.taskID, parsed.options, parsed.skill, parsed.packageDigest)
+		reviewFn := command.Service.ReviewPreparedTaskSkillStart
+		if reference {
+			reviewFn = command.Service.ReviewPreparedTaskReferenceSkillStart
+		}
+		review, err := reviewFn(ctx, scope, parsed.taskID, parsed.options, parsed.skill, parsed.packageDigest)
 		if err != nil {
 			fmt.Fprintln(command.Stderr, label+" failed:", preparedSkillCLIError{cause: err, message: "prepared skill review not confirmed"})
 			return exitFor(err)
@@ -144,7 +149,7 @@ func (command Command) taskPreparedManualSkill(ctx context.Context, action strin
 		if !review.ReviewOnly || !contract.ValidEvidenceDigest(review.ReviewDigest) ||
 			review.TaskID != parsed.taskID || review.PreparedRevision != parsed.options.Revision ||
 			review.WorkflowID != parsed.options.WorkflowID || review.DefinitionRevision != parsed.options.DefinitionRevision ||
-			review.Name != parsed.skill || review.PackageDigest != parsed.packageDigest {
+			review.Name != parsed.skill || review.PackageDigest != parsed.packageDigest || reference && (review.PackageFiles != 2 || review.ReferencePath == "" || !contract.ValidEvidenceDigest(review.ReferenceSHA256) || review.ReferenceBytes <= 0) || !reference && (review.PackageFiles != 1 || review.ReferencePath != "" || review.ReferenceSHA256 != "" || review.ReferenceBytes != 0) {
 			fmt.Fprintln(command.Stderr, "prepared skill review did not match the original selection")
 			return ExitFailed
 		}
@@ -154,12 +159,19 @@ func (command Command) taskPreparedManualSkill(ctx context.Context, action strin
 		fmt.Fprintf(command.Stdout, "任务 %s · 准备修订 %d · 工作流 %s · 定义修订 %d\n", review.TaskID, review.PreparedRevision, review.WorkflowID, review.DefinitionRevision)
 		fmt.Fprintf(command.Stdout, "原任务审阅修订 %d · 工作区指纹 %s\n计划 %s · 定义 %s\n配置 %s · 验收 %s\n", review.ReviewedTaskRevision, review.WorkspaceHash, review.ReviewedPlanDigest, review.DefinitionSHA256, review.ConfigFingerprint, review.AcceptanceDigest)
 		fmt.Fprintf(command.Stdout, "所选技能 %s · %d 个文件 · %d 字节\n包摘要 %s\n说明摘要 %s · 内容摘要 %s · 来源摘要 %s\n", review.Name, review.PackageFiles, review.PackageBytes, review.PackageDigest, review.SkillSHA256, review.ContentDigest, review.SourceDigest)
+		if reference {
+			fmt.Fprintf(command.Stdout, "引用 %s · %d 字节 · %s\n", review.ReferencePath, review.ReferenceBytes, review.ReferenceSHA256)
+		}
 		fmt.Fprintf(command.Stdout, "模型 %q · 协议 %q · 来源 %q · 准入 %q/%q\n逻辑请求上限 %d · 输入 token %d · 输出 token %d · 时限 %q\n",
 			review.ProviderModel, review.ProviderProtocol, review.ProviderOrigin, review.ProviderAdmission, review.ProviderAdmissionStatus, review.MaxModelRequests, review.MaxInputTokens, review.MaxOutputTokens, review.MaxWallTime)
 		fmt.Fprintf(command.Stdout, "首启审阅摘要 %s\n只读审阅；未启动任务、未请求模型，不代表验收或额外权限。\n", review.ReviewDigest)
 		return ExitOK
 	}
-	view, err := command.Service.StartPreparedTaskWithReviewedSkill(ctx, scope, parsed.taskID, parsed.options, parsed.skill, parsed.packageDigest, parsed.reviewDigest)
+	startFn := command.Service.StartPreparedTaskWithReviewedSkill
+	if reference {
+		startFn = command.Service.StartPreparedTaskWithReviewedReferenceSkill
+	}
+	view, err := startFn(ctx, scope, parsed.taskID, parsed.options, parsed.skill, parsed.packageDigest, parsed.reviewDigest)
 	if (view.ID != "" && view.ID != parsed.taskID) || (view.WorkflowBinding != nil && view.WorkflowBinding.WorkflowID != string(parsed.options.WorkflowID)) ||
 		(view.Workflow != nil && view.Workflow.WorkflowID != string(parsed.options.WorkflowID)) || (view.ID == "" && err == nil) {
 		fmt.Fprintln(command.Stderr, "prepared skill start identity did not match; inspect the original task and do not start again")

@@ -240,7 +240,7 @@ func (service Service) goalDeferredSequenceSource(ctx context.Context, scope Tas
 		b.AuthorizedRevision != c.Plan.TaskRevision || b.DefinitionRevision != c.Plan.DefinitionRevision || b.ReviewedPlanDigest != c.Plan.Digest ||
 		b.AuthorizedRevision > taskDeliverySelectionMaxJSInteger-3 || w == nil || w.WorkflowID != b.WorkflowID || w.TaskID != string(a.ID) || w.WorkspaceHash != hash ||
 		w.ConfigFingerprint != b.ConfigFingerprint || w.Authorization != workflow.TaskWorkflowAuthorization || w.PlanMode != "" || w.HostLaunch != nil || w.Paused ||
-		w.PendingReconcile != nil || len(w.RequiresReconcile) != 0 || w.OperationLiveness == OperationInFlight || len(w.Steps) != 4 || w.ReviewedManualSkillSelectedV1 {
+		w.PendingReconcile != nil || len(w.RequiresReconcile) != 0 || w.OperationLiveness == OperationInFlight || len(w.Steps) != 4 || w.ReviewedManualReferenceSkillSelectedV1 || w.ReviewedManualSkillSelectedV1 {
 		return zero, ErrTaskConflict
 	}
 	if accepted {
