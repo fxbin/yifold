@@ -76,7 +76,7 @@ func credentialFreeCommand(args []string) bool {
 		case "issue-observe", "pr-ci-observe": // 旧命令只输出迁移提示。
 			return true
 		case "issue-plan-check", "pr-checkout-inspect", "pr-snapshot-check", "delivery-check",
-			"draft-goal-next-batch", "review-prepared-goal-worker-memory", "review-prepared-skill", "resume-goal-handoff", "review-goal-continuation", "read-goal-continuation",
+			"builder-coordinator-preview", "draft-goal-next-batch", "review-prepared-goal-worker-memory", "review-prepared-skill", "resume-goal-handoff", "review-goal-continuation", "read-goal-continuation",
 			"review-deferred-goal-continuation", "grant-deferred-goal-continuation", "read-deferred-goal-continuation", "review-goal-sequence-continuation", "grant-goal-sequence-continuation", "read-goal-sequence-continuation", "review-goal-sequence-plan-repair", "review-goal-sequence-final-plan-repair", "preview-accepted-join", "create-accepted-join", "read-accepted-join", "review-goal-aggregate-acceptance", "confirm-goal-aggregate-acceptance", "read-goal-aggregate-acceptance":
 			return true
 		}

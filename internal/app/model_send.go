@@ -35,6 +35,7 @@ type modelSendTransport struct {
 	next                  http.RoundTripper
 	guard                 func(context.Context) error
 	personalContextDigest string
+	pinnedRoot            *os.Root // 仅专用原尝试借用已核验的私有发送目录；调用者负责关闭。
 }
 
 // modelSendIntent 用不可逆摘要关联实际序列化请求，不保存目的地址或请求头。
@@ -122,6 +123,9 @@ func (t modelSendTransport) RoundTrip(req *http.Request) (*http.Response, error)
 	}()
 	a, ok := ports.CurrentModelAttempt(req.Context())
 	if !ok {
+		if t.pinnedRoot != nil {
+			return nil, ErrTaskConflict
+		}
 		a.ID = domain.NewAttemptID()
 	} else if a.ID == "" || a.RemainingOutput < 0 {
 		return nil, ErrTaskConflict
@@ -135,11 +139,16 @@ func (t modelSendTransport) RoundTrip(req *http.Request) (*http.Response, error)
 	if closeErr := body.Close(); copyErr != nil || closeErr != nil || n == 0 || n != req.ContentLength {
 		return nil, ErrTaskConflict
 	}
-	root, err := openModelSends(t.stateDir)
-	if err != nil {
-		return nil, errors.New("model send directory unavailable")
+	root := t.pinnedRoot
+	if root == nil {
+		root, err = openModelSends(t.stateDir)
+		if err != nil {
+			return nil, errors.New("model send directory unavailable")
+		}
+		defer root.Close()
+	} else if t.guard == nil || t.guard(req.Context()) != nil {
+		return nil, ErrTaskConflict
 	}
-	defer root.Close()
 	if t.personalContextDigest != "" && !contract.ValidEvidenceDigest(t.personalContextDigest) {
 		return nil, ErrTaskConflict
 	}

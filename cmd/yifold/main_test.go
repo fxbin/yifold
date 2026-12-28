@@ -61,6 +61,19 @@ func TestOfflineTaskEvidenceSkipsCredentialPreload(t *testing.T) {
 	}
 }
 
+func TestTaskCoordinatorCredentialScopeIsExact(t *testing.T) {
+	for _, a := range []string{"builder-coordinator-preview"} {
+		if !credentialFreeCommand([]string{"task", a}) || credentialFreeCommand([]string{"task", a + "-other"}) {
+			t.Fatal("unexpected credential scope", a)
+		}
+	}
+	for _, a := range []string{"builder-coordinator-generate"} {
+		if credentialFreeCommand([]string{"task", a}) {
+			t.Fatal("execution must retain normal credentials", a)
+		}
+	}
+}
+
 func TestAcceptedJoinTaskCredentialScopeIsExact(t *testing.T) {
 	for _, a := range []string{"preview-accepted-join", "create-accepted-join", "read-accepted-join", "review-goal-aggregate-acceptance", "confirm-goal-aggregate-acceptance", "read-goal-aggregate-acceptance"} {
 		if !credentialFreeCommand([]string{"task", a}) || credentialFreeCommand([]string{"task", a + "-other"}) {
