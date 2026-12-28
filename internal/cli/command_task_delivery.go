@@ -20,6 +20,14 @@ func (command Command) taskDeliveryCheck(ctx context.Context, arguments []string
 	var issue taskIssueFlags
 	issue.register(flags)
 	var head, projectedBase string
+	var reviewedReference bool
+	flags.BoolFunc("reviewed-reference-skill", "explicitly check the original selected two-document skill candidate", func(value string) error {
+		if value != "true" || reviewedReference {
+			return errors.New("one explicit --reviewed-reference-skill is required")
+		}
+		reviewedReference = true
+		return nil
+	})
 	flags.Func("projected-base", "opt in to an isolated checkout without protected files; requires exact parent", func(value string) error {
 		if projectedBase != "" || !validDeliveryOID(value) {
 			return errors.New("one exact lowercase Git SHA-1 projected base is required")
@@ -50,6 +58,10 @@ func (command Command) taskDeliveryCheck(ctx context.Context, arguments []string
 		fmt.Fprintln(command.Stderr, "task delivery-check requires --head and --expect-seq")
 		return ExitUsage
 	}
+	if reviewedReference && (projectedBase != "" || issue.enabled || issue.withIDs || issue.offline) {
+		fmt.Fprintln(command.Stderr, "reviewed-reference-skill is incompatible with projected or Issue delivery")
+		return ExitUsage
+	}
 	if (issue.withIDs || issue.offline) && (!issue.offline || issue.repositoryID == 0 || issue.issueID == 0 || issue.expected == "") {
 		fmt.Fprintln(command.Stderr, "frozen source comparison requires --offline, the binding flags and one each of --issue-repository-id, --issue-id and --expect-binding, without --projected-base")
 		return ExitUsage
@@ -67,7 +79,9 @@ func (command Command) taskDeliveryCheck(ctx context.Context, arguments []string
 		return command.reportIssueBinding(ctx, scope, flags, head, seq, issue)
 	}
 	var view app.TaskDeliveryCheck
-	if projectedBase == "" {
+	if reviewedReference {
+		view, err = command.Service.CheckTaskDeliveryWithReviewedReferenceSkill(ctx, scope, app.TaskID(flags.Arg(0)), head, seq)
+	} else if projectedBase == "" {
 		view, err = command.Service.CheckTaskDelivery(ctx, scope, app.TaskID(flags.Arg(0)), head, seq)
 	} else {
 		view, err = command.Service.CheckProjectedTaskDelivery(ctx, scope, app.TaskID(flags.Arg(0)), head, projectedBase, seq)
@@ -85,6 +99,8 @@ func (command Command) taskDeliveryCheck(ctx context.Context, arguments []string
 
 func (command Command) printTaskDeliveryCheck(view app.TaskDeliveryCheck) {
 	switch view.Projection {
+	case "reviewed_manual_reference_skill_v1":
+		fmt.Fprintln(command.Stdout, "Managed skill: only the exact original selected two-document package is excluded from Git file and byte counts.")
 	case "reviewed_manual_skill_v1":
 		fmt.Fprintf(command.Stdout, "Managed skill: only the validated selected native skill management subtree is excluded from Git file and byte counts. Omitted tracked files: %d.\n", view.Omitted)
 	case "":

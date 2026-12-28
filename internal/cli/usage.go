@@ -234,7 +234,7 @@ Usage:
   yifold task start-prepared-with-skill <task-id> --prepared-revision <n> --workflow-id <id> --definition-revision <n> --skill <name> --expect-package-digest <sha256:...> --expect-review-digest <sha256:...> --workspace <absolute-directory> --state-dir <absolute-directory> [--config <absolute-file>] [--json]
   yifold task review-prepared-reference-skill <task-id> --prepared-revision <n> --workflow-id <id> --definition-revision <n> --skill <name> --expect-package-digest <sha256:...> --workspace <absolute-directory> --state-dir <absolute-directory> [--config <absolute-file>] [--json]
   yifold task start-prepared-with-reference-skill <task-id> --prepared-revision <n> --workflow-id <id> --definition-revision <n> --skill <name> --expect-package-digest <sha256:...> --expect-review-digest <sha256:...> --workspace <absolute-directory> --state-dir <absolute-directory> [--config <absolute-file>] [--json]
-  yifold task delivery-check <task-id> --head <full-sha1> --expect-seq <workflow-sequence> [--projected-base <full-sha1>] [scope flags] [--json]
+  yifold task delivery-check <task-id> --head <full-sha1> --expect-seq <workflow-sequence> [--projected-base <full-sha1> | --reviewed-reference-skill] [scope flags] [--json]
     Read-only: compare a reviewed task at human acceptance with a clean, local single-parent candidate.
     Requires /usr/bin/git with --no-lazy-fetch, a standard SHA-1 clone and a v2 index.
     Up to 2048 workspace entries, 4 MiB per file, 16 MiB total (24 MiB with --projected-base).

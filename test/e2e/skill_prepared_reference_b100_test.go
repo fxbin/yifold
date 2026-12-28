@@ -32,7 +32,19 @@ func TestB100PreparedReferenceSkillActualE2E(t *testing.T) {
 	})
 }
 
+func TestB101PreparedReferenceSkillGitDeliveryActualE2E(t *testing.T) {
+	proveB97AcceptedReferenceCandidateActual(t, func(t *testing.T, f taskCLI, scope app.TaskScope, proof app.WorkspaceSkillReferenceSourceReview, home string, bodies []string) {
+		proveB99ReferenceTransferWith(t, f, scope, proof, home, bodies, func(t *testing.T, x referenceTransferTarget) {
+			provePreparedReferenceSkillWithDelivery(t, x, true)
+		})
+	})
+}
+
 func proveB100PreparedReferenceSkill(t *testing.T, x referenceTransferTarget) {
+	provePreparedReferenceSkillWithDelivery(t, x, false)
+}
+
+func provePreparedReferenceSkillWithDelivery(t *testing.T, x referenceTransferTarget, delivery bool) {
 	t.Helper()
 	const goal = "Read the exact reviewed reference and write only answer.txt for the independent sample D"
 	const answer = "formal-reference-D\n"
@@ -164,6 +176,16 @@ func proveB100PreparedReferenceSkill(t *testing.T, x referenceTransferTarget) {
 	}
 	if e := os.WriteFile(filepath.Join(x.workspace, "verify-answer"), []byte("#!/bin/sh\nset -eu\n[ -f answer.txt ]\n[ ! -L answer.txt ]\n[ \"$(cat answer.txt)\" = formal-reference-D ]\nprintf 'ANSWER_VERIFIED=formal-reference-D\\n'\n"), 0700); e != nil {
 		t.Fatal(e)
+	}
+	var parent string
+	if delivery {
+		formalLearningGit(t, x.workspace, "init", "-q")
+		formalLearningGit(t, x.workspace, "add", "--", "verify-answer", "reference-practice")
+		formalLearningGit(t, x.workspace, "commit", "-qm", "isolated baseline")
+		parent = formalLearningGit(t, x.workspace, "rev-parse", "HEAD")
+		if got := formalLearningGit(t, x.workspace, "ls-files"); got != "reference-practice\nverify-answer" {
+			t.Fatalf("unexpected baseline tracked paths: %q", got)
+		}
 	}
 	cfg, e := config.Load(cp, config.Overrides{})
 	if e != nil {
@@ -298,6 +320,75 @@ func proveB100PreparedReferenceSkill(t *testing.T, x referenceTransferTarget) {
 	b, e := os.ReadFile(filepath.Join(x.workspace, "answer.txt"))
 	if e != nil || string(b) != answer {
 		t.Fatal("actual patch not exact", e)
+	}
+	if delivery {
+		formalLearningGit(t, x.workspace, "add", "--", "answer.txt")
+		formalLearningGit(t, x.workspace, "commit", "-qm", "actual reviewed answer")
+		head := formalLearningGit(t, x.workspace, "rev-parse", "HEAD")
+		if got := formalLearningGit(t, x.workspace, "diff", "--name-only", parent, head); got != "answer.txt" {
+			t.Fatalf("unexpected candidate delta: %q", got)
+		}
+		check := []string{"task", "delivery-check", id, "--head", head, "--expect-seq", num(w.Sequence)}
+		action(cli.ExitFailed, check...)
+		t.Log("old ordinary delivery check rejected schema11 original verified candidate")
+		check = append(check, "--reviewed-reference-skill")
+		receipt := twoRoundJSON[app.TaskDeliveryCheck](t, action(0, check...))
+		if receipt.Projection != "reviewed_manual_reference_skill_v1" || receipt.Head != head || receipt.Parent != parent || receipt.Files != 3 || receipt.WorkerRunID != runID || receipt.ProgramRunID != programID || receipt.ReviewRunID != w.Verification.ReviewRunID || receipt.TaskRevision != gate.Revision || receipt.Sequence != w.Sequence || calls.Load() != 6 {
+			t.Fatalf("exact two-file Git delivery not proven: %+v", receipt)
+		}
+		if !contract.ValidEvidenceDigest(receipt.ManagedSkillSetDigest) || receipt.ManagedSkillCount != 1 || receipt.Omitted != 0 {
+			t.Fatal("exact managed package identity absent", receipt)
+		}
+		action(cli.ExitUsage, append(append([]string{}, check...), "--projected-base", parent)...)
+		action(cli.ExitUsage, append(append([]string{}, check...), "--reviewed-reference-skill")...)
+		action(cli.ExitFailed, "task", "delivery-check", id, "--head", parent, "--expect-seq", num(w.Sequence), "--reviewed-reference-skill")
+		action(cli.ExitFailed, "task", "delivery-check", id, "--head", head, "--expect-seq", num(w.Sequence+1), "--reviewed-reference-skill")
+		mutate := func(path, bytes, restore string) {
+			t.Helper()
+			if e := os.WriteFile(path, []byte(bytes), 0600); e != nil {
+				t.Fatal(e)
+			}
+			action(cli.ExitFailed, check...)
+			if e := os.WriteFile(path, []byte(restore), 0600); e != nil {
+				t.Fatal(e)
+			}
+		}
+		mutate(refPath, x.bodies[1]+"drift", x.bodies[1])
+		mainPath := filepath.Join(x.workspace, ".agent", "skills", x.proof.Name, "SKILL.md")
+		mutate(mainPath, x.bodies[0]+"drift", x.bodies[0])
+		extra := filepath.Join(filepath.Dir(refPath), "extra.md")
+		if e := os.WriteFile(extra, []byte("not selected"), 0600); e != nil {
+			t.Fatal(e)
+		}
+		action(cli.ExitFailed, check...)
+		if e := os.Remove(extra); e != nil {
+			t.Fatal(e)
+		}
+		link := filepath.Join(x.home, "same-ref-link")
+		if e := os.Link(refPath, link); e != nil {
+			t.Fatal(e)
+		}
+		action(cli.ExitFailed, check...)
+		if e := os.Remove(link); e != nil {
+			t.Fatal(e)
+		}
+		answerPath := filepath.Join(x.workspace, "answer.txt")
+		if e := os.WriteFile(answerPath, []byte("unreviewed"), 0600); e != nil {
+			t.Fatal(e)
+		}
+		formalLearningGit(t, x.workspace, "add", "--", "answer.txt")
+		if e := os.WriteFile(answerPath, []byte(answer), 0600); e != nil {
+			t.Fatal(e)
+		}
+		action(cli.ExitFailed, check...)
+		formalLearningGit(t, x.workspace, "add", "--", "answer.txt")
+		if got := twoRoundJSON[app.TaskDeliveryCheck](t, action(0, check...)); got != receipt {
+			t.Fatal("restored exact candidate changed final evidence")
+		}
+		if !reflect.DeepEqual(gate, twoRoundJSON[app.TaskView](t, action(0, "task", "get", id))) || calls.Load() != 6 {
+			t.Fatal("read-only Git delivery changed original Task or made requests")
+		}
+		t.Log("two-document candidate physically verified; drift, extra resource, hardlink, dirty index, wrong head/seq and mixed modes rejected; exact original Task unchanged")
 	}
 	action(cli.ExitFailed, "task", "complete", id, "--revision", num(gate.Revision), "--run", string(w.Verification.ReviewRunID))
 	action(0, "workflow", "approve", w.WorkflowID, "accept", "--seq", num(w.Sequence), "--reason", "independent fixed Program and Review accepted")
