@@ -34,6 +34,7 @@ type StdioProcess struct {
 	cleanup    func() error
 	once       sync.Once
 	closeError error
+	contained  *containedMCPState
 }
 
 // MCPProcess 保持已有 MCP 调用方的类型兼容。
@@ -175,6 +176,9 @@ func (process *StdioProcess) Close() error {
 			if err := process.cleanup(); err != nil {
 				process.closeError = errors.Join(process.closeError, err)
 			}
+		}
+		if process.contained != nil {
+			process.contained.finish(process.closeError == nil)
 		}
 	})
 	return process.closeError

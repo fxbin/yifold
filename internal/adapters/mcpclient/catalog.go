@@ -99,6 +99,9 @@ func New(configuration config.MCPConfig, workspace tools.Workspace, command tool
 	manager := &Manager{configuration: configuration, workspace: workspace, exec: command, authDirectory: authDirectory, servers: make(map[string]config.MCPServerConfig), catalogs: make(map[string]Snapshot), active: make(map[string]bool), sessions: make(map[string]*wireSession), execution: make(chan struct{}, 1)}
 	for _, server := range configuration.Servers {
 		if !server.Disabled {
+			if server.Containment == config.MCPContainmentLocalStdio && !command.ContainedMCPConfigurationValid() {
+				return nil, errors.New("contained MCP requires exact local Docker image ID")
+			}
 			manager.servers[server.Name] = server
 		}
 	}
@@ -198,6 +201,9 @@ func (manager *Manager) Proposal(name string, raw json.RawMessage) (contract.MCP
 		if server.Transport == config.MCPTransportStdio {
 			argv, _ := json.Marshal(append([]string{server.Command}, server.Args...))
 			summary = "启动 MCP " + strconv.Quote(server.Name) + ": argv=" + string(argv) + " cwd=" + strconv.Quote(server.CWD)
+			if server.Containment == config.MCPContainmentLocalStdio {
+				summary += " (本机隔离容器、无网络、工作区只读；实际启动前核验，不授予外部验收)"
+			}
 		}
 		environmentDigest, err := manager.environmentDigest(server)
 		if err != nil {
@@ -250,6 +256,11 @@ func (manager *Manager) Proposal(name string, raw json.RawMessage) (contract.MCP
 func (manager *Manager) environmentDigest(server config.MCPServerConfig) (string, error) {
 	if server.Transport != config.MCPTransportStdio {
 		return readAuthenticationBinding(manager.authDirectory, server).digest()
+	}
+	if server.Containment == config.MCPContainmentLocalStdio {
+		return canonicaljson.Fingerprint("yifold-mcp-contained-environment-v1", struct {
+			Image string `json:"image"`
+		}{manager.exec.DockerImage})
 	}
 	values := make(map[string]string)
 	for key := range manager.exec.EnvAllow {
@@ -732,14 +743,23 @@ func (manager *Manager) session(ctx context.Context, server config.MCPServerConf
 	if err != nil {
 		return nil, err
 	}
+	return manager.registerConnectedSession(server.Name, currentIdentity, connected)
+}
+
+// registerConnectedSession preserves an unconfirmed cleanup if Close raced the
+// newly connected contained session before it could be registered.
+func (manager *Manager) registerConnectedSession(serverName, currentIdentity string, connected *wireSession) (*wireSession, error) {
 	manager.mu.Lock()
 	if manager.closed {
 		manager.mu.Unlock()
-		_ = connected.close()
+		closeErr := connected.close()
+		if connected.contained && closeErr != nil {
+			return nil, errTerminationUnconfirmed
+		}
 		return nil, errors.New("MCP manager is closed")
 	}
 	connected.initialIdentity = currentIdentity
-	manager.sessions[server.Name] = connected
+	manager.sessions[serverName] = connected
 	manager.mu.Unlock()
 	return connected, nil
 }

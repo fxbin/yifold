@@ -21,6 +21,7 @@ import (
 const (
 	MCPTransportStdio            = "stdio"
 	MCPTransportHTTP             = "streamable-http"
+	MCPContainmentLocalStdio     = "local_contained_stdio_v1"
 	MCPExposureDirect            = "direct"
 	MCPExposureDeferred          = "deferred"
 	MCPExposureHidden            = "hidden"
@@ -51,6 +52,7 @@ type MCPServerConfig struct {
 	Name           string            `yaml:"name" json:"name"`
 	Transport      string            `yaml:"transport" json:"transport"`
 	Disabled       bool              `yaml:"disabled" json:"disabled"`
+	Containment    string            `yaml:"containment,omitempty" json:"containment,omitempty"`
 	Command        string            `yaml:"command,omitempty" json:"command,omitempty"`
 	Args           []string          `yaml:"args,omitempty" json:"args,omitempty"`
 	CWD            string            `yaml:"cwd,omitempty" json:"cwd,omitempty"`
@@ -202,6 +204,9 @@ func validateMCP(configuration *MCPConfig, preset string) error {
 				return errors.New("invalid mcp tool exposure override")
 			}
 		}
+		if server.Containment != "" && (server.Containment != MCPContainmentLocalStdio || server.Transport != MCPTransportStdio || server.CWD != "." || len(server.Env) != 0 || server.ConnectPolicy != "ask" || server.CallPolicy != "ask") {
+			return errors.New("contained MCP requires stdio at workspace root, no mapped environment and separate ask policies")
+		}
 		switch server.Transport {
 		case MCPTransportStdio:
 			if server.Command == "" || strings.ContainsAny(server.Command, "\r\n\x00") || server.URL != "" || server.BearerTokenEnv != "" || server.OAuth != nil {
@@ -290,4 +295,13 @@ func validMCPName(value string) bool {
 // validMCPExposure 只接受已实现的直接、延迟和隐藏模式。
 func validMCPExposure(value string) bool {
 	return value == MCPExposureDirect || value == MCPExposureDeferred || value == MCPExposureHidden
+}
+
+// validContainedMCPImage accepts a full local image ID, not a tag or mutable alias.
+func validContainedMCPImage(image string) bool {
+	if !strings.HasPrefix(image, "sha256:") || len(image) != 71 {
+		return false
+	}
+	raw := image[7:]
+	return strings.Trim(raw, "0") != "" && strings.IndexFunc(raw, func(r rune) bool { return !(r >= '0' && r <= '9' || r >= 'a' && r <= 'f') }) < 0
 }

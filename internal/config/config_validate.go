@@ -28,6 +28,13 @@ func Validate(config Config) error {
 	if err := validateMCP(config.MCP, config.Preset); err != nil {
 		return err
 	}
+	if config.MCP != nil {
+		for _, server := range config.MCP.Servers {
+			if server.Containment == MCPContainmentLocalStdio && !server.Disabled && (config.Sandbox.Backend != "docker" || !validContainedMCPImage(config.Sandbox.DockerImage)) {
+				return errors.New("contained MCP requires the Docker backend and full immutable local image ID")
+			}
+		}
+	}
 	if err := validateTelemetry(config.Telemetry); err != nil {
 		return err
 	}

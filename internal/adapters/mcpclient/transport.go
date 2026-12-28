@@ -30,6 +30,7 @@ const mcpSessionCleanupTimeout = 5 * time.Second
 // wireSession 由 Boot 持有，封装 SDK 会话和本地进程；关闭错误保留副作用不确定性。
 type wireSession struct {
 	initialIdentity  string
+	contained        bool
 	httpTransport    *boundedHTTPTransport
 	sdk              *mcp.ClientSession
 	process          *tools.MCPProcess
@@ -58,26 +59,37 @@ func (manager *Manager) connect(ctx context.Context, server config.MCPServerConf
 	var authorization *storedAuthorization
 	switch server.Transport {
 	case config.MCPTransportStdio:
-		for key := range manager.exec.EnvAllow {
-			if credentialEnvironment(key) {
-				if value, found := os.LookupEnv(key); found {
+		argv := append([]string{server.Command}, server.Args...)
+		var process *tools.MCPProcess
+		var err error
+		if server.Containment == config.MCPContainmentLocalStdio {
+			session.contained = true
+			// No runtime environment/credential mapping for this explicit mode.
+			process, err = manager.exec.StartContainedMCP(startupContext, argv, server.CWD)
+		} else {
+			for key := range manager.exec.EnvAllow {
+				if credentialEnvironment(key) {
+					if value, found := os.LookupEnv(key); found {
+						session.secrets.add(value)
+					}
+				}
+			}
+			environment := make(map[string]string, len(server.Env))
+			for key, source := range server.Env {
+				value, found := os.LookupEnv(source)
+				if !found {
+					return nil, errors.New("MCP environment reference is unavailable")
+				}
+				environment[key] = value
+				if credentialEnvironment(key) || credentialEnvironment(source) {
 					session.secrets.add(value)
 				}
 			}
+			process, err = manager.exec.StartMCP(argv, server.CWD, environment)
 		}
-		environment := make(map[string]string, len(server.Env))
-		for key, source := range server.Env {
-			value, found := os.LookupEnv(source)
-			if !found {
-				return nil, errors.New("MCP environment reference is unavailable")
-			}
-			environment[key] = value
-			if credentialEnvironment(key) || credentialEnvironment(source) {
-				session.secrets.add(value)
-			}
+		if errors.Is(err, tools.ErrContainedMCPTerminationUnconfirmed) {
+			return nil, errTerminationUnconfirmed
 		}
-		argv := append([]string{server.Command}, server.Args...)
-		process, err := manager.exec.StartMCP(argv, server.CWD, environment)
 		if err != nil {
 			return nil, err
 		}
@@ -112,6 +124,18 @@ func (manager *Manager) connect(ctx context.Context, server config.MCPServerConf
 			return nil, errTerminationUnconfirmed
 		}
 		return nil, err
+	}
+	if server.Containment == config.MCPContainmentLocalStdio {
+		if err = session.process.ObserveContainedMCPRunning(startupContext); err != nil {
+			_ = connected.Close()
+			if session.stopProcessWatch != nil {
+				session.stopProcessWatch()
+			}
+			if session.process.Close() != nil {
+				return nil, errTerminationUnconfirmed
+			}
+			return nil, err
+		}
 	}
 	if session.stopProcessWatch != nil {
 		session.stopProcessWatch()
@@ -187,6 +211,9 @@ func (manager *Manager) readCatalog(ctx context.Context, server config.MCPServer
 			return Snapshot{}, errors.New("MCP catalog cursor repeated")
 		}
 		seen[cursor] = true
+		if session.contained && session.process.ObserveContainedMCPRunning(ctx) != nil {
+			return Snapshot{}, errors.New("contained MCP scope changed before directory read")
+		}
 		result, err := session.sdk.ListTools(ctx, &mcp.ListToolsParams{Cursor: cursor})
 		if err != nil {
 			return Snapshot{}, err
@@ -250,6 +277,9 @@ func (manager *Manager) readCatalog(ctx context.Context, server config.MCPServer
 
 // call 只发出一次业务请求，保留协议结构和明确 isError；中途输入请求不自动重发。
 func (session *wireSession) call(ctx context.Context, name string, arguments json.RawMessage) (contract.ToolResult, error) {
+	if session.contained && session.process.ObserveContainedMCPRunning(ctx) != nil {
+		return contract.ToolResult{}, errors.New("contained MCP scope changed before tool call")
+	}
 	result, err := session.sdk.CallTool(ctx, &mcp.CallToolParams{Name: name, Arguments: arguments})
 	if err != nil {
 		return contract.ToolResult{}, err
