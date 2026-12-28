@@ -39,20 +39,21 @@ func (q SkillAuthorDraftQuery) Valid() bool {
 }
 
 type SkillAuthorDraft struct {
-	ReviewOnly        bool                     `json:"review_only"`
-	CandidateCreated  bool                     `json:"candidate_created"`
-	TaskCreated       bool                     `json:"task_created"`
-	ReviewDigest      string                   `json:"review_digest"`
-	CandidatePath     string                   `json:"candidate_path"`
-	ConfigFingerprint string                   `json:"config_fingerprint"`
-	MaxModelRequests  uint64                   `json:"max_model_requests"`
-	Definition        TaskDefinition           `json:"task_definition"`
-	ArgumentShape     []string                 `json:"argument_shape"`
-	Original          SkillLearningObservation `json:"original"`
-	SourceRunID       domain.RunID             `json:"source_run_id"`
-	Source            *AcceptedTaskCriterion   `json:"source,omitempty"`
-	SourceScopeDigest string                   `json:"source_scope_digest"`
-	TargetScopeDigest string                   `json:"target_scope_digest"`
+	ReviewOnly         bool                                `json:"review_only"`
+	CandidateCreated   bool                                `json:"candidate_created"`
+	TaskCreated        bool                                `json:"task_created"`
+	ReviewDigest       string                              `json:"review_digest"`
+	CandidatePath      string                              `json:"candidate_path"`
+	ConfigFingerprint  string                              `json:"config_fingerprint"`
+	MaxModelRequests   uint64                              `json:"max_model_requests"`
+	Definition         TaskDefinition                      `json:"task_definition"`
+	ArgumentShape      []string                            `json:"argument_shape"`
+	Original           SkillLearningObservation            `json:"original,omitzero"`
+	DocumentedPractice *SkillDocumentedPracticeObservation `json:"documented_practice,omitempty"`
+	SourceRunID        domain.RunID                        `json:"source_run_id"`
+	Source             *AcceptedTaskCriterion              `json:"source,omitempty"`
+	SourceScopeDigest  string                              `json:"source_scope_digest"`
+	TargetScopeDigest  string                              `json:"target_scope_digest"`
 }
 
 // The first literal is only a hint if it is documented in the exact
@@ -341,8 +342,8 @@ func (service Service) ReviewSkillAuthorDraft(ctx context.Context, sourceState s
 		return z, err
 	}
 	sourceScope := TaskScope{Workspace: workspace, StateDir: source, Config: config.Defaults()}
-	observed, err := service.ReadSkillLearningOpportunities(ctx, sourceScope, q.Learning)
-	if err != nil || observed.Status != "observed_needs_independent_review" || observed.Coverage != "complete" {
+	observed, err := service.ReadSkillLearningOpportunitiesIncludingDocumentedPractice(ctx, sourceScope, q.Learning, false)
+	if err != nil || observed.Coverage != "complete" || observed.DocumentedPractice == nil {
 		return z, ErrTaskUnverified
 	}
 	var selected SkillLearningObservation
@@ -353,8 +354,26 @@ func (service Service) ReviewSkillAuthorDraft(ctx context.Context, sourceState s
 			count++
 		}
 	}
+	var practiceOnly *SkillDocumentedPracticeObservation
+	if observed.DocumentedPractice.Coverage == "complete" {
+		for _, o := range observed.DocumentedPractice.Observations {
+			if o.CommandDigest == q.CommandDigest {
+				v := o
+				practiceOnly = &v
+				count++
+			}
+		}
+	}
 	if count != 1 {
 		return z, ErrTaskUnverified
+	}
+	helpWitness, practiceWitness := selected.Help, selected.Practice
+	if practiceOnly != nil {
+		// 新双步作者必须独立于原历史状态。旧三段作者的目录合同保持不变。
+		if os.SameFile(wi, si) || os.SameFile(wi, ti) || os.SameFile(si, ti) || !independentMCPAuthorScopes(workspace, source, state) {
+			return z, ErrTaskUnverified
+		}
+		helpWitness, practiceWitness = practiceOnly.Help, practiceOnly.Practice
 	}
 	j, err := openReadOnlyJournalContext(ctx, source, hash)
 	if err != nil {
@@ -370,15 +389,15 @@ func (service Service) ReviewSkillAuthorDraft(ctx context.Context, sourceState s
 		return z, ErrTaskUnverified
 	}
 	rows, coverage := learningObservations(events)
-	if coverage != "complete" || !reflect.DeepEqual(rows, observed.Observations) {
+	if coverage != "complete" || !reflect.DeepEqual(rows, observed.Observations) || !reflect.DeepEqual(documentedPracticeObservations(events), *observed.DocumentedPractice) {
 		return z, ErrTaskUnverified
 	}
 	var observedHelp string
 	for _, event := range events {
-		if event.OperationID == nil || *event.OperationID != selected.Help.OperationID || event.Type != domain.EventOperationSucceeded {
+		if event.OperationID == nil || *event.OperationID != helpWitness.OperationID || event.Type != domain.EventOperationSucceeded {
 			continue
 		}
-		if event.Seq != selected.Help.TerminalSequence || event.EventHash != selected.Help.TerminalEventHash || observedHelp != "" {
+		if event.Seq != helpWitness.TerminalSequence || event.EventHash != helpWitness.TerminalEventHash || observedHelp != "" {
 			return z, ErrTaskUnverified
 		}
 		var terminal struct {
@@ -397,7 +416,7 @@ func (service Service) ReviewSkillAuthorDraft(ctx context.Context, sourceState s
 	}
 	var shape []string
 	for _, e := range events {
-		if e.OperationID == nil || *e.OperationID != selected.Practice.OperationID || e.Type != domain.EventToolCallProposed {
+		if e.OperationID == nil || *e.OperationID != practiceWitness.OperationID || e.Type != domain.EventToolCallProposed {
 			continue
 		}
 		if shape != nil {
@@ -415,7 +434,11 @@ func (service Service) ReviewSkillAuthorDraft(ctx context.Context, sourceState s
 			return z, ErrTaskUnverified
 		}
 		var ok bool
-		shape, ok = skillAuthorArgumentShape(a.Argv, observedHelp)
+		if practiceOnly != nil {
+			shape, ok = documentedPracticeArgumentShape(a.Argv, observedHelp)
+		} else {
+			shape, ok = skillAuthorArgumentShape(a.Argv, observedHelp)
+		}
 		if !ok {
 			return z, ErrTaskUnverified
 		}
@@ -423,7 +446,7 @@ func (service Service) ReviewSkillAuthorDraft(ctx context.Context, sourceState s
 	if len(shape) == 0 {
 		return z, ErrTaskUnverified
 	}
-	again, err := service.ReadSkillLearningOpportunities(ctx, sourceScope, q.Learning)
+	again, err := service.ReadSkillLearningOpportunitiesIncludingDocumentedPractice(ctx, sourceScope, q.Learning, false)
 	if err != nil || !reflect.DeepEqual(again, observed) || ctx.Err() != nil || !reviewedSkillSameDirectory(workspace, wi) || !reviewedSkillSameDirectory(source, si) || !reviewedSkillSameDirectory(state, ti) {
 		return z, ErrTaskUnverified
 	}
@@ -441,6 +464,9 @@ func (service Service) ReviewSkillAuthorDraft(ctx context.Context, sourceState s
 		hint = "子命令"
 	}
 	goal := fmt.Sprintf("依据原本机CLI观察（独立效果仍待验证）编写未安装的候选技能，只能在 %s 创建单一非可执行 SKILL.md；不安装、不启用、不启动其它任务。\n原Run %s：失败制品 %s；帮助制品 %s；实践制品 %s。\nObserved argv shape: %s\n仅保留原帮助中明确出现的首个%s提示，后续参数全部占位；未推断CLI参数语法，须重新核实，不得直接重放或复制原输入/路径/凭据。用明确选定的独立固定程序检查 %s 验证新样本和坏输入，保留原审批与权限边界。", path, q.Learning.RunID, selected.Failure.ResultSHA256, selected.Help.ResultSHA256, selected.Practice.ResultSHA256, string(shapeRaw), hint, q.CheckID)
+	if practiceOnly != nil {
+		goal = fmt.Sprintf("依据原本机CLI先查帮助及首次成功实践的观察（独立效果仍待验证）编写未安装的候选技能，只能在 %s 创建单一非可执行 SKILL.md；不安装、不启用、不启动其它任务。\n原Run %s：帮助制品 %s；实践制品 %s。未要求或制造失败。\nObserved argv shape: %s\n仅保留原帮助中明确出现的首个子命令提示，后续参数全部占位；未推断CLI参数语法，须重新核实，不得直接重放或复制原输入/路径/凭据。用明确选定的独立固定程序检查 %s 验证新样本和坏输入，保留原审批与权限边界。", path, q.Learning.RunID, helpWitness.ResultSHA256, practiceWitness.ResultSHA256, string(shapeRaw), q.CheckID)
+	}
 	criterion := contract.AcceptanceCriterion{ID: q.CheckID, Statement: skillAuthorAcceptanceStatement, Required: true, Checks: []string{q.CheckID}}
 	acceptance, e := contract.NewAcceptanceContract([]contract.AcceptanceCriterion{criterion})
 	if e != nil {
@@ -449,7 +475,7 @@ func (service Service) ReviewSkillAuthorDraft(ctx context.Context, sourceState s
 	scopeDigest := func(p string) string {
 		return fmt.Sprintf("sha256:%x", sha256.Sum256([]byte("yifold-skill-author-scope-v1\x00"+hash+"\x00"+p)))
 	}
-	draft := SkillAuthorDraft{ReviewOnly: true, CandidatePath: path, ConfigFingerprint: target.Config.Fingerprint(), MaxModelRequests: q.MaxModelRequests, Definition: TaskDefinition{Goal: goal, Acceptance: []string{criterion.Statement}, Criteria: acceptance.Criteria, AcceptanceDigest: acceptance.Digest}, ArgumentShape: shape, Original: selected, SourceRunID: q.Learning.RunID, Source: observed.Source, SourceScopeDigest: scopeDigest(source), TargetScopeDigest: scopeDigest(state)}
+	draft := SkillAuthorDraft{ReviewOnly: true, CandidatePath: path, ConfigFingerprint: target.Config.Fingerprint(), MaxModelRequests: q.MaxModelRequests, Definition: TaskDefinition{Goal: goal, Acceptance: []string{criterion.Statement}, Criteria: acceptance.Criteria, AcceptanceDigest: acceptance.Digest}, ArgumentShape: shape, Original: selected, DocumentedPractice: practiceOnly, SourceRunID: q.Learning.RunID, Source: observed.Source, SourceScopeDigest: scopeDigest(source), TargetScopeDigest: scopeDigest(state)}
 	body, e := json.Marshal(draft)
 	if e != nil {
 		return z, ErrTaskUnverified

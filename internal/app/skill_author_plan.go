@@ -93,16 +93,32 @@ type authorPlanReviewInputs struct {
 	limit                      uint64
 	mcp                        bool
 	review                     func(TaskScope) (authorCreationDraftFacts, error)
+	reviewCLI                  func(TaskScope) (SkillAuthorDraft, error)
+}
+
+// 保留真实CLI草案的来源类型，不能在转换成共享事实时丢掉新双步的精确定义约束。
+func (q authorPlanReviewInputs) reviewFacts(scope TaskScope) (authorCreationDraftFacts, bool, error) {
+	if q.reviewCLI != nil {
+		if q.mcp || q.review != nil {
+			return authorCreationDraftFacts{}, false, ErrTaskConflict
+		}
+		v, e := q.reviewCLI(scope)
+		return authorCreationDraftFacts{v.ReviewDigest, v.SourceScopeDigest, v.TargetScopeDigest, v.ConfigFingerprint, v.MaxModelRequests, v.Definition}, v.DocumentedPractice != nil, e
+	}
+	if q.review == nil {
+		return authorCreationDraftFacts{}, false, ErrTaskConflict
+	}
+	v, e := q.review(scope)
+	return v, q.mcp, e
 }
 
 func (service Service) cliAuthorPlanInputs(ctx context.Context, source string, q SkillAuthorDraftQuery) authorPlanReviewInputs {
-	return authorPlanReviewInputs{q.Learning.RunID, q.CommandDigest, q.Learning.WorkspaceHash, q.MaxModelRequests, false, func(scope TaskScope) (authorCreationDraftFacts, error) {
-		v, e := service.ReviewSkillAuthorDraft(ctx, source, scope, q)
-		return authorCreationDraftFacts{v.ReviewDigest, v.SourceScopeDigest, v.TargetScopeDigest, v.ConfigFingerprint, v.MaxModelRequests, v.Definition}, e
+	return authorPlanReviewInputs{run: q.Learning.RunID, observation: q.CommandDigest, workspaceHash: q.Learning.WorkspaceHash, limit: q.MaxModelRequests, reviewCLI: func(scope TaskScope) (SkillAuthorDraft, error) {
+		return service.ReviewSkillAuthorDraft(ctx, source, scope, q)
 	}}
 }
 func (service Service) mcpAuthorPlanInputs(ctx context.Context, source string, q SkillMCPAuthorDraftQuery) authorPlanReviewInputs {
-	return authorPlanReviewInputs{q.Learning.RunID, q.ObservationDigest, q.Learning.WorkspaceHash, q.MaxModelRequests, true, func(scope TaskScope) (authorCreationDraftFacts, error) {
+	return authorPlanReviewInputs{run: q.Learning.RunID, observation: q.ObservationDigest, workspaceHash: q.Learning.WorkspaceHash, limit: q.MaxModelRequests, mcp: true, review: func(scope TaskScope) (authorCreationDraftFacts, error) {
 		v, e := service.ReviewSkillMCPAuthorDraft(ctx, source, scope, q)
 		if e == nil && (!v.ReviewOnly || v.TaskCreated || v.CandidateCreated || v.ReuseAuthority || !v.CurrentCapabilityNotVerified || v.ValidationScope != "candidate_procedure_only") {
 			e = ErrTaskConflict
@@ -117,8 +133,8 @@ func (service Service) reviewAuthorPlan(ctx context.Context, source string, targ
 	return service.reviewAuthorPlanWithKind(ctx, source, target, service.cliAuthorPlanInputs(ctx, source, q), d)
 }
 
-// The original MCP draft defines the author task, not merely its review digest.
-func mcpAuthorPlanDraftMatches(draft authorCreationDraftFacts, original authorPlanReceipt) bool {
+// The original MCP or documented-practice draft defines the author task, not merely its review digest.
+func authorPlanDraftMatches(draft authorCreationDraftFacts, original authorPlanReceipt) bool {
 	return draft.SourceScopeDigest == original.receipt.Key.SourceScopeDigest &&
 		draft.TargetScopeDigest == original.receipt.Key.TargetScopeDigest &&
 		draft.MaxModelRequests == original.receipt.ReviewedMaxModelRequests &&
@@ -128,7 +144,7 @@ func mcpAuthorPlanDraftMatches(draft authorCreationDraftFacts, original authorPl
 
 func (service Service) reviewAuthorPlanWithKind(ctx context.Context, source string, target TaskScope, q authorPlanReviewInputs, d SkillAuthorCreateDecision) (SkillAuthorPlanReview, authorPlanReceipt, error) {
 	var z SkillAuthorPlanReview
-	if q.review == nil {
+	if q.review == nil && q.reviewCLI == nil {
 		return z, authorPlanReceipt{}, ErrTaskConflict
 	}
 	a, e := service.readAuthorPlanReceiptWithKind(ctx, source, target, q.run, q.observation, d, q.mcp, false)
@@ -138,11 +154,11 @@ func (service Service) reviewAuthorPlanWithKind(ctx context.Context, source stri
 	if a.view.State != task.Active || a.view.Revision != 1 || a.view.WorkflowBinding != nil || len(a.view.Assignments) != 0 || a.view.Workflow != nil {
 		return z, a, ErrTaskConflict
 	}
-	draft, e := q.review(target)
+	draft, requireExactDraftDefinition, e := q.reviewFacts(target)
 	if e != nil || draft.ReviewDigest != d.ReviewDigest || draft.ConfigFingerprint != a.receipt.ReviewConfigFingerprint {
 		return z, a, ErrTaskConflict
 	}
-	if q.mcp && !mcpAuthorPlanDraftMatches(draft, a) {
+	if requireExactDraftDefinition && !authorPlanDraftMatches(draft, a) {
 		return z, a, ErrTaskConflict
 	}
 	if _, _, e = service.ReadWorkflowDefinitionSnapshot(ctx, WorkflowScope(target), taskPlanDefinitionID(a.receipt.TaskID), 0); !errors.Is(e, ErrWorkflowDefinitionNotFound) {
@@ -219,8 +235,8 @@ func (service Service) prepareSkillAuthorPlanWithKind(ctx context.Context, sourc
 		if e != nil || admission.ConfigFingerprint != r.ConfigFingerprint || admission.MaxModelRequests != a.receipt.ReviewedMaxModelRequests {
 			return ErrTaskConflict
 		}
-		again, e := q.review(locked)
-		if e != nil || again.ReviewDigest != d.ReviewDigest || (q.mcp && !mcpAuthorPlanDraftMatches(again, a)) || !a.verify() || ctx.Err() != nil {
+		again, requireExactDraftDefinition, e := q.reviewFacts(locked)
+		if e != nil || again.ReviewDigest != d.ReviewDigest || (requireExactDraftDefinition && !authorPlanDraftMatches(again, a)) || !a.verify() || ctx.Err() != nil {
 			return ErrTaskConflict
 		}
 		return nil

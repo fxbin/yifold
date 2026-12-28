@@ -56,16 +56,17 @@ type SkillLearningObservation struct {
 
 // SkillLearningReview reports observed retry-free procedural evidence, not skill effectiveness.
 type SkillLearningReview struct {
-	MCPLearning       *SkillMCPLearningReview    `json:"mcp_learning,omitempty"`
-	RunID             domain.RunID               `json:"run_id"`
-	WorkspaceHash     string                     `json:"workspace_hash"`
-	Status            string                     `json:"status"`
-	ReviewOnly        bool                       `json:"review_only"`
-	EffectNotMeasured bool                       `json:"effect_not_measured"`
-	CandidateCreated  bool                       `json:"candidate_created"`
-	Coverage          string                     `json:"coverage"`
-	Source            *AcceptedTaskCriterion     `json:"source,omitempty"`
-	Observations      []SkillLearningObservation `json:"observations"`
+	MCPLearning        *SkillMCPLearningReview        `json:"mcp_learning,omitempty"`
+	DocumentedPractice *SkillDocumentedPracticeReview `json:"documented_practice,omitempty"`
+	RunID              domain.RunID                   `json:"run_id"`
+	WorkspaceHash      string                         `json:"workspace_hash"`
+	Status             string                         `json:"status"`
+	ReviewOnly         bool                           `json:"review_only"`
+	EffectNotMeasured  bool                           `json:"effect_not_measured"`
+	CandidateCreated   bool                           `json:"candidate_created"`
+	Coverage           string                         `json:"coverage"`
+	Source             *AcceptedTaskCriterion         `json:"source,omitempty"`
+	Observations       []SkillLearningObservation     `json:"observations"`
 }
 
 type learningOperation struct {
@@ -165,40 +166,7 @@ func learningObservations(events []domain.Event) ([]SkillLearningObservation, st
 	if len(events) > maxLearningObservationEvents {
 		return out, "unconfirmed"
 	}
-	ops := map[domain.OperationID]*learningOperation{}
-	var ordered []domain.OperationID
-	for _, e := range events {
-		if e.OperationID == nil {
-			continue
-		}
-		id := *e.OperationID
-		o := ops[id]
-		if o == nil {
-			o = &learningOperation{}
-			ops[id] = o
-		}
-		var dst *domain.Event
-		switch e.Type {
-		case domain.EventToolCallProposed:
-			dst = &o.proposal
-		case domain.EventOperationStarted:
-			dst = &o.start
-			ordered = append(ordered, id)
-		case domain.EventOperationSucceeded, domain.EventOperationFailed:
-			dst = &o.terminal
-		case domain.EventToolResultAppended:
-			dst = &o.append
-		case domain.EventOperationCancelled, domain.EventOperationReconciled:
-			o.invalid = true
-		}
-		if dst != nil {
-			if dst.Seq != 0 {
-				o.invalid = true
-			} else {
-				*dst = e
-			}
-		}
-	}
+	ops, ordered := collectLearningOperations(events)
 	type sequence struct {
 		failure, help learningObservationStep
 		done          bool
@@ -237,17 +205,60 @@ func learningObservations(events []domain.Event) ([]SkillLearningObservation, st
 	return out, coverage
 }
 
+func collectLearningOperations(events []domain.Event) (map[domain.OperationID]*learningOperation, []domain.OperationID) {
+	ops := map[domain.OperationID]*learningOperation{}
+	var ordered []domain.OperationID
+	for _, e := range events {
+		if e.OperationID == nil {
+			continue
+		}
+		id := *e.OperationID
+		o := ops[id]
+		if o == nil {
+			o = &learningOperation{}
+			ops[id] = o
+		}
+		var dst *domain.Event
+		switch e.Type {
+		case domain.EventToolCallProposed:
+			dst = &o.proposal
+		case domain.EventOperationStarted:
+			dst = &o.start
+			ordered = append(ordered, id)
+		case domain.EventOperationSucceeded, domain.EventOperationFailed:
+			dst = &o.terminal
+		case domain.EventToolResultAppended:
+			dst = &o.append
+		case domain.EventOperationCancelled, domain.EventOperationReconciled:
+			o.invalid = true
+		}
+		if dst != nil {
+			if dst.Seq != 0 {
+				o.invalid = true
+			} else {
+				*dst = e
+			}
+		}
+	}
+	return ops, ordered
+}
+
 // ReadSkillLearningOpportunities detects observed procedures without drafting or
 // activating anything. Optional accepted-task anchoring is never inferred.
 func (service Service) ReadSkillLearningOpportunities(ctx context.Context, input TaskScope, q SkillLearningQuery) (SkillLearningReview, error) {
-	return service.readSkillLearningOpportunities(ctx, input, q, false)
+	return service.readSkillLearningOpportunities(ctx, input, q, false, false)
 }
 
 // ReadSkillLearningOpportunitiesIncludingMCP 仅增加历史观察，不改变旧作者查询或权限。
 func (service Service) ReadSkillLearningOpportunitiesIncludingMCP(ctx context.Context, input TaskScope, q SkillLearningQuery) (SkillLearningReview, error) {
-	return service.readSkillLearningOpportunities(ctx, input, q, true)
+	return service.readSkillLearningOpportunities(ctx, input, q, true, false)
 }
-func (service Service) readSkillLearningOpportunities(ctx context.Context, input TaskScope, q SkillLearningQuery, includeMCP bool) (SkillLearningReview, error) {
+
+// ReadSkillLearningOpportunitiesIncludingDocumentedPractice 仅显式读取原真实帮助与首次实践双步证据，不改变旧三段或MCP结果。
+func (service Service) ReadSkillLearningOpportunitiesIncludingDocumentedPractice(ctx context.Context, input TaskScope, q SkillLearningQuery, includeMCP bool) (SkillLearningReview, error) {
+	return service.readSkillLearningOpportunities(ctx, input, q, includeMCP, true)
+}
+func (service Service) readSkillLearningOpportunities(ctx context.Context, input TaskScope, q SkillLearningQuery, includeMCP, includeDocumentedPractice bool) (SkillLearningReview, error) {
 	var z SkillLearningReview
 	if ctx == nil || ctx.Err() != nil || !q.Valid() || input.Workspace == "" || input.StateDir == "" {
 		return z, ErrTaskUnverified
@@ -308,6 +319,11 @@ func (service Service) readSkillLearningOpportunities(ctx context.Context, input
 		currentReview := mcpLearningObservations(events)
 		mcpLearning = &currentReview
 	}
+	var documentedPractice *SkillDocumentedPracticeReview
+	if includeDocumentedPractice {
+		currentReview := documentedPracticeObservations(events)
+		documentedPractice = &currentReview
+	}
 	status := "none_observed"
 	if len(rows) > 0 {
 		status = "observed_needs_independent_review"
@@ -322,5 +338,5 @@ func (service Service) readSkillLearningOpportunities(ctx context.Context, input
 	if err != nil || !reflect.DeepEqual(again, events) || !current() {
 		return z, ErrTaskUnverified
 	}
-	return SkillLearningReview{MCPLearning: mcpLearning, RunID: q.RunID, WorkspaceHash: hash, Status: status, ReviewOnly: true, EffectNotMeasured: true, CandidateCreated: false, Coverage: coverage, Source: source, Observations: rows}, nil
+	return SkillLearningReview{MCPLearning: mcpLearning, DocumentedPractice: documentedPractice, RunID: q.RunID, WorkspaceHash: hash, Status: status, ReviewOnly: true, EffectNotMeasured: true, CandidateCreated: false, Coverage: coverage, Source: source, Observations: rows}, nil
 }

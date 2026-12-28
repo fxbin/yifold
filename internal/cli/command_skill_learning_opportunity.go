@@ -11,7 +11,7 @@ import (
 	"github.com/fxbin/yifold/internal/domain"
 )
 
-const learningOpportunityUsage = "Usage: yifold skills review-learning-opportunities <run-id> --workspace <absolute-directory> --state-dir <absolute-directory> --expect-workspace-hash <sha256> [--task-id <id> --task-revision <n> --criterion-id <id>] [--include-mcp] [--json]"
+const learningOpportunityUsage = "Usage: yifold skills review-learning-opportunities <run-id> --workspace <absolute-directory> --state-dir <absolute-directory> --expect-workspace-hash <sha256> [--task-id <id> --task-revision <n> --criterion-id <id>] [--include-mcp] [--include-documented-practice] [--json]"
 
 func (command Command) reviewLearningOpportunities(ctx context.Context, args []string) int {
 	if len(args) == 1 && (args[0] == "--help" || args[0] == "-h") {
@@ -21,7 +21,7 @@ func (command Command) reviewLearningOpportunities(ctx context.Context, args []s
 	var q app.SkillLearningQuery
 	keys := map[string]bool{"--workspace": true, "--state-dir": true, "--expect-workspace-hash": true, "--task-id": true, "--task-revision": true, "--criterion-id": true}
 	values := map[string]string{}
-	jsonOut, includeMCP := false, false
+	jsonOut, includeMCP, includeDocumentedPractice := false, false, false
 	usage := func() int { fmt.Fprintln(command.Stderr, learningOpportunityUsage); return ExitUsage }
 	for i := 0; i < len(args); i++ {
 		token := args[i]
@@ -30,6 +30,13 @@ func (command Command) reviewLearningOpportunities(ctx context.Context, args []s
 				return usage()
 			}
 			includeMCP = true
+			continue
+		}
+		if token == "--include-documented-practice" {
+			if includeDocumentedPractice {
+				return usage()
+			}
+			includeDocumentedPractice = true
 			continue
 		}
 		if token == "--json" {
@@ -91,11 +98,21 @@ func (command Command) reviewLearningOpportunities(ctx context.Context, args []s
 	if includeMCP {
 		read = command.Service.ReadSkillLearningOpportunitiesIncludingMCP
 	}
-	r, err := read(ctx, app.TaskScope{Workspace: values["--workspace"], StateDir: values["--state-dir"], Config: config.Defaults()}, q)
+	scope := app.TaskScope{Workspace: values["--workspace"], StateDir: values["--state-dir"], Config: config.Defaults()}
+	var r app.SkillLearningReview
+	var err error
+	if includeDocumentedPractice {
+		r, err = command.Service.ReadSkillLearningOpportunitiesIncludingDocumentedPractice(ctx, scope, q, includeMCP)
+	} else {
+		r, err = read(ctx, scope, q)
+	}
 	if err != nil || ctx.Err() != nil || r.RunID != q.RunID || r.WorkspaceHash != q.WorkspaceHash || !r.ReviewOnly || !r.EffectNotMeasured || r.CandidateCreated {
 		return failure(err)
 	}
 	if includeMCP != (r.MCPLearning != nil) || r.MCPLearning != nil && (!r.MCPLearning.CurrentCapabilityNotVerified || r.MCPLearning.ReuseAuthority) {
+		return failure(nil)
+	}
+	if includeDocumentedPractice != (r.DocumentedPractice != nil) {
 		return failure(nil)
 	}
 	if jsonOut {
@@ -115,6 +132,12 @@ func (command Command) reviewLearningOpportunities(ctx context.Context, args []s
 			fmt.Fprintf(command.Stdout, "Historical observation %s: server %s alias %s; catalog %s; definition %s; discovery #%d, business #%d\n", o.ObservationDigest, o.Server, o.Alias, o.CatalogDigest, o.ToolDigest, o.Discovery.TerminalSequence, o.Business.TerminalSequence)
 		}
 		fmt.Fprintln(command.Stdout, "Current capability not checked; no reuse authority.")
+	}
+	if r.DocumentedPractice != nil {
+		fmt.Fprintf(command.Stdout, "Observed first documented practices: %d; status: %s; coverage: %s\n", len(r.DocumentedPractice.Observations), r.DocumentedPractice.Status, r.DocumentedPractice.Coverage)
+		for _, o := range r.DocumentedPractice.Observations {
+			fmt.Fprintf(command.Stdout, "Command digest %s: help #%d, practice #%d (no failed invocation required)\n", o.CommandDigest, o.Help.TerminalSequence, o.Practice.TerminalSequence)
+		}
 	}
 	fmt.Fprintln(command.Stdout, "Observed history only. No skill drafted, installed or enabled; independent effect not measured.")
 	return ExitOK
