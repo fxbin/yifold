@@ -112,7 +112,7 @@ func (command Command) reviewLearningOpportunities(ctx context.Context, args []s
 	if r.MCPLearning != nil {
 		fmt.Fprintf(command.Stdout, "Observed MCP procedures: %d; status: %s; coverage: %s\n", len(r.MCPLearning.Observations), r.MCPLearning.Status, r.MCPLearning.Coverage)
 		for _, o := range r.MCPLearning.Observations {
-			fmt.Fprintf(command.Stdout, "Historical server %s alias %s: catalog %s; definition %s; discovery #%d, business #%d\n", o.Server, o.Alias, o.CatalogDigest, o.ToolDigest, o.Discovery.TerminalSequence, o.Business.TerminalSequence)
+			fmt.Fprintf(command.Stdout, "Historical observation %s: server %s alias %s; catalog %s; definition %s; discovery #%d, business #%d\n", o.ObservationDigest, o.Server, o.Alias, o.CatalogDigest, o.ToolDigest, o.Discovery.TerminalSequence, o.Business.TerminalSequence)
 		}
 		fmt.Fprintln(command.Stdout, "Current capability not checked; no reuse authority.")
 	}

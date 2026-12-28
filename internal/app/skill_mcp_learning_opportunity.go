@@ -18,6 +18,7 @@ import (
 
 // SkillMCPLearningObservation 仅是旧 MCP 路径中实际观察的过程，不是可复用授权。
 type SkillMCPLearningObservation struct {
+	ObservationDigest string                    `json:"observation_digest"`
 	Server            string                    `json:"server"`
 	Alias             string                    `json:"alias"`
 	CatalogDigest     string                    `json:"catalog_digest"`
@@ -243,7 +244,24 @@ func mcpLearningObservations(events []domain.Event) SkillMCPLearningReview {
 		out.Coverage = "partial"
 		return out
 	}
+	observation := SkillMCPLearningObservation{Server: selected.Server, Alias: selected.Alias, CatalogDigest: selected.CatalogDigest, ToolDigest: selected.ToolDigest, UnobservedSearch: u.witness, Discovery: d.witness, ExposureSearch: x.witness, Business: b.witness, DiscoveryApproval: d.approval, BusinessApproval: b.approval}
+	digest, err := mcpLearningObservationDigest(events[0].RunID, events[0].WorkspaceHash, observation)
+	if err != nil || !contract.ValidEvidenceDigest(digest) {
+		out.Coverage = "partial"
+		return out
+	}
+	observation.ObservationDigest = digest
 	out.Status = "observed_needs_independent_review"
-	out.Observations = append(out.Observations, SkillMCPLearningObservation{selected.Server, selected.Alias, selected.CatalogDigest, selected.ToolDigest, u.witness, d.witness, x.witness, b.witness, d.approval, b.approval})
+	out.Observations = append(out.Observations, observation)
 	return out
+}
+
+// 稳定身份只绑定原Run/工作区及确切非敏感历史事实；不是授权或当前目录证明。
+func mcpLearningObservationDigest(run domain.RunID, hash string, o SkillMCPLearningObservation) (string, error) {
+	o.ObservationDigest = ""
+	return canonicaljson.Fingerprint("yifold.skill-mcp-learning-observation.v1", struct {
+		RunID         domain.RunID                `json:"run_id"`
+		WorkspaceHash string                      `json:"workspace_hash"`
+		Observation   SkillMCPLearningObservation `json:"observation"`
+	}{run, hash, o})
 }

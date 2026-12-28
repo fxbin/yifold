@@ -662,6 +662,7 @@ func TestConfiguredMCPDeferredDiscoveryActualCLI(t *testing.T) {
 					CurrentCapabilityNotVerified bool   `json:"current_capability_not_verified"`
 					ReuseAuthority               bool   `json:"reuse_authority"`
 					Observations                 []struct {
+						ObservationDigest string                        `json:"observation_digest"`
 						Server            string                        `json:"server"`
 						Alias             string                        `json:"alias"`
 						CatalogDigest     string                        `json:"catalog_digest"`
@@ -734,6 +735,200 @@ func TestConfiguredMCPDeferredDiscoveryActualCLI(t *testing.T) {
 				if c, _ := readReport(append(append([]string{}, reportArgs...), "--include-mcp", "--include-mcp")...); c != cli.ExitUsage {
 					t.Fatal("duplicate opt-in accepted")
 				}
+				// Explicitly reviewed author DRAFT only. This does not create a Task,
+				// does not claim the future Program ran, and does not grant external authority.
+				authorState := physical()
+				authorCfg := filepath.Join(home, "mcp-author-fixture.yaml")
+				authorConfig := baseSignalConfig(provider.URL) + "\npolicy:\n  write: ask\n  exec: ask\nskills:\n  enabled: true\nverification:\n  commands:\n    - id: mcp-procedure\n      argv: [./verify-mcp-procedure]\n      cwd: .\n"
+				if e := os.WriteFile(authorCfg, []byte(authorConfig), 0600); e != nil {
+					t.Fatal(e)
+				}
+				// Pure source fixture: fixed program prepared for possible later author Task,
+				// NOT executed by review. It requires all exact navigation/rule literals,
+				// rejects the old synthetic data and accepts only a regular non-executable file.
+				verifyScript := "#!/bin/sh\nset -eu\nf=candidate-skill/mcp-learning-fixture/SKILL.md\n[ -f \"$f\" ] && [ ! -L \"$f\" ] && [ ! -x \"$f\" ]\nfor v in '" + o.Server + "' '" + o.Alias + "' '" + o.CatalogDigest + "' '" + o.ToolDigest + "' 'fresh discovery' 'separate business approval' 'stop on unknown'; do /usr/bin/grep -Fq -- \"$v\" \"$f\"; done\n! /usr/bin/grep -Fq -- 'synthetic-sample' \"$f\"\n"
+				verifyPath := filepath.Join(workspace, "verify-mcp-procedure")
+				if e := os.WriteFile(verifyPath, []byte(verifyScript), 0700); e != nil {
+					t.Fatal(e)
+				}
+				selectedDigest := o.ObservationDigest
+				if selectedDigest == "" {
+					selectedDigest = "sha256:" + strings.Repeat("a", 64)
+				} // old production: reach actual unknown action RED
+				draftArgs := []string{"skills", "review-mcp-author-draft", string(id), "--workspace", workspace, "--source-state-dir", state, "--state-dir", authorState, "--config", authorCfg, "--expect-workspace-hash", view.Projection.WorkspaceHash, "--mcp-observation-digest", selectedDigest, "--candidate-name", "mcp-learning-fixture", "--check-id", "mcp-procedure", "--max-model-requests", "4", "--json"}
+				runDraft := func(args ...string) (int, []byte) {
+					t.Helper()
+					ctx, cancel := context.WithTimeout(t.Context(), 25*time.Second)
+					defer cancel()
+					c := exec.CommandContext(ctx, binary, args...)
+					c.Dir = workspace
+					c.Env = []string{"HOME=" + home, "USERPROFILE=" + home, "PATH=/usr/bin:/bin", "LC_ALL=C"}
+					var stderr bytes.Buffer
+					c.Stderr = &stderr
+					raw, e := c.Output()
+					if ctx.Err() != nil {
+						t.Fatal(ctx.Err())
+					}
+					code := 0
+					if e != nil {
+						var x *exec.ExitError
+						if !errors.As(e, &x) {
+							t.Fatal(e)
+						}
+						code = x.ExitCode()
+					}
+					if strings.Contains(string(raw)+stderr.String(), b90MCPAuth) {
+						t.Fatal("author leaked synthetic credential")
+					}
+					return code, raw
+				}
+				dc, dr := runDraft(draftArgs...)
+				if dc != cli.ExitOK {
+					t.Fatalf("explicit read-only MCP author draft unavailable exit=%d", dc)
+				}
+				// Local oracle, no new App type dependency: old baseline compiles and reaches actual RED.
+				var draft struct {
+					ReviewOnly                       bool               `json:"review_only"`
+					CandidateCreated                 bool               `json:"candidate_created"`
+					TaskCreated                      bool               `json:"task_created"`
+					CurrentCapabilityNotVerified     bool               `json:"current_capability_not_verified"`
+					ReuseAuthority                   bool               `json:"reuse_authority"`
+					FreshDiscoveryRequired           bool               `json:"fresh_discovery_required"`
+					SeparateBusinessApprovalRequired bool               `json:"separate_business_approval_required"`
+					ValidationScope                  string             `json:"validation_scope"`
+					ReviewDigest                     string             `json:"review_digest"`
+					CandidatePath                    string             `json:"candidate_path"`
+					ConfigFingerprint                string             `json:"config_fingerprint"`
+					MaxModelRequests                 uint64             `json:"max_model_requests"`
+					Definition                       app.TaskDefinition `json:"task_definition"`
+					SourceRunID                      domain.RunID       `json:"source_run_id"`
+					SourceScopeDigest                string             `json:"source_scope_digest"`
+					TargetScopeDigest                string             `json:"target_scope_digest"`
+					Original                         struct {
+						ObservationDigest string `json:"observation_digest"`
+						Server            string
+						Alias             string
+						CatalogDigest     string `json:"catalog_digest"`
+						ToolDigest        string `json:"tool_digest"`
+					}
+				}
+				if json.Unmarshal(dr, &draft) != nil || !contract.ValidEvidenceDigest(o.ObservationDigest) || !draft.ReviewOnly || draft.CandidateCreated || draft.TaskCreated || !draft.CurrentCapabilityNotVerified || draft.ReuseAuthority || !draft.FreshDiscoveryRequired || !draft.SeparateBusinessApprovalRequired || draft.ValidationScope != "candidate_procedure_only" || !contract.ValidEvidenceDigest(draft.ReviewDigest) || !contract.ValidEvidenceDigest(draft.ConfigFingerprint) || draft.CandidatePath != "candidate-skill/mcp-learning-fixture/SKILL.md" || draft.MaxModelRequests != 4 || draft.SourceRunID != id || !contract.ValidEvidenceDigest(draft.SourceScopeDigest) || !contract.ValidEvidenceDigest(draft.TargetScopeDigest) || draft.SourceScopeDigest == draft.TargetScopeDigest || draft.Original.ObservationDigest != o.ObservationDigest || draft.Original.Server != o.Server || draft.Original.Alias != o.Alias || draft.Original.CatalogDigest != o.CatalogDigest || draft.Original.ToolDigest != o.ToolDigest {
+					t.Fatal("wrong original historical author draft")
+				}
+				if len(draft.Definition.Criteria) != 1 || draft.Definition.Criteria[0].ID != "mcp-procedure" || !draft.Definition.Criteria[0].Required || !reflect.DeepEqual(draft.Definition.Criteria[0].Checks, []string{"mcp-procedure"}) || !contract.ValidEvidenceDigest(draft.Definition.AcceptanceDigest) {
+					t.Fatal("wrong fixed independent validation plan")
+				}
+				for _, x := range []string{o.Server, o.Alias, o.CatalogDigest, o.ToolDigest, "重新确认当前配置", "独立的明确审批", "不自动重试", "不代表实际外部业务通过"} {
+					if !strings.Contains(draft.Definition.Goal, x) {
+						t.Fatal("safe procedure missing", x)
+					}
+				}
+				for _, x := range []string{b90MCPAuth, b90MCPResult, "synthetic-sample", mcp.URL, provider.URL, "input_schema", "original_name", workspace, state, authorState} {
+					if bytes.Contains(dr, []byte(x)) {
+						t.Fatal("MCP author draft leaked raw material/path")
+					}
+				}
+				replace := func(key, value string) []string {
+					a := append([]string{}, draftArgs...)
+					for i, v := range a {
+						if v == key {
+							a[i+1] = value
+							return a
+						}
+					}
+					t.Fatal("fixture key absent", key)
+					return nil
+				}
+				nested, e := os.MkdirTemp(state, "fixture-nested-author-state-")
+				if e != nil {
+					t.Fatal(e)
+				}
+				defer os.Remove(nested) // isolated test-owned empty directory only
+				unknown := append([]string{}, draftArgs...)
+				unknown[2] = domain.NewID("run")
+				negatives := []struct {
+					name string
+					args []string
+				}{{"unknown original Run", unknown}, {"wrong observation", replace("--mcp-observation-digest", "sha256:"+strings.Repeat("e", 64))}, {"same root", replace("--state-dir", state)}, {"target descendant", replace("--state-dir", nested)}, {"target ancestor", replace("--state-dir", filepath.Dir(state))}, {"MCP-enabled target config", replace("--config", cfgFile)}, {"wrong fixed verifier", replace("--check-id", "other-check")}}
+				// Only call a differently spelled path a physical alias after same-inode observation.
+				parent := filepath.Dir(state)
+				altParent := filepath.Join(filepath.Dir(parent), strings.ToUpper(filepath.Base(parent)))
+				if altParent == parent {
+					altParent = filepath.Join(filepath.Dir(parent), strings.ToLower(filepath.Base(parent)))
+				}
+				caseNested := filepath.Join(altParent, filepath.Base(state), filepath.Base(nested))
+				if caseNested != nested {
+					if ni, e := os.Stat(nested); e == nil {
+						if ci, e := os.Stat(caseNested); e == nil && os.SameFile(ni, ci) {
+							negatives = append(negatives, struct {
+								name string
+								args []string
+							}{"physical case alias descendant", replace("--state-dir", caseNested)})
+							t.Log("observed physical case alias fixture")
+						}
+					}
+				}
+				// Physical target inside the workspace may be spelled through an ancestor
+				// case alias. The actual inode, not lexical Rel alone, is the test oracle.
+				workspaceNested, e := os.MkdirTemp(workspace, "fixture-workspace-author-state-")
+				if e != nil {
+					t.Fatal(e)
+				}
+				defer os.Remove(workspaceNested)
+				negatives = append(negatives, struct {
+					name string
+					args []string
+				}{"target inside workspace", replace("--state-dir", workspaceNested)})
+				workspaceParent := filepath.Dir(workspace)
+				foldedWorkspaceParent := filepath.Join(filepath.Dir(workspaceParent), strings.ToUpper(filepath.Base(workspaceParent)))
+				if foldedWorkspaceParent == workspaceParent {
+					foldedWorkspaceParent = filepath.Join(filepath.Dir(workspaceParent), strings.ToLower(filepath.Base(workspaceParent)))
+				}
+				foldedWorkspaceNested := filepath.Join(foldedWorkspaceParent, filepath.Base(workspace), filepath.Base(workspaceNested))
+				if foldedWorkspaceNested != workspaceNested {
+					if wi, e := os.Stat(workspaceNested); e == nil {
+						if fi, e := os.Stat(foldedWorkspaceNested); e == nil && os.SameFile(wi, fi) {
+							negatives = append(negatives, struct {
+								name string
+								args []string
+							}{"physical case alias inside workspace", replace("--state-dir", foldedWorkspaceNested)})
+							t.Log("observed physical workspace case alias descendant")
+						}
+					}
+				}
+				for _, n := range negatives {
+					if c, raw := runDraft(n.args...); c != cli.ExitFailed || len(bytes.TrimSpace(raw)) != 0 {
+						t.Errorf("wrong author authority or target accepted (%s), exit=%d", n.name, c)
+					}
+				}
+				if t.Failed() {
+					return
+				} // preserve independent negatives before stopping old failing fixture
+				if c, raw := runDraft(append(append([]string{}, draftArgs...), "--mcp-observation-digest", selectedDigest)...); c != cli.ExitUsage || len(bytes.TrimSpace(raw)) != 0 {
+					t.Fatal("duplicate selection accepted", c)
+				}
+				if c, again := runDraft(draftArgs...); c != cli.ExitOK || !bytes.Equal(dr, again) {
+					t.Fatal("read-only original draft unstable", c)
+				}
+				if files, e := os.ReadDir(workspaceNested); e != nil || len(files) != 0 {
+					t.Fatal("workspace nested target was mutated", e)
+				}
+				if files, e := os.ReadDir(nested); e != nil || len(files) != 0 {
+					t.Fatal("nested target was mutated", e)
+				}
+				if files, e := os.ReadDir(authorState); e != nil || len(files) != 0 {
+					t.Fatal("draft created state or task", e)
+				}
+				if _, e := os.Lstat(filepath.Join(workspace, "candidate-skill")); !os.IsNotExist(e) {
+					t.Fatal("draft created candidate path", e)
+				}
+				if raw, e := os.ReadFile(verifyPath); e != nil || string(raw) != verifyScript || rpc.snapshot() != actual || model.count() != sourceModelAttempts || !reflect.DeepEqual(cold().Events, view.Events) {
+					t.Fatal("draft used model/external or changed original")
+				}
+				t.Logf("explicit historical MCP author definition confirmed %s; no Task/candidate/Program/model/external operation performed by review", draft.ReviewDigest)
+				// Existing next standalone Run uses ONLY explicitly adopted harmless draft navigation,
+				// not a selected-Skill load, not a formal MCP Task and not old authority.
+				o.Server, o.Alias = draft.Original.Server, draft.Original.Alias
 				// The operator explicitly selects harmless historical metadata. The second run never gets old catalog or authority.
 				rpc.allowSecondSyntheticSample()
 				model.allowSecondRun(actual, o.Server, o.Alias)
