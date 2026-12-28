@@ -3,8 +3,11 @@
 package e2e_test
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strconv"
@@ -137,6 +140,42 @@ func TestAcceptedManualSkillReuseHistoricalE2E(t *testing.T) {
 		return got
 	}
 	first := read(f.scope)
+	// The public CLI must be the same authoritative historical receipt. Invoke
+	// the actual compiled executable directly (taskCLI.command would append a
+	// current-config flag that this intentionally offline command forbids).
+	cliRead := func(query app.AcceptedManualSkillReuseQuery, want int) app.AcceptedManualSkillReuseReceipt {
+		t.Helper()
+		args := []string{"skills", "review-accepted-reuse", query.Name, "--workspace", f.workspace, "--state-dir", f.state, "--expect-workspace-hash", query.WorkspaceHash, "--expect-package-digest", query.PackageDigest, "--task-id", string(query.TaskID), "--task-revision", num(query.TaskRevision), "--criterion-id", query.CriterionID, "--json"}
+		command := exec.CommandContext(ctx, f.binary, args...)
+		command.Dir = f.workspace
+		command.Env = []string{"HOME=" + f.home, "USERPROFILE=" + f.home, "XDG_CONFIG_HOME=" + filepath.Join(f.home, "config"), "XDG_STATE_HOME=" + filepath.Join(f.home, "state"), "PATH=/usr/bin:/bin", "LC_ALL=C", "AGENT_BASE_URL=invalid-current-provider", "AGENT_API_KEY_ENV=UNRELATED_NOT_SET"}
+		var stderr bytes.Buffer
+		command.Stderr = &stderr
+		output, err := command.Output()
+		var exit *exec.ExitError
+		code := 0
+		if err != nil {
+			if !errors.As(err, &exit) {
+				t.Fatal(err)
+			}
+			code = exit.ExitCode()
+		}
+		if code != want {
+			t.Fatalf("historical CLI exit=%d want=%d stderr=%q", code, want, stderr.String())
+		}
+		if want != 0 {
+			if len(output) != 0 || strings.Contains(stderr.String(), f.workspace) || strings.Contains(stderr.String(), f.home) {
+				t.Fatal("failed CLI leaked evidence or path")
+			}
+			return app.AcceptedManualSkillReuseReceipt{}
+		}
+		var got app.AcceptedManualSkillReuseReceipt
+		if stderr.Len() != 0 || bytes.Count(output, []byte("\n")) != 1 || !bytes.HasSuffix(output, []byte("\n")) || json.Unmarshal(output, &got) != nil || !reflect.DeepEqual(got, first) {
+			t.Fatalf("actual CLI NDJSON differs from historical App proof: %q", output)
+		}
+		return got
+	}
+	cliRead(q, cli.ExitOK)
 	for _, change := range []func(*app.AcceptedManualSkillReuseQuery){
 		func(q *app.AcceptedManualSkillReuseQuery) { q.WorkspaceHash = "sha256:" + strings.Repeat("a", 64) },
 		func(q *app.AcceptedManualSkillReuseQuery) { q.TaskID = other.ID; q.TaskRevision = other.Revision },
@@ -148,6 +187,7 @@ func TestAcceptedManualSkillReuseHistoricalE2E(t *testing.T) {
 		bad := q
 		change(&bad)
 		reject(f.scope, bad)
+		cliRead(bad, cli.ExitFailed)
 	}
 	wrongScope := f.scope
 	wrongScope.StateDir = t.TempDir()
@@ -164,6 +204,7 @@ func TestAcceptedManualSkillReuseHistoricalE2E(t *testing.T) {
 	if got := read(f.scope); !reflect.DeepEqual(first, got) {
 		t.Fatal("disabling current skill rewrote history")
 	}
+	cliRead(q, cli.ExitOK)
 	if err := os.RemoveAll(filepath.Dir(f.installed)); err != nil {
 		t.Fatal(err)
 	}
@@ -173,6 +214,7 @@ func TestAcceptedManualSkillReuseHistoricalE2E(t *testing.T) {
 	if got := read(f.scope); !reflect.DeepEqual(first, got) {
 		t.Fatal("missing current package rewrote history")
 	}
+	cliRead(q, cli.ExitOK)
 	if _, err := os.Lstat(filepath.Dir(f.installed)); !os.IsNotExist(err) {
 		t.Fatal("historical observation recreated package")
 	}
@@ -184,6 +226,26 @@ func TestAcceptedManualSkillReuseHistoricalE2E(t *testing.T) {
 		if err != nil || !reflect.DeepEqual(after.Events, events) {
 			t.Fatal("historical observation changed original Journal", err)
 		}
+	}
+	// History is not tied to today's configuration or provider. After all
+	// existing task commands finish, poison only this isolated fixture config.
+	invalidCurrentConfig := []byte("invalid_current_config: [\n")
+	if err := os.WriteFile(f.config, invalidCurrentConfig, 0600); err != nil {
+		t.Fatal(err)
+	}
+	cliRead(q, cli.ExitOK)
+	if raw, err := os.ReadFile(f.config); err != nil || !bytes.Equal(raw, invalidCurrentConfig) {
+		t.Fatal("historical CLI rewrote current config", err)
+	}
+	if err := os.Remove(f.config); err != nil {
+		t.Fatal(err)
+	}
+	cliRead(q, cli.ExitOK)
+	if _, err := os.Lstat(f.config); !os.IsNotExist(err) {
+		t.Fatal("historical CLI recreated current config")
+	}
+	if _, err := os.Lstat(filepath.Dir(f.installed)); !os.IsNotExist(err) || !reflect.DeepEqual(f.provider.counts(), map[string]int{"worker": 3, "review": 2}) {
+		t.Fatal("historical CLI recreated package or called provider", err)
 	}
 	t.Logf("accepted reuse exact historical load op=%s succeeded=%d appended=%d independent program/review passed, original package disabled and absent; no new physical model calls or writes, no causal effect claim", first.LoadOperationID, first.LoadSucceededSequence, first.LoadAppendedSequence)
 }
