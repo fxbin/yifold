@@ -25,12 +25,15 @@ import (
 // twoRoundProgramJournal 独立冷读程序 Run 的全部固定命令，不把报告通过标志当作命令证明。
 func twoRoundProgramJournal(t *testing.T, f *twoRoundGoalFixture, cfg config.Config, runID domain.RunID) {
 	t.Helper()
+	refactorProgramJournal(t, f, cfg, runID, []string{"./double", "./triple", "./..."})
+}
+func refactorProgramJournal(t *testing.T, f *twoRoundGoalFixture, cfg config.Config, runID domain.RunID, targets []string) {
+	t.Helper()
 	inspected, err := (app.Service{}).Inspect(t.Context(), f.workspace, f.state, cfg, runID, true)
 	if err != nil || inspected.Projection.ID != runID || inspected.Projection.State != domain.RunCompleted ||
 		!inspected.Projection.VerificationSucceeded || inspected.Projection.LastMutationSeq != 0 {
 		t.Fatal("原程序Run未核实成功", runID, err)
 	}
-	targets := []string{"./double", "./triple", "./..."}
 	indices := map[domain.OperationID]int{}
 	succeeded := map[domain.OperationID]bool{}
 	finished := 0
@@ -77,7 +80,7 @@ func twoRoundProgramJournal(t *testing.T, f *twoRoundGoalFixture, cfg config.Con
 			finished++
 		}
 	}
-	if len(indices) != 3 || len(succeeded) != 3 || finished != 1 {
+	if len(indices) != len(targets) || len(succeeded) != len(targets) || finished != 1 {
 		t.Fatal("三条固定命令证据不完整", indices, succeeded, finished)
 	}
 }

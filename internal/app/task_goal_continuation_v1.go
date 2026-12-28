@@ -188,11 +188,16 @@ func (service Service) checkGoalContinuationPriorV1(ctx context.Context, scope T
 // goalContinuationClaimNameV1 领取槽只依赖物理状态根内的工作区、Goal 修订和标准；更换候选、配置或理由不会重置槽。
 func goalContinuationClaimNameV1(review GoalContinuationReviewV1) string {
 	p := review.Next.Checkpoint
+	return goalContinuationClaimNameForCriterionV1(p.GoalTaskID, p.GoalRevision, p.CriterionID)
+}
+
+// One and the same physical slot for a Goal revision and criterion across modes.
+func goalContinuationClaimNameForCriterionV1(goal TaskID, revision uint64, criterion string) string {
 	raw, _ := canonicaljson.Marshal(struct {
 		Goal      TaskID
 		Revision  uint64
 		Criterion string
-	}{p.GoalTaskID, p.GoalRevision, p.CriterionID})
+	}{goal, revision, criterion})
 	return fmt.Sprintf("goal-continuation-%s.v1", residentDigest(raw)[7:])
 }
 
@@ -216,6 +221,8 @@ type goalContinuationGuardV1 struct {
 	review              GoalContinuationReviewV1
 	decision            GoalContinuationDecisionV1
 	body                []byte
+	// Private fixed V2 whole-sequence proof; never set by existing V1 public entry.
+	sequenceV2 *goalSequenceStageProofV2
 }
 
 // freshGoalContinuationV1 只按原明确决定的有限时段准入首次派发。
@@ -293,7 +300,11 @@ func (g *goalContinuationGuardV1) verify(ctx context.Context, service Service, s
 	if err != nil || !bytes.Equal(got, g.body) {
 		return errors.Join(ErrTaskConflict, err)
 	}
-	if err := service.checkGoalContinuationPriorV1(ctx, scope, g.review); err != nil {
+	if g.sequenceV2 != nil {
+		if err := g.sequenceV2.verifyPrior(ctx, service, scope); err != nil {
+			return err
+		}
+	} else if err := service.checkGoalContinuationPriorV1(ctx, scope, g.review); err != nil {
 		return err
 	}
 	currentBase, err := g.control.OpenRuntimeHostControlBase(false)

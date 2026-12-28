@@ -162,10 +162,15 @@ func (r goalDeferredGrantRecord) view() GoalDeferredContinuationGrantV1 {
 // 一个目标原修订只保留这一种显式后续授权，改变候选/理由不能开另一个槽。
 func goalDeferredNames(r GoalDeferredContinuationReviewV1) (grant, advance string) {
 	p := r.OriginalA.Checkpoint
+	return goalDeferredNamesForGoalV1(p.GoalTaskID, p.GoalRevision)
+}
+
+// Both finite authorization modes share exactly the same original Goal revision slot.
+func goalDeferredNamesForGoalV1(goal TaskID, revision uint64) (grant, advance string) {
 	body, _ := canonicaljson.Marshal(struct {
 		Goal     TaskID
 		Revision uint64
-	}{p.GoalTaskID, p.GoalRevision})
+	}{goal, revision})
 	base := "goal-deferred-continuation-" + residentDigest(body)[7:]
 	return base + "-grant.v1", base + "-advance.v1"
 }
@@ -207,13 +212,29 @@ func (service Service) goalDeferredSource(ctx context.Context, scope TaskScope, 
 		return zero, ErrTaskConflict
 	}
 	c := scan.candidates[0]
+	// Preserve original singleton/checkpoint contract; full sequence has its own checked selector.
+	if accepted {
+		if p.Status != goalNextListAccepted || p.AcceptedPrefix != 1 {
+			return zero, ErrTaskConflict
+		}
+	} else if p.Status != goalNextBlocked || p.AcceptedPrefix != 0 || p.TaskID != c.TaskID {
+		return zero, ErrTaskConflict
+	}
+	return service.goalDeferredSequenceSource(ctx, scope, hash, c, p.SequenceDigest, accepted)
+}
+
+// goalDeferredSequenceSource reads exactly the selected ordinary original Task,
+// its frozen sequence binding and first Worker creation. Caller separately
+// verifies actual sequence position and accepted prefix (no fabricated scan).
+func (service Service) goalDeferredSequenceSource(ctx context.Context, scope TaskScope, hash string, c goalNextCandidate, sequence string, accepted bool) (goalDeferredSourceFacts, error) {
+	var zero goalDeferredSourceFacts
 	a, err := service.GetTask(ctx, scope, c.TaskID)
 	if err != nil {
 		return zero, err
 	}
 	b, w := a.WorkflowBinding, a.Workflow
 	if a.WorkspaceHash != hash || a.Definition.IssueSource != nil || a.WorkerDecisionThroughReviewAcceptance != nil || len(a.Assignments) != 0 ||
-		b == nil || !b.Attached || !goalBindingModeMatches(b, false) || b.GoalSequenceDigest != p.SequenceDigest || b.RecurringSeriesID != "" ||
+		b == nil || !b.Attached || !goalBindingModeMatches(b, false) || b.GoalSequenceDigest != sequence || b.RecurringSeriesID != "" ||
 		b.RecurringSlotIndex != 0 || b.DecisionDelivery != nil || b.DecisionThroughReview != nil || b.DecisionThroughReviewBounded != nil || b.GoalParallelBatch != nil ||
 		b.ConfigFingerprint != scope.Config.Fingerprint() || b.ReworkAttempts != 0 || b.MaxModelRequests == 0 || b.WorkflowID != limitedReviewedWorkflowID(*b) ||
 		b.AuthorizedRevision != c.Plan.TaskRevision || b.DefinitionRevision != c.Plan.DefinitionRevision || b.ReviewedPlanDigest != c.Plan.Digest ||
@@ -223,11 +244,11 @@ func (service Service) goalDeferredSource(ctx context.Context, scope TaskScope, 
 		return zero, ErrTaskConflict
 	}
 	if accepted {
-		if p.Status != goalNextListAccepted || p.AcceptedPrefix != 1 || a.State != task.Completed || a.Revision != b.AuthorizedRevision+3 || a.Completion == nil || !w.Finished || w.FinishState != workflow.RunStateCompleted || w.PendingApproval != nil {
+		if a.State != task.Completed || a.Revision != b.AuthorizedRevision+3 || a.Completion == nil || !w.Finished || w.FinishState != workflow.RunStateCompleted || w.PendingApproval != nil {
 			return zero, ErrTaskConflict
 		}
 	} else {
-		if p.Status != goalNextBlocked || p.AcceptedPrefix != 0 || p.TaskID != a.ID || a.State != task.Active || a.Revision != b.AuthorizedRevision+2 || a.Completion != nil ||
+		if a.State != task.Active || a.Revision != b.AuthorizedRevision+2 || a.Completion != nil ||
 			(w.Finished && w.FinishState != workflow.RunStateCompleted) || (!w.Finished && w.PendingApproval == nil && w.Phase != "waiting_human") {
 			return zero, ErrTaskConflict
 		}

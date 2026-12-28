@@ -24,10 +24,13 @@ const (
 	tripleBeforeSource = "package triple\n\nfunc Triple(n int) int { return n + n + n }\n"
 	doubleSource       = "package double\n\nfunc Double(n int) int { return n * 2 }\n"
 	tripleSource       = "package triple\n\nfunc Triple(n int) int { return n * 3 }\n"
+	quadBeforeSource   = "package quad\n\nfunc Quad(n int) int { return n + n + n + n }\n"
+	quadSource         = "package quad\n\nfunc Quad(n int) int { return n * 4 }\n"
 )
 
 type twoRoundProviderCounts struct {
 	DoubleWorker, DoubleReview, TripleWorker, TripleReview int
+	QuadWorker, QuadReview                                 int
 }
 
 // twoRoundGoalFixture 仅包含临时工作区、独立状态与本机替身端点。
@@ -40,6 +43,10 @@ type twoRoundGoalFixture struct {
 // twoRoundGoalProvider 在真实 HTTP 环回端点提供两轮确定性响应。独立审查
 // 必须看到本次固定标准、目标文件和确切源码；Worker先实际读原文，再使用回执SHA和原文更新。任何额外请求都会令测试失败。
 func twoRoundGoalProvider(t *testing.T) (string, func() twoRoundProviderCounts) {
+	t.Helper()
+	return goalRefactorProvider(t, false)
+}
+func goalRefactorProvider(t *testing.T, includeQuad bool) (string, func() twoRoundProviderCounts) {
 	t.Helper()
 	var mu sync.Mutex
 	var counts twoRoundProviderCounts
@@ -64,7 +71,7 @@ func twoRoundGoalProvider(t *testing.T) (string, func() twoRoundProviderCounts) 
 			return
 		}
 
-		review, isDouble, isTriple := false, false, false
+		review, isDouble, isTriple, isQuad := false, false, false, false
 		for _, message := range call.Messages {
 			if message.Role != "user" {
 				continue
@@ -95,6 +102,12 @@ func twoRoundGoalProvider(t *testing.T) (string, func() twoRoundProviderCounts) 
 							isDouble = true
 						case "triple-test":
 							isTriple = true
+						case "quad-test":
+							if !includeQuad {
+								reject("quad outside original two-target fixture")
+								return
+							}
+							isQuad = true
 						default:
 							reject("独立审查混入无关检查")
 							return
@@ -104,6 +117,9 @@ func twoRoundGoalProvider(t *testing.T) (string, func() twoRoundProviderCounts) 
 				targetPath := "double/double.go"
 				if isTriple {
 					targetPath = "triple/triple.go"
+				}
+				if isQuad {
+					targetPath = "quad/quad.go"
 				}
 				hasTarget := false
 				for _, artifact := range context.Artifacts {
@@ -116,9 +132,16 @@ func twoRoundGoalProvider(t *testing.T) (string, func() twoRoundProviderCounts) 
 			} else {
 				isDouble = isDouble || strings.Contains(message.Content, "Double")
 				isTriple = isTriple || strings.Contains(message.Content, "Triple")
+				isQuad = isQuad || includeQuad && strings.Contains(message.Content, "Quad")
 			}
 		}
-		if isDouble == isTriple {
+		selected := 0
+		for _, v := range []bool{isDouble, isTriple, isQuad} {
+			if v {
+				selected++
+			}
+		}
+		if selected != 1 {
 			reject("模型请求未明确绑定单一子任务目标")
 			return
 		}
@@ -144,10 +167,14 @@ func twoRoundGoalProvider(t *testing.T) (string, func() twoRoundProviderCounts) 
 			count = &counts.DoubleReview
 		case isDouble:
 			count = &counts.DoubleWorker
-		case review:
+		case isTriple && review:
 			count = &counts.TripleReview
-		default:
+		case isTriple:
 			count = &counts.TripleWorker
+		case review:
+			count = &counts.QuadReview
+		default:
+			count = &counts.QuadWorker
 		}
 		*count++
 		ordinal := *count
@@ -165,6 +192,9 @@ func twoRoundGoalProvider(t *testing.T) (string, func() twoRoundProviderCounts) 
 		target, before, content := "double/double.go", doubleBeforeSource, doubleSource
 		if isTriple {
 			target, before, content = "triple/triple.go", tripleBeforeSource, tripleSource
+		}
+		if isQuad {
+			target, before, content = "quad/quad.go", quadBeforeSource, quadSource
 		}
 		digest := func(value string) string { return fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(value))) }
 		// 真实 read_file 回执必须包含完整、精确的原文件，更新参数从实际回执取值。
@@ -241,6 +271,10 @@ func twoRoundGoalProvider(t *testing.T) (string, func() twoRoundProviderCounts) 
 
 func newTwoRoundGoalFixture(t *testing.T) *twoRoundGoalFixture {
 	t.Helper()
+	return newGoalRefactorFixture(t, false)
+}
+func newGoalRefactorFixture(t *testing.T, includeQuad bool) *twoRoundGoalFixture {
+	t.Helper()
 	if err := exec.Command("/usr/bin/git", "--no-lazy-fetch", "--version").Run(); err != nil {
 		t.Skip("需支持禁止延迟抓取的系统 Git")
 	}
@@ -250,17 +284,26 @@ func newTwoRoundGoalFixture(t *testing.T) *twoRoundGoalFixture {
 	}
 	workspace, state, cache := t.TempDir(), t.TempDir(), t.TempDir()
 	configPath := filepath.Join(t.TempDir(), "config.yaml")
-	endpoint, counts := twoRoundGoalProvider(t)
+	endpoint, counts := goalRefactorProvider(t, includeQuad)
 	configuration := baseSignalConfig(endpoint) + "\npolicy:\n  write: ask\n  exec: allow\n  env_allowlist: [PATH, GOCACHE, GOENV, GOPROXY, GOSUMDB, GOTOOLCHAIN, CGO_ENABLED]\nverification:\n  commands:\n"
-	for _, check := range []struct{ id, target string }{{"double-test", "./double"}, {"triple-test", "./triple"}, {"all-test", "./..."}} {
+	checks := []struct{ id, target string }{{"double-test", "./double"}, {"triple-test", "./triple"}}
+	if includeQuad {
+		checks = append(checks, struct{ id, target string }{"quad-test", "./quad"})
+	}
+	checks = append(checks, struct{ id, target string }{"all-test", "./..."})
+	for _, check := range checks {
 		configuration += fmt.Sprintf("    - id: %s\n      argv: [%q, test, %q]\n      env:\n        GOCACHE: %q\n        GOENV: 'off'\n        GOPROXY: 'off'\n        GOSUMDB: 'off'\n        GOTOOLCHAIN: local\n        CGO_ENABLED: '0'\n", check.id, goBinary, check.target, cache)
 	}
-	for _, subdir := range []string{"double", "triple"} {
+	dirs := []string{"double", "triple"}
+	if includeQuad {
+		dirs = append(dirs, "quad")
+	}
+	for _, subdir := range dirs {
 		if err := os.Mkdir(filepath.Join(workspace, subdir), 0o700); err != nil {
 			t.Fatal(err)
 		}
 	}
-	for filename, body := range map[string]string{
+	files := map[string]string{
 		filepath.Join(workspace, "go.mod"):              "module example.test/two-round\n\ngo 1.24\n",
 		filepath.Join(workspace, "double", "double.go"): doubleBeforeSource,
 		filepath.Join(workspace, "triple", "triple.go"): tripleBeforeSource,
@@ -281,14 +324,30 @@ func TestTriple(t *testing.T) {
 }
 `,
 		configPath: configuration,
-	} {
+	}
+	if includeQuad {
+		files[filepath.Join(workspace, "quad", "quad.go")] = quadBeforeSource
+		files[filepath.Join(workspace, "quad", "quad_test.go")] = `package quad
+import "testing"
+func TestQuad(t *testing.T) {
+  for _,row:=range []struct{input,want int}{{3,12},{0,0},{-7,-28}} {
+    if got:=Quad(row.input);got!=row.want{t.Fatalf("Quad(%d)=%d want %d",row.input,got,row.want)}
+  }
+}
+`
+	}
+	for filename, body := range files {
 		if err := os.WriteFile(filename, []byte(body), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
 	fixture := &twoRoundGoalFixture{taskCLI: taskCLI{buildYiFoldBinary(t), workspace, state, configPath}, counts: counts}
 	fixture.git(t, "init", "-q", "-b", "main")
-	fixture.git(t, "add", "go.mod", "double/double.go", "double/double_test.go", "triple/triple.go", "triple/triple_test.go")
+	args := []string{"add", "go.mod", "double/double.go", "double/double_test.go", "triple/triple.go", "triple/triple_test.go"}
+	if includeQuad {
+		args = append(args, "quad/quad.go", "quad/quad_test.go")
+	}
+	fixture.git(t, args...)
 	fixture.git(t, "commit", "-qm", "两轮固定验收输入")
 	fixture.initialHead = fixture.git(t, "rev-parse", "HEAD")
 	return fixture
@@ -316,6 +375,8 @@ func (fixture *twoRoundGoalFixture) commitChild(t *testing.T, name string) strin
 		path, source = "double/double.go", doubleSource
 	case "triple":
 		path, source = "triple/triple.go", tripleSource
+	case "quad":
+		path, source = "quad/quad.go", quadSource
 	default:
 		t.Fatal("未授权的测试子任务候选")
 	}

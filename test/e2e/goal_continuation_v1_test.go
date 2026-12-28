@@ -38,7 +38,7 @@ type goalContinuationFixture struct {
 	initialSourceRuns map[domain.RunID][]domain.Event
 }
 
-func newPendingGoalContinuationFixture(t *testing.T) (*goalContinuationFixture, string) {
+func newGoalRefactorScope(t *testing.T, includeQuad bool) *goalContinuationFixture {
 	t.Helper()
 	cache := exec.Command("go", "env", "GOMODCACHE", "GOCACHE")
 	cache.Env = append(os.Environ(), "GOENV=off", "GOTOOLCHAIN=local", "GOPROXY=off", "GOWORK=off")
@@ -66,7 +66,7 @@ func newPendingGoalContinuationFixture(t *testing.T) (*goalContinuationFixture, 
 	} {
 		t.Setenv(k, v)
 	}
-	f := newTwoRoundGoalFixture(t)
+	f := newGoalRefactorFixture(t, includeQuad)
 	f.workspace, f.state, f.config = canonical(f.workspace), canonical(f.state), canonical(f.config)
 	// 真实二进制已经构建；后续 CLI 进程的 cwd 也是空临时根，
 	// 避免普通入口的凭据预加载访问项目或用户实际凭据路径。
@@ -83,6 +83,12 @@ func newPendingGoalContinuationFixture(t *testing.T) (*goalContinuationFixture, 
 		t.Fatal("有限审批及本机替身配置未固定", err)
 	}
 	g := &goalContinuationFixture{f: f, scope: app.TaskScope{Workspace: f.workspace, StateDir: f.state, Config: cfg}}
+	return g
+}
+func newPendingGoalContinuationFixture(t *testing.T) (*goalContinuationFixture, string) {
+	t.Helper()
+	g := newGoalRefactorScope(t, false)
+	f := g.f
 	const statementA = "Double 重构为乘法后对正数、零、负数准确返回两倍"
 	const statementB = "Triple 重构为乘法后对正数、零、负数准确返回三倍"
 	g.goal = twoRoundJSON[app.Task](t, f.run(t, 0, "task", "create", "重构两独立 Go 函数并保留完整工程行为",
@@ -195,13 +201,17 @@ func (g *goalContinuationFixture) unchangedSource(t *testing.T, n int) {
 }
 func (g *goalContinuationFixture) accept(t *testing.T, id app.TaskID, raw []byte, file, name string, prefix int, afterWorkflowApproval ...func()) {
 	t.Helper()
+	g.acceptWithTargets(t, id, raw, file, name, prefix, []string{"./double", "./triple", "./..."}, afterWorkflowApproval...)
+}
+func (g *goalContinuationFixture) acceptWithTargets(t *testing.T, id app.TaskID, raw []byte, file, name string, prefix int, targets []string, afterWorkflowApproval ...func()) {
+	t.Helper()
 	f := g.f
 	svc := app.Service{}
 	original := twoRoundJSON[app.GoalHandoff](t, raw)
 	seq := original.Checkpoint.SequenceDigest
 	ops := map[domain.OperationID]bool{}
 	var worker, program domain.RunID
-	for i := 0; i < 4; i++ {
+	for i := 0; i < 1+len(targets); i++ {
 		v := f.get(t, id)
 		w := v.Workflow
 		if w == nil || w.PendingApproval == nil || w.WorkflowID == "" || v.State != task.Active || v.Completion != nil {
@@ -240,7 +250,6 @@ func (g *goalContinuationFixture) accept(t *testing.T, id app.TaskID, raw []byte
 						Argv []string `json:"argv"`
 					} `json:"arguments"`
 				}
-				targets := []string{"./double", "./triple", "./..."}
 				if i < 1 || json.Unmarshal(event.Payload, &proposal) != nil || len(proposal.Arguments.Argv) != 3 || filepath.Base(proposal.Arguments.Argv[0]) != "go" || proposal.Arguments.Argv[1] != "test" || proposal.Arguments.Argv[2] != targets[i-1] || proposal.CommandIndex != i-1 {
 					t.Fatal("固定检查的真实待批参数不符", proposal)
 				}
@@ -255,13 +264,16 @@ func (g *goalContinuationFixture) accept(t *testing.T, id app.TaskID, raw []byte
 			if name == "triple" {
 				pre = tripleBeforeSource
 			}
+			if name == "quad" {
+				pre = quadBeforeSource
+			}
 			b, e := os.ReadFile(filepath.Join(f.workspace, name, name+".go"))
 			if e != nil || string(b) != pre {
 				t.Fatal("原写入审批前文件变化", e)
 			}
 		}
 		expect := cli.ExitApproval
-		if i == 3 {
+		if i == len(targets) {
 			expect = cli.ExitOK
 		}
 		f.approve(t, v, expect)
@@ -272,7 +284,7 @@ func (g *goalContinuationFixture) accept(t *testing.T, id app.TaskID, raw []byte
 		t.Fatalf("原独立三角色未到人工验收门: %+v", v)
 	}
 	r := w.Verification
-	twoRoundProgramJournal(t, f, g.scope.Config, program)
+	refactorProgramJournal(t, f, g.scope.Config, program, targets)
 	head := f.commitChild(t, name)
 	d := twoRoundJSON[app.TaskDeliveryCheck](t, f.run(t, 0, "task", "delivery-check", string(id), "--head", head, "--expect-seq", goalMemoryNum(w.Sequence)))
 	if d.TaskID != id || d.TaskRevision != v.Revision || d.WorkflowID != w.WorkflowID || d.Head != head || d.Tree != f.git(t, "rev-parse", head+"^{tree}") || d.WorkerRunID != worker || d.ProgramRunID != program || d.ReviewRunID != r.ReviewRunID || d.ReworkAttemptsUsed != 0 {
@@ -303,7 +315,7 @@ func (g *goalContinuationFixture) accept(t *testing.T, id app.TaskID, raw []byte
 	if c.State != task.Completed || c.Revision != v.Revision+1 || c.Completion == nil || c.Completion.RunID != r.ReviewRunID || c.Completion.EvidenceRef == nil || c.Completion.WorkflowID != w.WorkflowID {
 		t.Fatal("原 Task 未独立验收")
 	}
-	t.Logf("批 %s 真实4次工具审批+独立workflow/task gates；worker=%s program=%s review=%s local Git=%s", name, worker, program, r.ReviewRunID, head)
+	t.Logf("批 %s 真实%d次工具审批+独立workflow/task gates；worker=%s program=%s review=%s local Git=%s", name, 1+len(targets), worker, program, r.ReviewRunID, head)
 }
 func (g *goalContinuationFixture) claims(t *testing.T) []string {
 	t.Helper()
