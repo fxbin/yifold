@@ -420,7 +420,8 @@ func presetToolsWithCallbacks(workspace tools.Workspace, execTool tools.ExecComm
 	}
 	// 网络工具 opt-in：与 dsh Web Search 设置一致，默认不暴露。
 	if options.Web && config.PresetReadOnly != preset {
-		available = append(available, tools.WebFetch{}, tools.WebSearch{})
+		// 未配置搜索端点，不能声明一个只会返回 not_configured 的工具。
+		available = append(available, tools.WebFetch{})
 	}
 	// exec_session 默认禁用；显式启用且非 read-only 时注册 tmux 后端。
 	if options.ExecSession && config.PresetReadOnly != preset {

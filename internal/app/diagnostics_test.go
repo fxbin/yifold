@@ -83,7 +83,10 @@ func TestManifestRegistersOptInWebAndSessionTools(t *testing.T) {
 		names = append(names, tool.Name)
 	}
 	joined := strings.Join(names, ",")
-	for _, want := range []string{"web_search", "web_fetch", "exec_session", "run_tests", "lsp_diagnostics", "browser"} {
+	if strings.Contains(joined, "web_search") {
+		t.Fatalf("unconfigured web search must not be declared: %v", names)
+	}
+	for _, want := range []string{"web_fetch", "exec_session", "run_tests", "lsp_diagnostics", "browser"} {
 		if !strings.Contains(joined, want) {
 			t.Fatalf("opt-in tool %q missing from %v", want, names)
 		}

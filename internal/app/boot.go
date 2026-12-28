@@ -250,6 +250,11 @@ func (service Service) assembleBootWithWaveScope(workspacePath, stateDir string,
 	}
 	gate.CommandPresenceEnabled = cfg.Preset == config.PresetCoding && cfg.Tools.CommandPresence
 	gate.SkillSearchEnabled = skillTool != nil && skillTool.DeferredDiscovery && cfg.Preset == config.PresetCoding
+	for _, name := range static.Names() {
+		if name == "web_fetch" {
+			gate.WebFetchApprovalTarget = tools.WebFetchApprovalTarget
+		}
+	}
 	boot.Gate = gate
 	if catalog != nil {
 		operationPolicy, err := mcpcapability.NewOperationPolicy(mcpRegistry, gate, cfg.Policy.Exec)

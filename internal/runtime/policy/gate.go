@@ -57,6 +57,8 @@ type Gate struct {
 	CommandPresenceEnabled bool
 	// SkillSearchEnabled 仅由同一有效技能目录的 coding 宿主显式设置。
 	SkillSearchEnabled bool
+	// WebFetchApprovalTarget 仅由真正注册公开读取工具的组合根绑定纯校验。
+	WebFetchApprovalTarget func(json.RawMessage) (string, bool)
 	// ToolConstraints 仅收紧候选效果，不能改写审批身份或执行绑定。
 	ToolConstraints []ToolConstraint
 }
@@ -137,7 +139,21 @@ func (gate *Gate) decideBase(toolName string, raw json.RawMessage) (Decision, er
 			effect = Allow
 		}
 		return Decision{Effect: effect, RuleID: "command_presence_metadata", Fingerprint: fingerprint(toolName, raw), Summary: "observe configured command candidates without execution"}, nil
-	case "list_files", "read_file", "search_text", "skill", "todo", "git_status", "git_diff", "git_log", "web_search", "web_fetch", "send_message", "lsp_diagnostics", "memory_recall":
+	case "web_fetch":
+		// 网络读取不是工作区只读；即使允许普通命令也须单独审批。
+		effect := Deny
+		summary := "public HTTPS read not available or invalid"
+		if gate.WebFetchApprovalTarget != nil && (gate.ExecMode == Ask || gate.ExecMode == Allow) {
+			if address, valid := gate.WebFetchApprovalTarget(raw); valid {
+				effect = Ask
+				// 只在已校验不含路径凭据的原公开地址上展示精确审批目标。
+				summary = "Read public HTTPS once: " + address
+			}
+		}
+		return Decision{Effect: effect, RuleID: "public_https_read", Fingerprint: fingerprint(toolName, raw), Summary: summary}, nil
+	case "web_search":
+		return Decision{Effect: Deny, RuleID: "unconfigured_web_search", Fingerprint: fingerprint(toolName, raw), Summary: "no configured web search provider"}, nil
+	case "list_files", "read_file", "search_text", "skill", "todo", "git_status", "git_diff", "git_log", "send_message", "lsp_diagnostics", "memory_recall":
 		return Decision{Effect: Allow, RuleID: "read_only", Fingerprint: fingerprint(toolName, raw), Summary: "read-only workspace access"}, nil
 	case "run_tests":
 		// 测试命令与 exec 同级：走 ExecMode，避免 allow 豁免被滥用。
