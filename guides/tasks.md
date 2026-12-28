@@ -60,3 +60,7 @@ Worker 已起跑则走原目标的显式继续入口；若有待对账操作，�
 1. 用同一目标和固定顺序保存两项独立计划，分别记录任务修订、定义修订和计划摘要。用 `task next-preview` 确认第一项待复核；只有操作者另行确认时，才用 `task plan-admission` 核对配置，然后用交接文件依次执行 `task prepare-goal-next` 和 `task start-goal-next`。不要混用通用单任务准备或启动入口；预览不作授权。
 2. 停在第一项待验收时退出进程。用新进程、同一工作区和状态目录重跑预览，必须仍在第一项 `blocked`。真实验收由操作者按 `workflow status` 显示的步骤和序号完成；只有工作流批准、但还未用准确任务修订和独立审查 Run 执行 `task complete` 时，预览也必须继续阻塞。
 3. 第一项验收完成后，再次从新进程读取同一份清单，预期第二项 `review_required`。按相同边界执行并验收第二项后，最终预览应显示 `listed_tasks_accepted`。保留两次任务验收证据和四次以上预览输出，分别记录程序退出和重启；不能用单一任务的重复执行替代，也不把清单状态当成目标验收。
+
+## 动态团队的两个独立只读根
+
+保存并明确核对恰好两独立分析根、后继汇合与人工门的原动态草案。用 `workflow builder-agent-parallel-roots-preview` 核原工作区、草案版本、已准入命名模型、独立两成员与原请求限额；另明确 `builder-agent-parallel-roots-start <原review.json> --confirm-digest <原摘要> ... --json`，持原工作区排他租约只派发这两个预分ID的只读Run，两条实际原创建证据齐才发送模型。仅允许原有限文件观察，不写或执行、不委派、不会自动派发汇合/验收。未知以 `builder-agent-parallel-roots-status <原launch-id>` 冷核；若实际原Run可明确取消，用 `builder-agent-parallel-roots-cancel` 同一launch及原Run/head seq/hash/reason，不重派、不通过通用入口继续。

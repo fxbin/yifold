@@ -252,6 +252,10 @@ Usage:
   yifold workflow builder-agent-root-pair <draft-id> --fixtures <file> --revision <n> --draft-digest <sha256:...> --launch-id <id> [--confirm-digest <sha256:...>] [--workspace <path>] [--state-dir <path>] [--json]
   yifold workflow builder-agent-root-pair <launch-id> --status [--workspace <path>] [--state-dir <path>] [--json]
   yifold workflow builder-agent-root-pair <launch-id> --join-preview --fixtures <file> [--show-output] [--workspace <path>] [--state-dir <path>] [--json]
+  yifold workflow builder-agent-parallel-roots-preview <draft-id> --revision <n> --preset <name> --launch-id <id> --workspace <absolute> --state-dir <absolute> --config <absolute> --json
+  yifold workflow builder-agent-parallel-roots-start <original-review.json> --confirm-digest <sha256> --workspace <absolute> --state-dir <absolute> --config <absolute> --json
+  yifold workflow builder-agent-parallel-roots-status <launch-id> --workspace <absolute> --state-dir <absolute> --json
+  yifold workflow builder-agent-parallel-roots-cancel <launch-id> --run-id <original> --expected-seq <n> --expected-event-hash <hash> --reason <text> --workspace <absolute> --state-dir <absolute> --config <absolute> --json
   yifold workflow builder-agent-join-target-preview <target-draft-id> <bindings.json> --launch-id <id> --fixtures <file> --revision <n> --draft-digest <sha256:...> --target-node <id> --workspace <path> --state-dir <path> [--json]
     Inspect provenance for one empty normalize_text root. No import, execution or confirmation digest.
   yifold workflow builder-agent-status <launch-id> [--ready-wave] [--workspace <path>] [--state-dir <path>] [--json]

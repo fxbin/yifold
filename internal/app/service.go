@@ -109,6 +109,8 @@ type RunOptions struct {
 	workflowLink   *workflowRunLink
 	// taskParallelV2 只由实际 V2 原子领取的私有协调器装配。
 	taskParallelV2 *taskParallelRunV2
+	// Only the explicit confirmed Builder roots coordinator can construct this permit.
+	builderParallelRoot *builderParallelMemberV1
 	// sideAdmissionStateDir 定位隔离宿主的准入根，不改变本次写入根。
 	sideAdmissionStateDir *string
 }
@@ -161,12 +163,13 @@ type ReconcileOptions struct {
 // AbortOptions 用于停止不存在不确定外部操作的运行；悬而未决的工作区或进程
 // 操作必须以显式 abort_run 判定对账，保留证据边界。
 type AbortOptions struct {
-	RunID     domain.RunID
-	Reason    string
-	Workspace string
-	StateDir  string
-	Config    config.Config
-	OnEvent   EventSink
+	builderParallelAbortGuard func(context.Context, []domain.Event, domain.RunProjection) error
+	RunID                     domain.RunID
+	Reason                    string
+	Workspace                 string
+	StateDir                  string
+	Config                    config.Config
+	OnEvent                   EventSink
 }
 
 // InspectResult 包含当前投影、诊断摘要、运行身份 manifest 以及按需附带的
@@ -245,12 +248,20 @@ func (service Service) run(ctx context.Context, options RunOptions, bind func(*B
 	if err := service.rejectResidentMiniMaxGenericRun(options); err != nil {
 		return RunResult{}, err
 	}
+	if options.builderParallelRoot != nil {
+		if bind != nil || options.taskParallelV2 != nil {
+			return RunResult{}, ErrTaskConflict
+		}
+		if err := options.builderParallelRoot.validateOptions(options); err != nil {
+			return RunResult{}, err
+		}
+	}
 	if options.taskParallelV2 != nil {
 		if err := options.taskParallelV2.validateOptions(options); err != nil {
 			return RunResult{}, err
 		}
 	}
-	if options.taskParallelV2 == nil && options.PreassignedRunID != "" {
+	if options.taskParallelV2 == nil && options.builderParallelRoot == nil && options.PreassignedRunID != "" {
 		_, hash, err := workspaceFor(options.Workspace, options.Config)
 		if err != nil {
 			return RunResult{}, err
@@ -304,7 +315,9 @@ func (service Service) run(ctx context.Context, options RunOptions, bind func(*B
 	defer flushTelemetry(runtime)
 	options.OnEvent = composeTelemetrySink(options.OnEvent, runtime)
 	var boot *Boot
-	if options.taskParallelV2 != nil {
+	if options.builderParallelRoot != nil {
+		boot, err = options.builderParallelRoot.assembleBoot(service, options)
+	} else if options.taskParallelV2 != nil {
 		boot, err = options.taskParallelV2.assembleBoot(service, options)
 	} else if options.ParentRunID != "" {
 		// 子运行：家族共享锁路径，父 Boot 在同进程持锁时不再占第二把排他锁。
@@ -316,10 +329,27 @@ func (service Service) run(ctx context.Context, options RunOptions, bind func(*B
 		return RunResult{}, err
 	}
 	defer func() { err = errors.Join(err, boot.Close()) }()
-	if options.taskParallelV2 == nil && options.PreassignedRunID != "" {
+	if options.taskParallelV2 == nil && options.builderParallelRoot == nil && options.PreassignedRunID != "" {
 		if err := rejectTaskParallelReservationV2(ctx, options.StateDir, boot.WorkspaceHash, options.PreassignedRunID); err != nil {
 			return RunResult{}, err
 		}
+	}
+	if options.builderParallelRoot != nil {
+		if len(boot.Registry.Names()) != 3 {
+			return RunResult{}, ErrTaskConflict
+		}
+		for _, name := range boot.Registry.Names() {
+			if !builderParallelToolV1(name) || boot.Registry.SideEffect(name) != contract.SideEffectNone {
+				return RunResult{}, ErrTaskConflict
+			}
+		}
+		if err = options.builderParallelRoot.barrier(ctx, false); err != nil {
+			return RunResult{}, err
+		}
+		allowance := options.builderParallelRoot.claim().Allowance
+		boot.Loop.WorkflowModelRequestAllowance = &allowance
+		boot.Loop.Delegator = nil
+		boot.Loop.NoReplayOnInterrupt = true
 	}
 	if options.taskParallelV2 != nil {
 		if err = options.taskParallelV2.awaitBoot(ctx); err != nil {
@@ -343,7 +373,11 @@ func (service Service) run(ctx context.Context, options RunOptions, bind func(*B
 		return RunResult{}, err
 	}
 	if len(active) != 0 {
-		if options.taskParallelV2 != nil {
+		if options.builderParallelRoot != nil {
+			if err := options.builderParallelRoot.validateActive(ctx, boot, active); err != nil {
+				return RunResult{}, err
+			}
+		} else if options.taskParallelV2 != nil {
 			if err := options.taskParallelV2.validateActive(ctx, boot, active); err != nil {
 				return RunResult{}, err
 			}
@@ -374,6 +408,24 @@ func (service Service) run(ctx context.Context, options RunOptions, bind func(*B
 	var sessionReads sessionHistoryReader = boot.Journal
 	if options.RequireSessionTail {
 		sessionReads = &sessionValidationReader{sessionHistoryReader: boot.Journal, entries: make(map[domain.RunID][]domain.Event)}
+	}
+	if options.ForkSource != nil {
+		sourceID := options.ForkSource.RunID
+		prior, err := boot.Journal.Load(ctx, sourceID)
+		if err != nil {
+			return RunResult{}, err
+		}
+		if len(prior) > 0 {
+			var p struct {
+				TaskRef *contract.Ref `json:"task_ref"`
+			}
+			if json.Unmarshal(prior[0].Payload, &p) != nil {
+				return RunResult{}, ErrStateCorrupt
+			}
+			if p.TaskRef != nil && p.TaskRef.MediaType == builderParallelRootMediaV1 {
+				return RunResult{}, ErrWorkflowRunControlled
+			}
+		}
 	}
 	if err := validateSessionLink(ctx, sessionReads, options.StateDir, boot.WorkspaceHash, options); err != nil {
 		return RunResult{}, err
@@ -407,7 +459,7 @@ func (service Service) run(ctx context.Context, options RunOptions, bind func(*B
 		if err := enforceSubagentToolNarrowing(ctx, boot.Journal, boot.Artifacts, boot.WorkspaceHash, boot.Registry, options); err != nil {
 			return RunResult{}, err
 		}
-	} else if options.taskParallelV2 == nil && options.Config.Preset != config.PresetMinimal && !config.IsolatedPreset(options.Config.Preset) && options.workflowScript == nil {
+	} else if options.taskParallelV2 == nil && options.builderParallelRoot == nil && options.Config.Preset != config.PresetMinimal && !config.IsolatedPreset(options.Config.Preset) && options.workflowScript == nil {
 		// 模型侧委派仅绑定根运行（子运行不嵌套委派）；回调复用本次装配的
 		// Journal 与配置，父 Loop 在工具执行期间阻塞等待子终态或审批暂停。
 		// 异步委派显式启用时装配进程内运行时：子完成信号登记表接入父 Loop，
@@ -445,7 +497,14 @@ func (service Service) run(ctx context.Context, options RunOptions, bind func(*B
 	}
 	var taskRef *contract.Ref
 	var workflowLimit uint64
-	if options.taskParallelV2 != nil {
+	if options.builderParallelRoot != nil {
+		workflowLimit = options.builderParallelRoot.claim().Allowance
+		reference, err := options.builderParallelRoot.storeLink(ctx, boot)
+		if err != nil {
+			return RunResult{}, err
+		}
+		taskRef = &reference
+	} else if options.taskParallelV2 != nil {
 		workflowLimit = options.taskParallelV2.node.Claim.Allowance
 		reference, err := options.taskParallelV2.storeLink(ctx, boot)
 		if err != nil {
@@ -481,6 +540,12 @@ func (service Service) run(ctx context.Context, options RunOptions, bind func(*B
 		PriorContextRef          *contract.Ref `json:"prior_context_ref,omitempty"`
 		ProjectInstructionsRef   *contract.Ref `json:"project_instructions_ref,omitempty"`
 	}{RunCreatedPayload: domain.RunCreatedPayload{Task: options.Task, Workspace: boot.Workspace.Root, ConfigFingerprint: configFingerprint, Build: build, SessionID: sessionID, PrevRunID: options.PrevRunID, ForkSource: options.ForkSource, ParentRunID: options.ParentRunID}, ConfigRef: configRef, TaskRef: taskRef, WorkflowMaxModelRequests: workflowLimit, PriorContextRef: priorContextRef, ProjectInstructionsRef: projectInstructionsRef})}
+	if options.builderParallelRoot != nil {
+		if err := options.builderParallelRoot.wave.verify(ctx); err != nil {
+			return RunResult{}, err
+		}
+		created.EventID = options.builderParallelRoot.claim().CreationEventID
+	}
 	if options.taskParallelV2 != nil {
 		if err := options.taskParallelV2.wave.gate.check(ctx); err != nil {
 			return RunResult{}, err
@@ -495,6 +560,11 @@ func (service Service) run(ctx context.Context, options RunOptions, bind func(*B
 	first, err := boot.Journal.Append(ctx, 0, created)
 	if err != nil {
 		return RunResult{}, err
+	}
+	if options.builderParallelRoot != nil {
+		if err = options.builderParallelRoot.bindCreated(ctx, boot, first); err != nil {
+			return RunResult{ID: runID}, err
+		}
 	}
 	if options.taskParallelV2 != nil {
 		if err = options.taskParallelV2.bindCreated(ctx, boot, first); err != nil {

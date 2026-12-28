@@ -470,8 +470,10 @@ func (service Service) Abort(ctx context.Context, options AbortOptions) (outcome
 	if err := rejectResidentMiniMaxControlV1(options.StateDir); err != nil {
 		return RunResult{}, err
 	}
-	if err := requireNotTaskParallelRunV2(ctx, options.Workspace, options.StateDir, options.Config, options.RunID); err != nil {
-		return RunResult{}, err
+	if options.builderParallelAbortGuard == nil {
+		if err := requireNotTaskParallelRunV2(ctx, options.Workspace, options.StateDir, options.Config, options.RunID); err != nil {
+			return RunResult{}, err
+		}
 	}
 	if err := validateMinimalRunConfiguration(options.Config); err != nil {
 		return RunResult{}, err
@@ -499,12 +501,19 @@ func (service Service) Abort(ctx context.Context, options AbortOptions) (outcome
 	if err != nil {
 		return RunResult{}, err
 	}
-	if err := rejectTaskParallelControlEventsV2(options.StateDir, boot.WorkspaceHash, events); err != nil {
-		return RunResult{}, err
+	if options.builderParallelAbortGuard == nil {
+		if err := rejectTaskParallelControlEventsV2(options.StateDir, boot.WorkspaceHash, events); err != nil {
+			return RunResult{}, err
+		}
 	}
 	projection, err := domain.Replay(events)
 	if err != nil {
 		return RunResult{}, fmt.Errorf("%w: %v", ErrStateCorrupt, err)
+	}
+	if options.builderParallelAbortGuard != nil {
+		if err := options.builderParallelAbortGuard(ctx, events, projection); err != nil {
+			return RunResult{}, err
+		}
 	}
 	switch projection.State {
 	case domain.RunCreated, domain.RunRunning, domain.RunCancelling:
