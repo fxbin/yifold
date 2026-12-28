@@ -202,7 +202,7 @@ func (loop *Loop) executeTool(ctx context.Context, projection *domain.RunProject
 		result = loop.executeToolWithBinding(loop.withProcessStartObserver(ctx, projection), call.Name, call.Arguments, decision.ExecutionBinding)
 		result = redactToolResult(result)
 	}
-	if result.Code == contract.CodeTerminationUnconfirmed {
+	if result.Code == contract.CodeTerminationUnconfirmed || stagedWorkspacePublicationUnconfirmed(call, decision, result) {
 		return result, &ports.WaitingReconcileError{RunID: input.RunID, OperationID: operationID, Reason: result.Preview}
 	}
 	eventType := domain.EventOperationSucceeded
@@ -306,6 +306,12 @@ func containsSecretJSON(raw json.RawMessage) bool {
 		return false
 	}
 	return !bytes.Equal(canonical, contract.RedactJSON(canonical))
+}
+
+// Only the separately authorized static staging variant can report this
+// workspace uncertainty. Process termination retains its original code.
+func stagedWorkspacePublicationUnconfirmed(call ports.ToolCall, decision AuthorizationDecision, result contract.ToolResult) bool {
+	return call.Name == "apply_patch" && contract.IsSkillResourceStageMode(call.Arguments) && contract.ValidEvidenceDigest(decision.ExecutionBinding) && !result.OK && result.Code == contract.CodeWorkspacePublicationUnconfirmed
 }
 
 // freshApprovalDecision 为曾被不确定副作用对账过的同一动作强制重新人工审批。

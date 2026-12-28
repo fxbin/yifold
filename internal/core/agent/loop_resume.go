@@ -359,7 +359,7 @@ func (loop *Loop) settleResumedApprovedToolV1(ctx context.Context, projection *d
 	}
 	result := loop.executeToolWithBinding(loop.withProcessStartObserver(ctx, projection), call.Name, call.Arguments, decision.ExecutionBinding)
 	result = redactToolResult(result)
-	if result.Code == contract.CodeTerminationUnconfirmed {
+	if result.Code == contract.CodeTerminationUnconfirmed || stagedWorkspacePublicationUnconfirmed(call, decision, result) {
 		return Result{RunID: input.RunID}, &ports.WaitingReconcileError{RunID: input.RunID, OperationID: operationID, Reason: result.Preview}
 	}
 	eventType := domain.EventOperationSucceeded

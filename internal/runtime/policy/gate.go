@@ -56,7 +56,9 @@ type Gate struct {
 	// CommandPresenceEnabled 仅由已验证的 coding 装配显式设置。
 	CommandPresenceEnabled bool
 	// SkillSearchEnabled 仅由同一有效技能目录的 coding 宿主显式设置。
-	SkillSearchEnabled bool
+	// Staging ordinary Run does not allow delegated children.
+	SkillResourceStageEnabled bool
+	SkillSearchEnabled        bool
 	// WebFetchApprovalTarget 仅由真正注册公开读取工具的组合根绑定纯校验。
 	WebFetchApprovalTarget func(json.RawMessage) (string, bool)
 	// ToolConstraints 仅收紧候选效果，不能改写审批身份或执行绑定。
@@ -241,6 +243,19 @@ func (gate *Gate) decideBase(toolName string, raw json.RawMessage) (Decision, er
 		if plan.Path != relative && gate.protectsResolvedPath(proposed.Path, plan.Path) {
 			return Decision{Effect: Deny, RuleID: "protected_path", Fingerprint: fingerprint("apply_patch", raw), Summary: "protected path: " + proposed.Path}, nil
 		}
+		if plan.Mode == contract.SkillResourceStageMode {
+			effect := Ask
+			if !gate.SkillResourceStageEnabled || gate.WriteMode == Deny || !contract.ValidEvidenceDigest(plan.ExecutionBinding) {
+				effect = Deny
+			}
+			var q struct {
+				Resource contract.SkillResourceStageSelector `json:"skill_resource"`
+			}
+			if json.Unmarshal(raw, &q) != nil {
+				return invalidPatchDecision(raw, &contract.PatchArgumentsError{Message: "invalid stage selector"}), nil
+			}
+			return Decision{Effect: effect, RuleID: "skill_resource_stage", Fingerprint: patchFingerprint(plan), ExecutionBinding: plan.ExecutionBinding, Summary: fmt.Sprintf("stage active skill %s/%s (source %s, instructions %s) to %s (%s → %s)", q.Resource.Name, q.Resource.Path, q.Resource.SourceDigest, q.Resource.SkillSHA256, plan.Path, plan.BeforeHash, plan.AfterHash)}, nil
+		}
 		return Decision{Effect: gate.WriteMode, RuleID: "workspace_write", Fingerprint: patchFingerprint(plan), Summary: fmt.Sprintf("%s %s (%s → %s)", plan.Mode, plan.Path, plan.BeforeHash, plan.AfterHash)}, nil
 	case "exec_command":
 		proposed, err := contract.ParseExecArguments(raw)
@@ -264,6 +279,9 @@ func (gate *Gate) decideBase(toolName string, raw json.RawMessage) (Decision, er
 			WorkspaceObservation: observation,
 		}, nil
 	case "delegate_task":
+		if gate.SkillResourceStageEnabled {
+			return Decision{Effect: Deny, RuleID: "skill_stage_no_delegate", Fingerprint: fingerprint(toolName, raw), Summary: "delegation is unavailable in the ordinary staging run"}, nil
+		}
 		// 委派与命令执行同级：走 ExecMode，不继承写豁免；子 run 的每个工具
 		// 仍各自经过完整策略链，委派本身不扩大授权面。
 		var proposed struct {
@@ -413,6 +431,14 @@ func parseEffect(value string, fallback Effect) (Effect, error) {
 
 // patchFingerprint 为确定性 patch 计划计算审批绑定摘要。
 func patchFingerprint(plan contract.PatchPlan) string {
+	if plan.Mode == contract.SkillResourceStageMode {
+		return fingerprint("skill_resource_stage_v1", struct {
+			Path    string `json:"path"`
+			Before  string `json:"before"`
+			After   string `json:"after"`
+			Binding string `json:"binding"`
+		}{plan.Path, plan.BeforeHash, plan.AfterHash, plan.ExecutionBinding})
+	}
 	return fingerprint("apply_patch", struct {
 		Version string `json:"version"`
 		Path    string `json:"path"`

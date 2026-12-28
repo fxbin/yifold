@@ -18,8 +18,8 @@ import (
 	"github.com/fxbin/yifold/internal/contract"
 )
 
-// This file is deliberately not connected to the tool registry or policy.
 // The rooted publication primitive cannot itself grant workspace write access.
+// The separately scoped bound registry is the only production caller.
 var (
 	errSkillStageTarget      = errors.New("skill resource staging target unavailable")
 	errSkillStageUnconfirmed = errors.New("skill resource staging publication unconfirmed")
@@ -164,6 +164,19 @@ func (target *skillStageTarget) current() bool {
 	return err == nil && os.SameFile(target.dirs[len(target.dirs)-1].identity, parentInfo)
 }
 
+func (target *skillStageTarget) identityDigest() string {
+	if !target.current() {
+		return ""
+	}
+	infos := []os.FileInfo{target.rootInfo}
+	for _, d := range target.dirs {
+		infos = append(infos, d.identity)
+	}
+	return stageTargetIdentityDigest(infos)
+}
+
+func skillStageLink(root *os.Root, from, to string) error { return root.Link(from, to) }
+
 func (target *skillStageTarget) absent() bool {
 	_, err := target.parent.Lstat(target.name)
 	return errors.Is(err, os.ErrNotExist)
@@ -178,11 +191,12 @@ func syncSkillStageDir(root *os.Root) error {
 }
 
 type skillStagePublishOps struct {
-	link func(*os.Root, string, string) error
-	sync func(*os.Root) error
+	link     func(*os.Root, string, string) error
+	sync     func(*os.Root) error
+	validate func() bool
 }
 
-// publishSkillResource is an unexposed exact no-replace operation. An error
+// publishSkillResource is the exact no-replace primitive used by physical tests. An error
 // after the final link may exist is explicitly unknown, not a retryable failure.
 func (target *skillStageTarget) publishSkillResource(ctx context.Context, raw []byte, digest string) error {
 	return target.publish(ctx, raw, digest, skillStagePublishOps{
@@ -239,7 +253,7 @@ func (target *skillStageTarget) publish(ctx context.Context, raw []byte, digest 
 		return errSkillStageTarget
 	}
 	current, statErr := target.parent.Lstat(temp)
-	if statErr != nil || !current.Mode().IsRegular() || !os.SameFile(identity, current) {
+	if statErr != nil || !current.Mode().IsRegular() || !os.SameFile(identity, current) || !stageTargetSingleLink(current) || ops.validate != nil && !ops.validate() || !target.current() || !target.absent() {
 		return errSkillStageTarget
 	}
 	// Link is atomic and cannot replace a destination. Keep the file open so
@@ -270,7 +284,7 @@ func (target *skillStageTarget) publish(ctx context.Context, raw []byte, digest 
 	fdInfo, fdErr := f.Stat()
 	actual, statErr = target.parent.Lstat(target.name)
 	if readErr != nil || fdErr != nil || statErr != nil || !actual.Mode().IsRegular() || actual.Mode().Perm() != 0600 ||
-		!os.SameFile(identity, actual) || !os.SameFile(identity, fdInfo) || !bytes.Equal(final, raw) ||
+		!os.SameFile(identity, actual) || !os.SameFile(identity, fdInfo) || !stageTargetSingleLink(actual) || !stageTargetSingleLink(fdInfo) || !bytes.Equal(final, raw) ||
 		sha256Reference(final) != digest || !target.current() {
 		return errSkillStageUnconfirmed
 	}

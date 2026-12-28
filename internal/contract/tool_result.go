@@ -34,6 +34,10 @@ func ToolSuccess(data any, preview string, bytes int64, digest string, truncated
 // 调用方必须保留副作用操作的非终态并进入人工对账。
 const CodeTerminationUnconfirmed = "termination_unconfirmed"
 
+// CodeWorkspacePublicationUnconfirmed preserves an exact started workspace
+// publication whose final effect cannot be confirmed. It is not process termination.
+const CodeWorkspacePublicationUnconfirmed = "workspace_publication_unconfirmed"
+
 // 补丁恢复错误码区分调用形状与精确文本失配；它们不授予写入权限。
 const (
 	CodeInvalidPatchArguments = "invalid_patch_arguments"

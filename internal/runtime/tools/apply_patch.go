@@ -16,7 +16,10 @@ import (
 )
 
 // ApplyPatch 是经审批后执行确定性单文件改写的副作用工具。
-type ApplyPatch struct{ Workspace Workspace }
+type ApplyPatch struct {
+	Workspace  Workspace
+	SkillStage SkillStageResolver
+}
 
 // Replacement 描述一次必须恰好匹配指定次数的文本替换；省略 Occurrence 时安全地按一次处理。
 type Replacement struct {
@@ -39,11 +42,22 @@ func (tool ApplyPatch) SideEffect() contract.SideEffectClass { return contract.S
 
 // Spec 返回 apply_patch 的受限 JSON 参数定义。
 func (tool ApplyPatch) Spec() ports.ToolSpec {
-	return ports.ToolSpec{Name: "apply_patch", Description: "Apply one deterministic file patch after policy and any required approval. Choose a mode before building arguments: update requires path, mode, expected_sha256 from read_file, and replacements ONLY; omit content entirely. Create uses content ONLY with expected_sha256=absent; omit replacements. Delete uses path, mode, and expected_sha256 from read_file; omit content and replacements. Shape examples (replace illustrative paths, hashes, and text with actual read facts): update {\"path\":\"file.go\",\"mode\":\"update\",\"expected_sha256\":\"<read_file.sha256>\",\"replacements\":[{\"old\":\"<exact original block>\",\"new\":\"<new block>\"}]}; create {\"path\":\"new.txt\",\"mode\":\"create\",\"expected_sha256\":\"absent\",\"content\":\"new text\"}; delete {\"path\":\"old.txt\",\"mode\":\"delete\",\"expected_sha256\":\"<read_file.sha256>\"}. Copy old verbatim, including spaces, tabs, and newlines; do not rewrite it from memory. A replacement without occurrence must match exactly once. On a mismatch, use the exact read text or a smaller exact block rather than retrying unchanged arguments.", Parameters: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["path","mode","expected_sha256"],"properties":{"path":{"type":"string"},"mode":{"type":"string","enum":["create","update","delete"],"description":"Choose the mode first. Create uses content; update uses replacements; delete uses neither."},"expected_sha256":{"type":"string","minLength":1},"content":{"type":"string","description":"Create only. Omit this field entirely for update and delete."},"replacements":{"type":"array","description":"Update only. Omit for create and delete. Copy old exactly from read_file, preserving whitespace and newlines; prefer a small exact block.","items":{"type":"object","additionalProperties":false,"required":["old","new"],"properties":{"old":{"type":"string","description":"Exact original text from read_file. Do not reconstruct indentation, normalize whitespace, or omit lines."},"new":{"type":"string"},"occurrence":{"type":"integer","minimum":1}}}}}}`)}
+	spec := ports.ToolSpec{Name: "apply_patch", Description: "Apply one deterministic file patch after policy and any required approval. Choose a mode before building arguments: update requires path, mode, expected_sha256 from read_file, and replacements ONLY; omit content entirely. Create uses content ONLY with expected_sha256=absent; omit replacements. Delete uses path, mode, and expected_sha256 from read_file; omit content and replacements. Shape examples (replace illustrative paths, hashes, and text with actual read facts): update {\"path\":\"file.go\",\"mode\":\"update\",\"expected_sha256\":\"<read_file.sha256>\",\"replacements\":[{\"old\":\"<exact original block>\",\"new\":\"<new block>\"}]}; create {\"path\":\"new.txt\",\"mode\":\"create\",\"expected_sha256\":\"absent\",\"content\":\"new text\"}; delete {\"path\":\"old.txt\",\"mode\":\"delete\",\"expected_sha256\":\"<read_file.sha256>\"}. Copy old verbatim, including spaces, tabs, and newlines; do not rewrite it from memory. A replacement without occurrence must match exactly once. On a mismatch, use the exact read text or a smaller exact block rather than retrying unchanged arguments.", Parameters: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["path","mode","expected_sha256"],"properties":{"path":{"type":"string"},"mode":{"type":"string","enum":["create","update","delete"],"description":"Choose the mode first. Create uses content; update uses replacements; delete uses neither."},"expected_sha256":{"type":"string","minLength":1},"content":{"type":"string","description":"Create only. Omit this field entirely for update and delete."},"replacements":{"type":"array","description":"Update only. Omit for create and delete. Copy old exactly from read_file, preserving whitespace and newlines; prefer a small exact block.","items":{"type":"object","additionalProperties":false,"required":["old","new"],"properties":{"old":{"type":"string","description":"Exact original text from read_file. Do not reconstruct indentation, normalize whitespace, or omit lines."},"new":{"type":"string"},"occurrence":{"type":"integer","minimum":1}}}}}}`)}
+	if tool.SkillStage != nil {
+		return skillStagePatchSpec(spec)
+	}
+	return spec
 }
 
 // Plan 在不写入文件的前提下校验参数并计算确定性的改写前后状态。
 func (tool ApplyPatch) Plan(raw json.RawMessage) (PatchPlan, error) {
+	if contract.IsSkillResourceStageMode(raw) {
+		plan, target, err := tool.planSkillStage(raw)
+		if target != nil {
+			target.close()
+		}
+		return plan, err
+	}
 	arguments := PatchArguments{}
 	if err := decodeArguments(raw, &arguments); err != nil {
 		return PatchPlan{}, &PatchArgumentsError{Mode: arguments.Mode, Message: err.Error()}
@@ -118,6 +132,9 @@ func (tool ApplyPatch) Plan(raw json.RawMessage) (PatchPlan, error) {
 
 // Execute 按计划原子地创建、更新或删除单个文件，并校验写后摘要。
 func (tool ApplyPatch) Execute(ctx context.Context, raw json.RawMessage) contract.ToolResult {
+	if contract.IsSkillResourceStageMode(raw) {
+		return contract.ToolFailure("authorized_execution_unavailable", "skill resource staging requires exact approved binding")
+	}
 	if err := ctx.Err(); err != nil {
 		return contract.ToolFailure("cancelled", err.Error())
 	}

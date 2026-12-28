@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 	"time"
 
@@ -42,6 +43,22 @@ func rejectPersonalMemoryContextResume(events []domain.Event) error {
 // Resume 按冻结合同恢复既有运行，沿用同一 Boot 装配并合并资源关闭错误。
 // 最小组合先校验能力冲突，不在校验前创建可选观测资源。
 func (service Service) Resume(ctx context.Context, options ResumeOptions) (outcome RunResult, err error) {
+	var stageOriginal []domain.Event
+	if resourceStagingRequested(options.Config) {
+		service.resourceStageResumeOwner, err = captureStageResumeOwner(options)
+		if err != nil {
+			return RunResult{ID: options.RunID}, err
+		}
+		owner := service.resourceStageResumeOwner
+		stageOriginal, err = service.resourceStageResumeEvents(ctx, options)
+		if err != nil {
+			return RunResult{}, err
+		}
+		if !owner.current(owner.workspace, owner.hash, options.StateDir) {
+			return RunResult{ID: options.RunID}, errResourceStagingScope
+		}
+		service.resourceStageRun = true
+	}
 	if err := rejectResidentMiniMaxControlV1(options.StateDir); err != nil {
 		return RunResult{}, err
 	}
@@ -73,10 +90,20 @@ func (service Service) Resume(ctx context.Context, options ResumeOptions) (outco
 		return RunResult{}, err
 	}
 	defer func() { err = errors.Join(err, boot.Close()) }()
+	if !service.resourceStageResumeOwner.current(boot.Workspace.Root, boot.WorkspaceHash, options.StateDir) {
+		return RunResult{ID: options.RunID}, errResourceStagingScope
+	}
 	attachTelemetryStatsRecorder(runtime, options.StateDir, boot.WorkspaceHash)
 	events, err := boot.Journal.Load(ctx, options.RunID)
 	if err != nil {
 		return RunResult{}, err
+	}
+	if service.resourceStageRun {
+		fresh, e := service.resourceStageResumeEvents(ctx, options)
+		if e != nil || !reflect.DeepEqual(fresh, events) || !reflect.DeepEqual(stageOriginal, events) ||
+			!service.resourceStageResumeOwner.current(boot.Workspace.Root, boot.WorkspaceHash, options.StateDir) {
+			return RunResult{ID: options.RunID}, errResourceStagingScope
+		}
 	}
 	if err := rejectTaskParallelControlEventsV2(options.StateDir, boot.WorkspaceHash, events); err != nil {
 		return RunResult{}, err
@@ -155,6 +182,9 @@ func (service Service) Resume(ctx context.Context, options ResumeOptions) (outco
 	defer cancelRun()
 	resumeInput := agent.RunInput{RunID: options.RunID, WorkspaceHash: boot.WorkspaceHash, ResumeInvocation: domain.NewID(rangeCompactInvocationPrefix), ResumeFromSeq: projection.LastSeq, ResumeObservation: observation}
 	boot.Loop.AdoptSteering(options.Steering)
+	if !service.resourceStageResumeOwner.current(boot.Workspace.Root, boot.WorkspaceHash, options.StateDir) {
+		return RunResult{ID: options.RunID}, errResourceStagingScope
+	}
 	result, err := boot.Loop.Resume(runContext, resumeInput, options.Approval)
 	if wallBudgetExpired(runContext) && !runReachedTerminal(boot.Journal, options.RunID) {
 		expiredContext, cancelExpired := expiredWallBudgetContext(ctx)

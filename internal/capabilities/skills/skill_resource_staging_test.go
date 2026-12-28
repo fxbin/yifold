@@ -185,3 +185,112 @@ func TestActiveResourceStagingRejectsSourceLinkAndMainDrift(t *testing.T) {
 		})
 	}
 }
+
+// stageWeakReadRecorder delegates to the real configured PackageView; it only
+// observes successful weak body reads after the original activation.
+type stageWeakReadRecorder struct {
+	PackageView
+	reads *[]string
+}
+
+func (r stageWeakReadRecorder) ReadBoundedFile(p string, n int64) ([]byte, error) {
+	raw, err := r.PackageView.ReadBoundedFile(p, n)
+	if err == nil {
+		*r.reads = append(*r.reads, p)
+	}
+	return raw, err
+}
+
+func TestActiveResourceStagingHardlinkBeforeAnyWeakRead(t *testing.T) {
+	for _, arm := range []string{"main", "resource"} {
+		t.Run(arm, func(t *testing.T) {
+			s, dir, q, result := stageFixture(t, "external", "", []byte("exact synthetic"))
+			if err := s.AcceptSkillResult("skill", result); err != nil {
+				t.Fatal(err)
+			}
+			p := q.Path
+			if arm == "main" {
+				p = "SKILL.md"
+			}
+			if err := os.Link(filepath.Join(dir, p), filepath.Join(dir, "hardlink-after-activation")); err != nil {
+				t.Fatal(err)
+			}
+			var weakReads []string
+			old := s.Catalog.openPackage
+			s.Catalog.openPackage = func(path string) (PackageView, error) {
+				view, err := old(path)
+				if err != nil {
+					return nil, err
+				}
+				return stageWeakReadRecorder{PackageView: view, reads: &weakReads}, nil
+			}
+			raw, err := s.ResolveActiveResourceForStaging(q)
+			if err == nil || raw != nil {
+				t.Fatal("hardlinked resource accepted")
+			}
+			if len(weakReads) != 0 {
+				t.Fatalf("permitted physical body reads before strict single-link refusal: %d", len(weakReads))
+			}
+		})
+	}
+}
+
+// The real factory resolves the canonical package before a stable ancestor
+// replacement. Its existing ignore call is the deterministic test boundary;
+// the returned view still reports the original logical source.
+type stageAncestorSwapView struct {
+	PackageView
+	swap func()
+}
+
+func (v stageAncestorSwapView) Ignore(path string) bool {
+	ignored := v.PackageView.Ignore(path)
+	v.swap()
+	return ignored
+}
+
+func TestActiveResourceStagingRejectsStableAncestorAlias(t *testing.T) {
+	s, dir, q, result := stageFixture(t, "external", "", []byte("exact fixture\n"))
+	if e := s.AcceptSkillResult("skill", result); e != nil {
+		t.Fatal(e)
+	}
+	root := filepath.Dir(dir)
+	outside := filepath.Join(t.TempDir(), "moved-root")
+	original := s.Catalog.openPackage
+	swapped := false
+	defer func() {
+		if swapped {
+			if e := os.Remove(root); e != nil {
+				t.Error(e)
+				return
+			}
+			if e := os.Rename(outside, root); e != nil {
+				t.Error(e)
+			}
+		}
+	}()
+	s.Catalog.openPackage = func(path string) (PackageView, error) {
+		view, e := original(path)
+		if e != nil {
+			return nil, e
+		}
+		return stageAncestorSwapView{PackageView: view, swap: func() {
+			if swapped {
+				return
+			}
+			if e := os.Rename(root, outside); e != nil {
+				t.Fatal(e)
+			}
+			if e := os.Symlink(outside, root); e != nil {
+				_ = os.Rename(outside, root)
+				t.Fatal(e)
+			}
+			swapped = true
+		}}, nil
+	}
+	raw, err := s.ResolveActiveResourceForStaging(q)
+	t.Logf("ancestor replaced=%v returned_source_bytes=%d", swapped, len(raw))
+	if !swapped || raw != nil || err == nil {
+		t.Fatal("stable ancestor alias was accepted after canonical package resolution")
+	}
+}

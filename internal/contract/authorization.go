@@ -42,4 +42,29 @@ type PatchPlan struct {
 	BeforeHash string
 	AfterHash  string
 	Exists     bool
+	// ExecutionBinding is optional host-only proof for the explicitly staged resource.
+	// Ordinary plans keep this empty; it is not an event payload.
+	ExecutionBinding string `json:"-"`
+}
+
+// SkillResourceStageMode identifies the dedicated non-overwrite patch variant.
+const SkillResourceStageMode = "create_from_skill_resource"
+
+// SkillResourceStageSelector is the exact active resource selector, never a host path.
+type SkillResourceStageSelector struct {
+	Name         string `json:"name"`
+	SourceDigest string `json:"source_digest"`
+	SkillSHA256  string `json:"skill_sha256"`
+	Path         string `json:"path"`
+	SHA256       string `json:"sha256"`
+	Bytes        int64  `json:"bytes"`
+}
+
+// IsSkillResourceStageMode only detects the requested variant. The runtime
+// independently performs strict argument and identity validation.
+func IsSkillResourceStageMode(raw json.RawMessage) bool {
+	var q struct {
+		Mode string `json:"mode"`
+	}
+	return json.Unmarshal(raw, &q) == nil && q.Mode == SkillResourceStageMode
 }

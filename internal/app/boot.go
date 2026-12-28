@@ -143,6 +143,9 @@ func (service Service) assembleBootWithWaveScope(workspacePath, stateDir string,
 			return nil, err
 		}
 	}
+	if !service.resourceStageResumeOwner.current(workspace.Root, hash, stateDir) {
+		return nil, errResourceStagingScope
+	}
 	journal, err := openJournal(stateDir, hash)
 	if err != nil {
 		return nil, err
@@ -150,7 +153,13 @@ func (service Service) assembleBootWithWaveScope(workspacePath, stateDir string,
 	boot.Journal = journal
 	boot.closeJournal = journal.Close
 	if parallel == nil {
-		workspaceLock, lockErr := acquireWorkspaceLock(stateDir, hash)
+		var workspaceLock *lock.Lock
+		var lockErr error
+		if owner := service.resourceStageResumeOwner; owner != nil {
+			workspaceLock, lockErr = lock.AcquireExistingPinned(workspaceLockPath(stateDir, hash), owner.lockInfo)
+		} else {
+			workspaceLock, lockErr = acquireWorkspaceLock(stateDir, hash)
+		}
 		// 家族共享锁：仅同进程子运行（ParentRunID 且父 Boot 持锁）允许在 ErrHeld
 		// 下不占第二把排他锁，依赖 Journal CAS 与家族单写入约定。ErrHeld 不携带
 		// 持有者身份，本分支的安全性来自调用约定——allowSharedLock 只由委派回调
@@ -166,6 +175,10 @@ func (service Service) assembleBootWithWaveScope(workspacePath, stateDir string,
 		return nil, bootAssemblyFailure(boot, err)
 	}
 
+	if !service.resourceStageResumeOwner.current(workspace.Root, hash, stateDir) {
+		return nil, bootAssemblyFailure(boot, errResourceStagingScope)
+	}
+
 	// 命令主目录是本次装配拥有的资源：这里只选定位置，目录在第一条命令启动时才创建，
 	// 从不启动命令的装配不创建目录。普通命令与诊断共用此 Home。MCP
 	// 拿到此前复制的 execTool 值。
@@ -178,6 +191,9 @@ func (service Service) assembleBootWithWaveScope(workspacePath, stateDir string,
 		return nil, bootAssemblyFailure(boot, err)
 	}
 	boot.Provider = provider
+	if !service.resourceStageResumeOwner.current(workspace.Root, hash, stateDir) {
+		return nil, bootAssemblyFailure(boot, errResourceStagingScope)
+	}
 	artifacts, err := openArtifactStore(stateDir, hash, cfg.Output)
 	if err != nil {
 		return nil, bootAssemblyFailure(boot, err)
@@ -229,11 +245,38 @@ func (service Service) assembleBootWithWaveScope(workspacePath, stateDir string,
 			available = append(available, skills.NewSkillSearch(skillTool))
 		}
 	}
+	patchTool := &tools.ApplyPatch{Workspace: workspace}
+	if service.resourceStageRun {
+		available = withoutDelegateTool(available)
+		resolver, e := service.skillStageResolver(workspace.Root, cfg, skillTool)
+		if e != nil || catalog != nil || allowSharedLock || parallel != nil {
+			return nil, bootAssemblyFailure(boot, errResourceStagingScope)
+		}
+		patchTool.SkillStage = resolver
+		found := false
+		for i, t := range available {
+			if t.Spec().Name == "apply_patch" {
+				available[i] = patchTool
+				found = true
+			}
+		}
+		if !found {
+			return nil, bootAssemblyFailure(boot, errResourceStagingScope)
+		}
+	}
 	static, err := tools.NewRegistry(available...)
 	if err != nil {
 		return nil, bootAssemblyFailure(boot, err)
 	}
 	var registry assembledToolRegistry = static
+	if service.resourceStageRun {
+		bound, e := tools.NewSkillStageRegistry(static, patchTool)
+		if e != nil {
+			return nil, bootAssemblyFailure(boot, e)
+		}
+		registry = bound
+	}
+
 	var mcpRegistry *mcpcapability.Registry
 	if catalog != nil {
 		mcpRegistry, err = mcpcapability.NewRegistry(static, catalog)
@@ -243,12 +286,12 @@ func (service Service) assembleBootWithWaveScope(workspacePath, stateDir string,
 		registry = mcpRegistry
 	}
 	boot.Registry = registry
-	patchTool := tools.ApplyPatch{Workspace: workspace}
 	gate, err := policy.New(cfg.Policy.Write, cfg.Policy.Exec, cfg.Policy.ProtectedPaths, patchTool)
 	if err != nil {
 		return nil, bootAssemblyFailure(boot, err)
 	}
 	gate.CommandPresenceEnabled = cfg.Preset == config.PresetCoding && cfg.Tools.CommandPresence
+	gate.SkillResourceStageEnabled = service.resourceStageRun
 	gate.SkillSearchEnabled = skillTool != nil && skillTool.DeferredDiscovery && cfg.Preset == config.PresetCoding
 	for _, name := range static.Names() {
 		if name == "web_fetch" {

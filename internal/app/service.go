@@ -61,6 +61,9 @@ type Service struct {
 	goalWorkerMemory *goalWorkerMemoryRequest
 	// manualSkillStart 仅由明确审阅技能首启入口设置，不传入普通运行。
 	manualSkillStart *manualSkillStartRequest
+	// Only the explicitly configured ordinary start/resume acquires staging assembly.
+	resourceStageRun         bool
+	resourceStageResumeOwner *stageResumeOwner
 }
 
 // RunOptions 描述启动一次全新 Agent 运行所需的输入与依赖。
@@ -245,6 +248,19 @@ func (service Service) Run(ctx context.Context, options RunOptions) (RunResult, 
 
 // run 复用正常运行入口，在持有工作区锁且全部创建前置校验通过后允许应用能力绑定创建事件。
 func (service Service) run(ctx context.Context, options RunOptions, bind func(*Boot, *domain.EventDraft) error) (outcome RunResult, err error) {
+	if resourceStagingRequested(options.Config) {
+		if !service.allowResourceStageStart(options, bind != nil) {
+			return RunResult{}, errResourceStagingScope
+		}
+		workspace, _, e := workspaceFor(options.Workspace, options.Config)
+		if e != nil {
+			return RunResult{}, errResourceStagingScope
+		}
+		if _, _, e = service.stageScope(workspace.Root, options.Config); e != nil {
+			return RunResult{}, e
+		}
+		service.resourceStageRun = true
+	}
 	if err := service.rejectResidentMiniMaxGenericRun(options); err != nil {
 		return RunResult{}, err
 	}
@@ -459,7 +475,7 @@ func (service Service) run(ctx context.Context, options RunOptions, bind func(*B
 		if err := enforceSubagentToolNarrowing(ctx, boot.Journal, boot.Artifacts, boot.WorkspaceHash, boot.Registry, options); err != nil {
 			return RunResult{}, err
 		}
-	} else if options.taskParallelV2 == nil && options.builderParallelRoot == nil && options.Config.Preset != config.PresetMinimal && !config.IsolatedPreset(options.Config.Preset) && options.workflowScript == nil {
+	} else if !service.resourceStageRun && options.taskParallelV2 == nil && options.builderParallelRoot == nil && options.Config.Preset != config.PresetMinimal && !config.IsolatedPreset(options.Config.Preset) && options.workflowScript == nil {
 		// 模型侧委派仅绑定根运行（子运行不嵌套委派）；回调复用本次装配的
 		// Journal 与配置，父 Loop 在工具执行期间阻塞等待子终态或审批暂停。
 		// 异步委派显式启用时装配进程内运行时：子完成信号登记表接入父 Loop，
