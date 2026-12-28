@@ -28,24 +28,24 @@ func TestCredentialFreeProjectVerificationNamespace(t *testing.T) {
 }
 
 func TestOfflineTaskEvidenceSkipsCredentialPreload(t *testing.T) {
-	for _, name := range []string{"issue-plan-check", "delivery-check", "pr-snapshot-check", "pr-checkout-inspect", "issue-observe", "pr-ci-observe", "resume-goal-handoff"} {
+	for _, name := range []string{"issue-plan-check", "delivery-check", "pr-snapshot-check", "pr-checkout-inspect", "issue-observe", "pr-ci-observe", "resume-goal-handoff", "review-goal-continuation", "read-goal-continuation"} {
 		if !credentialFreeCommand([]string{"task", name}) {
 			t.Errorf("%s loaded credentials", name)
 		}
 	}
-	if credentialFreeCommand([]string{"task", "run"}) || credentialFreeCommand([]string{"task", "complete"}) || credentialFreeCommand([]string{"task", "resume-goal-handoff-other"}) {
+	if credentialFreeCommand([]string{"task", "run"}) || credentialFreeCommand([]string{"task", "complete"}) || credentialFreeCommand([]string{"task", "resume-goal-handoff-other"}) || credentialFreeCommand([]string{"task", "start-reviewed-goal-continuation"}) || credentialFreeCommand([]string{"task", "read-goal-continuation-other"}) {
 		t.Fatal("task run must retain its normal credential policy")
 	}
 }
 
 func TestReviewedSkillCommandsSkipAmbientCredentialPreload(t *testing.T) {
 	for _, scope := range []string{"skills", "skill"} {
-		for _, action := range []string{"inspect-source", "review-source", "install-reviewed", "status-reviewed", "enable-reviewed", "review-candidate", "review-candidate-source", "disable-reviewed"} {
+		for _, action := range []string{"inspect-source", "review-source", "install-reviewed", "status-reviewed", "enable-reviewed", "review-candidate", "review-candidate-source", "disable-reviewed", "list-configured", "show-configured", "review-accepted-reuse", "review-learning-opportunities"} {
 			if !credentialFreeCommand([]string{scope, action}) {
 				t.Fatalf("%s %s loaded credentials", scope, action)
 			}
 		}
-		for _, action := range []string{"review-source-other", "review-candidate-other", "review-candidate-source-other", "disable-reviewed-other", "enable", "install", "disable"} {
+		for _, action := range []string{"review-source-other", "review-candidate-other", "review-candidate-source-other", "disable-reviewed-other", "list-configured-other", "show-configured-other", "review-accepted-reuse-other", "review-learning-opportunities-other", "enable", "install", "disable"} {
 			if credentialFreeCommand([]string{scope, action}) {
 				t.Fatalf("%s %s changed legacy policy", scope, action)
 			}
@@ -53,5 +53,14 @@ func TestReviewedSkillCommandsSkipAmbientCredentialPreload(t *testing.T) {
 	}
 	if !credentialFreeCommand([]string{"task", "review-prepared-skill"}) || credentialFreeCommand([]string{"task", "start-prepared-with-skill"}) || credentialFreeCommand([]string{"task", "review-prepared-skill-other"}) {
 		t.Fatal("manual skill preview and explicit execution require distinct credential policies")
+	}
+}
+
+func TestResidentStatusSkipsCredentialPreload(t *testing.T) {
+	if !credentialFreeCommand([]string{"runtime-host", "service", "resident-status"}) {
+		t.Fatal("resident status loaded credentials")
+	}
+	if credentialFreeCommand([]string{"runtime-host", "service", "resident-status-other"}) || credentialFreeCommand([]string{"runtime-host", "service", "run"}) {
+		t.Fatal("resident start or unknown command changed credential policy")
 	}
 }

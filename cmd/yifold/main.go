@@ -51,7 +51,8 @@ func credentialFreeCommand(args []string) bool {
 	if len(args) >= 2 && (args[0] == "skills" || args[0] == "skill") {
 		switch args[1] {
 		case "inspect-source", "review-source", "review-candidate", "review-candidate-source",
-			"install-reviewed", "status-reviewed", "enable-reviewed", "disable-reviewed":
+			"install-reviewed", "status-reviewed", "enable-reviewed", "disable-reviewed",
+			"list-configured", "show-configured", "review-accepted-reuse", "review-learning-opportunities":
 			return true
 		}
 	}
@@ -64,7 +65,7 @@ func credentialFreeCommand(args []string) bool {
 	if len(args) >= 3 && args[0] == "runtime-host" && args[1] == "service" && (args[2] == "start" || args[2] == "resident-child-v1" || args[2] == "minimax-probe-review" || args[2] == "minimax-probe" || args[2] == "minimax-review" || args[2] == "minimax-reserve" || args[2] == "minimax-start") {
 		return true
 	}
-	if len(args) >= 3 && args[0] == "runtime-host" && (args[1] == "service" || args[1] == "recovery") && args[2] == "status" {
+	if len(args) >= 3 && args[0] == "runtime-host" && ((args[1] == "service" || args[1] == "recovery") && args[2] == "status" || args[1] == "service" && args[2] == "resident-status") {
 		return true
 	}
 	if len(args) >= 2 && args[0] == "task" {
@@ -72,7 +73,7 @@ func credentialFreeCommand(args []string) bool {
 		case "issue-observe", "pr-ci-observe": // 旧命令只输出迁移提示。
 			return true
 		case "issue-plan-check", "pr-checkout-inspect", "pr-snapshot-check", "delivery-check",
-			"draft-goal-next-batch", "review-prepared-goal-worker-memory", "review-prepared-skill", "resume-goal-handoff":
+			"draft-goal-next-batch", "review-prepared-goal-worker-memory", "review-prepared-skill", "resume-goal-handoff", "review-goal-continuation", "read-goal-continuation":
 			return true
 		}
 	}
