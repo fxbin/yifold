@@ -94,5 +94,6 @@ func proveMCPAuthorTaskCreationE2E(t *testing.T, fixture taskCLI, draftArgs []st
 	if _, e := os.Lstat(filepath.Join(fixture.workspace, "candidate-skill", "mcp-learning-fixture")); !os.IsNotExist(e) {
 		t.Fatal("author candidate already written", e)
 	}
+	proveMCPAuthorPlanPreparationE2E(t, fixture, create, read, result, plan, runDraft)
 	t.Logf("explicit original MCP historical author Task %s durably claimed and created, same original cold, duplicate and CLI-scope read rejected; separate ordinary plan review only, not executed", result.TaskID)
 }

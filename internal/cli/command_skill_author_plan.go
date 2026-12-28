@@ -16,17 +16,30 @@ import (
 const skillAuthorPlanCommon = "<run-id> --workspace <absolute> --source-state-dir <absolute> --state-dir <absolute> --config <absolute> --expect-workspace-hash <sha256> --command-digest <sha256> --candidate-name <name> --check-id <id> --max-model-requests <original-n> --expect-review-digest <original-sha256> --accepted-at <original-UTC> --reason <original-reason> [--json]"
 
 func (command Command) reviewedSkillAuthorPlan(ctx context.Context, action string, args []string) int {
+	mcp := action == "review-mcp-author-plan" || action == "prepare-reviewed-mcp-author-plan" || action == "read-mcp-author-plan"
+	mode := action
+	digestFlag := "--command-digest"
+	if mcp {
+		mode = strings.Replace(action, "mcp-", "", 1)
+		digestFlag = "--mcp-observation-digest"
+	}
 	usageText := "Usage: yifold skills " + action + " " + skillAuthorPlanCommon
 	extra := ""
-	switch action {
+	switch mode {
 	case "review-author-plan":
 	case "prepare-reviewed-author-plan":
 		extra = "--expect-plan-review-digest"
 	case "read-author-plan":
 		extra = "--expect-plan-digest"
-		usageText = "Usage: yifold skills read-author-plan <run-id> --workspace <absolute> --source-state-dir <absolute> --state-dir <absolute> --config <absolute> --command-digest <sha256> --expect-review-digest <original-sha256> --accepted-at <original-UTC> --reason <original-reason> [--json]"
+		usageText = "Usage: yifold skills " + action + " <run-id> --workspace <absolute> --source-state-dir <absolute> --state-dir <absolute> --config <absolute> --command-digest <sha256> --expect-review-digest <original-sha256> --accepted-at <original-UTC> --reason <original-reason> [--json]"
 	default:
 		return ExitUsage
+	}
+	if mcp {
+		usageText = strings.ReplaceAll(usageText, "--command-digest", digestFlag)
+		if mode == "read-author-plan" {
+			usageText = strings.Replace(usageText, " --config <absolute>", "", 1)
+		}
 	}
 	if extra != "" {
 		usageText += " " + extra + " <sha256>"
@@ -37,13 +50,16 @@ func (command Command) reviewedSkillAuthorPlan(ctx context.Context, action strin
 		return ExitOK
 	}
 	keys := map[string]bool{}
-	for _, k := range []string{"--workspace", "--source-state-dir", "--state-dir", "--config", "--expect-workspace-hash", "--command-digest", "--candidate-name", "--check-id", "--max-model-requests", "--expect-review-digest", "--accepted-at", "--reason"} {
+	for _, k := range []string{"--workspace", "--source-state-dir", "--state-dir", "--config", "--expect-workspace-hash", digestFlag, "--candidate-name", "--check-id", "--max-model-requests", "--expect-review-digest", "--accepted-at", "--reason"} {
 		keys[k] = true
 	}
-	if action == "read-author-plan" {
+	if mode == "read-author-plan" {
 		for _, k := range []string{"--expect-workspace-hash", "--candidate-name", "--check-id", "--max-model-requests"} {
 			delete(keys, k)
 		}
+	}
+	if mcp && mode == "read-author-plan" {
+		delete(keys, "--config")
 	}
 	if extra != "" {
 		keys[extra] = true
@@ -77,10 +93,13 @@ func (command Command) reviewedSkillAuthorPlan(ctx context.Context, action strin
 		}
 		run = domain.RunID(a)
 	}
-	if len(values) != len(keys) || !contract.ValidEvidenceDigest(values["--expect-review-digest"]) || (extra != "" && !contract.ValidEvidenceDigest(values[extra])) {
+	if len(values) != len(keys) || (mcp && !contract.ValidEvidenceDigest(values[digestFlag])) || !contract.ValidEvidenceDigest(values["--expect-review-digest"]) || (extra != "" && !contract.ValidEvidenceDigest(values[extra])) {
 		return usage()
 	}
 	for _, k := range []string{"--workspace", "--source-state-dir", "--state-dir", "--config"} {
+		if mcp && mode == "read-author-plan" && k == "--config" {
+			continue
+		}
 		if !reviewedSkillAbsolutePath(values[k]) {
 			return usage()
 		}
@@ -91,8 +110,9 @@ func (command Command) reviewedSkillAuthorPlan(ctx context.Context, action strin
 	}
 	d := app.SkillAuthorCreateDecision{ReviewDigest: values["--expect-review-digest"], AcceptedAt: accepted, Reason: values["--reason"]}
 	n, ok := preparedSkillCLIRevision(values["--max-model-requests"])
-	q := app.SkillAuthorDraftQuery{Learning: app.SkillLearningQuery{RunID: run, WorkspaceHash: values["--expect-workspace-hash"]}, CommandDigest: values["--command-digest"], CandidateName: values["--candidate-name"], CheckID: values["--check-id"], MaxModelRequests: n}
-	if action != "read-author-plan" && (!ok || !q.Valid()) {
+	q := app.SkillAuthorDraftQuery{Learning: app.SkillLearningQuery{RunID: run, WorkspaceHash: values["--expect-workspace-hash"]}, CommandDigest: values[digestFlag], CandidateName: values["--candidate-name"], CheckID: values["--check-id"], MaxModelRequests: n}
+	mq := app.SkillMCPAuthorDraftQuery{Learning: q.Learning, ObservationDigest: values[digestFlag], CandidateName: q.CandidateName, CheckID: q.CheckID, MaxModelRequests: n}
+	if mode != "read-author-plan" && (!ok || (mcp && !mq.Valid()) || (!mcp && !q.Valid())) {
 		return usage()
 	}
 	fail := func() int {
@@ -110,16 +130,24 @@ func (command Command) reviewedSkillAuthorPlan(ctx context.Context, action strin
 			return fail()
 		}
 	}
-	if !preparedSkillCLIConfigFile(values["--config"]) {
-		return fail()
-	}
-	cfg, e := command.loadConfig(values["--workspace"], values["--config"], config.Overrides{})
-	if e != nil {
-		return fail()
+	cfg := config.Defaults()
+	if !(mcp && mode == "read-author-plan") {
+		if !preparedSkillCLIConfigFile(values["--config"]) {
+			return fail()
+		}
+		cfg, e = command.loadConfig(values["--workspace"], values["--config"], config.Overrides{})
+		if e != nil {
+			return fail()
+		}
 	}
 	scope := app.TaskScope{Workspace: values["--workspace"], StateDir: values["--state-dir"], Config: cfg}
-	if action == "review-author-plan" {
-		r, e := command.Service.ReviewSkillAuthorPlan(ctx, values["--source-state-dir"], scope, q, d)
+	if mode == "review-author-plan" {
+		var r app.SkillAuthorPlanReview
+		if mcp {
+			r, e = command.Service.ReviewSkillMCPAuthorPlan(ctx, values["--source-state-dir"], scope, mq, d)
+		} else {
+			r, e = command.Service.ReviewSkillAuthorPlan(ctx, values["--source-state-dir"], scope, q, d)
+		}
 		if e != nil || ctx.Err() != nil || !r.ReviewOnly || r.OriginalAuthorReviewDigest != d.ReviewDigest || r.Plan.Definition.MaxModelRequests != n {
 			return fail()
 		}
@@ -130,13 +158,19 @@ func (command Command) reviewedSkillAuthorPlan(ctx context.Context, action strin
 		return ExitOK
 	}
 	var r app.SkillAuthorPlanObservation
-	if action == "prepare-reviewed-author-plan" {
-		r, e = command.Service.PrepareSkillAuthorPlan(ctx, values["--source-state-dir"], scope, q, d, values[extra])
+	if mode == "prepare-reviewed-author-plan" {
+		if mcp {
+			r, e = command.Service.PrepareSkillMCPAuthorPlan(ctx, values["--source-state-dir"], scope, mq, d, values[extra])
+		} else {
+			r, e = command.Service.PrepareSkillAuthorPlan(ctx, values["--source-state-dir"], scope, q, d, values[extra])
+		}
 		if e == nil && r.Status != "prepared_observed" {
 			e = app.ErrTaskConflict
 		}
+	} else if mcp {
+		r, e = command.Service.ReadSkillMCPAuthorPlan(ctx, values["--source-state-dir"], scope, run, values[digestFlag], d, values[extra])
 	} else {
-		r, e = command.Service.ReadSkillAuthorPlan(ctx, values["--source-state-dir"], scope, run, values["--command-digest"], d, values[extra])
+		r, e = command.Service.ReadSkillAuthorPlan(ctx, values["--source-state-dir"], scope, run, values[digestFlag], d, values[extra])
 	}
 	if e != nil || ctx.Err() != nil || r.OriginalAuthorReviewDigest != d.ReviewDigest || r.TaskID == "" || r.Current == nil {
 		return fail()
