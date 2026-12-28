@@ -20,7 +20,7 @@ func (command Command) taskGoalHandoff(ctx context.Context, subcommand string, a
 	const scopeFlags = " --workspace <path> --state-dir <path>"
 	export := subcommand == "export-goal-handoff"
 	review := subcommand == "review-goal-next"
-	signature := "<handoff.json> [--locate-prepared | --start-arguments | --progress | --criteria [--require-covered] | --check-remaining | --refresh-checkpoint]" + scopeFlags
+	signature := "<handoff.json> [--locate-prepared | --start-arguments | --complete-arguments | --progress | --criteria [--require-covered] | --check-remaining | --refresh-checkpoint]" + scopeFlags
 	positions := 1
 	if export {
 		signature = "<goal-task-id> <ordered.json> --task-revision <n>" + scopeFlags
@@ -30,7 +30,7 @@ func (command Command) taskGoalHandoff(ctx context.Context, subcommand string, a
 	}
 	flags := command.appFlags(label, signature)
 	var revision uint64
-	var locatePrepared, startArguments, progress, criteria, requireCovered, checkRemaining, refreshCheckpoint, evaluateMemory, showGuidance bool
+	var locatePrepared, startArguments, completeArguments, progress, criteria, requireCovered, checkRemaining, refreshCheckpoint, evaluateMemory, showGuidance bool
 	var memoryReview, memoryCriterion string
 	var predecessorPath string
 	if export {
@@ -50,6 +50,7 @@ func (command Command) taskGoalHandoff(ctx context.Context, subcommand string, a
 	} else {
 		flags.BoolVar(&locatePrepared, "locate-prepared", false, "locate the current reviewed first-start binding, including an attached instance before dispatch; never start it")
 		flags.BoolVar(&startArguments, "start-arguments", false, "print a read-only JSON argument vector for the separately invoked first start; never execute it")
+		flags.BoolVar(&completeArguments, "complete-arguments", false, "print a read-only JSON argument vector for separate task acceptance; never execute it")
 		flags.BoolVar(&requireCovered, "require-covered", false, goalRequireCoveredHelp)
 		flags.BoolVar(&criteria, "criteria", false, "show coverage for every goal criterion, including criteria missing from this handoff")
 		flags.BoolVar(&checkRemaining, "check-remaining", false, "show current progress and check only the later frozen plan anchors; never authorize or start them")
@@ -68,7 +69,7 @@ func (command Command) taskGoalHandoff(ctx context.Context, subcommand string, a
 		})
 	}
 	outputModes := 0
-	for _, enabled := range []bool{locatePrepared, startArguments, progress, criteria, checkRemaining, refreshCheckpoint} {
+	for _, enabled := range []bool{locatePrepared, startArguments, completeArguments, progress, criteria, checkRemaining, refreshCheckpoint} {
 		if enabled {
 			outputModes++
 		}
@@ -198,6 +199,14 @@ func (command Command) taskGoalHandoff(ctx context.Context, subcommand string, a
 		}
 		return command.renderGoalProgress(label, result, flags.jsonOutput)
 	}
+	if completeArguments {
+		loc, err := command.Service.LocateGoalTaskAcceptance(ctx, scope, raw)
+		if err != nil {
+			fmt.Fprintln(command.Stderr, label+" failed:", err)
+			return exitFor(err)
+		}
+		return command.printGoalCompleteArguments(label, flags, loc)
+	}
 	if locatePrepared || startArguments {
 		loc, err := command.Service.LocatePreparedGoalNext(ctx, scope, raw)
 		if err != nil {
@@ -245,6 +254,27 @@ func (command Command) printGoalStartArguments(label string, flags *appCommandFl
 		"--sequence-digest", loc.SequenceDigest, "--revision", strconv.FormatUint(loc.TaskRevision, 10),
 		"--workflow-id", loc.WorkflowID, "--definition-revision", strconv.FormatUint(loc.Plan.DefinitionRevision, 10),
 		"--workspace", flags.workspace, "--state-dir", flags.stateDir}
+	if flags.configPath != "" {
+		argv = append(argv, "--config", flags.configPath)
+	}
+	argv = append(argv, "--", string(loc.TaskID))
+	return command.writeJSONOutput(label, struct {
+		ReviewOnly       bool     `json:"review_only"`
+		WorkingDirectory string   `json:"working_directory"`
+		Argv             []string `json:"argv"`
+	}{true, cwd, argv})
+}
+
+// printGoalCompleteArguments 仅生成原任务验收的独立调用参数，与首启定位一样不执行程序。
+func (command Command) printGoalCompleteArguments(label string, flags *appCommandFlags, loc app.GoalTaskAcceptanceLocation) int {
+	cwd, err := os.Getwd()
+	if err != nil {
+		fmt.Fprintln(command.Stderr, label+" failed: working directory unavailable")
+		return ExitFailed
+	}
+	argv := []string{"yifold", "task", "complete", "--goal-handoff", flags.Arg(0),
+		"--sequence-digest", loc.SequenceDigest, "--revision", strconv.FormatUint(loc.TaskRevision, 10),
+		"--run", string(loc.ReviewRunID), "--workspace", flags.workspace, "--state-dir", flags.stateDir}
 	if flags.configPath != "" {
 		argv = append(argv, "--config", flags.configPath)
 	}

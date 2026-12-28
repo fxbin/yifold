@@ -30,6 +30,7 @@
 
 - 只首次运行已经准备的当前项，用 `task start-goal-next <任务ID> --goal-handoff <交接.json> --sequence-digest <清单摘要> --revision <准备后的任务修订> --workflow-id <工作流ID> --definition-revision <定义修订> --workspace <路径> --state-dir <路径>`。从定位结果读取这些值。命令须与原计划和原配置匹配；不会创建另一项计划，也不代为审批或启动下一项。
 - 中断后续跑已起跑的当前项，用 `task continue <任务ID> --goal-handoff <交接.json> --sequence-digest <已核对的清单摘要> --workspace <路径> --state-dir <路径>`。它只进入原工作流，不作首次启动、不代为审批、不推进下一任务；已结束的工作流按验收或终态处理。
+- **只读找回当前已准备验收的原任务参数**：`task resume-goal-handoff <交接.json> --complete-arguments --workspace <路径> --state-dir <路径> --json` 仅在当前项的原工作流已获人工批准、独立审查和固定核验仍匹配时，返回可供操作者审阅的原 `task complete` 参数，包括当前任务修订、原独立审查 Run、交接路径和清单摘要。不会执行所返回的命令、完成任务、批准工作流或启动下一项；遇到旧修订、未知状态、验收尚未就绪，不产生可用参数。操作者需再明确执行已核对的命令。
 - 多个目标并行时，把验收限定在手上的交接文件：`task complete <任务ID> --revision <当前任务修订> --run <独立审查Run> --goal-handoff <交接.json> --sequence-digest <已核对的清单摘要> --workspace <路径> --state-dir <路径>`。与普通验收一样，须先由人批准工作流；即便另一个任务的修订与 Run 都真实，只要不是本清单当前项就拒绝，也不会启动下一项。
 - `task replan-goal-sequence` 从旧交接文件重新核验已经验收的前缀，再用明确的同工作区任务修订替换未启动的后缀。命令输出新的交接文件，不覆盖旧文件，不改变验收标准或启动任务。已有验收前缀时，可用 `--match-plan <任务:任务修订:定义修订>` 按原顺序为整个未启动后缀逐项匹配同一冻结验收标准，替代手填标准映射。新旧任何后缀计划已准备、起跑、修订变化或匹配不唯一时均拒绝。
 - `task goal-criteria` 显示哪些验收标准仍未列进清单，以及每个标准对应的子项进度。子项验收不等同于标准或目标已验收。

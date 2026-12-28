@@ -6,10 +6,16 @@
 package e2e_test
 
 import (
+	"bytes"
+	"crypto/sha256"
+	"fmt"
+	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/fxbin/yifold/internal/app"
@@ -206,6 +212,9 @@ func TestOrdinaryGoalCurrentNavigationInspectionContract(t *testing.T) {
 			w.Phase, w.Finished, w.FinishState, w.ResumeIndex, w.Authorization, w.TaskState, w.OperationLiveness, w.Sequence, w.Steps[0].Kind, w.Steps[1].Kind, w.Steps[2].Kind, w.Steps[3].Kind, b.GoalSequenceDigest == digest, w.Verification.ReviewRunID)
 	}
 	inspect(0, "review_required", "", "", "", "", "")
+	if out := f.run(t, cli.ExitFailed, "task", "resume-goal-handoff", handoffFile, "--complete-arguments"); len(out) != 0 {
+		t.Fatal("未准备项目不得产生验收参数")
+	}
 	foreign := scope
 	foreign.Workspace = t.TempDir()
 	if _, err := svc.ReadGoalHandoffInspection(t.Context(), foreign, raw); err == nil {
@@ -215,6 +224,9 @@ func TestOrdinaryGoalCurrentNavigationInspectionContract(t *testing.T) {
 	gate := twoRoundJSON[app.GoalNextAdmission](t, f.run(t, 0, "task", "review-goal-next", handoffFile))
 	binding := twoRoundJSON[task.WorkflowBinding](t, f.run(t, 0, "task", "prepare-goal-next", handoffFile, "--task-id", id, "--sequence-digest", digest, "--plan-digest", plans[0].Digest, "--config-fingerprint", gate.Admission.ConfigFingerprint))
 	inspect(0, "blocked", "workflow_not_attached", binding.WorkflowID, "locate_prepared_start", "", "")
+	if out := f.run(t, cli.ExitFailed, "task", "resume-goal-handoff", handoffFile, "--complete-arguments"); len(out) != 0 {
+		t.Fatal("尚未派发任务不得产生验收参数")
+	}
 	loc := twoRoundJSON[app.PreparedGoalTaskLocation](t, f.run(t, 0, "task", "resume-goal-handoff", handoffFile, "--locate-prepared"))
 	if loc.WorkflowID != binding.WorkflowID || loc.TaskID != children[0].ID || loc.AttachedBeforeDispatch {
 		t.Fatal("真实原准备坐标")
@@ -225,6 +237,9 @@ func TestOrdinaryGoalCurrentNavigationInspectionContract(t *testing.T) {
 		t.Fatal("原工具审批缺失")
 	}
 	inspect(0, "blocked", "workflow_requires_follow_up", binding.WorkflowID, "inspect_pending_tool_approval", pending.Workflow.Steps[0].ID, pending.Workflow.PendingApproval.RunID)
+	if out := f.run(t, cli.ExitFailed, "task", "resume-goal-handoff", handoffFile, "--complete-arguments"); len(out) != 0 {
+		t.Fatal("原工具仍待批准不能产生任务验收参数")
+	}
 	f.approve(t, pending, 0)
 	reviewed := f.get(t, children[0].ID)
 	w := reviewed.Workflow
@@ -234,6 +249,9 @@ func TestOrdinaryGoalCurrentNavigationInspectionContract(t *testing.T) {
 	twoRoundProgramJournal(t, f, cfg, w.Verification.ProgramRunID)
 	checkNativeDetailGate(reviewed, false)
 	inspect(0, "blocked", "workflow_requires_follow_up", binding.WorkflowID, "inspect_workflow_acceptance", "accept", "")
+	if out := f.run(t, cli.ExitFailed, "task", "resume-goal-handoff", handoffFile, "--complete-arguments"); len(out) != 0 {
+		t.Fatal("即便程序与独审通过，未获人工工作流批准也不得产生任务验收参数")
+	}
 	report := w.Verification
 	f.run(t, 0, "workflow", "approve", w.WorkflowID, "accept", "--seq", num(w.Sequence), "--reason", "明确核对合成程序和独审后批准工作流")
 	approved := f.get(t, children[0].ID)
@@ -243,14 +261,124 @@ func TestOrdinaryGoalCurrentNavigationInspectionContract(t *testing.T) {
 	}
 	checkNativeDetailGate(approved, true)
 	inspect(0, "blocked", "workflow_requires_follow_up", binding.WorkflowID, "inspect_task_acceptance", approved.Workflow.Steps[2].ID, report.ReviewRunID)
+	// 人工已独立批准工作流后，冷 CLI 只读定位精确原任务验收参数。
+	// 原业务文件、工作流及所有Run的完整冷证据前后不变。
+	stateTree := func() map[string]string {
+		t.Helper()
+		out := map[string]string{}
+		err := filepath.WalkDir(f.state, func(path string, item fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if item.IsDir() || strings.HasSuffix(path, "-shm") || strings.HasSuffix(path, "-wal") {
+				return nil
+			}
+			info, err := item.Info()
+			if err != nil {
+				return err
+			}
+			if !info.Mode().IsRegular() {
+				return fmt.Errorf("unexpected fixture state object %s", path)
+			}
+			raw, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			rel, err := filepath.Rel(f.state, path)
+			if err != nil {
+				return err
+			}
+			out[rel] = fmt.Sprintf("%x", sha256.Sum256(raw))
+			return nil
+		})
+		if err != nil || len(out) == 0 {
+			t.Fatal("original durable state snapshot", err)
+		}
+		return out
+	}
+	snapshotRuns := func() map[domain.RunID][]domain.Event {
+		t.Helper()
+		out := map[domain.RunID][]domain.Event{}
+		for _, rid := range []domain.RunID{report.WorkerRunID, report.ProgramRunID, report.ReviewRunID} {
+			v, err := svc.Inspect(t.Context(), scope.Workspace, scope.StateDir, scope.Config, rid, true)
+			if err != nil || v.Projection.ID != rid || len(v.Events) == 0 {
+				t.Fatal("original independent Run history", rid, err)
+			}
+			out[rid] = v.Events
+		}
+		return out
+	}
+	beforeRuns, beforeModel := snapshotRuns(), f.counts()
+	beforeState := stateTree()
+	locAccept, err := svc.LocateGoalTaskAcceptance(t.Context(), scope, raw)
+	if err != nil || locAccept.TaskID != approved.ID || locAccept.TaskRevision != approved.Revision || locAccept.WorkflowID != w.WorkflowID ||
+		locAccept.WorkflowSeq != approved.Workflow.Sequence || locAccept.ReviewRunID != report.ReviewRunID || locAccept.SequenceDigest != digest {
+		t.Fatal("exact App locator", locAccept, err)
+	}
+	data := f.run(t, 0, "task", "resume-goal-handoff", handoffFile, "--complete-arguments")
+	type readOnlyArgs struct {
+		ReviewOnly       bool     `json:"review_only"`
+		WorkingDirectory string   `json:"working_directory"`
+		Argv             []string `json:"argv"`
+	}
+	args := twoRoundJSON[readOnlyArgs](t, data)
+	cwd, err := os.Getwd()
+	expected := []string{"yifold", "task", "complete", "--goal-handoff", handoffFile, "--sequence-digest", digest,
+		"--revision", num(approved.Revision), "--run", string(report.ReviewRunID), "--workspace", f.workspace, "--state-dir", f.state, "--config", f.config, "--", id}
+	if err != nil || !args.ReviewOnly || args.WorkingDirectory != cwd || !reflect.DeepEqual(args.Argv, expected) {
+		t.Fatal("exact CLI argv", args, err)
+	}
+	if repeat := f.run(t, 0, "task", "resume-goal-handoff", handoffFile, "--complete-arguments"); !bytes.Equal(data, repeat) {
+		t.Fatal("cold repeated pointer changed")
+	}
+	for _, otherMode := range []string{"--progress", "--start-arguments", "--locate-prepared", "--criteria", "--refresh-checkpoint", "--check-remaining"} {
+		if out := f.run(t, cli.ExitUsage, "task", "resume-goal-handoff", handoffFile, "--complete-arguments", otherMode); len(out) != 0 {
+			t.Fatal("ambiguous output mode", otherMode)
+		}
+	}
+	if _, err := svc.LocateGoalTaskAcceptance(t.Context(), foreign, raw); err == nil {
+		t.Fatal("foreign workspace accepted")
+	}
+	sourcePath := filepath.Join(f.workspace, "double", "double.go")
+	source, err := os.ReadFile(sourcePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(sourcePath, append(append([]byte{}, source...), []byte("\n// fixture drift\n")...), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if out := f.run(t, cli.ExitFailed, "task", "resume-goal-handoff", handoffFile, "--complete-arguments"); len(out) != 0 {
+		t.Fatal("workspace drift emitted argv")
+	}
+	if err = os.WriteFile(sourcePath, source, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if restored := f.run(t, 0, "task", "resume-goal-handoff", handoffFile, "--complete-arguments"); !bytes.Equal(data, restored) {
+		t.Fatal("exact original restored should recover location")
+	}
+	afterRuns := snapshotRuns()
+	if !reflect.DeepEqual(approved, f.get(t, approved.ID)) || !reflect.DeepEqual(beforeRuns, afterRuns) || beforeModel != f.counts() ||
+		!reflect.DeepEqual(beforeState, stateTree()) {
+		t.Fatal("read-only locator changed actual Task/Run/state/model")
+	}
+	t.Logf("read-only exact task revision %d workflow sequence %d independent review %s; repeated CLI argv byte-identical, physical Task/Run/state unchanged", approved.Revision, locAccept.WorkflowSeq, locAccept.ReviewRunID)
 	f.run(t, cli.ExitFailed, "task", "complete", id, "--revision", num(approved.Revision), "--run", string(report.WorkerRunID), "--goal-handoff", handoffFile, "--sequence-digest", digest)
 	inspect(0, "blocked", "workflow_requires_follow_up", binding.WorkflowID, "inspect_task_acceptance", approved.Workflow.Steps[2].ID, report.ReviewRunID)
-	f.run(t, 0, "task", "complete", id, "--revision", num(approved.Revision), "--run", string(report.ReviewRunID), "--goal-handoff", handoffFile, "--sequence-digest", digest)
+	// Explicitly execute exactly the separately reviewed argv, never from locator.
+	execute := exec.CommandContext(t.Context(), f.binary, args.Argv[1:]...)
+	execute.Dir = args.WorkingDirectory
+	execute.Env = append(os.Environ(), "YIFOLD_E2E_SIGNAL_KEY=e2e-task-fixture")
+	if out, err := execute.CombinedOutput(); err != nil {
+		t.Fatalf("explicit exact argv acceptance: %v %s", err, out)
+	}
 	completed := f.get(t, children[0].ID)
 	if completed.State != task.Completed || completed.Completion == nil || completed.Completion.RunID != report.ReviewRunID || completed.Revision != approved.Revision+1 {
 		t.Fatal("显式原Task验收未保存")
 	}
 	inspect(1, "review_required", "", "", "", "", "")
+	if out := f.run(t, cli.ExitFailed, "task", "resume-goal-handoff", handoffFile, "--complete-arguments"); len(out) != 0 {
+		t.Fatal("不能把已验收项参数借给尚未启动的下一项")
+	}
 	second := f.get(t, children[1].ID)
 	if second.State != task.Active || second.WorkflowBinding != nil || second.Workflow != nil || second.Completion != nil || second.Revision != children[1].Revision {
 		t.Fatal("后续原Task未获显式授权，不能启动")
