@@ -13,6 +13,10 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"runtime"
+
+	"github.com/fxbin/yifold/internal/capabilities/task"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
 
 	hostctrl "github.com/fxbin/yifold/internal/app/internal/host"
 )
@@ -167,9 +171,9 @@ func RequireResidentHostUnclaimed(base *os.Root, selection RuntimeHostSelectedTa
 	return nil
 }
 
-// RecordResidentHostDispatch 在确切 GO 后先独占烧录范围内的原任务坐标，再登记本宿主尝试。
+// recordResidentHostDispatch 在原工作区锁和确切 GO 后先独占烧录范围内的原任务坐标，再登记本宿主尝试。
 // 即使后续文件写入或 ACK 失败也不删除槽，不以新宿主绕过未知结果。
-func RecordResidentHostDispatch(base, root *os.Root, attempt ResidentHostLaunchAttempt, digest string) error {
+func recordResidentHostDispatch(base, root *os.Root, attempt ResidentHostLaunchAttempt, digest string) error {
 	read, err := ReadResidentHostLaunchAttempt(root, attempt)
 	if err != nil || read != digest {
 		return errors.New("resident launch receipt mismatch")
@@ -178,6 +182,226 @@ func RecordResidentHostDispatch(base, root *os.Root, attempt ResidentHostLaunchA
 		return err
 	}
 	return writeResidentReceipt(root, residentDispatchReceipt, []byte(digest))
+}
+
+// ErrResidentHostFirstDispatchUnconfirmed 表示原居留派发已领取，不能从普通入口补派首个 Worker。
+var ErrResidentHostFirstDispatchUnconfirmed = errors.New("resident host first dispatch unconfirmed; inspect original host and task; do not retry")
+
+type residentHostFirstStartPermit struct {
+	control    RuntimeHostControlScope
+	lease      *ResidentHostLease
+	base, host *os.Root
+	attempt    ResidentHostLaunchAttempt
+	digest     string
+}
+
+// originalResidentSelection 只从原冻结绑定恢复领取坐标；任务暂停等后续修订不能改变原领取槽。
+func originalResidentSelection(current Task) (RuntimeHostSelectedTask, bool) {
+	b := current.WorkflowBinding
+	if b == nil || b.PlanMode != "" || b.MaxModelRequests == 0 || b.RecurringSeriesID != "" ||
+		b.ReviewedPlanDigest == "" || b.AuthorizedRevision == 0 || b.AuthorizedRevision == ^uint64(0) ||
+		b.WorkflowID != limitedReviewedWorkflowID(*b) {
+		return RuntimeHostSelectedTask{}, false
+	}
+	return RuntimeHostSelectedTask{Task: current.ID, Revision: b.AuthorizedRevision + 1, Workflow: b.WorkflowID, DefinitionRevision: b.DefinitionRevision}, true
+}
+
+// residentClaimedSelection reads only exact hash-derived names for revisions of the
+// one frozen binding. Older resident code admitted the then-current prepared Task
+// revision, including after pause/resume; never interpret a later revision as a new grant.
+func residentClaimedSelection(base *os.Root, first RuntimeHostSelectedTask, currentRevision uint64) (RuntimeHostSelectedTask, bool, error) {
+	const residentRevisionObservationsMax = 128
+	if base == nil || currentRevision < first.Revision || currentRevision-first.Revision >= residentRevisionObservationsMax {
+		return RuntimeHostSelectedTask{}, false, ErrResidentHostFirstDispatchUnconfirmed
+	}
+	var found RuntimeHostSelectedTask
+	for rev := first.Revision; ; rev++ {
+		candidate := first
+		candidate.Revision = rev
+		_, err := base.Lstat(residentSelectionClaimName(candidate))
+		if err == nil {
+			if found.Revision != 0 {
+				return RuntimeHostSelectedTask{}, false, ErrResidentHostFirstDispatchUnconfirmed
+			}
+			found = candidate
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return RuntimeHostSelectedTask{}, false, ErrResidentHostFirstDispatchUnconfirmed
+		}
+		if rev == currentRevision {
+			break
+		}
+	}
+	return found, found.Revision != 0, nil
+}
+
+func residentHostRootsMatch(control RuntimeHostControlScope, base, host *os.Root, hostID string) bool {
+	if base == nil || host == nil || !control.RuntimeHostWorkspaceUnchanged() {
+		return false
+	}
+	opened, err := control.OpenRuntimeHostControlBase(false)
+	if err != nil {
+		return false
+	}
+	defer opened.Close()
+	original, err := opened.Stat(".")
+	actual, actualErr := base.Stat(".")
+	if err != nil || actualErr != nil || !os.SameFile(original, actual) {
+		return false
+	}
+	child, info, err := OpenRuntimeHostPrivateDirectory(opened, hostID)
+	if err != nil {
+		return false
+	}
+	defer child.Close()
+	actualChild, err := host.Stat(".")
+	return err == nil && os.SameFile(info, actualChild)
+}
+
+func (p *residentHostFirstStartPermit) verify(scope TaskScope, selection RuntimeHostSelectedTask, maxRequests uint64, dispatched bool) error {
+	if p == nil || p.lease == nil || p.attempt.Selection != selection || p.attempt.ConfigFingerprint != scope.Config.Fingerprint() ||
+		p.attempt.MaxModelRequests != maxRequests || p.control.Workspace != scope.Workspace || p.control.StateDir != scope.StateDir ||
+		p.attempt.ScopeDigest != residentDigest([]byte("yifold-resident-scope-v1\x00"+scope.Workspace+"\x00"+scope.StateDir)) ||
+		!p.lease.matchesControl(p.control, p.base) || !residentHostRootsMatch(p.control, p.base, p.host, p.attempt.HostID) ||
+		p.lease.ValidateOwner(p.attempt.HostID, selection, p.digest) != nil {
+		return ErrResidentHostFirstDispatchUnconfirmed
+	}
+	if dispatched && VerifyResidentHostDispatch(p.base, p.host, p.attempt, p.digest) != nil {
+		return ErrResidentHostFirstDispatchUnconfirmed
+	}
+	return nil
+}
+
+// RecordResidentHostDispatch serializes the durable GO claim with every ordinary task attachment.
+func (service Service) RecordResidentHostDispatch(ctx context.Context, scope TaskScope, control RuntimeHostControlScope, lease *ResidentHostLease, base, host *os.Root, attempt ResidentHostLaunchAttempt, digest string) error {
+	scope, hash, err := scope.resolve()
+	if err != nil {
+		return err
+	}
+	lock, err := acquireWorkspaceLock(scope.StateDir, hash)
+	if err != nil {
+		return err
+	}
+	defer lock.Release()
+	view, err := service.GetTask(ctx, scope, attempt.Selection.Task)
+	if err != nil {
+		return err
+	}
+	selection, ok := originalResidentSelection(view.Task)
+	if !ok || view.State != task.Active || view.Revision < selection.Revision {
+		return ErrTaskConflict
+	}
+	first := selection
+	selection.Revision = view.Revision
+	if selection != attempt.Selection {
+		return ErrTaskConflict
+	}
+	options := PreparedTaskFirstStartOptions{Revision: selection.Revision, WorkflowID: workflow.ID(selection.Workflow), DefinitionRevision: selection.DefinitionRevision, manualHost: true}
+	if err := checkPreparedTaskFirstStart(ctx, scope, hash, view, options); err != nil {
+		return err
+	}
+	p := &residentHostFirstStartPermit{control: control, lease: lease, base: base, host: host, attempt: attempt, digest: digest}
+	if err := p.verify(scope, selection, view.WorkflowBinding.MaxModelRequests, false); err != nil {
+		return err
+	}
+	// The legacy preview allowed the exact current prepared revision, not only the
+	// first revision after preparation. Fence all observable slots under the pinned base.
+	if _, claimed, err := residentClaimedSelection(base, first, view.Revision); err != nil || claimed {
+		return ErrResidentHostFirstDispatchUnconfirmed
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return recordResidentHostDispatch(base, host, attempt, digest)
+}
+
+// StartResidentPreparedTaskWithLaunchRecord permits only the still-held original resident owner.
+func (service Service) StartResidentPreparedTaskWithLaunchRecord(ctx context.Context, scope TaskScope, control RuntimeHostControlScope, lease *ResidentHostLease, base, host *os.Root, attempt ResidentHostLaunchAttempt, digest string) (TaskView, error) {
+	if attempt.PilotDigest != "" || service.residentHostFirstStart != nil {
+		return TaskView{}, ErrTaskConflict
+	}
+	p := &residentHostFirstStartPermit{control: control, lease: lease, base: base, host: host, attempt: attempt, digest: digest}
+	if err := p.verify(scope, attempt.Selection, attempt.MaxModelRequests, true); err != nil {
+		return TaskView{}, err
+	}
+	service.residentHostFirstStart = p
+	s := attempt.Selection
+	return service.StartManualHostPreparedTaskWithLaunchRecord(ctx, scope, s.Task, PreparedTaskFirstStartOptions{Revision: s.Revision, WorkflowID: workflow.ID(s.Workflow), DefinitionRevision: s.DefinitionRevision}, attempt.HostID)
+}
+
+// requireResidentPreparedAuthority is read-only; no control directory is created when no resident claim exists.
+func (service Service) requireResidentPreparedAuthority(scope TaskScope, current Task) error {
+	selection, ok := originalResidentSelection(current)
+	if !ok {
+		if service.residentHostFirstStart != nil {
+			return ErrTaskConflict
+		}
+		return nil
+	}
+	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
+		return nil
+	}
+	workspace, _, we := hostctrl.ResolveDirectory(scope.Workspace)
+	state, _, se := hostctrl.ResolveDirectory(scope.StateDir)
+	if we != nil || se != nil {
+		return ErrResidentHostFirstDispatchUnconfirmed
+	}
+	// An overlapping scope cannot have been a valid resident-host selection.
+	if hostctrl.PathWithin(workspace, state) || hostctrl.PathWithin(state, workspace) {
+		if service.residentHostFirstStart != nil {
+			return ErrResidentHostFirstDispatchUnconfirmed
+		}
+		return nil
+	}
+	control, err := ResolveRuntimeHostControlScope(workspace, state)
+	if err != nil {
+		return ErrResidentHostFirstDispatchUnconfirmed
+	}
+	base, err := control.OpenRuntimeHostControlBase(false)
+	p := service.residentHostFirstStart
+	if errors.Is(err, os.ErrNotExist) && p == nil {
+		return nil
+	}
+	if err != nil {
+		return ErrResidentHostFirstDispatchUnconfirmed
+	}
+	defer base.Close()
+	claimed, found, err := residentClaimedSelection(base, selection, current.Revision)
+	if err != nil {
+		return err
+	}
+	if !found && p == nil {
+		return nil
+	}
+	if !found || p == nil {
+		return ErrResidentHostFirstDispatchUnconfirmed
+	}
+	return p.verify(scope, claimed, current.WorkflowBinding.MaxModelRequests, true)
+}
+
+func (execution workflowExecution) requireResidentFirstDispatch(ctx context.Context, snapshot *workflow.Snapshot) error {
+	if snapshot.TaskID == "" || len(snapshot.Steps) == 0 || snapshot.Steps[0].ID != taskWorkerStepID ||
+		len(snapshot.Attempts[taskWorkerStepID]) != 0 || snapshot.Finished {
+		return nil
+	}
+	if execution.definition == nil || execution.definition.MaxModelRequests == 0 {
+		return nil
+	}
+	current, err := execution.taskWorkflowOwner(ctx, snapshot, execution.definition)
+	if err != nil {
+		return err
+	}
+	scope := TaskScope{Workspace: execution.workspacePath, StateDir: execution.stateDir, Config: execution.configuration}
+	if err := execution.service.requireResidentPreparedAuthority(scope, current); err != nil {
+		return err
+	}
+	p := execution.service.residentHostFirstStart
+	if p != nil && (snapshot.LastSeq != firstDispatchSequence || snapshot.Paused || snapshot.ResumeIndex != 0 ||
+		snapshot.Steps[0].State != workflow.StepPending || snapshot.HostLaunch == nil ||
+		snapshot.HostLaunch.PreparedRevision != p.attempt.Selection.Revision ||
+		snapshot.HostLaunch.LaunchSHA256 != fmt.Sprintf("sha256:%x", sha256.Sum256([]byte("yifold-host-launch-v1:"+p.attempt.HostID)))) {
+		return ErrResidentHostFirstDispatchUnconfirmed
+	}
+	return nil
 }
 
 // VerifyResidentHostDispatch 重读范围内的唯一槽与原宿主尝试，任何读回差异均拒绝继续。

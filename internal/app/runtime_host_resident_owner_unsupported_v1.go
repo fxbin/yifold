@@ -5,6 +5,8 @@
 // [POS]: macOS 以外不启用新居民宿主契约。
 package app
 
+import "os"
+
 // ResidentHostLease 在当前平台没有实际租约。
 type ResidentHostLease struct{}
 
@@ -22,6 +24,8 @@ func (*ResidentHostLease) RecordOwner(string, RuntimeHostSelectedTask, string) e
 func (*ResidentHostLease) ValidateOwner(string, RuntimeHostSelectedTask, string) error {
 	return ErrResidentHostOwnerUnknown
 }
+
+func (*ResidentHostLease) matchesControl(RuntimeHostControlScope, *os.Root) bool { return false }
 
 // Close 当前平台无资源释放。
 func (*ResidentHostLease) Close() error { return nil }

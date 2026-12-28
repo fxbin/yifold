@@ -44,10 +44,11 @@ type EventSink func(domain.Event)
 // Service 组合应用层用例所需的可替换 Provider 构造器。
 type Service struct {
 	// personalRegistry 只由 AskAssistant 在当次 Service 副本中设置。
-	personalRegistry      *tools.Registry
-	modelStateDir         string
-	residentMiniMaxPermit *residentMiniMaxMutationPermitV1
-	NewProvider           func(config.Config) (ports.Provider, error)
+	personalRegistry       *tools.Registry
+	modelStateDir          string
+	residentMiniMaxPermit  *residentMiniMaxMutationPermitV1
+	residentHostFirstStart *residentHostFirstStartPermit
+	NewProvider            func(config.Config) (ports.Provider, error)
 	// 仅明确选材的个人探索阶段携带，不可从持久配置或模型输出构造。
 	selectedDiscoveryGuard  func(context.Context) error
 	nativeDiscoveryWire     *nativeDiscoveryWire

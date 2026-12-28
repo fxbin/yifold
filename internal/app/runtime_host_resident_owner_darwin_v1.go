@@ -179,6 +179,17 @@ func (lease *ResidentHostLease) stillBound() bool {
 		residentScopeUnchanged(lease.scope, lease.base, lease.baseInfo, lease.lockInfo)
 }
 
+// matchesControl binds the caller's opened control root to this exact held physical lease.
+func (lease *ResidentHostLease) matchesControl(control RuntimeHostControlScope, base *os.Root) bool {
+	if !lease.stillBound() || base == nil || control.Workspace != lease.scope.Workspace || control.StateDir != lease.scope.StateDir ||
+		!os.SameFile(hostctrl.WorkspaceIdentity(control), hostctrl.WorkspaceIdentity(lease.scope)) ||
+		!os.SameFile(hostctrl.StateIdentity(control), hostctrl.StateIdentity(lease.scope)) {
+		return false
+	}
+	actual, err := base.Stat(".")
+	return err == nil && os.SameFile(lease.baseInfo, actual)
+}
+
 // validResidentOwner 检查规范原记录，不把记录单独解释为真实运行。
 func validResidentOwner(r ResidentHostOwnerReceipt) bool {
 	return r.Version == 1 && ValidRuntimeHostControlID(r.HostID) && r.Epoch == r.HostID &&

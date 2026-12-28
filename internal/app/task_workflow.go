@@ -106,6 +106,11 @@ func (service Service) attachTaskWorkflow(ctx context.Context, scope TaskScope, 
 			return view, false, ErrWorkflowRunControlled
 		}
 	}
+	if view.WorkflowBinding != nil && !view.WorkflowBinding.Attached {
+		if err := service.requireResidentPreparedAuthority(scope, view.Task); err != nil {
+			return view, false, err
+		}
+	}
 	if binding := view.WorkflowBinding; binding != nil && binding.PlanMode != "" {
 		return view, false, fmt.Errorf("%w: task parallel V2 requires its dedicated first start and continuation", ErrTaskTransition)
 	}

@@ -184,6 +184,9 @@ func (execution workflowExecution) startVersionedStepRun(ctx context.Context, sn
 
 // startBoundStepRun 只有持有原前台领取并复核授权的调用才能新派发限额周期步骤。
 func (execution workflowExecution) startBoundStepRun(ctx context.Context, snapshot *workflow.Snapshot, node WorkflowNode, configuration config.Config, reserve func(workflow.StepStartedPayload) error, claim *RecurringSlotClaim) error {
+	if err := execution.requireResidentFirstDispatch(ctx, snapshot); err != nil {
+		return err
+	}
 	if err := execution.service.requireGoalWorkerMemoryFirstDispatch(snapshot); err != nil {
 		return err
 	}
@@ -281,6 +284,9 @@ func (execution workflowExecution) startBoundStepRun(ctx context.Context, snapsh
 			return fmt.Errorf("%w: workflow run scope mismatch", ErrStateCorrupt)
 		}
 		if err := execution.requireActiveTaskWorkflow(ctx, snapshot); err != nil {
+			return err
+		}
+		if err := execution.requireResidentFirstDispatch(ctx, snapshot); err != nil {
 			return err
 		}
 		if execution.continuationGuard != nil && snapshot.LastSeq == firstDispatchSequence {

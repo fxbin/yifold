@@ -367,6 +367,7 @@ func (service Service) startResidentMiniMaxWorkerV1(ctx context.Context, scope T
 	permit := &residentMiniMaxMutationPermitV1{review: review, stateDir: scope.StateDir, stateInfo: hostctrl.StateIdentity(control), workspace: scope.Workspace, workspaceInfo: hostctrl.WorkspaceIdentity(control)}
 	runtime := &residentMiniMaxRuntimeV1{scope: scope, review: review, attempt: attempt, attemptDigest: attemptDigest, lease: lease, base: base, host: host, secret: secret, next: next, audit: &taskParallelPilotAuditV1{}}
 	service.residentMiniMaxPermit = permit
+	service.residentHostFirstStart = &residentHostFirstStartPermit{control: control, lease: lease, base: base, host: host, attempt: attempt, digest: attemptDigest}
 	service.isolatedRehearsal = true
 	service.NewProvider = runtime.provider
 	options := PreparedTaskFirstStartOptions{Revision: selection.Revision, WorkflowID: workflow.ID(selection.Workflow), DefinitionRevision: selection.DefinitionRevision,

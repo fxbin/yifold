@@ -471,7 +471,7 @@ func (command Command) runResidentChild(ctx context.Context, input, output, work
 	if err := lease.ValidateOwner(hostID, current.Selection, digest); err != nil {
 		return ExitDenied
 	}
-	if err := app.RecordResidentHostDispatch(base, root, current, digest); err != nil {
+	if err := command.Service.RecordResidentHostDispatch(ctx, scope, control, lease, base, root, current, digest); err != nil {
 		return ExitReconcile
 	}
 	if err := residentWriteFrame(output, residentMessage{Phase: "ACK", Nonce: request.Nonce, Digest: digest}); err != nil {
@@ -498,14 +498,12 @@ func (command Command) runResidentChild(ctx context.Context, input, output, work
 	if command.checkSingleHostFirstStart(runCtx, "resident-host", control, root, hostID, info) != ExitOK {
 		return ExitCancelled
 	}
-	selection := current.Selection
 	var view app.TaskView
 	var runErr error
 	if current.PilotDigest != "" {
 		view, runErr = command.Service.StartResidentMiniMaxPilotWorkerV1(runCtx, scope, control, lease, base, root, current, digest, request.CredentialFile)
 	} else {
-		view, runErr = command.Service.StartManualHostPreparedTaskWithLaunchRecord(runCtx, scope, selection.Task,
-			app.PreparedTaskFirstStartOptions{Revision: selection.Revision, WorkflowID: app.WorkflowID(selection.Workflow), DefinitionRevision: selection.DefinitionRevision}, hostID)
+		view, runErr = command.Service.StartResidentPreparedTaskWithLaunchRecord(runCtx, scope, control, lease, base, root, current, digest)
 	}
 
 	code = command.reportTaskExecution("resident-host", false, view, runErr)
