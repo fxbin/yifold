@@ -99,6 +99,9 @@ func (p *formalTransferProvider) serve(w http.ResponseWriter, r *http.Request) {
 	ordinary := p.study != nil && p.study.ordinary
 	if p.study != nil {
 		goalName, criterion, statement = matchedFormalGoal, matchedFormalCriterion, matchedFormalStatement
+		if p.study.compiled {
+			goalName, criterion, statement = compiledFormalGoal, compiledFormalCriterion, compiledFormalStatement
+		}
 	}
 	goal, reviewRaw, blocks := false, "", []string{}
 	for _, m := range call.Messages {
@@ -140,8 +143,23 @@ func (p *formalTransferProvider) serve(w http.ResponseWriter, r *http.Request) {
 			reject("exact selected worker unavailable")
 			return
 		}
+		if ordinary && p.study.compiled && n == 2 {
+			n = 3
+		} // patch is first call; reuse exact result check
 		switch n {
 		case 1:
+			if ordinary && p.study.compiled {
+				learned, ok := compiledProgressMode(call.Messages, p.study.progress)
+				if !ok || len(blocks) != 0 {
+					reject("ordinary formal Worker lacks explicit selected discovery data")
+					return
+				}
+				p.mu.Lock()
+				p.mode = learned
+				p.mu.Unlock()
+				learnSSE(w, role, n, "apply_patch", encode(map[string]string{"path": "recipe.txt", "mode": "create", "expected_sha256": "absent", "content": learned + "\n"}), "")
+				return
+			}
 			if len(blocks) != 0 || strings.Contains(skillDescription, "MODE=--canonical-") {
 				reject("material automatically exposed before actual load")
 				return

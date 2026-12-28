@@ -650,6 +650,7 @@ func TestFormalTaskLearnReviewedSkillAndReuseE2E(t *testing.T) {
 	proveReviewedSkillPortabilityE2E(t, binary, workspace, approvedRaw, portable)
 	proveFormalReviewedSkillTransferE2E(t, binary, app.TaskScope{Workspace: workspace, StateDir: state, Config: cfg}, approvedRaw, sourceProof)
 	proveFormalMatchedSkillReuseE2E(t, binary, app.TaskScope{Workspace: workspace, StateDir: state, Config: cfg}, approvedRaw, sourceProof)
+	proveCompiledFormalSkillReuseE2E(t, binary, app.TaskScope{Workspace: workspace, StateDir: state, Config: cfg}, approvedRaw, sourceProof)
 	for _, id := range ordinaryRuns {
 		read, err := svc.Inspect(t.Context(), workspace, state, cfg, id, true)
 		if err != nil || !reflect.DeepEqual(read.Events, beforeEvents[id]) {

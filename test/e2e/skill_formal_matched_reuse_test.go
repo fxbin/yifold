@@ -58,6 +58,8 @@ printf 'F_OUTPUT=alder-f|birch-f|fir-f\nINVALID_EXIT=5\n'
 
 type formalMatchedStudy struct {
 	ordinary    bool
+	compiled    bool
+	progress    string
 	sourceSHA   string
 	sourceBytes int64
 }
@@ -96,12 +98,14 @@ type matchedFormalResult struct {
 	workspaceHash, config, acceptance, recipe, programOutput, tree                   string
 	runs                                                                             [3]domain.RunID
 	workerRequests, reviewRequests, userGrants, humanGates, explicitSelectionReviews int
+	discoveryRequests, discoveryGrants, progressSelections                           int
+	discoveryRun                                                                     domain.RunID
 }
 
 // Compare exact actual Ask/Grant fingerprints, actor, policy and proposal/start
 // ordering for one approved operation. The Program uses its original scripted
 // verification proposal kind, not a fabricated normal tool-call proposal.
-func matchedFormalGrant(t *testing.T, events []domain.Event, op domain.OperationID, fingerprint string, program bool) {
+func matchedFormalGrant(t *testing.T, events []domain.Event, op domain.OperationID, fingerprint string, program bool, verifier string) {
 	t.Helper()
 	var proposal, policyAsk, ask, grant, policyAllow, start, success uint64
 	once := func(dst *uint64, v uint64) {
@@ -130,7 +134,7 @@ func matchedFormalGrant(t *testing.T, events []domain.Event, op domain.Operation
 			}
 			if program {
 				var a contract.ExecArguments
-				if p.CommandIndex == nil || *p.CommandIndex != 0 || json.Unmarshal(p.Arguments, &a) != nil || !reflect.DeepEqual(a.Argv, []string{"./verify-f"}) || a.CWD != "." || len(a.Env) != 0 || len(a.EnvRefs) != 0 {
+				if p.CommandIndex == nil || *p.CommandIndex != 0 || json.Unmarshal(p.Arguments, &a) != nil || !reflect.DeepEqual(a.Argv, []string{"./" + verifier}) || a.CWD != "." || len(a.Env) != 0 || len(a.EnvRefs) != 0 {
 					t.Fatal("unexpected fixed Program proposal")
 				}
 			} else if p.ToolName != "apply_patch" {
@@ -180,6 +184,11 @@ func matchedFormalGrant(t *testing.T, events []domain.Event, op domain.Operation
 // temporary synthetic workspace/state/HOME; no production effect receipt.
 func proveFormalMatchedSkillReuseE2E(t *testing.T, binary string, source app.TaskScope, raw string, sourceProof app.WorkspaceSkillCandidateSourceReview) {
 	t.Helper()
+	proveFormalMatchedSkillJourneyE2E(t, binary, source, raw, sourceProof, nil)
+}
+
+func proveFormalMatchedSkillJourneyE2E(t *testing.T, binary string, source app.TaskScope, raw string, sourceProof app.WorkspaceSkillCandidateSourceReview, compiled []byte) {
+	t.Helper()
 	if sourceProof.Name != learnSkillName || sourceProof.SkillSHA256 != goalMemorySHA(raw) || sourceProof.PackageBytes != int64(len(raw)) || !sourceProof.ReviewOnly {
 		t.Fatal("no actual original authored package")
 	}
@@ -196,9 +205,21 @@ func proveFormalMatchedSkillReuseE2E(t *testing.T, binary string, source app.Tas
 		t.Fatal("source bytes differ")
 	}
 	external := read(filepath.Join(source.Workspace, "fixture-cli"))
-	inputs := map[string][]byte{"fixture-cli": external, "f.txt": []byte(matchedFormalInput), "invalid-f.txt": []byte(matchedFormalInvalid), "verify-f": []byte(matchedFormalVerifier)}
+	goal, criterion, statement, inputFile, badFile, verifier, programOutput := matchedFormalGoal, matchedFormalCriterion, matchedFormalStatement, "f.txt", "invalid-f.txt", "verify-f", matchedFormalOutput
+	input, bad, oracle := matchedFormalInput, matchedFormalInvalid, matchedFormalVerifier
+	if compiled != nil {
+		external = compiled
+		goal, criterion, statement, inputFile, badFile, verifier, programOutput = compiledFormalGoal, compiledFormalCriterion, compiledFormalStatement, "g.txt", "invalid-g.txt", "verify-g", compiledFormalProgramOutput
+		input, bad, oracle = compiledFormalInput, matchedFormalInvalid, compiledFormalVerifier
+	}
+	inputs := map[string][]byte{"fixture-cli": external, inputFile: []byte(input), badFile: []byte(bad), verifier: []byte(oracle)}
 	var active atomic.Pointer[formalTransferProvider]
+	var discovery atomic.Pointer[compiledDiscoveryProvider]
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if pre := discovery.Load(); pre != nil {
+			pre.serve(w, r)
+			return
+		}
 		p := active.Load()
 		if p == nil {
 			t.Error("unexpected before either arm")
@@ -208,7 +229,7 @@ func proveFormalMatchedSkillReuseE2E(t *testing.T, binary string, source app.Tas
 		p.serve(w, r)
 	}))
 	defer server.Close()
-	cfgRaw := baseSignalConfig(server.URL) + "\npolicy:\n  write: ask\n  exec: ask\nskills:\n  enabled: true\nverification:\n  commands:\n    - id: " + matchedFormalCriterion + "\n      argv: [./verify-f]\n      cwd: .\n"
+	cfgRaw := baseSignalConfig(server.URL) + "\npolicy:\n  write: ask\n  exec: ask\nskills:\n  enabled: true\nverification:\n  commands:\n    - id: " + criterion + "\n      argv: [./" + verifier + "]\n      cwd: .\n"
 	var pair [2]matchedFormalResult
 	for i, arm := range []string{"ordinary", "explicit_selected_skill"} {
 		t.Run(arm, func(t *testing.T) {
@@ -225,12 +246,12 @@ func proveFormalMatchedSkillReuseE2E(t *testing.T, binary string, source app.Tas
 			for k, v := range map[string]string{"HOME": home, "USERPROFILE": home, "XDG_CONFIG_HOME": filepath.Join(home, "config"), "XDG_DATA_HOME": filepath.Join(home, "data"), "XDG_STATE_HOME": filepath.Join(home, "state"), "XDG_CACHE_HOME": filepath.Join(home, "cache"), "YIFOLD_E2E_SIGNAL_KEY": "e2e-task-fixture"} {
 				t.Setenv(k, v)
 			}
-			p := &formalTransferProvider{t: t, calls: map[string]int{}, rawSHA: sourceProof.SkillSHA256, study: &formalMatchedStudy{ordinary: ordinary, sourceSHA: goalMemorySHA(string(external)), sourceBytes: int64(len(external))}}
+			p := &formalTransferProvider{t: t, calls: map[string]int{}, rawSHA: sourceProof.SkillSHA256, study: &formalMatchedStudy{ordinary: ordinary, compiled: compiled != nil, sourceSHA: goalMemorySHA(string(external)), sourceBytes: int64(len(external))}}
 			active.Store(p)
 			defer active.Store(nil)
 			for name, body := range inputs {
 				mode := os.FileMode(0600)
-				if name == "fixture-cli" || name == "verify-f" {
+				if name == "fixture-cli" || name == verifier {
 					mode = 0700
 				}
 				if e := os.WriteFile(filepath.Join(workspace, name), body, mode); e != nil {
@@ -238,8 +259,8 @@ func proveFormalMatchedSkillReuseE2E(t *testing.T, binary string, source app.Tas
 				}
 			}
 			formalLearningGit(t, workspace, "init", "-q", "-b", "main", "--template=")
-			formalLearningGit(t, workspace, "add", "--", "fixture-cli", "f.txt", "invalid-f.txt", "verify-f")
-			formalLearningGit(t, workspace, "commit", "-qm", "freeze matched formal F inputs")
+			formalLearningGit(t, workspace, "add", "--", "fixture-cli", inputFile, badFile, verifier)
+			formalLearningGit(t, workspace, "commit", "-qm", "freeze matched formal inputs")
 			head, tree, index := formalLearningGit(t, workspace, "rev-parse", "HEAD"), formalLearningGit(t, workspace, "rev-parse", "HEAD^{tree}"), read(filepath.Join(workspace, ".git", "index"))
 			cfgPath := filepath.Join(home, ".yifold", "config.yaml")
 			if e := os.MkdirAll(filepath.Dir(cfgPath), 0700); e != nil {
@@ -294,10 +315,32 @@ func proveFormalMatchedSkillReuseE2E(t *testing.T, binary string, source app.Tas
 			if json.Unmarshal(manage(0, "skills", "status-reviewed", learnSkillName, "--workspace", workspace, "--json"), &status) != nil || status.Name != learnSkillName || status.PackageDigest != sourceProof.PackageDigest || status.PackageFiles != 1 || status.PackageBytes != sourceProof.PackageBytes || status.Disabled == nil || *status.Disabled || string(read(filepath.Join(workspace, ".agent", "skills", learnSkillName, "SKILL.md"))) != raw {
 				t.Fatal("matched management identity differs")
 			}
+			var discoveryEvents []domain.Event
+			var discoveryScope app.TaskScope
+			if compiled != nil && ordinary {
+				active.Store(nil)
+				observed := &compiledDiscoveryProvider{t: t}
+				discovery.Store(observed)
+				discoveryScope = scope
+				discoveryScope.Config.Verification.Commands = nil
+				var summary string
+				summary, pair[i].discoveryRun, pair[i].discoveryRequests, pair[i].discoveryGrants, discoveryEvents = proveCompiledDiscovery(t, scope, observed, p.study.sourceSHA)
+				discovery.Store(nil)
+				p.study.progress = summary
+				active.Store(p)
+			}
 			f := taskCLI{binary, workspace, state, cfgPath}
 			num := func(n uint64) string { return strconv.FormatUint(n, 10) }
-			created := twoRoundJSON[app.Task](t, f.run(t, 0, "task", "create", matchedFormalGoal, "--accept", matchedFormalStatement, "--criterion-id", matchedFormalCriterion, "--check", matchedFormalCriterion))
+			created := twoRoundJSON[app.Task](t, f.run(t, 0, "task", "create", goal, "--accept", statement, "--criterion-id", criterion, "--check", criterion))
 			id := string(created.ID)
+			if compiled != nil && ordinary {
+				stored := twoRoundJSON[app.Task](t, f.run(t, 0, "task", "progress", id, "--revision", num(created.Revision), "--summary", p.study.progress, "--remaining", statement))
+				if stored.Revision != created.Revision+1 || stored.Progress.Summary != p.study.progress || !reflect.DeepEqual(stored.Progress.Remaining, created.Progress.Remaining) {
+					t.Fatal("explicit original data not preserved")
+				}
+				created = stored
+				pair[i].progressSelections = 1
+			}
 			plan := twoRoundJSON[app.TaskPlan](t, f.run(t, 0, "task", "plan", id, "--expected-revision", "0", "--max-model-requests", "5"))
 			saved := twoRoundJSON[app.WorkflowDefinition](t, f.run(t, 0, "task", "save-plan", id, "--task-revision", num(created.Revision), "--expected-revision", "0", "--plan-digest", plan.Digest, "--max-model-requests", "5"))
 			anchor := []string{id, "--task-revision", num(created.Revision), "--definition-revision", num(saved.Revision), "--plan-digest", plan.Digest}
@@ -366,7 +409,11 @@ func proveFormalMatchedSkillReuseE2E(t *testing.T, binary string, source app.Tas
 			}
 			report := gate.Workflow.Verification
 			calls, mode, target, loaded := p.facts()
-			if !reflect.DeepEqual(calls, map[string]int{"worker": 3, "review": 2}) || !learnModePattern.MatchString(mode) || target != string(wa.RunID) || report.WorkerRunID != wa.RunID || report.ProgramRunID != pa.RunID || report.ReviewRunID == "" || report.ReviewRunID == wa.RunID || report.ReviewRunID == pa.RunID || ordinary != (loaded == nil) || !ordinary && loaded.SHA256 != sourceProof.SkillSHA256 {
+			wantWorker := 3
+			if compiled != nil && ordinary {
+				wantWorker = 2
+			}
+			if !reflect.DeepEqual(calls, map[string]int{"worker": wantWorker, "review": 2}) || !learnModePattern.MatchString(mode) || target != string(wa.RunID) || report.WorkerRunID != wa.RunID || report.ProgramRunID != pa.RunID || report.ReviewRunID == "" || report.ReviewRunID == wa.RunID || report.ReviewRunID == pa.RunID || ordinary != (loaded == nil) || !ordinary && loaded.SHA256 != sourceProof.SkillSHA256 {
 				t.Fatal("actual paired model or Run witness mismatch")
 			}
 			recipe := mode + "\n"
@@ -414,7 +461,7 @@ func proveFormalMatchedSkillReuseE2E(t *testing.T, binary string, source app.Tas
 						loadCount++
 					case j == 0 && x.ToolName == "read_file":
 						content, e := json.Marshal(x.Result)
-						if !ordinary || e != nil {
+						if !ordinary || compiled != nil || e != nil {
 							t.Fatal("unselected ordinary source read", e)
 						}
 						if m, ok := matchedFormalSourceMode(string(content), p.study); !ok || m != mode {
@@ -428,7 +475,7 @@ func proveFormalMatchedSkillReuseE2E(t *testing.T, binary string, source app.Tas
 						patchCount++
 					case j == 1 && x.ToolName == "exec_command":
 						var ex learnExecResult
-						if json.Unmarshal(x.Result.Data, &ex) != nil || !reflect.DeepEqual(ex.Argv, []string{"./verify-f"}) || ex.ExitCode != 0 || ex.OutputCapped || ex.Stdout != matchedFormalOutput {
+						if json.Unmarshal(x.Result.Data, &ex) != nil || !reflect.DeepEqual(ex.Argv, []string{"./" + verifier}) || ex.ExitCode != 0 || ex.OutputCapped || ex.Stdout != programOutput {
 							t.Fatal("fixed F/bad real Program failed")
 						}
 						programCount++
@@ -451,30 +498,34 @@ func proveFormalMatchedSkillReuseE2E(t *testing.T, binary string, source app.Tas
 					t.Fatal("recorded/physical local model mismatch", models, wantModels)
 				}
 			}
-			matchedFormalGrant(t, hist[wa.RunID], wa.OperationID, wa.Fingerprint, false)
-			matchedFormalGrant(t, hist[pa.RunID], pa.OperationID, pa.Fingerprint, true)
-			if grants != 2 || programCount != 1 || reviewReads != 1 || patchCount != 1 || ordinary && (sourceReads != 1 || loadCount != 0) || !ordinary && (sourceReads != 0 || loadCount != 1) {
+			matchedFormalGrant(t, hist[wa.RunID], wa.OperationID, wa.Fingerprint, false, verifier)
+			matchedFormalGrant(t, hist[pa.RunID], pa.OperationID, pa.Fingerprint, true, verifier)
+			wantSourceReads := 0
+			if ordinary && compiled == nil {
+				wantSourceReads = 1
+			}
+			if grants != 2 || programCount != 1 || reviewReads != 1 || patchCount != 1 || ordinary && (sourceReads != wantSourceReads || loadCount != 0) || !ordinary && (sourceReads != 0 || loadCount != 1) {
 				t.Fatal("unexpected actual matched counters", grants, programCount, reviewReads, patchCount, sourceReads, loadCount)
 			}
 			f.run(t, cli.ExitFailed, "task", "complete", id, "--revision", num(gate.Revision), "--run", string(report.ReviewRunID))
 			if prior := f.get(t, created.ID); !reflect.DeepEqual(prior, gate) {
 				t.Fatal("premature Task acceptance changed state")
 			}
-			if _, _, e := svc.ReadAcceptedTaskCriterion(t.Context(), scope, created.ID, gate.Revision, matchedFormalCriterion); e == nil {
+			if _, _, e := svc.ReadAcceptedTaskCriterion(t.Context(), scope, created.ID, gate.Revision, criterion); e == nil {
 				t.Fatal("premature accepted criterion")
 			}
-			f.run(t, 0, "workflow", "approve", gate.Workflow.WorkflowID, "accept", "--seq", num(gate.Workflow.Sequence), "--reason", "same independent fixed F Program and Review accepted")
+			f.run(t, 0, "workflow", "approve", gate.Workflow.WorkflowID, "accept", "--seq", num(gate.Workflow.Sequence), "--reason", "same independent fixed Program and Review accepted")
 			approved := f.get(t, created.ID)
 			if approved.State != task.Active || approved.Completion != nil || approved.Workflow == nil || !approved.Workflow.Finished {
 				t.Fatal("workflow gate was not separate from Task acceptance")
 			}
 			f.run(t, 0, "task", "complete", id, "--revision", num(approved.Revision), "--run", string(report.ReviewRunID))
 			complete := f.get(t, created.ID)
-			c, _, e := svc.ReadAcceptedTaskCriterion(t.Context(), scope, created.ID, complete.Revision, matchedFormalCriterion)
+			c, _, e := svc.ReadAcceptedTaskCriterion(t.Context(), scope, created.ID, complete.Revision, criterion)
 			if e != nil || complete.State != task.Completed || complete.Completion == nil || c.ReviewRunID != string(report.ReviewRunID) {
 				t.Fatal("not original criterion accepted", e)
 			}
-			q := app.AcceptedManualSkillReuseQuery{WorkspaceHash: hash, TaskID: created.ID, TaskRevision: complete.Revision, CriterionID: matchedFormalCriterion, Name: learnSkillName, PackageDigest: sourceProof.PackageDigest}
+			q := app.AcceptedManualSkillReuseQuery{WorkspaceHash: hash, TaskID: created.ID, TaskRevision: complete.Revision, CriterionID: criterion, Name: learnSkillName, PackageDigest: sourceProof.PackageDigest}
 			history, e := svc.ReadAcceptedManualSkillReuse(t.Context(), scope, q)
 			if ordinary {
 				if e == nil || history.HistoricalOnly {
@@ -509,7 +560,13 @@ func proveFormalMatchedSkillReuseE2E(t *testing.T, binary string, source app.Tas
 			if later, _, _, _ := p.facts(); !reflect.DeepEqual(later, calls) {
 				t.Fatal("postacceptance model request")
 			}
-			pair[i].workspaceHash, pair[i].config, pair[i].acceptance, pair[i].recipe, pair[i].programOutput, pair[i].tree = hash, ad.ConfigFingerprint, c.AcceptanceDigest, recipe, matchedFormalOutput, tree
+			if compiled != nil && ordinary {
+				v, e := svc.Inspect(t.Context(), discoveryScope.Workspace, discoveryScope.StateDir, discoveryScope.Config, pair[i].discoveryRun, true)
+				if e != nil || !reflect.DeepEqual(v.Events, discoveryEvents) {
+					t.Fatal("original discovery changed after formal delivery", e)
+				}
+			}
+			pair[i].workspaceHash, pair[i].config, pair[i].acceptance, pair[i].recipe, pair[i].programOutput, pair[i].tree = hash, ad.ConfigFingerprint, c.AcceptanceDigest, recipe, programOutput, tree
 			pair[i].runs, pair[i].workerRequests, pair[i].reviewRequests, pair[i].userGrants, pair[i].humanGates = runs, calls["worker"], calls["review"], grants, 2
 		})
 	}
@@ -523,6 +580,13 @@ func proveFormalMatchedSkillReuseE2E(t *testing.T, binary string, source app.Tas
 			t.Fatal("not independent original Runs")
 		}
 		seen[id] = true
+	}
+	if compiled != nil {
+		if a.discoveryRun == "" || seen[a.discoveryRun] || b.discoveryRun != "" || b.discoveryRequests != 0 || b.discoveryGrants != 0 || a.progressSelections != 1 || b.progressSelections != 0 {
+			t.Fatal("standalone stage not separate")
+		}
+		t.Logf("compiled G distinct compatible binary: standalone ordinary discovery requests=%d grants=%d user progress selections=%d; selected discovery=%d/%d selections=%d; formal Worker/Review=%d/%d vs%d/%d, formal tool grants=%d vs%d, human gates=%d vs%d, selected reviews=%d vs%d; same exact G+invalid output, both setup install/enable; different journey not causal/real LLM", a.discoveryRequests, a.discoveryGrants, a.progressSelections, b.discoveryRequests, b.discoveryGrants, b.progressSelections, a.workerRequests, a.reviewRequests, b.workerRequests, b.reviewRequests, a.userGrants, b.userGrants, a.humanGates, b.humanGates, a.explicitSelectionReviews, b.explicitSelectionReviews)
+		return
 	}
 	t.Logf("matched formal F: same frozen inputs, config, criterion and actual recipe/output; ordinary vs explicit skill physical+recorded Worker/Review %d/%d vs %d/%d; actual user tool grants %d vs %d, separate human acceptance gates %d vs %d, explicit skill reviews %d vs %d (both arms additionally install/enable same package); synthetic provider, no causal/real model/time/token gain", a.workerRequests, a.reviewRequests, b.workerRequests, b.reviewRequests, a.userGrants, b.userGrants, a.humanGates, b.humanGates, a.explicitSelectionReviews, b.explicitSelectionReviews)
 }
