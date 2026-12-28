@@ -333,4 +333,7 @@ func TestContainedMCPRunOriginalLifecycleActualCLI(t *testing.T) {
 		t.Fatal("original two starts missing")
 	}
 	t.Logf("original same Run across separate actual CLI processes, two distinct independently approved operations, two paired local contained lifecycles; 5 synthetic model requests; no external effects or acceptance claim")
+	t.Run("historical_author_fresh_composition", func(t *testing.T) {
+		proveContainedMCPHistoricalReuseB96(t, binary, image, home, workspace, state, coldHome, terminal, got, invoke, cold, &calls)
+	})
 }
