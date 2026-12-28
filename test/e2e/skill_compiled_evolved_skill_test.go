@@ -4,6 +4,7 @@ package e2e_test
 
 import (
 	"bytes"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -245,12 +246,33 @@ func proveEvolvedCompiledSkillE2E(t *testing.T, binary string, oldSource app.Tas
 		exploreCfg := cfg
 		exploreCfg.Verification.Commands = nil
 		exploreCfg.Verification.AutoAfterPatch = false
-		exploration := runFormalExploration(t, svc, workspace, exploreState, exploreCfg, p)
+		// The previous App-only exploration already froze the source config
+		// without verification. Use its exact equivalent explicit CLI file;
+		// the separately reviewed author config remains unchanged.
+		sourceRaw, _, found := strings.Cut(cfgRaw, "\nverification:\n")
+		sourcePath := filepath.Join(home, "evolved-source.yaml")
+		if !found {
+			t.Fatal("missing original author verification section")
+		}
+		if e = os.WriteFile(sourcePath, []byte(sourceRaw+"\n"), 0600); e != nil {
+			t.Fatal(e)
+		}
+		actualSourceCfg, e := config.Load(sourcePath, config.Overrides{})
+		if e != nil || actualSourceCfg.Fingerprint() != exploreCfg.Fingerprint() {
+			t.Fatal("explicit H source config differs from original frozen exploration", e)
+		}
+		exploration, draft, rawDraft := runEvolvedCompletionDraftB101(t, binary, home, workspace, exploreState, state, sourcePath, cfgPath, actualSourceCfg, p)
 		if exploration.Mode == oldMode || !learnModePattern.MatchString(exploration.Mode) || exploration.FailureRef.SHA256 == "" {
 			t.Fatal("actual changed help did not discover different mode")
 		}
 		opportunity := reviewActualLearningOpportunityCLI(t, binary, workspace, exploreState, home, exploreCfg, exploration, spec)
-		draft := reviewActualLearningAuthorDraftCLI(t, binary, workspace, exploreState, state, home, cfgPath, opportunity, cfg, exploration, spec)
+		// Preserve the preexisting manual historical-review/negative oracle,
+		// but use only the actual final approval response draft for creation.
+		manual := reviewActualLearningAuthorDraftCLI(t, binary, workspace, exploreState, state, home, cfgPath, opportunity, cfg, exploration, spec)
+		canonicalManual, e := json.Marshal(manual)
+		if e != nil || !reflect.DeepEqual(draft, manual) || !bytes.Equal(rawDraft, canonicalManual) || draft.Original.CommandDigest != opportunity {
+			t.Fatal("completion-time H draft differs from original independent manual read", e)
+		}
 		if !strings.Contains(draft.Definition.Goal, exploration.Mode) || strings.Contains(draft.Definition.Goal, oldMode) || draft.CandidatePath != spec.Relative() || draft.Original.Failure.ResultSHA256 != exploration.FailureRef.SHA256 || draft.Original.Help.ResultSHA256 != exploration.HelpRef.SHA256 || draft.Original.Practice.ResultSHA256 != exploration.SuccessRef.SHA256 {
 			t.Fatal("new distinct author goal not based on selected actual new observed hint")
 		}
