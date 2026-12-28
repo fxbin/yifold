@@ -29,6 +29,7 @@ Usage:
   yifold resume <run-id> [--approve <fingerprint> | --deny <fingerprint> | --resolve <op-id>=<verdict> --note <text> --evidence <ref> | --abort-run --reason <text>] [--trial-activation] [--json]
   yifold resume <run-id> --approve <fingerprint> --workspace <absolute> --state-dir <source-state> --config <source-config> --json --learn-candidate-name <name> --learn-target-state-dir <distinct-target-state> --learn-target-config <target-config> --learn-check-id <fixed-check> --learn-max-model-requests <n>
   yifold inspect [--workspace <path>] [--state-dir <path>] [--config <path>] [--trial-activation] [--events] [--json] <run-id>
+  yifold inspect --skill-stage-publication --workspace <absolute> --state-dir <absolute> --config <absolute-file> --operation-id <op> --started-event-hash <64hex> --json <run>
   yifold runtime-host service run <task-id> --revision <n> --workflow-id <id> --definition-revision <n> --workspace <path> --state-dir <path> [--config <path>]
   yifold runtime-host service run-goal <task-id> --revision <n> --workflow-id <id> --definition-revision <n> --workspace <path> --state-dir <path> --goal-handoff <file> --sequence-digest <digest> [--config <path>]
   yifold runtime-host service supervise --workspace <path> --state-dir <path> --task <id:revision:workflow:definition-revision> [--task ...] [--config <path>] [--timeout <duration>] [--check-only] [--wait-accepted] [--record-launch-witness]

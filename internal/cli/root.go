@@ -202,6 +202,11 @@ func (command Command) initCommand(ctx context.Context, arguments []string) int 
 // benchmark 分派本地评测域的固定子命令：run 执行基准套件；freeze-eval-set
 // 把本地冻结资产装配为受控评测集与凭据策略文件。它不接受任意 shell 命令。
 func (command Command) inspect(ctx context.Context, arguments []string) int {
+	for _, arg := range arguments {
+		if arg == "--skill-stage-publication" {
+			return command.inspectSkillStagePublication(ctx, arguments)
+		}
+	}
 	flags := flag.NewFlagSet("inspect", flag.ContinueOnError)
 	flags.SetOutput(command.Stderr)
 	workspace := flags.String("workspace", "", "workspace path (default: current directory)")

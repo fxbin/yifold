@@ -272,6 +272,10 @@ func (service Service) Reconcile(ctx context.Context, options ReconcileOptions) 
 			return RunResult{}, err
 		}
 	}
+	if handled, result, stageErr := service.tryReconcileSkillStage(ctx, options); handled {
+		return result, stageErr
+	}
+
 	// 语义观测导出是可选旁路：导出失败不改变对账判定与运行终态。
 	runtime, _, telemetryErr := newTelemetryRuntime(options.Config)
 	if telemetryErr != nil {

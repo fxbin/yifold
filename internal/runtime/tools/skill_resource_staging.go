@@ -84,6 +84,10 @@ func skillStageLiteralEntry(root *os.Root, directory, name string) bool {
 }
 
 func openSkillStageTarget(workspace Workspace, relative string) (*skillStageTarget, error) {
+	return openSkillStageTargetMode(workspace, relative, true)
+}
+
+func openSkillStageTargetMode(workspace Workspace, relative string, requireAbsent bool) (*skillStageTarget, error) {
 	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" || !validateSkillStagePath(relative) ||
 		workspace.Ignore(filepath.FromSlash(relative)) {
 		return nil, errSkillStageTarget
@@ -120,7 +124,7 @@ func openSkillStageTarget(workspace Workspace, relative string) (*skillStageTarg
 		target.dirs = append(target.dirs, skillStageDir{relative: prefix, identity: info})
 	}
 	target.parent, err = root.OpenRoot(filepath.FromSlash(target.dirs[len(target.dirs)-1].relative))
-	if err != nil || !target.current() || !target.absent() {
+	if err != nil || !target.current() || requireAbsent && !target.absent() {
 		return fail()
 	}
 	return target, nil
@@ -289,4 +293,100 @@ func (target *skillStageTarget) publish(ctx context.Context, raw []byte, digest 
 		return errSkillStageUnconfirmed
 	}
 	return nil
+}
+
+// SkillStageSelectorFromProposal validates the original strict ordinary staging
+// selector without resolving the source or reading any files.
+func SkillStageSelectorFromProposal(raw []byte) (string, contract.SkillResourceStageSelector, error) {
+	q, err := parseSkillStageArgs(raw)
+	return q.Path, q.Resource, err
+}
+
+// ObserveSkillStageTarget reports only current bounded bytes, not who created
+// them or whether the original unknown publication ever happened.
+func ObserveSkillStageTarget(ctx context.Context, workspace Workspace, raw []byte) string {
+	const unknown = "unconfirmed"
+	if ctx == nil || ctx.Err() != nil {
+		return unknown
+	}
+	q, err := parseSkillStageArgs(raw)
+	if err != nil {
+		return unknown
+	}
+	target, err := openSkillStageTargetMode(workspace, q.Path, false)
+	if err != nil {
+		return unknown
+	}
+	defer target.close()
+	// A folded spelling must never masquerade as the exact leaf or absence.
+	literal := func() (bool, bool) {
+		dir, e := target.parent.Open(".")
+		if e != nil {
+			return false, false
+		}
+		entries, re := dir.ReadDir(4097)
+		ce := dir.Close()
+		if ce != nil || re != nil && !errors.Is(re, io.EOF) || len(entries) > 4096 {
+			return false, false
+		}
+		exists := false
+		for _, entry := range entries {
+			if strings.EqualFold(entry.Name(), target.name) {
+				if entry.Name() != target.name || exists {
+					return false, false
+				}
+				exists = true
+			}
+		}
+		return exists, true
+	}
+	exists, listed := literal()
+	info, err := target.parent.Lstat(target.name)
+	if !listed || !target.current() {
+		return unknown
+	}
+	if !exists {
+		again, ok := literal()
+		if errors.Is(err, os.ErrNotExist) && ok && !again && target.current() && target.absent() && ctx.Err() == nil {
+			return "absent"
+		}
+		return unknown
+	}
+	if err != nil || !stageObservationFileSafe(info) || info.Size() < 0 || info.Size() > 64*1024 {
+		return unknown
+	}
+	stable := func(current os.FileInfo) bool {
+		return stageObservationFileSafe(current) && os.SameFile(info, current) && info.Mode() == current.Mode() &&
+			info.Size() == current.Size() && info.ModTime().Equal(current.ModTime())
+	}
+	current := func() bool {
+		leaf, e := target.parent.Lstat(target.name)
+		exists, ok := literal()
+		return e == nil && stable(leaf) && exists && ok && target.current() && ctx.Err() == nil
+	}
+	if !current() {
+		return unknown
+	}
+	if info.Size() != q.Resource.Bytes {
+		return "different"
+	}
+	f, e := openStageObservationRegular(target.parent, target.name)
+	if e != nil {
+		return unknown
+	}
+	opened, e := f.Stat()
+	if e != nil || !stable(opened) || !current() {
+		_ = f.Close()
+		return unknown
+	}
+	body, re := io.ReadAll(io.LimitReader(f, 64*1024+1))
+	after, ae := f.Stat()
+	ce := f.Close()
+	if re != nil || ae != nil || ce != nil || !stable(after) || !current() || int64(len(body)) != info.Size() {
+		return unknown
+	}
+	if sha256Reference(body) != q.Resource.SHA256 {
+		return "different"
+	}
+	return "matching_bytes"
 }
