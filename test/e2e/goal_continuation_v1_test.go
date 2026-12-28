@@ -38,7 +38,7 @@ type goalContinuationFixture struct {
 	initialSourceRuns map[domain.RunID][]domain.Event
 }
 
-func newGoalContinuationFixture(t *testing.T) *goalContinuationFixture {
+func newPendingGoalContinuationFixture(t *testing.T) (*goalContinuationFixture, string) {
 	t.Helper()
 	cache := exec.Command("go", "env", "GOMODCACHE", "GOCACHE")
 	cache.Env = append(os.Environ(), "GOENV=off", "GOTOOLCHAIN=local", "GOPROXY=off", "GOWORK=off")
@@ -131,6 +131,13 @@ func newGoalContinuationFixture(t *testing.T) *goalContinuationFixture {
 	}
 	f.run(t, cli.ExitApproval, "task", "start-goal-next", string(g.a.ID), "--goal-handoff", path, "--sequence-digest", loc.SequenceDigest, "--revision", goalMemoryNum(loc.TaskRevision), "--workflow-id", loc.WorkflowID, "--definition-revision", goalMemoryNum(loc.Plan.DefinitionRevision))
 	g.assertCalls(t, 2, 0, 0, 0)
+	return g, path
+}
+
+func newGoalContinuationFixture(t *testing.T) *goalContinuationFixture {
+	t.Helper()
+	g, path := newPendingGoalContinuationFixture(t)
+	f, svc := g.f, app.Service{}
 	g.accept(t, g.a.ID, g.old, path, "double", 0)
 	g.accepted = f.get(t, g.a.ID)
 	first, err := svc.RefreshGoalHandoff(t.Context(), g.scope, g.old)
@@ -186,7 +193,7 @@ func (g *goalContinuationFixture) unchangedSource(t *testing.T, n int) {
 		}
 	}
 }
-func (g *goalContinuationFixture) accept(t *testing.T, id app.TaskID, raw []byte, file, name string, prefix int) {
+func (g *goalContinuationFixture) accept(t *testing.T, id app.TaskID, raw []byte, file, name string, prefix int, afterWorkflowApproval ...func()) {
 	t.Helper()
 	f := g.f
 	svc := app.Service{}
@@ -285,6 +292,9 @@ func (g *goalContinuationFixture) accept(t *testing.T, id app.TaskID, raw []byte
 	after := f.get(t, id)
 	if after.State != task.Active || after.Revision != v.Revision || after.Completion != nil || after.Workflow == nil || !after.Workflow.Finished {
 		t.Fatal("工作流批准错误推进 Task")
+	}
+	for _, check := range afterWorkflowApproval {
+		check()
 	}
 	f.run(t, cli.ExitFailed, "task", "complete", string(id), "--revision", goalMemoryNum(v.Revision), "--run", string(worker), "--goal-handoff", file, "--sequence-digest", seq)
 	f.run(t, 0, "task", "complete", string(id), "--revision", goalMemoryNum(v.Revision), "--run", string(r.ReviewRunID), "--goal-handoff", file, "--sequence-digest", seq)
