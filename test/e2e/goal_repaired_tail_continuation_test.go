@@ -598,4 +598,5 @@ func acceptRepairedTailAggregateB99(t *testing.T, v *repairedTailFixtureB98, gra
 	checkUnchanged(complete)
 	q.assertCounts(t, 3, 2, 3, 2, 3, 2, 3, 2)
 	t.Log("B99 actual same original A/B expired grant and independent repaired C/D new grant; parent review rejected D Ask/Workflow-only, exact two lineage four accepted children and actual current D fixed integration, one separate explicit parent CAS schema8/rev2/no parent Run; both grants/three shared claim byte+inode, all12 Run Journals, four children, Git and original20 physical identical; no extra dispatch.")
+	continueIndependentProjectGoalB100(t, v, grant, complete, receipt, children, before, newGrantPath, newGrantPin)
 }

@@ -206,6 +206,32 @@ func (g *goalContinuationFixture) accept(t *testing.T, id app.TaskID, raw []byte
 func (g *goalContinuationFixture) acceptWithTargets(t *testing.T, id app.TaskID, raw []byte, file, name string, prefix int, targets []string, afterWorkflowApproval ...func()) {
 	t.Helper()
 	f := g.f
+	assertBeforePatch := func() {
+		if name == "integration" {
+			if _, e := os.Lstat(filepath.Join(f.workspace, "integration_test.go")); !errors.Is(e, os.ErrNotExist) {
+				t.Fatal("integration candidate existed before explicit patch approval", e)
+			}
+		} else {
+			pre := doubleBeforeSource
+			if name == "triple" {
+				pre = tripleBeforeSource
+			}
+			if name == "quad" {
+				pre = quadBeforeSource
+			}
+			b, e := os.ReadFile(filepath.Join(f.workspace, name, name+".go"))
+			if e != nil || string(b) != pre {
+				t.Fatal("原写入审批前文件变化", e)
+			}
+		}
+	}
+	g.acceptWithCandidate(t, id, raw, file, name, prefix, targets, assertBeforePatch, func() string { return f.commitChild(t, name) }, afterWorkflowApproval...)
+}
+
+// Candidate-specific callbacks only change isolated file/commit expectations; all original approval, delivery and independent acceptance oracles remain shared.
+func (g *goalContinuationFixture) acceptWithCandidate(t *testing.T, id app.TaskID, raw []byte, file, name string, prefix int, targets []string, assertBeforePatch func(), commitCandidate func() string, afterWorkflowApproval ...func()) {
+	t.Helper()
+	f := g.f
 	svc := app.Service{}
 	original := twoRoundJSON[app.GoalHandoff](t, raw)
 	seq := original.Checkpoint.SequenceDigest
@@ -259,22 +285,8 @@ func (g *goalContinuationFixture) acceptWithTargets(t *testing.T, id app.TaskID,
 		if requested != 1 || started != 0 || (i > 0 && proposed != 1) {
 			t.Fatal("未明确批准却已派发或重复批准", i, requested, started, proposed)
 		}
-		if i == 0 && name == "integration" {
-			if _, e := os.Lstat(filepath.Join(f.workspace, "integration_test.go")); !errors.Is(e, os.ErrNotExist) {
-				t.Fatal("integration candidate existed before explicit patch approval", e)
-			}
-		} else if i == 0 {
-			pre := doubleBeforeSource
-			if name == "triple" {
-				pre = tripleBeforeSource
-			}
-			if name == "quad" {
-				pre = quadBeforeSource
-			}
-			b, e := os.ReadFile(filepath.Join(f.workspace, name, name+".go"))
-			if e != nil || string(b) != pre {
-				t.Fatal("原写入审批前文件变化", e)
-			}
+		if i == 0 {
+			assertBeforePatch()
 		}
 		expect := cli.ExitApproval
 		if i == len(targets) {
@@ -289,7 +301,7 @@ func (g *goalContinuationFixture) acceptWithTargets(t *testing.T, id app.TaskID,
 	}
 	r := w.Verification
 	refactorProgramJournal(t, f, g.scope.Config, program, targets)
-	head := f.commitChild(t, name)
+	head := commitCandidate()
 	d := twoRoundJSON[app.TaskDeliveryCheck](t, f.run(t, 0, "task", "delivery-check", string(id), "--head", head, "--expect-seq", goalMemoryNum(w.Sequence)))
 	if d.TaskID != id || d.TaskRevision != v.Revision || d.WorkflowID != w.WorkflowID || d.Head != head || d.Tree != f.git(t, "rev-parse", head+"^{tree}") || d.WorkerRunID != worker || d.ProgramRunID != program || d.ReviewRunID != r.ReviewRunID || d.ReworkAttemptsUsed != 0 {
 		t.Fatal("真实当前候选交付证据不符", d)
