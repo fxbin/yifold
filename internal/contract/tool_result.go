@@ -14,6 +14,8 @@ type ToolResult struct {
 	Truncated bool            `json:"truncated"`
 	Bytes     int64           `json:"bytes"`
 	SHA256    string          `json:"sha256,omitempty"`
+	// 仅可信本机 MCP adapter 创建；不能从模型、工具输出 JSON 解码，也不进入模型/ResultRef。
+	ContainedMCPLifecycleObservation *ContainedMCPLifecycleObservation `json:"-"`
 }
 
 // ToolFailure 创建不含原始数据的结构化工具失败结果。

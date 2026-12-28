@@ -32,11 +32,13 @@ var ErrContainedMCPTerminationUnconfirmed = errors.New("contained MCP terminatio
 // It is not a statement about external service correctness, nor a reusable
 // mutation/verification receipt. The ordinary process mutation barrier remains.
 type ContainedMCPWitness struct {
-	ContainerID           string
-	ImageID               string
-	InspectedConfigSHA256 string
-	RunningObserved       bool
-	Reaped                bool
+	ContainerID              string
+	ImageID                  string
+	InspectedConfigSHA256    string
+	RunningInspectionSHA256  string
+	TerminalInspectionSHA256 string
+	RunningObserved          bool
+	Reaped                   bool
 }
 
 type containedMCPState struct {
@@ -50,7 +52,7 @@ type containedMCPState struct {
 func (s *containedMCPState) finish(ok bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.witness.Reaped = ok && s.witness.RunningObserved && !s.poisoned
+	s.witness.Reaped = ok && s.witness.RunningObserved && !s.poisoned && s.witness.TerminalInspectionSHA256 != ""
 }
 
 // ContainedMCPWitness returns only a fully observed, actually reaped lifecycle.
@@ -66,6 +68,21 @@ func (p *StdioProcess) ContainedMCPWitness() (ContainedMCPWitness, bool) {
 	return p.contained.witness, true
 }
 
+// ContainedMCPRunningWitness returns the original actually observed running
+// boundary, not a current liveness claim, before any confirmed cleanup.
+func (p *StdioProcess) ContainedMCPRunningWitness() (ContainedMCPWitness, bool) {
+	if p.contained == nil {
+		return ContainedMCPWitness{}, false
+	}
+	s := p.contained
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.witness.RunningObserved || s.poisoned || s.witness.Reaped || s.witness.RunningInspectionSHA256 == "" {
+		return ContainedMCPWitness{}, false
+	}
+	return s.witness, true
+}
+
 // ObserveContainedMCPRunning verifies the original immutable, local container
 // after the actual stdio handshake. A completed cleanup cannot turn a failed
 // or unobserved launch into a positive lifecycle witness.
@@ -76,12 +93,13 @@ func (p *StdioProcess) ObserveContainedMCPRunning(ctx context.Context) error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	obs, _, err := s.docker.inspect(ctx, s.expected)
+	obs, digest, err := s.docker.inspect(ctx, s.expected)
 	if err != nil || !obs.State.Running || obs.State.Status != "running" || s.poisoned || s.witness.Reaped {
 		s.poisoned = true
 		return errors.New("contained MCP running boundary is unconfirmed")
 	}
 	s.witness.RunningObserved = true
+	s.witness.RunningInspectionSHA256 = digest
 	return nil
 }
 
@@ -385,33 +403,33 @@ func (d *containedDocker) absent(ctx context.Context, id string) bool {
 	raw, e := d.output(ctx, "ps", "-a", "--no-trunc", "--filter", "id="+id, "--format", "{{.ID}}")
 	return e == nil && strings.TrimSpace(string(raw)) == "" && d.current(ctx) == nil
 }
-func (d *containedDocker) remove(ctx context.Context, x containedMCPExpected) error {
+func (d *containedDocker) remove(ctx context.Context, x containedMCPExpected) (string, error) {
 	id := x.ID
 	if !containedHex(id) || d.current(ctx) != nil {
-		return ErrContainedMCPTerminationUnconfirmed
+		return "", ErrContainedMCPTerminationUnconfirmed
 	}
 	raw, e := d.output(ctx, "inspect", "--type", "container", id)
 	if e != nil {
 		if d.absent(ctx, id) {
-			return errors.New("contained MCP disappeared before terminal containment inspection")
+			return "", errors.New("contained MCP disappeared before terminal containment inspection")
 		}
-		return ErrContainedMCPTerminationUnconfirmed
+		return "", ErrContainedMCPTerminationUnconfirmed
 	}
 	var rows []containedMCPInspect
 	if json.Unmarshal(raw, &rows) != nil || len(rows) != 1 || rows[0].ID != id || rows[0].Name != "/"+x.Name || rows[0].Image != x.Image || rows[0].Config.Labels["yifold.exec.id"] != x.Name {
-		return ErrContainedMCPTerminationUnconfirmed
+		return "", ErrContainedMCPTerminationUnconfirmed
 	}
 	// Even if exact own container is safely removed, do not emit a lifecycle
 	// witness for a changed mount/namespace or workspace. Verify removal by ID.
 	validFinal := containedMCPWorkspaceScan(ctx, x.Root, x.RootInfo, containedMCPWorkspaceEntries) == nil && validContainedMCPInspection(rows[0], x)
 	_, _ = d.output(ctx, "rm", "-f", id)
 	if !d.absent(ctx, id) {
-		return ErrContainedMCPTerminationUnconfirmed
+		return "", ErrContainedMCPTerminationUnconfirmed
 	}
 	if !validFinal {
-		return errors.New("contained MCP was removed but terminal isolation is unconfirmed")
+		return "", errors.New("contained MCP was removed but terminal isolation is unconfirmed")
 	}
-	return nil
+	return fmt.Sprintf("sha256:%x", sha256.Sum256(raw)), nil
 }
 
 // ContainedMCPConfigurationValid checks only static shape, never Docker availability.
@@ -505,12 +523,19 @@ func (tool ExecCommand) StartContainedMCP(ctx context.Context, argv []string, cw
 		return nil, ErrContainedMCPTerminationUnconfirmed
 	}
 	x.ID = id
+	var proofState *containedMCPState
 	cleanup := func() error {
 		defer cleanConfig()
 		cc, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
-		if err := d.remove(cc, x); err != nil {
+		terminal, err := d.remove(cc, x)
+		if err != nil {
 			return errors.Join(ErrContainedMCPTerminationUnconfirmed, err)
+		}
+		if proofState != nil {
+			proofState.mu.Lock()
+			proofState.witness.TerminalInspectionSHA256 = terminal
+			proofState.mu.Unlock()
 		}
 		return nil
 	}
@@ -555,7 +580,8 @@ func (tool ExecCommand) StartContainedMCP(ctx context.Context, argv []string, cw
 	if grace <= 0 {
 		grace = mcpDefaultTerminationGrace
 	}
-	p := &MCPProcess{Reader: reader, Writer: writer, command: cmd, group: group, done: make(chan struct{}), grace: grace, cleanup: cleanup, contained: &containedMCPState{docker: d, expected: x, witness: ContainedMCPWitness{ContainerID: id, ImageID: x.Image, InspectedConfigSHA256: digest}}}
+	proofState = &containedMCPState{docker: d, expected: x, witness: ContainedMCPWitness{ContainerID: id, ImageID: x.Image, InspectedConfigSHA256: digest}}
+	p := &MCPProcess{Reader: reader, Writer: writer, command: cmd, group: group, done: make(chan struct{}), grace: grace, cleanup: cleanup, contained: proofState}
 	go func() { _ = cmd.Wait(); close(p.done) }()
 	return p, nil
 }

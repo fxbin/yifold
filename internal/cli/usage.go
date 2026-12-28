@@ -81,6 +81,7 @@ Usage:
   yifold provider presets show <name> [--workspace <path>] [--config <path>] [--json]
   yifold provider use <name> [--workspace <path>] [--config <path>] [--json]
   yifold mcp list [--workspace <path>] [--config <path>] [--json]
+  yifold mcp inspect-contained-run <run-id> --workspace <absolute-directory> --state-dir <absolute-directory> --expect-workspace-hash <sha256> [--json]
   yifold mcp login <server> [--workspace <path>] [--config <path>] [--timeout <duration>] [--json]
   yifold mcp logout <server> [--workspace <path>] [--config <path>] [--json]
   yifold skills list [--workspace <path>] [--shared] [--json]

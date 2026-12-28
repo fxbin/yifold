@@ -439,6 +439,11 @@ func validatePayloadSemantics(eventType EventType, raw json.RawMessage, object m
 			}
 		}
 	case EventOperationSucceeded, EventOperationFailed, EventOperationCancelled:
+		if eventType == EventOperationSucceeded {
+			if err := ValidateContainedMCPLifecycleTerminal(raw, object); err != nil {
+				return err
+			}
+		}
 		resultOK, err := validateOperationTerminalPayload(eventType, object)
 		if err != nil {
 			return err

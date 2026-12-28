@@ -25,19 +25,20 @@ type toolCallPayload struct {
 
 // operationPayload 是工具操作开始或终态事件的可回放证据字段。
 type operationPayload struct {
-	ToolName           string        `json:"tool_name"`
-	SideEffectClass    string        `json:"side_effect_class,omitempty"`
-	MutationBarrier    bool          `json:"mutation_barrier,omitempty"`
-	PlannedPath        string        `json:"planned_path,omitempty"`
-	PlannedBefore      string        `json:"planned_before,omitempty"`
-	PlannedBeforeRef   *contract.Ref `json:"planned_before_ref,omitempty"`
-	PlannedAfter       string        `json:"planned_after,omitempty"`
-	OwnerPID           int           `json:"owner_pid,omitempty"`
-	OwnerScope         string        `json:"owner_scope,omitempty"`
-	Result             any           `json:"result,omitempty"`
-	ResultRef          *contract.Ref `json:"result_ref,omitempty"`
-	ResultStorageError string        `json:"result_storage_error,omitempty"`
-	HookActions        []HookAction  `json:"hook_actions,omitempty"`
+	ToolName                         string                                     `json:"tool_name"`
+	SideEffectClass                  string                                     `json:"side_effect_class,omitempty"`
+	MutationBarrier                  bool                                       `json:"mutation_barrier,omitempty"`
+	PlannedPath                      string                                     `json:"planned_path,omitempty"`
+	PlannedBefore                    string                                     `json:"planned_before,omitempty"`
+	PlannedBeforeRef                 *contract.Ref                              `json:"planned_before_ref,omitempty"`
+	PlannedAfter                     string                                     `json:"planned_after,omitempty"`
+	OwnerPID                         int                                        `json:"owner_pid,omitempty"`
+	OwnerScope                       string                                     `json:"owner_scope,omitempty"`
+	Result                           any                                        `json:"result,omitempty"`
+	ResultRef                        *contract.Ref                              `json:"result_ref,omitempty"`
+	ResultStorageError               string                                     `json:"result_storage_error,omitempty"`
+	HookActions                      []HookAction                               `json:"hook_actions,omitempty"`
+	ContainedMCPLifecycleObservation *contract.ContainedMCPLifecycleObservation `json:"contained_mcp_lifecycle_observation,omitempty"`
 }
 
 // policyDecisionPayload 保存可回放的策略结论及拒绝时的结构化失败信息。
@@ -366,6 +367,11 @@ func (loop *Loop) snapshotPatchBefore(plan PatchPlan) *contract.Ref {
 // 即使制品盘暂不可用，结果本身仍会写入事件以关闭已启动的操作，避免产生不可回放日志。
 func (loop *Loop) resultPayload(toolName string, result contract.ToolResult) operationPayload {
 	payload := operationPayload{ToolName: toolName, Result: result}
+	// 只有可信本机 MCP 结果携带的封闭事实能进入本次原终态；业务结果原样。
+	// 畸形或缺失的观察不产生正向证据，也不把已执行动作改成可重试。
+	if result.OK && result.Code == "ok" && !result.Truncated {
+		payload.ContainedMCPLifecycleObservation = contract.ValidatedContainedMCPLifecycleObservation(toolName, result.ContainedMCPLifecycleObservation)
+	}
 	if loop.Artifacts == nil {
 		return payload
 	}

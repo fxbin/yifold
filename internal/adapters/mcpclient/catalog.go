@@ -324,7 +324,11 @@ func (manager *Manager) ExecuteWithIdentity(ctx context.Context, name string, ra
 		if err != nil {
 			return contract.ToolFailure(contract.CodeTerminationUnconfirmed, "MCP session cleanup could not be confirmed; reconcile this operation")
 		}
-		return contract.ToolSuccess(report, "MCP client sessions closed", 0, "", false)
+		result := contract.ToolSuccess(report, "MCP client sessions closed", 0, "", false)
+		if result.OK && len(report.containedFacts) > 0 && len(report.containedFacts) == report.ClientSessionsClosed && report.RemoteReleaseUnsupported == 0 {
+			result.ContainedMCPLifecycleObservation = contract.ValidatedContainedMCPLifecycleObservation(contract.MCPQuiesceTool, &contract.ContainedMCPLifecycleObservation{Version: 1, Facts: report.containedFacts})
+		}
+		return result
 	}
 	manager.mu.RLock()
 	server := manager.servers[proposal.Server]
@@ -353,7 +357,7 @@ func (manager *Manager) discover(ctx context.Context, server config.MCPServerCon
 		}
 		return contract.ToolFailure("mcp_discovery_failed", "MCP catalog could not be read within its limits")
 	}
-	return contract.ToolSuccess(snapshot, fmt.Sprintf("discovered %d tools from MCP server %s", len(snapshot.Tools), server.Name), 0, snapshot.Digest, false)
+	return session.withContainedRunningObservation(server.Name, DiscoverTool, contract.ToolSuccess(snapshot, fmt.Sprintf("discovered %d tools from MCP server %s", len(snapshot.Tools), server.Name), 0, snapshot.Digest, false))
 }
 
 // call 复用当前会话并检查完整目录身份后只发送一次 tools/call；未知结果保留对账边界。
@@ -401,7 +405,7 @@ func (manager *Manager) call(ctx context.Context, server config.MCPServerConfig,
 		_ = manager.dropSession(server.Name, session)
 		return contract.ToolFailure(contract.CodeTerminationUnconfirmed, "MCP tool outcome is uncertain; reconcile this operation before continuing")
 	}
-	return result
+	return session.withContainedRunningObservation(server.Name, name, result)
 }
 
 // AcceptResult 验证成功且已落盘的发现/搜索证据，恢复可见性而不重发请求。
@@ -794,14 +798,16 @@ func (manager *Manager) NeedsQuiescence() bool {
 
 // sessionCleanupReport 区分已关闭的客户端会话与服务器不支持释放的远端会话。
 type sessionCleanupReport struct {
-	ClientSessionsClosed     int `json:"client_sessions_closed"`
-	RemoteReleaseUnsupported int `json:"remote_release_unsupported"`
+	ClientSessionsClosed     int                                  `json:"client_sessions_closed"`
+	RemoteReleaseUnsupported int                                  `json:"remote_release_unsupported"`
+	containedFacts           []contract.ContainedMCPLifecycleFact `json:"-"`
 }
 
 // sessionCloseOutcome 把并行关闭的确认结果交回串行聚合器，不携带服务器内容。
 type sessionCloseOutcome struct {
 	err                error
 	releaseUnsupported bool
+	containedFact      *contract.ContainedMCPLifecycleFact
 }
 
 // closeSessions 回收外部资源并报告释放能力；保留目录，重连仍需独立权限判定。
@@ -811,16 +817,21 @@ func (manager *Manager) closeSessions() (sessionCleanupReport, error) {
 	manager.sessions = make(map[string]*wireSession)
 	manager.mu.Unlock()
 	outcomes := make(chan sessionCloseOutcome, len(sessions))
-	for _, session := range sessions {
-		go func(current *wireSession) {
+	for serverName, session := range sessions {
+		go func(server string, current *wireSession) {
 			outcome := sessionCloseOutcome{err: current.close()}
+			if outcome.err == nil {
+				if fact, ok := current.containedLifecycleFact(server, contract.ContainedMCPLifecycleObservedReaped); ok {
+					outcome.containedFact = &fact
+				}
+			}
 			if current.httpTransport != nil {
 				current.httpTransport.cleanupMu.RLock()
 				outcome.releaseUnsupported = current.httpTransport.remoteReleaseUnsupported
 				current.httpTransport.cleanupMu.RUnlock()
 			}
 			outcomes <- outcome
-		}(session)
+		}(serverName, session)
 	}
 	var report sessionCleanupReport
 	var failures []error
@@ -831,10 +842,20 @@ func (manager *Manager) closeSessions() (sessionCleanupReport, error) {
 			continue
 		}
 		report.ClientSessionsClosed++
+		if outcome.containedFact != nil {
+			report.containedFacts = append(report.containedFacts, *outcome.containedFact)
+		}
 		if outcome.releaseUnsupported {
 			report.RemoteReleaseUnsupported++
 		}
 	}
+	sort.Slice(report.containedFacts, func(i, j int) bool {
+		a, b := report.containedFacts[i], report.containedFacts[j]
+		if a.Server != b.Server {
+			return a.Server < b.Server
+		}
+		return a.SessionDigest < b.SessionDigest
+	})
 	return report, errors.Join(failures...)
 }
 

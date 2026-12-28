@@ -200,6 +200,45 @@ func connectionFailure(err error) contract.ToolResult {
 	return contract.ToolFailure("mcp_connection_failed", "MCP connection or protocol negotiation failed")
 }
 
+// containedLifecycleFact comes only from actual original process state, never
+// from server JSON, tool output, model arguments, or current config assertions.
+func (session *wireSession) containedLifecycleFact(server, stage string) (contract.ContainedMCPLifecycleFact, bool) {
+	var z contract.ContainedMCPLifecycleFact
+	if !session.contained || session.process == nil {
+		return z, false
+	}
+	var witness tools.ContainedMCPWitness
+	var ok bool
+	if stage == contract.ContainedMCPLifecycleObservedRunning {
+		witness, ok = session.process.ContainedMCPRunningWitness()
+	} else if stage == contract.ContainedMCPLifecycleObservedReaped {
+		witness, ok = session.process.ContainedMCPWitness()
+	} else {
+		return z, false
+	}
+	if !ok {
+		return z, false
+	}
+	id, e := canonicaljson.Fingerprint("yifold.contained-mcp-session.v1", struct{ ContainerID, ImageID, PrestartInspectionSHA256 string }{witness.ContainerID, witness.ImageID, witness.InspectedConfigSHA256})
+	if e != nil {
+		return z, false
+	}
+	fact := contract.ContainedMCPLifecycleFact{SessionDigest: id, Server: server, ImageID: witness.ImageID, Stage: stage, PrestartInspectionSHA256: witness.InspectedConfigSHA256, RunningInspectionSHA256: witness.RunningInspectionSHA256, TerminalInspectionSHA256: witness.TerminalInspectionSHA256}
+	if stage == contract.ContainedMCPLifecycleObservedRunning {
+		fact.TerminalInspectionSHA256 = ""
+	}
+	return fact, true
+}
+func (session *wireSession) withContainedRunningObservation(server, toolName string, result contract.ToolResult) contract.ToolResult {
+	if !result.OK || result.Code != "ok" {
+		return result
+	}
+	if fact, ok := session.containedLifecycleFact(server, contract.ContainedMCPLifecycleObservedRunning); ok {
+		result.ContainedMCPLifecycleObservation = contract.ValidatedContainedMCPLifecycleObservation(toolName, &contract.ContainedMCPLifecycleObservation{Version: 1, Facts: []contract.ContainedMCPLifecycleFact{fact}})
+	}
+	return result
+}
+
 // readCatalog 有界遍历工具页，将 SDK schema 序列化为不透明文档并生成冻结摘要。
 func (manager *Manager) readCatalog(ctx context.Context, server config.MCPServerConfig, session *wireSession) (Snapshot, error) {
 	snapshot := Snapshot{Version: catalogVersion, Server: server.Name, Identity: server.Fingerprint(), Protocol: session.sdk.InitializeResult().ProtocolVersion, Tools: make([]Definition, 0)}

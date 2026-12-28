@@ -16,10 +16,13 @@ const defaultMCPLoginTimeout = 5 * time.Minute
 // mcpCommand 分派纯配置查询和明确的本机认证动作；查询不会启动外部服务。
 func (command Command) mcpCommand(ctx context.Context, arguments []string) int {
 	if len(arguments) == 0 {
-		fmt.Fprintln(command.Stderr, "mcp requires a subcommand: list, login, logout")
+		fmt.Fprintln(command.Stderr, "mcp requires a subcommand: list, login, logout, inspect-contained-run")
 		return ExitUsage
 	}
 	action := arguments[0]
+	if action == "inspect-contained-run" {
+		return command.inspectContainedMCPRun(ctx, arguments[1:])
+	}
 	if action != "list" && action != "login" && action != "logout" {
 		fmt.Fprintln(command.Stderr, "unknown mcp subcommand")
 		return ExitUsage
