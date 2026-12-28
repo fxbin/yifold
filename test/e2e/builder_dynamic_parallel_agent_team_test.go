@@ -49,7 +49,17 @@ func TestB90DynamicParallelBuilderJoinInterruptedE2E(t *testing.T) {
 func TestB90DynamicParallelBuilderJoinToolRefusedE2E(t *testing.T) {
 	b90DynamicParallelBuilderTeam(t, false, "tool")
 }
-func b90DynamicParallelBuilderTeam(t *testing.T, interrupted bool, joinMode string) {
+
+// Optional test-only continuation uses the same exact accepted original source
+// in a separate target workspace. It never supplies runtime authority.
+type b90TeamDecisionFixture struct {
+	Workspace, State, Launch string
+	View                     app.BuilderAgentParallelJoinViewV1
+	Invoke                   func(success, configFlag bool, args ...string) []byte
+	Status                   func() app.BuilderAgentParallelJoinViewV1
+}
+
+func b90DynamicParallelBuilderTeam(t *testing.T, interrupted bool, joinMode string, follow ...func(b90TeamDecisionFixture)) {
 	t.Helper()
 	physical := func() string {
 		p, e := filepath.EvalSymlinks(t.TempDir())
@@ -582,6 +592,7 @@ func b90DynamicParallelBuilderTeam(t *testing.T, interrupted bool, joinMode stri
 				return v
 			}
 			base := teamStatus()
+			invoke(false, false, "workflow", "builder-agent-parallel-accepted-handoff", launch, "--decision-head", base.EventHash)
 			if base.Status != "roots_succeeded" || base.Sequence != 1 || base.Join != nil || base.Roots != completed.Roots {
 				t.Fatal("roots were not same original team", base)
 			}
@@ -680,6 +691,7 @@ func b90DynamicParallelBuilderTeam(t *testing.T, interrupted bool, joinMode stri
 				if !reflect.DeepEqual(live, teamStatus()) {
 					t.Fatal("cold changed unknown")
 				}
+				invoke(false, false, "workflow", "builder-agent-parallel-accepted-handoff", launch, "--decision-head", live.EventHash)
 				invoke(false, true, joinArgs...)
 				invoke(false, true, "resume", string(live.Join.RunID))
 				invoke(false, false, "workflow", "builder-agent-parallel-human-preview", launch, "--decision", "accepted", "--note", "Unconfirmed never accepted")
@@ -787,6 +799,21 @@ func b90DynamicParallelBuilderTeam(t *testing.T, interrupted bool, joinMode stri
 				invoke(false, true, joinArgs...)
 				if !reflect.DeepEqual(final, teamStatus()) {
 					t.Fatal("replay changed final facts")
+				}
+			}
+			// Rejected/stopped/unknown originals cannot export accepted material.
+			if joinMode != "accept" {
+				v := teamStatus()
+				invoke(false, false, "workflow", "builder-agent-parallel-accepted-handoff", launch, "--decision-head", v.EventHash)
+			}
+			if len(follow) > 0 {
+				if len(follow) != 1 || joinMode != "accept" {
+					t.Fatal("invalid test-only continuation")
+				}
+				v := teamStatus()
+				follow[0](b90TeamDecisionFixture{workspace, state, launch, v, invoke, teamStatus})
+				if !reflect.DeepEqual(v, teamStatus()) {
+					t.Fatal("target activity changed source Team receipt")
 				}
 			}
 			after := snapshot()

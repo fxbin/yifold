@@ -272,6 +272,7 @@ Usage:
   yifold workflow builder-agent-parallel-join-cancel <launch-id> --run-id <original> --expected-seq <n> --expected-event-hash <hash> --reason <text> --workspace <absolute> --state-dir <absolute> --config <absolute> --json
   yifold workflow builder-agent-parallel-human-preview <launch-id> --decision accepted|rejected --note <text> --workspace <absolute> --state-dir <absolute> --json
   yifold workflow builder-agent-parallel-human-decide <launch-id> <original-review.json> --confirm-digest <sha256> --workspace <absolute> --state-dir <absolute> --json
+  yifold workflow builder-agent-parallel-accepted-handoff <launch-id> --decision-head <original-accepted-hash> --workspace <absolute> --state-dir <absolute> --json
   yifold workflow builder-agent-join-target-preview <target-draft-id> <bindings.json> --launch-id <id> --fixtures <file> --revision <n> --draft-digest <sha256:...> --target-node <id> --workspace <path> --state-dir <path> [--json]
     Inspect provenance for one empty normalize_text root. No import, execution or confirmation digest.
   yifold workflow builder-agent-status <launch-id> [--ready-wave] [--workspace <path>] [--state-dir <path>] [--json]
