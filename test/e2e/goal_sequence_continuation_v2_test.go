@@ -43,9 +43,9 @@ type threeGoalSequenceFixture struct {
 	claimPins    map[string]threePhysicalClaim
 }
 
-func newThreeGoalSequenceFixture(t *testing.T) *threeGoalSequenceFixture {
+func newThreeGoalSequenceFixture(t *testing.T, optionalIntegration ...bool) *threeGoalSequenceFixture {
 	t.Helper()
-	g := newGoalRefactorScope(t, true)
+	g := newGoalRefactorScope(t, true, optionalIntegration...)
 	f := g.f
 	statementA := "Double 重构为乘法后对正数、零、负数准确返回两倍"
 	statementB := "Triple 重构为乘法后对正数、零、负数准确返回三倍"

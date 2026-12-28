@@ -26,7 +26,11 @@ type repairedGoalManualArgv struct {
 // any reservation; operators separately review, prepare, start, approve tools,
 // approve each Workflow, and accept each Task under the new handoff.
 func TestGoalRepairedSequenceActualIndependentCompletion(t *testing.T) {
-	q := newThreeGoalSequenceFixture(t)
+	completeRepairedThreeGoalStages(t, false)
+}
+func completeRepairedThreeGoalStages(t *testing.T, includeIntegration bool) (*threeGoalSequenceFixture, []byte, string) {
+	t.Helper()
+	q := newThreeGoalSequenceFixture(t, includeIntegration)
 	q.reviewAndGrant(t, true)
 	g, f, svc := q.g, q.g.f, app.Service{}
 	q.acceptA(t)
@@ -208,4 +212,5 @@ func TestGoalRepairedSequenceActualIndependentCompletion(t *testing.T) {
 	q.assertCalls(t, 3, 2, 3, 2, 3, 2)
 	g.unchangedSource(t, 9)
 	t.Log("Actual historical repair adopted only by independent explicit ordinary B and C review/prepare/start, exact new handoff, 15 physical loopback substitutes, 12 fixed Go checks, 15 exact tool approvals, all three independent Workflow/Task gates; prior A/B evidence and original expired zero-claim grant intact; 3 accepted listed criteria, parent integration gap remains")
+	return q, raw, file
 }

@@ -38,7 +38,7 @@ type goalContinuationFixture struct {
 	initialSourceRuns map[domain.RunID][]domain.Event
 }
 
-func newGoalRefactorScope(t *testing.T, includeQuad bool) *goalContinuationFixture {
+func newGoalRefactorScope(t *testing.T, includeQuad bool, optionalIntegration ...bool) *goalContinuationFixture {
 	t.Helper()
 	cache := exec.Command("go", "env", "GOMODCACHE", "GOCACHE")
 	cache.Env = append(os.Environ(), "GOENV=off", "GOTOOLCHAIN=local", "GOPROXY=off", "GOWORK=off")
@@ -66,7 +66,7 @@ func newGoalRefactorScope(t *testing.T, includeQuad bool) *goalContinuationFixtu
 	} {
 		t.Setenv(k, v)
 	}
-	f := newGoalRefactorFixture(t, includeQuad)
+	f := newGoalRefactorFixture(t, includeQuad, optionalIntegration...)
 	f.workspace, f.state, f.config = canonical(f.workspace), canonical(f.state), canonical(f.config)
 	// 真实二进制已经构建；后续 CLI 进程的 cwd 也是空临时根，
 	// 避免普通入口的凭据预加载访问项目或用户实际凭据路径。
@@ -259,7 +259,11 @@ func (g *goalContinuationFixture) acceptWithTargets(t *testing.T, id app.TaskID,
 		if requested != 1 || started != 0 || (i > 0 && proposed != 1) {
 			t.Fatal("未明确批准却已派发或重复批准", i, requested, started, proposed)
 		}
-		if i == 0 {
+		if i == 0 && name == "integration" {
+			if _, e := os.Lstat(filepath.Join(f.workspace, "integration_test.go")); !errors.Is(e, os.ErrNotExist) {
+				t.Fatal("integration candidate existed before explicit patch approval", e)
+			}
+		} else if i == 0 {
 			pre := doubleBeforeSource
 			if name == "triple" {
 				pre = tripleBeforeSource
