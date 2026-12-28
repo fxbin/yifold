@@ -39,9 +39,91 @@ func nativeWatchHistoryNames(root *os.Root) ([]string, bool, error) {
 		return nil, true, nil
 	}
 	// Preserve only the relevant directory names for the final comparison.
-	names = slices.DeleteFunc(names, func(name string) bool { return !strings.HasPrefix(name, "watch_") })
+	names = slices.DeleteFunc(names, func(name string) bool {
+		lower := strings.ToLower(name)
+		return !strings.HasPrefix(name, "watch_") && !strings.HasPrefix(lower, "native-signal-watch-background-launch-") &&
+			!strings.HasPrefix(lower, "native-signal-watch-background-consume-")
+	})
 	slices.Sort(names)
 	return names, false, nil
+}
+
+type nativeWatchHistoryBackgroundSlots struct {
+	launch, consume, alias bool
+}
+
+// 即使大小写不敏感，也只把字面规范兄弟路径当作可验证的后台证据。
+// 不明确的槽不能把相同 watch_id 归为前台。
+func nativeWatchHistoryBackgroundNames(names []string) (map[string]nativeWatchHistoryBackgroundSlots, bool) {
+	out := map[string]nativeWatchHistoryBackgroundSlots{}
+	bad := false
+	for _, name := range names {
+		lower := strings.ToLower(name)
+		launch := strings.HasPrefix(lower, "native-signal-watch-background-launch-")
+		consume := strings.HasPrefix(lower, "native-signal-watch-background-consume-")
+		if !launch && !consume {
+			continue
+		}
+		prefix := "native-signal-watch-background-consume-"
+		if launch {
+			prefix = "native-signal-watch-background-launch-"
+		}
+		id := strings.TrimSuffix(strings.TrimPrefix(lower, prefix), ".json")
+		if !strings.HasSuffix(lower, ".json") || !nativeWatchIDPattern.MatchString(id) {
+			bad = true
+			continue
+		}
+		slot := out[id]
+		slot.launch, slot.consume = slot.launch || launch, slot.consume || consume
+		slot.alias = slot.alias || lower != name
+		out[id] = slot
+	}
+	for _, slot := range out {
+		if slot.alias || slot.consume && !slot.launch {
+			bad = true
+		}
+	}
+	return out, bad
+}
+
+func nativeWatchHistoryBackgroundPresent(root *os.Root, id string, slots nativeWatchHistoryBackgroundSlots) (present, exact bool) {
+	_, le := root.Lstat(nativeSignalBackgroundWatchLaunchName(id))
+	_, ce := root.Lstat(nativeSignalBackgroundWatchConsumeName(id))
+	launch, consume := le == nil, ce == nil
+	if slots.alias || (le != nil && !errors.Is(le, os.ErrNotExist)) || (ce != nil && !errors.Is(ce, os.ErrNotExist)) ||
+		launch != slots.launch || consume != slots.consume {
+		return true, false
+	}
+	return launch || consume, true
+}
+
+type nativeWatchHistoryBackgroundProof struct {
+	id                      string
+	launchInfo, consumeInfo os.FileInfo
+	launchRaw, consumeRaw   []byte
+}
+
+func nativeWatchHistoryReadBackgroundProof(a *nativeTodoReminderBackgroundAnchor, id string) (nativeWatchHistoryBackgroundProof, bool) {
+	var out nativeWatchHistoryBackgroundProof
+	l, lb, li, e := nativeTodoReminderBackgroundReadPinned[nativeSignalBackgroundWatchLaunch](a, nativeSignalBackgroundWatchLaunchName(id))
+	if e != nil || !nativeSignalBackgroundWatchLaunchValid(l) || l.Grant.WatchID != id || l.RootIdentity != a.identity {
+		return out, false
+	}
+	want, e := nativeSignalWatchID(a.canonical, l.Grant.MandateID, l.Grant.Revision)
+	if e != nil || want != id {
+		return out, false
+	}
+	c, cb, ci, e := nativeTodoReminderBackgroundReadPinned[nativeSignalBackgroundWatchConsume](a, nativeSignalBackgroundWatchConsumeName(id))
+	if e != nil || !nativeSignalBackgroundWatchConsumeValid(l, c) {
+		return out, false
+	}
+	out = nativeWatchHistoryBackgroundProof{id: id, launchInfo: li, consumeInfo: ci, launchRaw: lb, consumeRaw: cb}
+	return out, out.current(a)
+}
+
+func (p nativeWatchHistoryBackgroundProof) current(a *nativeTodoReminderBackgroundAnchor) bool {
+	return nativeTodoReminderBackgroundVerifyPinned(a, nativeSignalBackgroundWatchLaunchName(p.id), p.launchInfo, p.launchRaw) &&
+		nativeTodoReminderBackgroundVerifyPinned(a, nativeSignalBackgroundWatchConsumeName(p.id), p.consumeInfo, p.consumeRaw)
 }
 
 // listNativeSignalWatchHistory 不按原委托、个人资料或源码路径搜索，只列取固定状态根
@@ -100,13 +182,46 @@ func listNativeSignalWatchHistory(ctx context.Context, state string) (rows []Nat
 			gaps = append(gaps, gap)
 		}
 	}
+	bgSlots, malformed := nativeWatchHistoryBackgroundNames(names)
+	if malformed {
+		partial(nativeWatchHistoryGapCandidate)
+	}
+	// 借用旧历史扫描的同一物理根；独立的后台证据也至多核对128份。
+	anchor := &nativeTodoReminderBackgroundAnchor{root: root, path: path, canonical: canonical, info: rootInfo, identity: nativeTodoReminderBackgroundPhysicalRoot(rootInfo)}
+	var backgroundProofs []nativeWatchHistoryBackgroundProof
+	backgroundChecked := 0
 	candidates := make([]nativeWatchHistoryCandidate, 0, len(names))
 	for _, id := range names {
 		if e = ctx.Err(); e != nil {
 			return nil, nil, "", nil, e
 		}
+		if !strings.HasPrefix(id, "watch_") {
+			continue
+		}
 		if !nativeWatchIDPattern.MatchString(id) {
 			partial(nativeWatchHistoryGapCandidate)
+			continue
+		}
+		slot := bgSlots[id]
+		background, exact := nativeWatchHistoryBackgroundPresent(root, id, slot)
+		if background {
+			switch {
+			case !exact:
+				partial(nativeWatchHistoryGapCandidate)
+			case !slot.launch || !slot.consume:
+				// 有内层 watch 目录时，后台必须已有两份原领取。
+				partial(nativeWatchHistoryGapCandidate)
+			case backgroundChecked >= nativeWatchHistoryCandidateLimit:
+				partial(nativeWatchHistoryGapCandidateLimit)
+			default:
+				backgroundChecked++
+				proof, valid := nativeWatchHistoryReadBackgroundProof(anchor, id)
+				if !valid {
+					partial(nativeWatchHistoryGapCandidate)
+				} else {
+					backgroundProofs = append(backgroundProofs, proof)
+				}
+			}
 			continue
 		}
 		st, se := root.Lstat(id)
@@ -134,6 +249,7 @@ func listNativeSignalWatchHistory(ctx context.Context, state string) (rows []Nat
 		candidates = candidates[:nativeWatchHistoryCandidateLimit]
 		partial(nativeWatchHistoryGapCandidateLimit)
 	}
+	hidden := map[string]bool{}
 	for _, candidate := range candidates {
 		if e = ctx.Err(); e != nil {
 			return nil, nil, "", nil, e
@@ -142,11 +258,24 @@ func listNativeSignalWatchHistory(ctx context.Context, state string) (rows []Nat
 			return unavailable(nativeWatchHistoryGapRoot)
 		}
 		unknown := NativeSignalWatchView{WatchID: candidate.id, Status: "unconfirmed"}
+		if background, _ := nativeWatchHistoryBackgroundPresent(root, candidate.id, bgSlots[candidate.id]); background {
+			hidden[candidate.id] = true
+			rows = append(rows, unknown)
+			partial(nativeWatchHistoryGapChanged)
+			continue
+		}
 		if candidate.info == nil {
 			rows = append(rows, unknown)
 			continue
 		}
 		v, ve := readNativeSignalWatchPinned(ctx, root, path, canonical, rootInfo, candidate.id, candidate.info)
+		if errors.Is(ve, errNativeSignalWatchBackgroundMode) {
+			// 内层持久模式仍能证明这是后台；兄弟领取缺失不等于前台。
+			hidden[candidate.id] = true
+			rows = append(rows, unknown)
+			partial(nativeWatchHistoryGapCandidate)
+			continue
+		}
 		if ve != nil {
 			return nil, nil, "", nil, ve
 		}
@@ -173,13 +302,26 @@ func listNativeSignalWatchHistory(ctx context.Context, state string) (rows []Nat
 	if !slices.Equal(names, again) {
 		partial(nativeWatchHistoryGapChanged)
 	}
+	againSlots, malformed := nativeWatchHistoryBackgroundNames(again)
+	if malformed {
+		partial(nativeWatchHistoryGapCandidate)
+	}
+	for _, proof := range backgroundProofs {
+		if againSlots[proof.id] != bgSlots[proof.id] || !proof.current(anchor) {
+			partial(nativeWatchHistoryGapChanged)
+		}
+	}
 	// Confirm the selected directory identities again because a later candidate's
 	// scan may have taken time. A vanished row must remain visible as unknown.
 	for i, candidate := range candidates {
 		if e = ctx.Err(); e != nil {
 			return nil, nil, "", nil, e
 		}
-		if candidate.info == nil {
+		if background, _ := nativeWatchHistoryBackgroundPresent(root, candidate.id, againSlots[candidate.id]); background {
+			hidden[candidate.id] = true
+			partial(nativeWatchHistoryGapChanged)
+		}
+		if hidden[candidate.id] || candidate.info == nil {
 			continue
 		}
 		actual, e := root.Lstat(candidate.id)
@@ -188,6 +330,9 @@ func listNativeSignalWatchHistory(ctx context.Context, state string) (rows []Nat
 			partial(nativeWatchHistoryGapChanged)
 		}
 	}
+	// 扫描期间出现后台兄弟槽的候选不回退到前台不明行，也不计入前台数。
+	rows = slices.DeleteFunc(rows, func(v NativeSignalWatchView) bool { return hidden[v.WatchID] })
+	n -= len(hidden)
 	if !current() {
 		return unavailable(nativeWatchHistoryGapRoot)
 	}

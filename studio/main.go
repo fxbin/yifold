@@ -57,6 +57,9 @@ func main() {
 	if code, handled := dispatchNativeTodoReminderBackgroundChild(os.Args[1:]); handled {
 		os.Exit(code)
 	}
+	if code, handled := dispatchNativeSignalBackgroundChild(os.Args[1:]); handled {
+		os.Exit(code)
+	}
 	prefs, err := desktop.NewPrefsStore()
 	if err != nil {
 		log.Println("preferences store unavailable:", err)

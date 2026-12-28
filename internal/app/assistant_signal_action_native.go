@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"os"
 	"reflect"
 	"time"
 
@@ -24,9 +25,25 @@ func nativeBoundTrackRecord(f personalFile, m personal.Mandate, now time.Time) (
 }
 
 func nativeLookupTrackRecord(state string, m personal.Mandate, now time.Time) (PersonalRecord, error) {
+	return nativeLookupTrackRecordGuarded(state, m, now, nil)
+}
+
+func nativeLookupTrackRecordGuarded(state string, m personal.Mandate, now time.Time, guard func(*os.Root, string) error) (PersonalRecord, error) {
 	_, seed, err := nativePersonalMemoryScope(state, "explorer")
 	if err != nil || seed.Agent != m.AgentDigest {
 		return PersonalRecord{}, ErrConfigDrift
+	}
+	if guard != nil {
+		var r PersonalRecord
+		err = withNativeSourceSnapshotGuarded(state, seed, guard, func(f personalFile, _ string) error {
+			var e error
+			r, e = nativeBoundTrackRecord(f, m, now)
+			return e
+		})
+		if err != nil {
+			return PersonalRecord{}, err
+		}
+		return r, nil
 	}
 	f, _, err := readNativePersonalFile(state, seed)
 	if err != nil {
@@ -48,6 +65,10 @@ func nativeSignalTickDue(m personal.Mandate, now time.Time) bool {
 	return true
 }
 func nativeTrackStatusView(state string, m personal.Mandate, now time.Time) (NativeSignalTrackView, error) {
+	return nativeTrackStatusViewGuarded(state, m, now, nil)
+}
+
+func nativeTrackStatusViewGuarded(state string, m personal.Mandate, now time.Time, guard func(*os.Root, string) error) (NativeSignalTrackView, error) {
 	v, e := nativeTrackView(m, now)
 	if e != nil {
 		return v, e
@@ -61,7 +82,7 @@ func nativeTrackStatusView(state string, m personal.Mandate, now time.Time) (Nat
 		last := m.History[n-1]
 		v.LastCheck = &NativeSignalTrackLastCheck{At: last.At, Result: last.Signal, Digest: last.Digest}
 	}
-	r, e := nativeLookupTrackRecord(state, m, now)
+	r, e := nativeLookupTrackRecordGuarded(state, m, now, guard)
 	if e == nil {
 		v.SourceURL = r.Source
 		v.Match = r.Text[:m.Spec.Signal.MatchBytes]
@@ -74,12 +95,16 @@ func validNativeTrackAction(id string, revision uint64) bool {
 	return personal.ValidMandateID(id) && revision > 0 && revision < nativeMaxSignalRevision
 }
 func applyNativeSignalAction(ctx context.Context, state, id string, revision uint64, action string, clock func() time.Time, run func(personal.Mandate, func(personal.Mandate) error, func() error) error) (NativeSignalTrackActionReceipt, error) {
+	return applyNativeSignalActionGuarded(ctx, state, id, revision, action, clock, nil, run)
+}
+
+func applyNativeSignalActionGuarded(ctx context.Context, state, id string, revision uint64, action string, clock func() time.Time, guard func(*os.Root, string) error, run func(personal.Mandate, func(personal.Mandate) error, func() error) error) (NativeSignalTrackActionReceipt, error) {
 	var receipt NativeSignalTrackActionReceipt
 	if !validNativeTrackAction(id, revision) || clock == nil || run == nil {
 		return receipt, errNativeTrackReview
 	}
 	attempted := false
-	m, e := withNativeSignalMandateMutation(ctx, state, id, revision, func(m personal.Mandate, save func(personal.Mandate) error, verify func() error) error {
+	m, e := withNativeSignalMandateMutationGuarded(ctx, state, id, revision, guard, func(m personal.Mandate, save func(personal.Mandate) error, verify func() error) error {
 		if m.Revision != revision || m.ID != id || m.Spec.Signal == nil || !nativeSourceText(m.Spec.Title, 256) {
 			return errNativeTrackReview
 		}
@@ -95,7 +120,7 @@ func applyNativeSignalAction(ctx context.Context, state, id string, revision uin
 	if !attempted || m.ID != id || m.Revision != revision+1 {
 		return uncertain, nil
 	}
-	v, e := nativeTrackStatusView(state, m, clock())
+	v, e := nativeTrackStatusViewGuarded(state, m, clock(), guard)
 	if e != nil {
 		return uncertain, nil
 	}
@@ -128,10 +153,16 @@ func (Service) CheckNativeSignalTrack(ctx context.Context, state string, q Nativ
 	return checkNativeSignalTrack(ctx, state, q, time.Now, tools.PublicSource)
 }
 func checkNativeSignalTrack(ctx context.Context, state string, q NativeSignalTrackCheckRequest, clock func() time.Time, read nativeSourceReader) (NativeSignalTrackActionReceipt, error) {
+	return checkNativeSignalTrackWithRootGuard(ctx, state, q, clock, read, nil)
+}
+
+// 仅新后台原领取在实际借用的委托与资料根上重复核对物理范围。
+// 未经新后台同意的旧手工检查和前台值守仍走原 nil guard 路径。
+func checkNativeSignalTrackWithRootGuard(ctx context.Context, state string, q NativeSignalTrackCheckRequest, clock func() time.Time, read nativeSourceReader, guard func(*os.Root, string) error) (NativeSignalTrackActionReceipt, error) {
 	if !q.AllowPublicRead || clock == nil || read == nil {
 		return NativeSignalTrackActionReceipt{}, errNativeTrackReview
 	}
-	return applyNativeSignalAction(ctx, state, q.MandateID, q.Revision, "tick", clock, func(m personal.Mandate, save func(personal.Mandate) error, verify func() error) error {
+	return applyNativeSignalActionGuarded(ctx, state, q.MandateID, q.Revision, "tick", clock, guard, func(m personal.Mandate, save func(personal.Mandate) error, verify func() error) error {
 		now := clock().UTC()
 		if !nativeSignalTickDue(m, now) {
 			return errNativeTrackReview
@@ -139,7 +170,7 @@ func checkNativeSignalTrack(ctx context.Context, state string, q NativeSignalTra
 		if e := ctx.Err(); e != nil {
 			return e
 		}
-		original, e := nativeLookupTrackRecord(state, m, now)
+		original, e := nativeLookupTrackRecordGuarded(state, m, now, guard)
 		if e != nil {
 			return e
 		}
@@ -160,7 +191,7 @@ func checkNativeSignalTrack(ctx context.Context, state string, q NativeSignalTra
 			if e := verify(); e != nil {
 				return PersonalRecord{}, e
 			}
-			r, e := nativeLookupTrackRecord(state, m, at)
+			r, e := nativeLookupTrackRecordGuarded(state, m, at, guard)
 			if e == nil && !reflect.DeepEqual(r, original) {
 				return PersonalRecord{}, errSignalLost
 			}
@@ -173,7 +204,7 @@ func checkNativeSignalTrack(ctx context.Context, state string, q NativeSignalTra
 				return out, errNativeTrackReview
 			}
 			once = true
-			e := withNativeSourceSnapshot(state, seed, func(f personalFile, _ string) error {
+			e := withNativeSourceSnapshotGuarded(state, seed, guard, func(f personalFile, _ string) error {
 				started := clock().UTC()
 				r, e := nativeBoundTrackRecord(f, m, started)
 				if e != nil || !reflect.DeepEqual(r, original) {

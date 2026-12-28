@@ -26,6 +26,9 @@ func nativeSourceText(s string, limit int) bool {
 func nativePublicSourceURL(raw string) bool {
 	return nativeSourceText(raw, 512) && !strings.ContainsRune(raw, '\\') && strings.IndexFunc(raw, unicode.IsSpace) < 0 && tools.ValidPublicSourceURL(raw)
 }
+
+// ValidNativePublicSourceURL reports the existing native URL shape only; it does not read the source or grant a request.
+func ValidNativePublicSourceURL(raw string) bool { return nativePublicSourceURL(raw) }
 func validNativePublicSource(q NativePublicSourceRequest) bool {
 	return q.AllowPublicRead && (q.Kind == "case" || q.Kind == "counterexample" || q.Kind == "signal") && nativePublicSourceURL(q.URL) && nativeSourceText(q.Match, 512)
 }
@@ -51,6 +54,13 @@ func existingNativeSource(f personalFile, e PersonalEntry, now time.Time) (*Pers
 
 // 同一只读根、同一文件身份横跨整个读取过程。首次使用时保持目录和分区都不存在，不为预览落盘。
 func withNativeSourceSnapshot(state string, seed personalFile, visit func(personalFile, string) error) error {
+	return withNativeSourceSnapshotGuarded(state, seed, nil, visit)
+}
+
+// The detached watch binds this separately opened source snapshot to its
+// original physical launch root. Failure never permits visit/GET on a new
+// root or a missing/unsafe source. Nil preserves the existing preview path.
+func withNativeSourceSnapshotGuarded(state string, seed personalFile, guard func(*os.Root, string) error, visit func(personalFile, string) error) (err error) {
 	path, e := assistantRoot(state)
 	if e != nil {
 		return e
@@ -61,6 +71,9 @@ func withNativeSourceSnapshot(state string, seed personalFile, visit func(person
 	}
 	info, e := os.Lstat(path)
 	if errors.Is(e, os.ErrNotExist) {
+		if guard != nil {
+			return errNativeSourceReview
+		}
 		base, e := nativePersonalBaseDigest(canonical, seed, true)
 		if e != nil {
 			return e
@@ -88,19 +101,41 @@ func withNativeSourceSnapshot(state string, seed personalFile, visit func(person
 	if e != nil {
 		return e
 	}
-	defer root.Close()
-	if !os.SameFile(info, info2) || !nativePersonalRootCurrent(root, path, canonical, info2) {
+	if guard == nil {
+		defer root.Close()
+	} else {
+		defer func() { err = errors.Join(err, root.Close()) }()
+	}
+	current := func() bool {
+		return nativePersonalRootCurrent(root, path, canonical, info2) && (guard == nil || guard(root, canonical) == nil)
+	}
+	if !os.SameFile(info, info2) || !current() {
 		return errNativeSourceReview
+	}
+	if guard != nil {
+		fi, fe := root.Lstat(seed.name())
+		if fe != nil || !nativeSignalBackgroundPrivateData(fi) {
+			return errNativeSourceReview
+		}
 	}
 	before, e := readNativePersonalPinned(root, canonical, seed)
 	if e != nil {
 		return e
 	}
+	if guard != nil && (before.absent || !nativeSignalBackgroundPrivateData(before.info) || !current()) {
+		return errNativeSourceReview
+	}
 	if e = visit(before.file, before.baseDigest); e != nil {
 		return e
 	}
+	if guard != nil {
+		fi, fe := root.Lstat(seed.name())
+		if fe != nil || !nativeSignalBackgroundPrivateData(fi) || !os.SameFile(fi, before.info) || !current() {
+			return errNativeSourceReview
+		}
+	}
 	after, e := readNativePersonalPinned(root, canonical, seed)
-	if e != nil || !nativePersonalSnapshotsEqual(before, after) || !nativePersonalRootCurrent(root, path, canonical, info2) {
+	if e != nil || !nativePersonalSnapshotsEqual(before, after) || guard != nil && !nativeSignalBackgroundPrivateData(after.info) || !current() {
 		return errNativeSourceReview
 	}
 	return nil

@@ -59,7 +59,14 @@ func nativeTrackMutationTransition(before, next personal.Mandate, writes int, be
 
 // 与旧 CLI 保持同一委托锁。仅在已存在的根和确切 checkpoint 上操作，不补建身份。
 // 一次控制只有一个提交，一次检查最多提交 pending 和最终结果；失败后任何额外保存均拒绝。
-func withNativeSignalMandateMutation(ctx context.Context, state, id string, revision uint64, run func(m personal.Mandate, save func(personal.Mandate) error, verify func() error) error) (out personal.Mandate, err error) {
+func withNativeSignalMandateMutation(ctx context.Context, state, id string, revision uint64, run func(m personal.Mandate, save func(personal.Mandate) error, verify func() error) error) (personal.Mandate, error) {
+	return withNativeSignalMandateMutationGuarded(ctx, state, id, revision, nil, run)
+}
+
+// Only the bounded detached watch provides a borrowed-root guard; ordinary
+// action/Check uses the unchanged nil path. Guard the actual opened root,
+// not an independent same-path handle.
+func withNativeSignalMandateMutationGuarded(ctx context.Context, state, id string, revision uint64, guard func(*os.Root, string) error, run func(m personal.Mandate, save func(personal.Mandate) error, verify func() error) error) (out personal.Mandate, err error) {
 	if !personal.ValidMandateID(id) || revision == 0 || run == nil {
 		return out, ErrTaskConflict
 	}
@@ -91,9 +98,14 @@ func withNativeSignalMandateMutation(ctx context.Context, state, id string, revi
 	defer func() { finish(root.Close()) }()
 	name := id + ".json"
 	lockName := name + ".lock"
-	currentRoot := func() bool { return nativePersonalRootCurrent(root, path, canonical, rootInfo) }
+	currentRoot := func() bool {
+		return nativePersonalRootCurrent(root, path, canonical, rootInfo) && (guard == nil || guard(root, canonical) == nil)
+	}
+	if guard != nil && !currentRoot() {
+		return out, ErrStateCorrupt
+	}
 	observed, err := root.Lstat(name)
-	if err != nil {
+	if err != nil || guard != nil && !nativeSignalBackgroundPrivateData(observed) {
 		return out, ErrStateCorrupt
 	}
 	initial, err := nativeTrackCheckpoint(root, id, observed)
@@ -101,7 +113,7 @@ func withNativeSignalMandateMutation(ctx context.Context, state, id string, revi
 		return out, ErrTaskConflict
 	}
 	observedLock, err := root.Lstat(lockName)
-	if err != nil || !nativeTrackLockInfo(observedLock) {
+	if err != nil || !nativeTrackLockInfo(observedLock) || guard != nil && !nativeSignalBackgroundPrivateData(observedLock) {
 		return out, ErrStateCorrupt
 	}
 	lease, err := lock.AcquireExistingPinned(filepath.Join(path, lockName), observedLock)
@@ -124,7 +136,7 @@ func withNativeSignalMandateMutation(ctx context.Context, state, id string, revi
 		}
 		sameLock, le := root.Lstat(lockName)
 		current, ce := root.Lstat(name)
-		if le != nil || ce != nil || !nativeTrackLockInfo(sameLock) || !os.SameFile(observedLock, sameLock) || !os.SameFile(anchoredInfo, current) || !currentRoot() {
+		if le != nil || ce != nil || !nativeTrackLockInfo(sameLock) || !os.SameFile(observedLock, sameLock) || !os.SameFile(anchoredInfo, current) || guard != nil && (!nativeSignalBackgroundPrivateData(sameLock) || !nativeSignalBackgroundPrivateData(current)) || !currentRoot() {
 			healthy = false
 			return ErrStateCorrupt
 		}
@@ -181,7 +193,7 @@ func withNativeSignalMandateMutation(ctx context.Context, state, id string, revi
 			return e
 		}
 		coldInfo, e := root.Lstat(name)
-		if e != nil || os.SameFile(coldInfo, anchoredInfo) || !currentRoot() {
+		if e != nil || os.SameFile(coldInfo, anchoredInfo) || guard != nil && !nativeSignalBackgroundPrivateData(coldInfo) || !currentRoot() {
 			return ErrStateCorrupt
 		}
 		cold, e := nativeTrackCheckpoint(root, id, coldInfo)
@@ -211,6 +223,9 @@ func withNativeSignalMandateMutation(ctx context.Context, state, id string, revi
 	final, err := nativeTrackCheckpoint(root, id, anchoredInfo)
 	if err != nil {
 		return out, err
+	}
+	if guard != nil && !currentRoot() {
+		return out, ErrStateCorrupt
 	}
 	return final, nil
 }

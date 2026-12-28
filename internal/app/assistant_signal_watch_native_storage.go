@@ -21,6 +21,9 @@ import (
 
 var nativeWatchIDPattern = regexp.MustCompile("^watch_[a-f0-9]{64}$")
 
+// Private classification only; old public single cold masks it to bare unknown.
+var errNativeSignalWatchBackgroundMode = errors.New("native watch start belongs to background mode")
+
 func nativeSignalWatchID(root, id string, rev uint64) (string, error) {
 	if root == "" || !personal.ValidMandateID(id) || rev == 0 {
 		return "", ErrTaskConflict
@@ -40,6 +43,7 @@ type nativeWatchClaim struct {
 	Revision                                                                  uint64
 	InitialChecks, MaxChecks                                                  int
 	StartedAt, Until                                                          time.Time
+	Mode                                                                      string `json:",omitempty"`
 }
 type nativeWatchIntent struct {
 	Index       int
@@ -73,6 +77,7 @@ type nativeSignalWatchHandle struct {
 	attempted, confirmed      int
 	lastResult                string
 	closed, failed, finalized bool
+	background                *nativeSignalBackgroundWatchLaunchHandle
 }
 
 func nativeWatchDigest(m personal.Mandate) (string, error) {
@@ -93,17 +98,18 @@ func watchResultName(i int) string { return fmt.Sprintf("step-%02d-result.json",
 
 func nativeWatchClaimValid(c nativeWatchClaim, canonical, id string) bool {
 	expected, e := nativeSignalWatchID(canonical, c.MandateID, c.Revision)
-	return e == nil && expected == id && c.WatchID == id && c.Revision < nativeMaxSignalRevision && c.MaxChecks >= 1 && c.MaxChecks <= 8 && c.InitialChecks >= 0 && c.InitialChecks+c.MaxChecks <= personal.MaxChecks && !c.StartedAt.IsZero() && c.Until.After(c.StartedAt) && c.Until.Sub(c.StartedAt) <= 24*time.Hour && contract.ValidEvidenceDigest(c.ReviewDigest) && contract.ValidEvidenceDigest(c.SpecDigest) && contract.ValidEvidenceDigest(c.RecordDigest) && contract.ValidEvidenceDigest(c.InitialDigest)
+	return e == nil && expected == id && c.WatchID == id && (c.Mode == "" || c.Mode == nativeSignalBackgroundWatchMode && c.MaxChecks == 1) && c.Revision < nativeMaxSignalRevision && c.MaxChecks >= 1 && c.MaxChecks <= 8 && c.InitialChecks >= 0 && c.InitialChecks+c.MaxChecks <= personal.MaxChecks && !c.StartedAt.IsZero() && c.Until.After(c.StartedAt) && c.Until.Sub(c.StartedAt) <= 24*time.Hour && contract.ValidEvidenceDigest(c.ReviewDigest) && contract.ValidEvidenceDigest(c.SpecDigest) && contract.ValidEvidenceDigest(c.RecordDigest) && contract.ValidEvidenceDigest(c.InitialDigest)
 }
 func (h *nativeSignalWatchHandle) current() bool {
-	return h != nil && !h.closed && nativePersonalRootCurrent(h.root, h.path, h.canonical, h.rootInfo) && probeChildCurrent(h.root, h.dir, h.claim.WatchID, h.dirInfo)
+	return h != nil && !h.closed && nativePersonalRootCurrent(h.root, h.path, h.canonical, h.rootInfo) && probeChildCurrent(h.root, h.dir, h.claim.WatchID, h.dirInfo) &&
+		(h.background == nil || detachedObservationDirectoryInfo(h.dirInfo) && h.background.VerifyAgainst(h.root, h.canonical) == nil)
 }
 func (h *nativeSignalWatchHandle) verifyClaim() error {
 	if !h.current() {
 		return ErrStateCorrupt
 	}
 	info, e := h.dir.Lstat("start.json")
-	if e != nil || !os.SameFile(info, h.claimInfo) {
+	if e != nil || !os.SameFile(info, h.claimInfo) || h.background != nil && !nativeTodoReminderBackgroundPrivateFile(info) {
 		return ErrStateCorrupt
 	}
 	b, e := readAssistantProbeBytesPinned(h.dir, "start.json", h.claimInfo)
@@ -127,7 +133,16 @@ func (h *nativeSignalWatchHandle) Close() error {
 	return e
 }
 
-func claimNativeSignalWatch(ctx context.Context, state string, plan NativeSignalWatchPreview) (out *nativeSignalWatchHandle, err error) {
+func claimNativeSignalWatch(ctx context.Context, state string, plan NativeSignalWatchPreview) (*nativeSignalWatchHandle, error) {
+	return claimNativeSignalWatchMode(ctx, state, plan, nil)
+}
+func claimNativeSignalBackgroundWatch(ctx context.Context, state string, plan NativeSignalWatchPreview, bg *nativeSignalBackgroundWatchLaunchHandle) (*nativeSignalWatchHandle, error) {
+	if bg == nil || bg.claimReserve(nativeSignalBackgroundWatchGrantFromPlan(plan)) != nil {
+		return nil, ErrTaskConflict
+	}
+	return claimNativeSignalWatchMode(ctx, state, plan, bg)
+}
+func claimNativeSignalWatchMode(ctx context.Context, state string, plan NativeSignalWatchPreview, background *nativeSignalBackgroundWatchLaunchHandle) (out *nativeSignalWatchHandle, err error) {
 	if !nativeWatchIDPattern.MatchString(plan.WatchID) || !validNativeTrackAction(plan.MandateID, plan.Revision) || plan.MaxChecks < 1 || plan.MaxChecks > 8 || ctx.Err() != nil {
 		return nil, ErrTaskConflict
 	}
@@ -147,28 +162,42 @@ func claimNativeSignalWatch(ctx context.Context, state string, plan NativeSignal
 	if e != nil {
 		return nil, e
 	}
-	h := &nativeSignalWatchHandle{path: path, canonical: canonical, root: root, rootInfo: info}
+	h := &nativeSignalWatchHandle{path: path, canonical: canonical, root: root, rootInfo: info, background: background}
 	defer func() {
 		if err != nil {
 			err = errors.Join(err, h.Close())
 			out = nil
 		}
 	}()
-	current := func() bool { return nativePersonalRootCurrent(root, path, canonical, info) }
+	current := func() bool {
+		return nativePersonalRootCurrent(root, path, canonical, info) && nativeSignalBackgroundWatchFence(root, canonical, plan, background) == nil
+	}
+	if !current() {
+		return nil, ErrTaskConflict
+	}
 	name := plan.MandateID + ".json"
 	mi, e := root.Lstat(name)
-	if e != nil {
+	if e != nil || background != nil && !nativeSignalBackgroundPrivateData(mi) {
+		if e == nil {
+			e = ErrStateCorrupt
+		}
 		return nil, e
 	}
 	m, e := nativeTrackCheckpoint(root, plan.MandateID, mi)
 	if e != nil {
 		return nil, e
 	}
+	if background != nil {
+		fi, fe := root.Lstat(seed.name())
+		if fe != nil || !nativeSignalBackgroundPrivateData(fi) {
+			return nil, ErrStateCorrupt
+		}
+	}
 	f, e := readNativePersonalPinned(root, canonical, seed)
 	if e != nil {
 		return nil, e
 	}
-	if f.absent || !current() || m.AgentDigest != seed.Agent {
+	if f.absent || !current() || m.AgentDigest != seed.Agent || background != nil && !nativeSignalBackgroundPrivateData(f.info) {
 		return nil, ErrTaskConflict
 	}
 	q := NativeSignalWatchRequest{MandateID: plan.MandateID, Revision: plan.Revision, DurationMinutes: plan.DurationMinutes, MaxChecks: plan.MaxChecks}
@@ -179,7 +208,7 @@ func claimNativeSignalWatch(ctx context.Context, state string, plan NativeSignal
 	// Use only the two already existing identities, preserving the original lock order.
 	for _, file := range []string{name + ".lock", seed.name() + ".lock"} {
 		observed, e := root.Lstat(file)
-		if e != nil || !nativeTrackLockInfo(observed) {
+		if e != nil || !nativeTrackLockInfo(observed) || background != nil && !nativeSignalBackgroundPrivateData(observed) {
 			return nil, ErrStateCorrupt
 		}
 		lease, e := lock.AcquireExistingPinned(filepath.Join(path, file), observed)
@@ -196,15 +225,21 @@ func claimNativeSignalWatch(ctx context.Context, state string, plan NativeSignal
 		}
 	}
 	latest, e := root.Lstat(name)
-	if e != nil || !os.SameFile(latest, mi) {
+	if e != nil || !os.SameFile(latest, mi) || background != nil && !nativeSignalBackgroundPrivateData(latest) {
 		return nil, ErrStateCorrupt
 	}
 	again, e := nativeTrackCheckpoint(root, plan.MandateID, latest)
 	if e != nil || !reflect.DeepEqual(m, again) {
 		return nil, ErrStateCorrupt
 	}
+	if background != nil {
+		fi, fe := root.Lstat(seed.name())
+		if fe != nil || !nativeSignalBackgroundPrivateData(fi) {
+			return nil, ErrStateCorrupt
+		}
+	}
 	after, e := readNativePersonalPinned(root, canonical, seed)
-	if e != nil || !nativePersonalSnapshotsEqual(f, after) || !current() {
+	if e != nil || !nativePersonalSnapshotsEqual(f, after) || !current() || background != nil && !nativeSignalBackgroundPrivateData(after.info) {
 		return nil, ErrStateCorrupt
 	}
 	now := time.Now().UTC()
@@ -228,9 +263,19 @@ func claimNativeSignalWatch(ctx context.Context, state string, plan NativeSignal
 	if e != nil {
 		return nil, e
 	}
-	h.claim = nativeWatchClaim{WatchID: plan.WatchID, MandateID: plan.MandateID, ReviewDigest: plan.ReviewDigest, SpecDigest: sd, RecordDigest: rd, InitialDigest: md, Revision: plan.Revision, InitialChecks: len(m.History), MaxChecks: plan.MaxChecks, StartedAt: now, Until: plan.Until}
+	receiptProof := plan.ReviewDigest
+	if background != nil {
+		receiptProof = background.launch.ReviewDigest
+	}
+	h.claim = nativeWatchClaim{WatchID: plan.WatchID, MandateID: plan.MandateID, ReviewDigest: receiptProof, SpecDigest: sd, RecordDigest: rd, InitialDigest: md, Revision: plan.Revision, InitialChecks: len(m.History), MaxChecks: plan.MaxChecks, StartedAt: now, Until: plan.Until}
+	if background != nil {
+		h.claim.Mode = nativeSignalBackgroundWatchMode
+	}
 	if !nativeWatchClaimValid(h.claim, canonical, plan.WatchID) {
 		return nil, ErrStateCorrupt
+	}
+	if !current() {
+		return nil, ErrTaskConflict
 	}
 	if e = root.Mkdir(plan.WatchID, 0700); e != nil {
 		return nil, ErrTaskConflict
@@ -284,7 +329,7 @@ func (h *nativeSignalWatchHandle) BeginRound(ctx context.Context, expectedRev ui
 	// Pin and take the original locks briefly, without holding them during the actual check.
 	for _, file := range []string{name + ".lock", seed.name() + ".lock"} {
 		info, e := h.root.Lstat(file)
-		if e != nil || !nativeTrackLockInfo(info) {
+		if e != nil || !nativeTrackLockInfo(info) || h.background != nil && !nativeSignalBackgroundPrivateData(info) {
 			return ErrStateCorrupt
 		}
 		lease, e := lock.AcquireExistingPinned(filepath.Join(h.path, file), info)
@@ -297,7 +342,7 @@ func (h *nativeSignalWatchHandle) BeginRound(ctx context.Context, expectedRev ui
 		}
 	}
 	info, err := h.root.Lstat(name)
-	if err != nil || !os.SameFile(info, h.previousInfo) {
+	if err != nil || !os.SameFile(info, h.previousInfo) || h.background != nil && !nativeSignalBackgroundPrivateData(info) {
 		return ErrStateCorrupt
 	}
 	m, err := nativeTrackCheckpoint(h.root, h.claim.MandateID, info)
@@ -308,8 +353,14 @@ func (h *nativeSignalWatchHandle) BeginRound(ctx context.Context, expectedRev ui
 	if !nativeSignalTickDue(m, now) || !now.Before(h.claim.Until) || ctx.Err() != nil {
 		return ErrTaskConflict
 	}
+	if h.background != nil {
+		fi, fe := h.root.Lstat(seed.name())
+		if fe != nil || !nativeSignalBackgroundPrivateData(fi) {
+			return ErrStateCorrupt
+		}
+	}
 	f, err := readNativePersonalPinned(h.root, h.canonical, seed)
-	if err != nil || f.absent {
+	if err != nil || f.absent || h.background != nil && !nativeSignalBackgroundPrivateData(f.info) {
 		return ErrTaskConflict
 	}
 	r, err := nativeBoundTrackRecord(f.file, m, now)
@@ -346,7 +397,7 @@ func (h *nativeSignalWatchHandle) VerifyRound() error {
 	}
 	name := watchIntentName(h.attempted)
 	info, e := h.dir.Lstat(name)
-	if e != nil || !os.SameFile(info, h.intentInfo) {
+	if e != nil || !os.SameFile(info, h.intentInfo) || h.background != nil && !nativeTodoReminderBackgroundPrivateFile(info) {
 		return ErrStateCorrupt
 	}
 	raw, e := readAssistantProbeBytesPinned(h.dir, name, h.intentInfo)
@@ -377,7 +428,10 @@ func (h *nativeSignalWatchHandle) FinishRound(ctx context.Context, receipt Nativ
 	}
 	name := h.claim.MandateID + ".json"
 	mi, err := h.root.Lstat(name)
-	if err != nil {
+	if err != nil || h.background != nil && !nativeSignalBackgroundPrivateData(mi) {
+		if err == nil {
+			err = ErrStateCorrupt
+		}
 		return err
 	}
 	m, err := nativeTrackCheckpoint(h.root, h.claim.MandateID, mi)
@@ -399,7 +453,7 @@ func (h *nativeSignalWatchHandle) FinishRound(ctx context.Context, receipt Nativ
 	}
 	// Receipt must be built from the exact durable revision, not the caller's projection alone.
 	latest, err := h.root.Lstat(name)
-	if err != nil || !os.SameFile(mi, latest) {
+	if err != nil || !os.SameFile(mi, latest) || h.background != nil && !nativeSignalBackgroundPrivateData(latest) {
 		return ErrStateCorrupt
 	}
 	again, err := nativeTrackCheckpoint(h.root, h.claim.MandateID, latest)
@@ -477,7 +531,13 @@ func (h *nativeSignalWatchHandle) Finish(reason string) (NativeSignalWatchView, 
 		return NativeSignalWatchView{}, e
 	}
 	// Read through the independent cold path rather than relying on counters only.
-	v, e := readNativeSignalWatch(context.Background(), filepath.Dir(h.path), h.claim.WatchID)
+	var v NativeSignalWatchView
+	var e error
+	if h.background == nil {
+		v, e = readNativeSignalWatch(context.Background(), filepath.Dir(h.path), h.claim.WatchID)
+	} else {
+		v, e = readNativeSignalBackgroundWatchInnerPinned(context.Background(), h.background.anchor, h.claim.WatchID)
+	}
 	if e != nil || !h.current() {
 		return NativeSignalWatchView{}, ErrStateCorrupt
 	}
@@ -511,12 +571,19 @@ func readNativeSignalWatch(ctx context.Context, state, id string) (NativeSignalW
 		return unknown, nil
 	}
 	defer root.Close()
-	return readNativeSignalWatchPinned(ctx, root, path, canonical, info, id, nil)
+	v, e := readNativeSignalWatchPinned(ctx, root, path, canonical, info, id, nil)
+	if errors.Is(e, errNativeSignalWatchBackgroundMode) {
+		return unknown, nil
+	}
+	return v, e
 }
 
 // The caller enumerating a root may supply the observed child identity.
 // A disappeared candidate is not absence when it was already listed.
 func readNativeSignalWatchPinned(ctx context.Context, root *os.Root, path, canonical string, info os.FileInfo, id string, expected os.FileInfo) (NativeSignalWatchView, error) {
+	return readNativeSignalWatchPinnedForMode(ctx, root, path, canonical, info, id, expected, "")
+}
+func readNativeSignalWatchPinnedForMode(ctx context.Context, root *os.Root, path, canonical string, info os.FileInfo, id string, expected os.FileInfo, mode string) (NativeSignalWatchView, error) {
 	unknown := NativeSignalWatchView{WatchID: id, Status: "unconfirmed"}
 	missing := NativeSignalWatchView{WatchID: id, Status: "not_found"}
 	if e := ctx.Err(); e != nil {
@@ -545,6 +612,15 @@ func readNativeSignalWatchPinned(ctx context.Context, root *os.Root, path, canon
 	c, cb, e := readAssistantProbeRecord[nativeWatchClaim](dir, "start.json")
 	if e != nil || !nativeWatchClaimValid(c, canonical, id) || !current() {
 		return unknown, nil
+	}
+	// A proven background start cannot be called foreground even if both
+	// auxiliary launch/consume paths are later absent. The legacy receipt
+	// JSON stays byte-for-byte unchanged for empty mode.
+	if c.Mode != mode {
+		if mode == "" && c.Mode == nativeSignalBackgroundWatchMode {
+			return unknown, errNativeSignalWatchBackgroundMode
+		}
+		return unknown, ErrStateCorrupt
 	}
 	names, e := dir.Open(".")
 	if e != nil {

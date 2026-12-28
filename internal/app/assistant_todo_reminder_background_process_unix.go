@@ -34,11 +34,15 @@ func nativeTodoReminderBackgroundProcessCommand(exe string, args []string, env [
 	return child
 }
 
-// StartNativeTodoReminderBackgroundWait 在固定原授权领取之后，只尝试创建一个
-// 独立有限子进程。launch_requested 只证明 cmd.Start 成功，绝不说明仍存活、
-// 原检查曾执行、提醒已生成或能够恢复。
-func (s Service) StartNativeTodoReminderBackgroundWait(ctx context.Context, state string, q NativeTodoReminderBackgroundWaitStartRequest) (NativeTodoReminderBackgroundWaitReceipt, error) {
-	var none NativeTodoReminderBackgroundWaitReceipt
+type nativeBackgroundProcessPreflight struct {
+	environment nativeTodoReminderBackgroundEnvironmentSpec
+	executable  string
+	original    os.FileInfo
+}
+
+// prepareNativeBackgroundProcess 在领取前核对同一已安装程序和固定状态目录，不启动或访问状态。
+func prepareNativeBackgroundProcess(ctx context.Context, state string) (nativeBackgroundProcessPreflight, error) {
+	var none nativeBackgroundProcessPreflight
 	if err := ctx.Err(); err != nil {
 		return none, err
 	}
@@ -57,8 +61,41 @@ func (s Service) StartNativeTodoReminderBackgroundWait(ctx context.Context, stat
 	if err := ctx.Err(); err != nil {
 		return none, err
 	}
+	return nativeBackgroundProcessPreflight{environment: env, executable: exe, original: info}, nil
+}
+
+// start 再次核对原程序，只尝试一次物理启动。cmd.Start 成功不证明进程存活或业务完成。
+func (p nativeBackgroundProcessPreflight) start(ctx context.Context, argv []string) bool {
+	if ctx.Err() != nil {
+		return false
+	}
+	current, err := os.Lstat(p.executable)
+	if err != nil || !current.Mode().IsRegular() || !os.SameFile(p.original, current) || current.Mode().Perm()&0111 == 0 {
+		return false
+	}
+	child := nativeTodoReminderBackgroundProcessCommand(p.executable, argv, p.environment.env)
+	if ctx.Err() != nil {
+		return false
+	}
+	if err = child.Start(); err != nil {
+		return false
+	}
+	// 不以父 Context 取消子进程，不等待就绪或按 PID 终止；父仍存活时仅回收子进程。
+	go func() { _ = child.Wait() }()
+	return true
+}
+
+// StartNativeTodoReminderBackgroundWait 在固定原授权领取之后，只尝试创建一个
+// 独立有限子进程。launch_requested 只证明 cmd.Start 成功，绝不说明仍存活、
+// 原检查曾执行、提醒已生成或能够恢复。
+func (s Service) StartNativeTodoReminderBackgroundWait(ctx context.Context, state string, q NativeTodoReminderBackgroundWaitStartRequest) (NativeTodoReminderBackgroundWaitReceipt, error) {
+	var none NativeTodoReminderBackgroundWaitReceipt
+	process, err := prepareNativeBackgroundProcess(ctx, state)
+	if err != nil {
+		return none, err
+	}
 	out := NativeTodoReminderBackgroundWaitReceipt{Status: "unconfirmed", MandateID: q.MandateID, Revision: q.Revision, WaitID: q.WaitID, Mode: q.Mode, ReviewDigest: q.ReviewDigest}
-	launch, err := s.claimNativeTodoReminderBackgroundWait(ctx, env.state, q, time.Now)
+	launch, err := s.claimNativeTodoReminderBackgroundWait(ctx, process.environment.state, q, time.Now)
 	if err != nil {
 		if errors.Is(err, errNativeTodoReminderBackgroundLaunchUnconfirmed) {
 			return out, nil
@@ -69,24 +106,9 @@ func (s Service) StartNativeTodoReminderBackgroundWait(ctx context.Context, stat
 		return out, nil
 	}
 	argv := nativeTodoReminderBackgroundChildArgv(NativeTodoReminderBackgroundChildArgs{MandateID: launch.Grant.MandateID, Revision: launch.Grant.Revision, WaitID: launch.Grant.WaitID, ReviewDigest: launch.ReviewDigest, LaunchDigest: launch.LaunchDigest})
-	if _, err = ParseNativeTodoReminderBackgroundChildArgs(argv); err != nil || launch.Mode != "background" || ctx.Err() != nil {
+	if _, err = ParseNativeTodoReminderBackgroundChildArgs(argv); err != nil || launch.Mode != "background" || !process.start(ctx, argv) {
 		return out, nil
 	}
-	// 再次核对同一原可执行文件身份；有变化时不启动、不自动重派。
-	current, err := os.Lstat(exe)
-	if err != nil || !current.Mode().IsRegular() || !os.SameFile(info, current) || current.Mode().Perm()&0111 == 0 {
-		return out, nil
-	}
-	child := nativeTodoReminderBackgroundProcessCommand(exe, argv, env.env)
-	if ctx.Err() != nil {
-		return out, nil
-	}
-	if err = child.Start(); err != nil {
-		return out, nil
-	}
-	// 不用 CommandContext、Pdeathsig、等待就绪管道或 pid-kill。真实终态由原回执冷读。
-	// 父仍存活时仅回收子进程，父退出后由操作系统完成回收。
-	go func() { _ = child.Wait() }()
 	out.Status = "launch_requested"
 	return out, nil
 }

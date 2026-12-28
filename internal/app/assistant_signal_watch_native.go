@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"os"
 	"reflect"
 	"slices"
 	"time"
@@ -158,6 +159,59 @@ func readNativeSignalWatchSnapshot(ctx context.Context, state, id string) (nativ
 	return nativeSignalWatchSnapshot{root: root, base: base, mandate: m, file: f}, ctx.Err()
 }
 
+// 后台已经消费的根是物理授权；初读及等待中的重新观察只借用这个原根。
+func readNativeSignalWatchSnapshotWithBackground(ctx context.Context, state, id string, bg *nativeSignalBackgroundWatchLaunchHandle) (nativeSignalWatchSnapshot, error) {
+	if bg == nil {
+		return readNativeSignalWatchSnapshot(ctx, state, id)
+	}
+	var out nativeSignalWatchSnapshot
+	if bg.anchor == nil || bg.launch.Grant.MandateID != id || ctx.Err() != nil {
+		return out, errNativeSignalWatch
+	}
+	root, canonical := bg.anchor.root, bg.anchor.canonical
+	if e := bg.VerifyAgainst(root, canonical); e != nil {
+		return out, e
+	}
+	_, seed, e := nativePersonalMemoryScope(state, "explorer")
+	if e != nil {
+		return out, e
+	}
+	name := id + ".json"
+	mi, e := root.Lstat(name)
+	if e != nil || !nativeSignalBackgroundPrivateData(mi) {
+		return out, ErrStateCorrupt
+	}
+	m, e := nativeTrackCheckpoint(root, id, mi)
+	if e != nil || m.AgentDigest != seed.Agent || m.Spec.Signal == nil || bg.VerifyAgainst(root, canonical) != nil {
+		return out, ErrStateCorrupt
+	}
+	fi, e := root.Lstat(seed.name())
+	if e != nil || !nativeSignalBackgroundPrivateData(fi) {
+		return out, ErrStateCorrupt
+	}
+	f, e := readNativePersonalPinned(root, canonical, seed)
+	if e != nil || f.absent || bg.VerifyAgainst(root, canonical) != nil {
+		return out, ErrStateCorrupt
+	}
+	again, e := root.Lstat(name)
+	if e != nil || !os.SameFile(mi, again) || !nativeSignalBackgroundPrivateData(again) {
+		return out, ErrStateCorrupt
+	}
+	current, e := nativeTrackCheckpoint(root, id, again)
+	if e != nil || !reflect.DeepEqual(m, current) {
+		return out, ErrStateCorrupt
+	}
+	finalInfo, e := root.Lstat(seed.name())
+	if e != nil || !os.SameFile(fi, finalInfo) || !nativeSignalBackgroundPrivateData(finalInfo) {
+		return out, ErrStateCorrupt
+	}
+	after, e := readNativePersonalPinned(root, canonical, seed)
+	if e != nil || !nativePersonalSnapshotsEqual(f, after) || bg.VerifyAgainst(root, canonical) != nil {
+		return out, ErrStateCorrupt
+	}
+	return nativeSignalWatchSnapshot{root: canonical, base: f.baseDigest, mandate: m, file: f.file}, ctx.Err()
+}
+
 // PreviewNativeSignalWatch 只读取原绑定，不领取、不联网。
 func (Service) PreviewNativeSignalWatch(ctx context.Context, state string, q NativeSignalWatchRequest) (NativeSignalWatchPreview, error) {
 	var out NativeSignalWatchPreview
@@ -175,7 +229,7 @@ func (Service) PreviewNativeSignalWatch(ctx context.Context, state string, q Nat
 	}
 	// 一个修订的槽一旦被领取，即使从未发送请求也不能另开窗口。
 	v, e := readNativeSignalWatch(ctx, state, p.WatchID)
-	if e != nil || v.Status != "not_found" {
+	if e != nil || v.Status != "not_found" || nativeSignalWatchBackgroundSlotsAvailable(ctx, state, p.WatchID) != nil {
 		return out, errNativeSignalWatch
 	}
 	return p, ctx.Err()
@@ -183,7 +237,25 @@ func (Service) PreviewNativeSignalWatch(ctx context.Context, state string, q Nat
 
 // ReadNativeSignalWatchStatus 仅返回该前台值守的耐久事实，不把孤立的领取解释为正在运行。
 func (Service) ReadNativeSignalWatchStatus(ctx context.Context, state, id string) (NativeSignalWatchView, error) {
-	return readNativeSignalWatch(ctx, state, id)
+	unknown := NativeSignalWatchView{WatchID: id, Status: "unconfirmed"}
+	if !nativeWatchIDPattern.MatchString(id) {
+		return NativeSignalWatchView{}, ErrTaskConflict
+	}
+	if e := ctx.Err(); e != nil {
+		return NativeSignalWatchView{}, e
+	}
+	// 后台原槽（含不明确的领取）不属于前台回执。私有冷读仍供原结算使用。
+	if background, e := nativeSignalWatchIsBackground(ctx, state, id); e != nil || background {
+		return unknown, ctx.Err()
+	}
+	v, e := readNativeSignalWatch(ctx, state, id)
+	if e != nil {
+		return v, e
+	}
+	if background, e := nativeSignalWatchIsBackground(ctx, state, id); e != nil || background {
+		return unknown, ctx.Err()
+	}
+	return v, nil
 }
 
 // WatchNativeSignalTrack 在调用者生命周期内同步值守，不启动守护进程，不恢复历史领取。
@@ -202,11 +274,15 @@ func waitNativeSignalWatch(ctx context.Context, d time.Duration) error {
 	}
 }
 
-func watchNativeSignalTrack(ctx context.Context, state string, q NativeSignalWatchStartRequest, clock func() time.Time, wait func(context.Context, time.Duration) error, read nativeSourceReader) (out NativeSignalWatchView, err error) {
+func watchNativeSignalTrack(ctx context.Context, state string, q NativeSignalWatchStartRequest, clock func() time.Time, wait func(context.Context, time.Duration) error, read nativeSourceReader) (NativeSignalWatchView, error) {
+	return watchNativeSignalTrackWithBackground(ctx, state, q, clock, wait, read, nil)
+}
+
+func watchNativeSignalTrackWithBackground(ctx context.Context, state string, q NativeSignalWatchStartRequest, clock func() time.Time, wait func(context.Context, time.Duration) error, read nativeSourceReader, background *nativeSignalBackgroundWatchLaunchHandle) (out NativeSignalWatchView, err error) {
 	if !validNativeSignalWatch(q.NativeSignalWatchRequest) || !q.AllowPublicRead || clock == nil || wait == nil || read == nil || !contract.ValidEvidenceDigest(q.ReviewDigest) || q.CreatedAt.IsZero() || q.Until.IsZero() || q.ValidUntil.IsZero() {
 		return out, errNativeSignalWatch
 	}
-	initial, e := readNativeSignalWatchSnapshot(ctx, state, q.MandateID)
+	initial, e := readNativeSignalWatchSnapshotWithBackground(ctx, state, q.MandateID, background)
 	if e != nil {
 		return out, e
 	}
@@ -217,11 +293,22 @@ func watchNativeSignalTrack(ctx context.Context, state string, q NativeSignalWat
 	if q.WatchID != p.WatchID || q.ReviewDigest != p.ReviewDigest || !q.Until.Equal(p.Until) || !q.ValidUntil.Equal(p.ValidUntil) {
 		return out, errNativeSignalWatch
 	}
-	h, e := claimNativeSignalWatch(ctx, state, p)
+	reviewDigest := p.ReviewDigest
+	var h *nativeSignalWatchHandle
+	if background == nil {
+		h, e = claimNativeSignalWatch(ctx, state, p)
+	} else {
+		// 内层前台形状仅由已消费的后台原领取派生；实际起始回执绑定外层原同意。
+		if p.MaxChecks != 1 || !reflect.DeepEqual(background.launch.Grant, nativeSignalBackgroundWatchGrantFromPlan(p)) {
+			return out, errNativeSignalWatch
+		}
+		reviewDigest = background.launch.ReviewDigest
+		h, e = claimNativeSignalBackgroundWatch(ctx, state, p, background)
+	}
 	if e != nil {
 		return out, e
 	}
-	unknown := NativeSignalWatchView{WatchID: p.WatchID, Status: "unconfirmed", MandateID: p.MandateID, ReviewDigest: p.ReviewDigest, BaseRevision: p.Revision, Reason: "unknown"}
+	unknown := NativeSignalWatchView{WatchID: p.WatchID, Status: "unconfirmed", MandateID: p.MandateID, ReviewDigest: reviewDigest, BaseRevision: p.Revision, Reason: "unknown"}
 	defer func() {
 		if e := h.Close(); e != nil {
 			out, err = unknown, nil
@@ -250,7 +337,7 @@ func watchNativeSignalTrack(ctx context.Context, state string, q NativeSignalWat
 		if !now.Before(p.Until) || watch.Err() != nil {
 			return finish("elapsed")
 		}
-		current, e := readNativeSignalWatchSnapshot(watch, state, p.MandateID)
+		current, e := readNativeSignalWatchSnapshotWithBackground(watch, state, p.MandateID, background)
 		if e != nil {
 			return finish("control_changed")
 		}
@@ -318,7 +405,11 @@ func watchNativeSignalTrack(ctx context.Context, state string, q NativeSignalWat
 			}
 			return raw, nil
 		}
-		receipt, e := checkNativeSignalTrack(watch, state, NativeSignalTrackCheckRequest{MandateID: p.MandateID, Revision: expected.Revision, AllowPublicRead: true}, clock, guardedRead)
+		var rootGuard func(*os.Root, string) error
+		if background != nil {
+			rootGuard = background.VerifyAgainst
+		}
+		receipt, e := checkNativeSignalTrackWithRootGuard(watch, state, NativeSignalTrackCheckRequest{MandateID: p.MandateID, Revision: expected.Revision, AllowPublicRead: true}, clock, guardedRead, rootGuard)
 		if e != nil || receipt.Status != "applied" || receipt.View == nil || receipt.View.LastCheck == nil || receipt.NewRevision != expected.Revision+1 {
 			return finish("unknown")
 		}
