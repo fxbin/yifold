@@ -245,6 +245,7 @@ func (service Service) assembleBootWithWaveScope(workspacePath, stateDir string,
 	if err != nil {
 		return nil, bootAssemblyFailure(boot, err)
 	}
+	gate.CommandPresenceEnabled = cfg.Preset == config.PresetCoding && cfg.Tools.CommandPresence
 	boot.Gate = gate
 	if catalog != nil {
 		operationPolicy, err := mcpcapability.NewOperationPolicy(mcpRegistry, gate, cfg.Policy.Exec)

@@ -53,6 +53,8 @@ type Gate struct {
 	ProtectedPaths []string
 	Patch          PatchAuthority
 	ToolRules      []ToolRule
+	// CommandPresenceEnabled 仅由已验证的 coding 装配显式设置。
+	CommandPresenceEnabled bool
 	// ToolConstraints 仅收紧候选效果，不能改写审批身份或执行绑定。
 	ToolConstraints []ToolConstraint
 }
@@ -121,6 +123,12 @@ func (gate *Gate) decideBase(toolName string, raw json.RawMessage) (Decision, er
 		}
 	}
 	switch toolName {
+	case "command_presence":
+		effect := Deny
+		if gate.CommandPresenceEnabled && (gate.ExecMode == Ask || gate.ExecMode == Allow) {
+			effect = Allow
+		}
+		return Decision{Effect: effect, RuleID: "command_presence_metadata", Fingerprint: fingerprint(toolName, raw), Summary: "observe configured command candidates without execution"}, nil
 	case "list_files", "read_file", "search_text", "skill", "todo", "git_status", "git_diff", "git_log", "web_search", "web_fetch", "send_message", "lsp_diagnostics", "memory_recall":
 		return Decision{Effect: Allow, RuleID: "read_only", Fingerprint: fingerprint(toolName, raw), Summary: "read-only workspace access"}, nil
 	case "run_tests":

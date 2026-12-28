@@ -375,7 +375,9 @@ type SandboxConfig struct {
 // ToolsConfig 控制可选工具面暴露；Web、ExecSession、Browser、RunTests、
 // LspDiagnostics 与 DelegateAsync 默认关闭或仅出现在非 read-only Preset（opt-in）。
 type ToolsConfig struct {
-	Web bool `yaml:"web"`
+	// CommandPresence 显式允许通用命令候选元数据观察，不授予进程执行权限。
+	CommandPresence bool `yaml:"command_presence" json:"command_presence,omitempty"`
+	Web             bool `yaml:"web"`
 	// ExecSession 显式启用受控 tmux 会话工具；默认不注册。
 	ExecSession bool `yaml:"exec_session"`
 	// DelegateAsync 显式启用 delegate_task 的调用级异步委派：允许父运行在子

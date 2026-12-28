@@ -55,6 +55,9 @@ func Validate(config Config) error {
 	default:
 		return fmt.Errorf("unknown preset %q (supported: %s, %s, %s, %s)", config.Preset, PresetMinimal, PresetCoding, PresetReadOnly, PresetBenchmark)
 	}
+	if config.Tools.CommandPresence && (config.Preset != PresetCoding || config.Policy.Exec != "ask" && config.Policy.Exec != "allow") {
+		return fmt.Errorf("tools.command_presence requires coding preset and exec ask or allow")
+	}
 	if config.Preset == PresetAssistant {
 		if config.Agent == nil {
 			return errors.New("assistant definition required")

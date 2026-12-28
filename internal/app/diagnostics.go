@@ -444,6 +444,9 @@ func presetToolsWithCallbacks(workspace tools.Workspace, execTool tools.ExecComm
 	if options.LspDiagnostics {
 		available = append(available, tools.LspDiagnostics{Workspace: workspace, Command: execTool})
 	}
+	if preset == config.PresetCoding && options.CommandPresence {
+		available = append(available, tools.NewCommandPresence(execTool))
+	}
 	available = append(available, memory.MemoryRecall{Explain: explain})
 	return available
 }

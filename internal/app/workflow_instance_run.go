@@ -95,6 +95,7 @@ func workflowNodeConfig(base config.Config, node WorkflowNode) (config.Config, e
 	if node.ReadOnly {
 		// 只读节点保留只读约束。独立 Verify 使用未修改的基底配置。
 		base.Verification.Commands = nil
+		base.Tools.CommandPresence = false
 		if err := config.ApplyPreset(&base, config.PresetReadOnly); err != nil {
 			return config.Config{}, err
 		}
