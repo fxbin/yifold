@@ -66,6 +66,7 @@ Worker 已起跑则走原目标的显式继续入口；若有待对账操作，�
 ## 动态团队的两个独立只读根
 
 先以 `task builder-coordinator-preview` 明确选定一个未分派普通 Task 的原ID/修订、目标、全部结构化验收标准、配置与预算；预览不执行。另用 `task builder-coordinator-generate` 提供同一原审阅摘要及 `--allow-task-goal-criteria-send`，仅一次有界 Coordinator 请求，候选恰好两独立只读分析根、汇合和人工门；不把原进度、其他任务、工作区材料或凭据写入模型消息；已准入提供方仍按原配置正常认证。不会保存、运行、分派或接受候选。失败或未知不重试；仅候选身份而非原 Task 进展，后续保存和执行另行审阅。
+后续另用 `task builder-coordinator-save-preview` 核对原候选与仍匹配的普通任务，明确选择新草案ID；`builder-coordinator-save` 仅提交原审阅摘要保存独立草案，不运行、不改变原任务或授权。原保存未知时只用 `builder-coordinator-save-status` 冷核，不重试。 新库以私有文件排他创建；既有非私有、别名或损坏库拒绝，不自行改权限。
 
 保存并明确核对恰好两独立分析根、后继汇合与人工门的原动态草案。用 `workflow builder-agent-parallel-roots-preview` 核原工作区、草案版本、已准入命名模型、独立两成员与原请求限额；另明确 `builder-agent-parallel-roots-start <原review.json> --confirm-digest <原摘要> ... --json`，持原工作区排他租约只派发这两个预分ID的只读Run，两条实际原创建证据齐才发送模型。仅允许原有限文件观察，不写或执行、不委派、不会自动派发汇合/验收。未知以 `builder-agent-parallel-roots-status <原launch-id>` 冷核；若原手动只读根在完整末轮已耐久且无未知结果时丢失终态，可显式 `builder-agent-parallel-roots-settle` 核原launch/Run、当前精确seq/hash及原租约和授权边界后，仅补同一原Run终态，不发模型、不重派、不自动汇合；若完整模型响应已耐久、但原末轮尚未闭合，可另显式 `--from-finished-response`，复核原响应、已记录实际用量和累积预算、当前精确原证据与期限；同一原 Run 原子补齐末轮与终态，零命令验证不升级为通过，不发送新模型或操作，不自动回退或汇合；自动汇合授权或已经领取Join时不支持此入口。若实际原Run可明确取消，用 `builder-agent-parallel-roots-cancel` 同一launch及原Run/head seq/hash/reason，不重派、不通过通用入口继续。
 

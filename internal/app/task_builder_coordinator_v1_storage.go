@@ -77,7 +77,11 @@ func (h *taskCoordinatorSendRootV1) anchored() bool {
 	return e == nil && e2 == nil && e3 == nil && e4 == nil && os.SameFile(state, h.scope.stateInfo) && detachedObservationDirectoryInfo(state) && detachedObservationDirectoryInfo(path) && os.SameFile(path, h.sendsInfo) && os.SameFile(cur, h.sendsInfo) && os.SameFile(literal, h.sendsInfo)
 }
 
-func openTaskCoordinatorSendRootV1(s builderParallelScopeV1) (h *taskCoordinatorSendRootV1, err error) {
+func openTaskCoordinatorSendRootV1(s builderParallelScopeV1) (*taskCoordinatorSendRootV1, error) {
+	return openTaskCoordinatorSendRootModeV1(s, true)
+}
+
+func openTaskCoordinatorSendRootModeV1(s builderParallelScopeV1, create bool) (h *taskCoordinatorSendRootV1, err error) {
 	if !s.unchanged() || !detachedObservationDirectoryInfo(s.stateInfo) {
 		return nil, ErrTaskConflict
 	}
@@ -93,6 +97,9 @@ func openTaskCoordinatorSendRootV1(s builderParallelScopeV1) (h *taskCoordinator
 		return fail(ErrTaskConflict)
 	}
 	if _, e = root.Lstat(modelSendsDir); errors.Is(e, os.ErrNotExist) {
+		if !create {
+			return fail(e)
+		}
 		if e = root.Mkdir(modelSendsDir, 0700); e != nil {
 			return fail(e)
 		}

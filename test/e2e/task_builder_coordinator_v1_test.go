@@ -29,6 +29,22 @@ import (
 )
 
 func TestB96TaskBuilderCoordinatorPhysicalE2E(t *testing.T) {
+	b96TaskBuilderCoordinatorPhysicalE2E(t, nil)
+}
+
+type b97CoordinatorSaveFixture struct {
+	Workspace, State, Tmp string
+	Scope                 app.TaskScope
+	Service               app.Service
+	Candidate             app.TaskBuilderCoordinatorCandidateV1
+	Original              app.Task
+	NewCommand            func(context.Context, ...string) *exec.Cmd
+	Invoke                func(bool, ...string) []byte
+	Counts                func() (int32, int32)
+	CheckOriginal         func()
+}
+
+func b96TaskBuilderCoordinatorPhysicalE2E(t *testing.T, after func(b97CoordinatorSaveFixture)) {
 	physical := func() string {
 		p, e := filepath.EvalSymlinks(t.TempDir())
 		if e != nil {
@@ -426,6 +442,9 @@ func TestB96TaskBuilderCoordinatorPhysicalE2E(t *testing.T) {
 		if e != nil || string(raw) != fileSentinel {
 			t.Fatal("workspace bytes changed", e)
 		}
+	}
+	if after != nil {
+		after(b97CoordinatorSaveFixture{workspace, state, tmp, scope, svc, candidate, original, newCommand, invoke, func() (int32, int32) { return coord.Load(), probes.Load() }, checkOriginal})
 	}
 	t.Logf("B96 actual original Task rev=%d no mutation or Runs, two admission probes, one successful coordinator in 12 physical CLI contenders, one killed and one rejected tool call no replay; 3 durable claims/1 digest receipt; loopback substitute only", original.Revision)
 }

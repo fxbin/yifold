@@ -166,6 +166,17 @@ func taskCoordinatorScopeV1(scope TaskScope) (builderParallelScopeV1, TaskScope,
 	return s, locked, nil
 }
 func taskCoordinatorReadTaskV1(ctx context.Context, s builderParallelScopeV1, scope TaskScope, id TaskID, rev uint64) (Task, error) {
+	current, e := taskCoordinatorReadLocalTaskV1(ctx, s, scope, id, rev)
+	if e != nil {
+		return Task{}, e
+	}
+	if e = acceptedJoinChecksV1(current, scope.Config); e != nil {
+		return Task{}, e
+	}
+	return current, nil
+}
+
+func taskCoordinatorReadLocalTaskV1(ctx context.Context, s builderParallelScopeV1, scope TaskScope, id TaskID, rev uint64) (Task, error) {
 	var zero Task
 	if ctx == nil || ctx.Err() != nil || !acceptedJoinTaskIDV1.MatchString(string(id)) || rev < 1 || rev > 1<<53-1 || !s.unchanged() {
 		return zero, ErrTaskConflict
@@ -183,9 +194,6 @@ func taskCoordinatorReadTaskV1(ctx context.Context, s builderParallelScopeV1, sc
 	after, ae := os.Lstat(path)
 	if e != nil || ae != nil || !detachedObservationFileInfo(after) || !os.SameFile(info, after) || !s.unchanged() || current.ID != id || current.WorkspaceHash != s.hash || current.Revision != rev || current.State != task.Active || current.SchemaVersion != task.SchemaVersion || current.ValidateSchema() != nil || current.Definition.IssueSource != nil || current.WorkflowBinding != nil || current.Completion != nil || current.GoalAggregateAcceptance != nil || current.WorkerDecisionThroughReviewAcceptance != nil {
 		return zero, ErrTaskConflict
-	}
-	if e = acceptedJoinChecksV1(current, scope.Config); e != nil {
-		return zero, e
 	}
 	return current, nil
 }
