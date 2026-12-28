@@ -94,10 +94,10 @@ func (v formalLearningVariant) PrivateProbeData() []string {
 }
 
 // Insert within B93's changed-compiled test after the two stale/fresh arms:
-// proveEvolvedCompiledSkillE2E(t,binary,source,raw,sourceProof,compiled,old)
+// proveEvolvedCompiledSkillE2E(t,binary,source,raw,sourceProof,compiled,old,negative)
 // Caller supplies exactly the B93 constructed executable bytes, not a rebuilt
 // approximation; current option is intentionally not passed into this helper.
-func proveEvolvedCompiledSkillE2E(t *testing.T, binary string, oldSource app.TaskScope, oldRaw string, oldProof app.WorkspaceSkillCandidateSourceReview, compiled []byte, oldMode string) {
+func proveEvolvedCompiledSkillE2E(t *testing.T, binary string, oldSource app.TaskScope, oldRaw string, oldProof app.WorkspaceSkillCandidateSourceReview, compiled []byte, oldMode string, negative *preparedChoiceNegativeB96) {
 	t.Helper()
 	t.Run("compiled_cli_relearn_publish_distinct_skill_H", func(t *testing.T) {
 		if parsed, ok := learnModeFromSkill(oldRaw); !ok || parsed != oldMode || !learnModePattern.MatchString(oldMode) || oldProof.Name != learnSkillName || oldProof.SkillSHA256 != goalMemorySHA(oldRaw) || len(compiled) == 0 {
@@ -286,7 +286,9 @@ func proveEvolvedCompiledSkillE2E(t *testing.T, binary string, oldSource app.Tas
 		// New source is still uninstalled. Explicit historical accepted transfer
 		// to distinct target, then disabled status, explicit enable, selected
 		// actual load, independently fixed H-three+bad and human acceptance.
-		proveFormalReviewedSkillTransferVariant(t, binary, source, newRaw, sourceProof, spec)
+		proveFormalReviewedSkillTransferVariant(t, binary, source, newRaw, sourceProof, spec, func(t *testing.T, positiveScope app.TaskScope, positive app.AcceptedManualSkillReuseReceipt) {
+			provePreparedSkillChoiceEvidenceB96(t, binary, source, newRaw, sourceProof, spec, negative, positiveScope, positive)
+		})
 		fixedBytes()
 		assertAbsent(registry)
 		if got, e := svc.GetTask(t.Context(), source, accepted.ID); e != nil || !reflect.DeepEqual(got, accepted) {

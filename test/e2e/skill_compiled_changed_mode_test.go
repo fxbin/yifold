@@ -183,6 +183,10 @@ func proveChangedCompiledSkillRejected(t *testing.T, f taskCLI, scope app.TaskSc
 		t.Fatal("failed stale load misclassified as accepted history")
 	}
 	proveFailedReuseHistoricalE2E(t, f, scope, failed, source, wa, pa, worker, program)
+	failedProof, e := svc.ReadFailedManualSkillReuse(ctx, scope, app.FailedManualSkillReuseQuery(q))
+	if e != nil {
+		t.Fatal("original B95 failure receipt unavailable", e)
+	}
 	// The two private arm directories are owned by the outer test, so the
 	// original stale negative is cold re-read even after the later fresh Task.
 	recheck := func(t *testing.T) {
@@ -226,7 +230,7 @@ func proveChangedCompiledSkillRejected(t *testing.T, f taskCLI, scope app.TaskSc
 	}
 	recheck(t)
 	t.Logf("stale selected Task %s actually loaded old historical material and failed exact new CLI mode check: Program exit19 with fixed marker, zero Review/acceptance; original old package remains enabled and unchanged", failed.ID)
-	return matchedFormalResult{taskID: failed.ID, acceptance: r.Evaluation.AcceptanceDigest, recipe: recipe, programOutput: compiledChangedModeFailure, runs: [3]domain.RunID{wa.RunID, pa.RunID}, workerRequests: 3, userGrants: 2, recheck: recheck}
+	return matchedFormalResult{taskID: failed.ID, acceptance: r.Evaluation.AcceptanceDigest, recipe: recipe, programOutput: compiledChangedModeFailure, runs: [3]domain.RunID{wa.RunID, pa.RunID}, workerRequests: 3, userGrants: 2, recheck: recheck, negativeEvidence: &preparedChoiceNegativeB96{scope, app.FailedManualSkillReuseQuery(q), failedProof, recheck}}
 }
 
 func verifyChangedCompiledStudyPair(t *testing.T, fresh, stale matchedFormalResult, source app.WorkspaceSkillCandidateSourceReview, oldMode string) {
@@ -271,7 +275,7 @@ func proveChangedCompiledFormalSkillReuseE2E(t *testing.T, binary string, source
 			t.Fatal("fixture version failed to change only mode")
 		}
 		compiled := buildCompiledSkillFixtureMode(t, newMode)
-		proveFormalSkillStudyE2E(t, binary, source, raw, sourceProof, compiled, old)
-		proveEvolvedCompiledSkillE2E(t, binary, source, raw, sourceProof, compiled, old)
+		negative := proveFormalSkillStudyE2E(t, binary, source, raw, sourceProof, compiled, old)
+		proveEvolvedCompiledSkillE2E(t, binary, source, raw, sourceProof, compiled, old, negative)
 	})
 }

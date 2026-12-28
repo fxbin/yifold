@@ -103,6 +103,7 @@ type matchedFormalResult struct {
 	taskID                                                                           app.TaskID
 	accepted                                                                         bool
 	recheck                                                                          func(*testing.T)
+	negativeEvidence                                                                 *preparedChoiceNegativeB96
 }
 
 // Compare exact actual Ask/Grant fingerprints, actor, policy and proposal/start
@@ -208,7 +209,7 @@ func proveFormalMatchedSkillJourneyE2E(t *testing.T, binary string, source app.T
 	proveFormalSkillStudyE2E(t, binary, source, raw, sourceProof, compiled, "")
 }
 
-func proveFormalSkillStudyE2E(t *testing.T, binary string, source app.TaskScope, raw string, sourceProof app.WorkspaceSkillCandidateSourceReview, compiled []byte, staleMode string) {
+func proveFormalSkillStudyE2E(t *testing.T, binary string, source app.TaskScope, raw string, sourceProof app.WorkspaceSkillCandidateSourceReview, compiled []byte, staleMode string) *preparedChoiceNegativeB96 {
 	t.Helper()
 	if staleMode != "" && (compiled == nil || !learnModePattern.MatchString(staleMode)) {
 		t.Fatal("invalid changed-cli study")
@@ -651,7 +652,10 @@ func proveFormalSkillStudyE2E(t *testing.T, binary string, source app.TaskScope,
 	a, b := pair[0], pair[1]
 	if staleMode != "" {
 		verifyChangedCompiledStudyPair(t, a, b, sourceProof, staleMode)
-		return
+		if b.negativeEvidence == nil {
+			t.Fatal("original stale history missing")
+		}
+		return b.negativeEvidence
 	}
 	if a.workspaceHash == "" || b.workspaceHash == "" || a.workspaceHash == b.workspaceHash || a.config == "" || a.config != b.config || a.acceptance == "" || a.acceptance != b.acceptance || a.tree == "" || a.tree != b.tree || a.recipe == "" || a.recipe != b.recipe || a.programOutput != b.programOutput {
 		t.Fatal("arms not matched")
@@ -668,7 +672,8 @@ func proveFormalSkillStudyE2E(t *testing.T, binary string, source app.TaskScope,
 			t.Fatal("standalone stage not separate")
 		}
 		t.Logf("compiled G distinct compatible binary: standalone ordinary discovery requests=%d grants=%d user progress selections=%d; selected discovery=%d/%d selections=%d; formal Worker/Review=%d/%d vs%d/%d, formal tool grants=%d vs%d, human gates=%d vs%d, selected reviews=%d vs%d; same exact G+invalid output, both setup install/enable; different journey not causal/real LLM", a.discoveryRequests, a.discoveryGrants, a.progressSelections, b.discoveryRequests, b.discoveryGrants, b.progressSelections, a.workerRequests, a.reviewRequests, b.workerRequests, b.reviewRequests, a.userGrants, b.userGrants, a.humanGates, b.humanGates, a.explicitSelectionReviews, b.explicitSelectionReviews)
-		return
+		return nil
 	}
 	t.Logf("matched formal F: same frozen inputs, config, criterion and actual recipe/output; ordinary vs explicit skill physical+recorded Worker/Review %d/%d vs %d/%d; actual user tool grants %d vs %d, separate human acceptance gates %d vs %d, explicit skill reviews %d vs %d (both arms additionally install/enable same package); synthetic provider, no causal/real model/time/token gain", a.workerRequests, a.reviewRequests, b.workerRequests, b.reviewRequests, a.userGrants, b.userGrants, a.humanGates, b.humanGates, a.explicitSelectionReviews, b.explicitSelectionReviews)
+	return nil
 }

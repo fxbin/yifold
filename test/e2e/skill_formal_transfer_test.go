@@ -293,7 +293,7 @@ func proveFormalReviewedSkillTransferE2E(t *testing.T, binary string, source app
 	proveFormalReviewedSkillTransferVariant(t, binary, source, approvedRaw, sourceProof, nil)
 }
 
-func proveFormalReviewedSkillTransferVariant(t *testing.T, binary string, source app.TaskScope, approvedRaw string, sourceProof app.WorkspaceSkillCandidateSourceReview, variant *formalLearningVariant) {
+func proveFormalReviewedSkillTransferVariant(t *testing.T, binary string, source app.TaskScope, approvedRaw string, sourceProof app.WorkspaceSkillCandidateSourceReview, variant *formalLearningVariant, afterAccepted ...func(*testing.T, app.TaskScope, app.AcceptedManualSkillReuseReceipt)) {
 	spec := variant.value()
 	t.Helper()
 	if !sourceProof.ReviewOnly || sourceProof.Name != spec.Name || sourceProof.PackageFiles != 1 || sourceProof.PackageBytes != int64(len(approvedRaw)) || sourceProof.SkillSHA256 != goalMemorySHA(approvedRaw) || !contract.ValidEvidenceDigest(sourceProof.PackageDigest) {
@@ -694,6 +694,11 @@ func proveFormalReviewedSkillTransferVariant(t *testing.T, binary string, source
 			t.Logf("actual accepted new author %s -> independent accepted target %s, exact package %s, 6 original Runs; fixed Program H-three+bad, 2 tool and 2 human gates, Worker3/Review2 physical local substitutes; new target still enabled, source uninstalled; no causal claim", sourceProof.Source.TaskID, receipt.Source.TaskID, receipt.PackageDigest)
 		} else {
 			t.Logf("actual accepted source %s -> actual sibling accepted target %s via same package %s; 6 distinct Runs, target Worker3/Review2 local mock requests, exact 2 tool approvals and two human acceptance gates, fixed Program E+invalid, historical target after removal; original B68 source unavailable after adoption (current-package proof only), no causal or effect comparison", sourceProof.Source.TaskID, receipt.Source.TaskID, receipt.PackageDigest)
+		}
+		if len(afterAccepted) == 1 {
+			afterAccepted[0](t, scope, receipt)
+		} else if len(afterAccepted) != 0 {
+			t.Fatal("expected one explicit accepted-history fixture hook")
 		}
 	})
 }
