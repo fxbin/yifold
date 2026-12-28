@@ -52,7 +52,7 @@ func credentialFreeCommand(args []string) bool {
 		switch args[1] {
 		case "inspect-source", "review-source", "review-candidate", "review-candidate-source",
 			"install-reviewed", "status-reviewed", "enable-reviewed", "disable-reviewed",
-			"list-configured", "show-configured", "review-accepted-reuse", "review-learning-opportunities":
+			"list-configured", "show-configured", "review-accepted-reuse", "review-learning-opportunities", "compare-observed-reuse", "review-author-draft":
 			return true
 		}
 	}
@@ -73,7 +73,8 @@ func credentialFreeCommand(args []string) bool {
 		case "issue-observe", "pr-ci-observe": // 旧命令只输出迁移提示。
 			return true
 		case "issue-plan-check", "pr-checkout-inspect", "pr-snapshot-check", "delivery-check",
-			"draft-goal-next-batch", "review-prepared-goal-worker-memory", "review-prepared-skill", "resume-goal-handoff", "review-goal-continuation", "read-goal-continuation":
+			"draft-goal-next-batch", "review-prepared-goal-worker-memory", "review-prepared-skill", "resume-goal-handoff", "review-goal-continuation", "read-goal-continuation",
+			"review-deferred-goal-continuation", "grant-deferred-goal-continuation", "read-deferred-goal-continuation":
 			return true
 		}
 	}
