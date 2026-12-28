@@ -455,6 +455,7 @@ type goalSequenceStageProofV3 struct {
 	claim      goalSequenceStageClaimV3
 	configPath *string
 	current    *goalSequenceFilePinV2 // nil only before the original no-replace reservation
+	watch      *goalWatchWitnessV1
 }
 
 func (p *goalSequenceStageProofV3) verifyPrior(ctx context.Context, service Service, scope TaskScope) error {
@@ -477,6 +478,9 @@ func (p *goalSequenceStageProofV3) verifyPrior(ctx context.Context, service Serv
 		return e
 	}
 	defer base.Close()
+	if e = goalWatchModeAllowedV1(base, scope, r, p.grant, p.watch); e != nil {
+		return e
+	}
 	if e = goalSequencePriorPinsV3(base, r, p.grant, p.prior, p.prefix[:index-1]); e != nil {
 		return e
 	}
@@ -528,6 +532,9 @@ func (p *goalSequenceStageProofV3) verifyPrior(ctx context.Context, service Serv
 	if e = goalDeferredWaitConfigV1(scope, p.configPath, r.Tail[index-1].Admission.ConfigFingerprint); e != nil {
 		return e
 	}
+	if e = goalWatchModeAllowedV1(base, scope, r, p.grant, p.watch); e != nil {
+		return e
+	}
 	if e = goalSequencePriorPinsV3(base, r, p.grant, p.prior, p.prefix[:index-1]); e != nil {
 		return e
 	}
@@ -547,7 +554,7 @@ func (p *goalSequenceStageProofV3) verifyPrior(ctx context.Context, service Serv
 
 // Reserve the single shared criterion slot under the original workspace lease,
 // then reuse the existing private guarded Prepare/Attach/first Worker path.
-func (service Service) startGoalSequenceStageV3(ctx context.Context, scope TaskScope, r GoalSequenceContinuationReviewV3, pin goalSequenceGrantPinV3, index int, prefix []goalSequenceAcceptedProofV2, prior []goalSequenceStagePinV3, opt GoalSequenceContinuationWatchOptionsV2) (TaskView, goalSequenceStagePinV3, error) {
+func (service Service) startGoalSequenceStageV3(ctx context.Context, scope TaskScope, r GoalSequenceContinuationReviewV3, pin goalSequenceGrantPinV3, index int, prefix []goalSequenceAcceptedProofV2, prior []goalSequenceStagePinV3, opt GoalSequenceContinuationWatchOptionsV2, watch *goalWatchWitnessV1) (TaskView, goalSequenceStagePinV3, error) {
 	var zero goalSequenceStagePinV3
 	if index < 1 || index > len(r.Tail) || len(prefix) != index || len(prior) != index-1 || !goalDeferredFresh(pin.record.Decision) {
 		return TaskView{}, zero, ErrTaskConflict
@@ -578,7 +585,7 @@ func (service Service) startGoalSequenceStageV3(ctx context.Context, scope TaskS
 		if e != nil {
 			return e
 		}
-		p := &goalSequenceStageProofV3{review: r, grant: pin, prior: append([]goalSequenceStagePinV3(nil), prior...), prefix: append([]goalSequenceAcceptedProofV2(nil), prefix...), claim: claim, configPath: opt.ReloadConfigPath}
+		p := &goalSequenceStageProofV3{review: r, grant: pin, prior: append([]goalSequenceStagePinV3(nil), prior...), prefix: append([]goalSequenceAcceptedProofV2(nil), prefix...), claim: claim, configPath: opt.ReloadConfigPath, watch: watch}
 		if e = p.verifyPrior(ctx, service, scope); e != nil {
 			return e
 		}
@@ -611,6 +618,9 @@ func (service Service) startGoalSequenceStageV3(ctx context.Context, scope TaskS
 			return e
 		}
 		defer base.Close()
+		if e = goalWatchModeAllowedV1(base, scope, r, pin, watch); e != nil {
+			return e
+		}
 		if e = goalSequencePriorPinsV3(base, r, pin, prior, prefix[:index-1]); e != nil {
 			return e
 		}
@@ -661,7 +671,7 @@ func (service Service) startGoalSequenceStageV3(ctx context.Context, scope TaskS
 	return v, stagePin, e
 }
 
-func (service Service) goalSequenceWaitSampleV3(ctx context.Context, scope TaskScope, r GoalSequenceContinuationReviewV3, pin goalSequenceGrantPinV3, index int, source GoalSequenceSourceAnchorV2, prefix []goalSequenceAcceptedProofV2, prior []goalSequenceStagePinV3) (bool, error) {
+func (service Service) goalSequenceWaitSampleV3(ctx context.Context, scope TaskScope, r GoalSequenceContinuationReviewV3, pin goalSequenceGrantPinV3, index int, source GoalSequenceSourceAnchorV2, prefix []goalSequenceAcceptedProofV2, prior []goalSequenceStagePinV3, watch *goalWatchWitnessV1) (bool, error) {
 	if index < 1 || index > len(r.Tail) || len(prefix) != index-1 || source.TaskID != r.Original.Sequence.Candidates[index-1].TaskID || len(prior) != index-1 {
 		return false, ErrTaskConflict
 	}
@@ -678,6 +688,9 @@ func (service Service) goalSequenceWaitSampleV3(ctx context.Context, scope TaskS
 			return e
 		}
 		defer base.Close()
+		if e = goalWatchModeAllowedV1(base, scope, r, pin, watch); e != nil {
+			return e
+		}
 		if e = goalSequencePriorPinsV3(base, r, pin, prior, prefix); e != nil {
 			return e
 		}
@@ -750,6 +763,10 @@ func (service Service) goalSequenceWaitSampleV3(ctx context.Context, scope TaskS
 }
 
 func (service Service) WatchGoalSequenceContinuationV3(ctx context.Context, input TaskScope, r GoalSequenceContinuationReviewV3, digest string, opt GoalSequenceContinuationWatchOptionsV2) (TaskView, error) {
+	return service.watchGoalSequenceContinuationV3(ctx, input, r, digest, opt, nil)
+}
+
+func (service Service) watchGoalSequenceContinuationV3(ctx context.Context, input TaskScope, r GoalSequenceContinuationReviewV3, digest string, opt GoalSequenceContinuationWatchOptionsV2, watch *goalWatchWitnessV1) (TaskView, error) {
 	if ctx == nil || !goalSequenceReviewValidV3(r) || !goalDeferredConfigAllowed(input.Config) {
 		return TaskView{}, ErrTaskConflict
 	}
@@ -774,6 +791,9 @@ func (service Service) WatchGoalSequenceContinuationV3(ctx context.Context, inpu
 		return TaskView{}, e
 	}
 	pin, e := goalSequenceReadGrantV3(base, r, digest)
+	if e == nil {
+		e = goalWatchModeAllowedV1(base, scope, r, pin, watch)
+	}
 	for i := 1; e == nil && i <= len(r.Tail); i++ {
 		e = goalSequenceClaimAbsentV3(base, r, i)
 	}
@@ -802,7 +822,7 @@ func (service Service) WatchGoalSequenceContinuationV3(ctx context.Context, inpu
 			if waitCtx.Err() != nil {
 				return TaskView{}, stop()
 			}
-			ready, e := service.goalSequenceWaitSampleV3(waitCtx, scope, r, pin, index, source, prefix, prior)
+			ready, e := service.goalSequenceWaitSampleV3(waitCtx, scope, r, pin, index, source, prefix, prior, watch)
 			if waitCtx.Err() != nil {
 				return TaskView{}, stop()
 			}
@@ -837,7 +857,7 @@ func (service Service) WatchGoalSequenceContinuationV3(ctx context.Context, inpu
 		if waitCtx.Err() != nil || !goalDeferredFresh(pin.record.Decision) {
 			return TaskView{}, stop()
 		}
-		v, claim, startErr := service.startGoalSequenceStageV3(ctx, scope, r, pin, index, prefix, prior, opt)
+		v, claim, startErr := service.startGoalSequenceStageV3(ctx, scope, r, pin, index, prefix, prior, opt, watch)
 		// Only exact actual response plus cold confirmation leads to continued watch.
 		confirmed, e := service.goalSequenceConfirmedAsk(ctx, scope, r.Original.Sequence.Candidates[index], r.Original.Checkpoint.SequenceDigest, v, startErr)
 		if e != nil {

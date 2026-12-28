@@ -111,3 +111,11 @@ func TestResidentStatusSkipsCredentialPreload(t *testing.T) {
 		t.Fatal("resident start or unknown command changed credential policy")
 	}
 }
+
+func TestGoalWatchCredentialScopeIsExact(t *testing.T) {
+	for _, a := range []string{"goal-watch-start", "goal-watch-status", "goal-watch-stop", "goal-watch-child-v1"} {
+		if !credentialFreeCommand([]string{"runtime-host", "service", a}) || credentialFreeCommand([]string{"runtime-host", "service", a + "-other"}) {
+			t.Fatal("wrong goal watch credential scope", a)
+		}
+	}
+}
