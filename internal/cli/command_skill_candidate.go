@@ -21,10 +21,10 @@ type candidateSkillCLIArgs struct {
 
 func candidateSkillUsage(action string) string {
 	base := "Usage: yifold skills " + action + " <name> --workspace <absolute-directory>"
-	if action == "review-candidate-source" || action == "disable-reviewed" {
+	if action == "review-candidate-source" || action == "review-reference-candidate-source" || action == "disable-reviewed" {
 		base += " --expect-workspace-hash <sha256> --expect-package-digest <sha256> --package-files <n> --package-bytes <n>"
 	}
-	if action == "review-candidate-source" {
+	if action == "review-candidate-source" || action == "review-reference-candidate-source" {
 		base += " --state-dir <absolute-directory> --source-task-id <id> --source-task-revision <n> --source-criterion-id <id>"
 	}
 	return base + " [--json]"
@@ -36,11 +36,11 @@ func parseCandidateSkillCLIArgs(args []string, action string) (candidateSkillCLI
 	keys := map[string]bool{"--workspace": true}
 	switch action {
 	case "review-candidate":
-	case "review-candidate-source", "disable-reviewed":
+	case "review-candidate-source", "review-reference-candidate-source", "disable-reviewed":
 		for _, key := range []string{"--expect-workspace-hash", "--expect-package-digest", "--package-files", "--package-bytes"} {
 			keys[key] = true
 		}
-		if action == "review-candidate-source" {
+		if action == "review-candidate-source" || action == "review-reference-candidate-source" {
 			for _, key := range []string{"--state-dir", "--source-task-id", "--source-task-revision", "--source-criterion-id"} {
 				keys[key] = true
 			}
@@ -103,7 +103,11 @@ func parseCandidateSkillCLIArgs(args []string, action string) (candidateSkillCLI
 	out.q.SourceTaskID = app.TaskID(values["--source-task-id"])
 	out.q.SourceTaskRevision = rev
 	out.q.SourceCriterionID = values["--source-criterion-id"]
-	if !ok || !reviewedSkillAbsolutePath(out.state) || !out.q.Valid() {
+	validSource := out.q.Valid()
+	if action == "review-reference-candidate-source" {
+		validSource = (app.WorkspaceSkillReferenceSourceQuery{WorkspaceSkillCandidateSourceQuery: out.q}).Valid()
+	}
+	if !ok || !reviewedSkillAbsolutePath(out.state) || !validSource {
 		return candidateSkillCLIArgs{}, false
 	}
 	return out, true
@@ -174,6 +178,21 @@ func (command Command) candidateSkillCommand(ctx context.Context, action string,
 		}
 		fmt.Fprintf(command.Stdout, "Reviewed candidate: %s (%d files, %d bytes) %s\nWorkspace: %s\n", review.Name, review.PackageFiles, review.PackageBytes, review.PackageDigest, review.WorkspaceHash)
 		fmt.Fprintln(command.Stdout, "Read-only package identity; not a behavior proof or authorization to install or activate.")
+		return ExitOK
+	}
+	if action == "review-reference-candidate-source" {
+		review, err := command.Service.ReviewWorkspaceSkillReferenceSource(ctx, app.TaskScope{Workspace: p.workspace, StateDir: p.state, Config: cfg}, app.WorkspaceSkillReferenceSourceQuery{WorkspaceSkillCandidateSourceQuery: p.q})
+		if err != nil || ctx.Err() != nil || !review.ReviewOnly || review.Version != 1 || review.WorkspaceSkillCandidateInstallSelection != p.q.WorkspaceSkillCandidateInstallSelection || review.Source.TaskID != p.q.SourceTaskID || review.Source.TaskRevision != p.q.SourceTaskRevision || review.Source.CriterionID != p.q.SourceCriterionID || len(review.Files) != 2 {
+			return command.candidateSkillFailure(ctx, action, err)
+		}
+		if p.json {
+			return command.writeJSONOutput("skills "+action, review)
+		}
+		fmt.Fprintf(command.Stdout, "Reviewed reference candidate: %s (%d files, %d bytes) %s\nAccepted source task: %s revision %d criterion %s\n", review.Name, review.PackageFiles, review.PackageBytes, review.PackageDigest, review.Source.TaskID, review.Source.TaskRevision, review.Source.CriterionID)
+		for _, file := range review.Files {
+			fmt.Fprintf(command.Stdout, "%s: %s (%d bytes), original patch #%d, independent read #%d\n", file.Path, file.SHA256, file.Bytes, file.WorkerPatchSequence, file.ReviewReadSequence)
+		}
+		fmt.Fprintln(command.Stdout, "Read-only historical evidence; not installation, activation or new execution authorization.")
 		return ExitOK
 	}
 	review, err := command.Service.ReviewWorkspaceSkillCandidateSource(ctx, app.TaskScope{Workspace: p.workspace, StateDir: p.state, Config: cfg}, p.q)

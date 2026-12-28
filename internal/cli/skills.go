@@ -15,7 +15,7 @@ import (
 // skillsCommand 管理显式本地技能包；安装不执行脚本，也不隐式改写运行配置。
 func (command Command) skillsCommand(ctx context.Context, arguments []string) int {
 	if len(arguments) == 0 {
-		fmt.Fprintln(command.Stderr, "skills requires list, show, list-configured, show-configured, review-accepted-reuse, review-failed-reuse, review-accepted-transfer, review-accepted-author-history, review-learning-opportunities, compare-observed-reuse, review-author-draft, review-mcp-author-draft, create-reviewed-author-task, read-reviewed-author-task, create-reviewed-mcp-author-task, read-reviewed-mcp-author-task, review-author-plan, prepare-reviewed-author-plan, read-author-plan, review-mcp-author-plan, prepare-reviewed-mcp-author-plan, read-mcp-author-plan, inspect-source, review-source, review-candidate, review-candidate-source, install-accepted-candidate, install-accepted-transfer, install, install-reviewed, status-reviewed, enable-reviewed, disable-reviewed, remove, enable or disable")
+		fmt.Fprintln(command.Stderr, "skills requires list, show, list-configured, show-configured, review-accepted-reuse, review-failed-reuse, review-accepted-transfer, review-accepted-author-history, review-learning-opportunities, compare-observed-reuse, review-author-draft, review-mcp-author-draft, create-reviewed-author-task, read-reviewed-author-task, create-reviewed-mcp-author-task, read-reviewed-mcp-author-task, review-author-plan, prepare-reviewed-author-plan, read-author-plan, review-mcp-author-plan, prepare-reviewed-mcp-author-plan, read-mcp-author-plan, inspect-source, review-source, review-candidate, review-candidate-source, review-reference-candidate-source, install-accepted-candidate, install-accepted-transfer, install, install-reviewed, status-reviewed, enable-reviewed, disable-reviewed, remove, enable or disable")
 		return ExitUsage
 	}
 	action := arguments[0]
@@ -61,7 +61,7 @@ func (command Command) skillsCommand(ctx context.Context, arguments []string) in
 	if action == "inspect-source" {
 		return command.inspectSkillSource(ctx, arguments[1:])
 	}
-	if action == "review-candidate" || action == "review-candidate-source" || action == "disable-reviewed" {
+	if action == "review-candidate" || action == "review-candidate-source" || action == "review-reference-candidate-source" || action == "disable-reviewed" {
 		return command.candidateSkillCommand(ctx, action, arguments[1:])
 	}
 	if action == "review-source" || action == "install-reviewed" || action == "status-reviewed" || action == "enable-reviewed" {

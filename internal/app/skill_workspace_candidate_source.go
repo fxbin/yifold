@@ -90,6 +90,50 @@ func (service Service) ReviewWorkspaceSkillCandidateSource(ctx context.Context, 
 // The caller provides the exact scope check and its independently appropriate final check.
 func (service Service) readWorkspaceSkillCandidateSourceEvidence(ctx context.Context, scope TaskScope, state, hash string, q WorkspaceSkillCandidateSourceQuery, current, finish func() bool) (WorkspaceSkillCandidateSourceReview, error) {
 	var zero WorkspaceSkillCandidateSourceReview
+	core, err := service.readCandidateSourceCore(ctx, scope, state, hash, q, current)
+	if err != nil {
+		return zero, err
+	}
+	defer core.release()
+	view, source, ids, histories, checks := core.view, core.source, core.ids, core.histories, core.checks
+
+	path := "candidate-skill/" + q.Name + "/SKILL.md"
+	patch, sha, ok := candidateSourceWorkerPatch(histories[0], path, q.PackageBytes)
+	if !ok {
+		return zero, ErrTaskUnverified
+	}
+	read, ok := candidateSourceReviewRead(histories[2], path, sha, q.PackageBytes)
+	if !ok || read.Seq >= source.ReviewSequence || read.EventHash == source.ReviewEventHash {
+		return zero, ErrTaskUnverified
+	}
+	portable, err := skills.ReviewedSingleFileSkillPackageDigest(q.Name, sha, q.PackageBytes)
+	if err != nil || portable != q.PackageDigest {
+		return zero, ErrTaskUnverified
+	}
+	// 复核原已验收事实及当前包，不能把先后两份不同观察拼成一个回执。
+	fresh, err := service.GetTask(ctx, scope, q.SourceTaskID)
+	if err != nil || !reflect.DeepEqual(view, fresh) || !finish() {
+		return zero, ErrTaskUnverified
+	}
+	return WorkspaceSkillCandidateSourceReview{
+		WorkspaceSkillCandidateInstallSelection: q.WorkspaceSkillCandidateInstallSelection, ReviewOnly: true,
+		Source: source, WorkerRunID: ids[0], ProgramRunID: ids[1], ProgramEvidenceSHA256: core.programSHA, CheckIDs: checks,
+		SkillSHA256: sha, WorkerPatchSequence: patch.Seq, WorkerPatchEventHash: patch.EventHash, ReviewReadSequence: read.Seq, ReviewReadEventHash: read.EventHash,
+	}, nil
+}
+
+type candidateSourceCore struct {
+	view       TaskView
+	source     AcceptedTaskCriterion
+	ids        []domain.RunID
+	histories  [3][]domain.Event
+	programSHA string
+	checks     []string
+	release    func()
+}
+
+func (service Service) readCandidateSourceCore(ctx context.Context, scope TaskScope, state, hash string, q WorkspaceSkillCandidateSourceQuery, current func() bool) (candidateSourceCore, error) {
+	var zero candidateSourceCore
 	view, err := service.GetTask(ctx, scope, q.SourceTaskID)
 	if err != nil || !candidateSourceOrdinary(view, q) {
 		return zero, ErrTaskUnverified
@@ -118,7 +162,12 @@ func (service Service) readWorkspaceSkillCandidateSourceEvidence(ctx context.Con
 	if err != nil {
 		return zero, ErrTaskUnverified
 	}
-	defer journal.Close()
+	retain := false
+	defer func() {
+		if !retain {
+			_ = journal.Close()
+		}
+	}()
 	var runs [3]domain.RunProjection
 	var histories [3][]domain.Event
 	for i, step := range steps {
@@ -156,29 +205,8 @@ func (service Service) readWorkspaceSkillCandidateSourceEvidence(ctx context.Con
 	if review, err := verifiedWorkflowReview(runs[2], histories[2], histories[0], evidenceInput); err != nil || review == nil {
 		return zero, ErrTaskUnverified
 	}
-	path := "candidate-skill/" + q.Name + "/SKILL.md"
-	patch, sha, ok := candidateSourceWorkerPatch(histories[0], path, q.PackageBytes)
-	if !ok {
-		return zero, ErrTaskUnverified
-	}
-	read, ok := candidateSourceReviewRead(histories[2], path, sha, q.PackageBytes)
-	if !ok || read.Seq >= source.ReviewSequence || read.EventHash == source.ReviewEventHash {
-		return zero, ErrTaskUnverified
-	}
-	portable, err := skills.ReviewedSingleFileSkillPackageDigest(q.Name, sha, q.PackageBytes)
-	if err != nil || portable != q.PackageDigest {
-		return zero, ErrTaskUnverified
-	}
-	// 复核原已验收事实及当前包，不能把先后两份不同观察拼成一个回执。
-	fresh, err := service.GetTask(ctx, scope, q.SourceTaskID)
-	if err != nil || !reflect.DeepEqual(view, fresh) || !finish() {
-		return zero, ErrTaskUnverified
-	}
-	return WorkspaceSkillCandidateSourceReview{
-		WorkspaceSkillCandidateInstallSelection: q.WorkspaceSkillCandidateInstallSelection, ReviewOnly: true,
-		Source: source, WorkerRunID: ids[0], ProgramRunID: ids[1], ProgramEvidenceSHA256: programRef.SHA256, CheckIDs: checks,
-		SkillSHA256: sha, WorkerPatchSequence: patch.Seq, WorkerPatchEventHash: patch.EventHash, ReviewReadSequence: read.Seq, ReviewReadEventHash: read.EventHash,
-	}, nil
+	retain = true
+	return candidateSourceCore{view: view, source: source, ids: ids, histories: histories, programSHA: programRef.SHA256, checks: checks, release: func() { _ = journal.Close() }}, nil
 }
 
 // 仅已完成且人为单独验收的原普通限额四步作者任务；不从其它特殊来源推导资格。

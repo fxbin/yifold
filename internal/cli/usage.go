@@ -112,6 +112,7 @@ Usage:
   yifold skills review-source <absolute-directory> [--json]
   yifold skills review-candidate <name> --workspace <absolute-directory> [--json]
   yifold skills review-candidate-source <name> --workspace <absolute-directory> --state-dir <absolute-directory> --expect-workspace-hash <sha256> --expect-package-digest <sha256> --package-files 1 --package-bytes <n> --source-task-id <id> --source-task-revision <n> --source-criterion-id <id> [--json]
+  yifold skills review-reference-candidate-source <name> --workspace <absolute-directory> --state-dir <absolute-directory> --expect-workspace-hash <sha256> --expect-package-digest <sha256> --package-files 2 --package-bytes <n> --source-task-id <id> --source-task-revision <n> --source-criterion-id <id> [--json]
   yifold skills review-accepted-author-history <name> --workspace <absolute> --state-dir <absolute> --expect-workspace-hash <sha256> --expect-package-digest <sha256> --package-files 1 --package-bytes <n> --source-task-id <id> --source-task-revision <n> --source-criterion-id <id> [--json]
   yifold skills install-accepted-candidate <original-source-review.json> --confirm-package-digest <sha256> --workspace <absolute> --state-dir <absolute> --config <absolute> [--json]
   yifold skills install-accepted-transfer <original-author-review.json> --confirm-package-digest <sha256> --source-workspace <absolute> --source-state-dir <absolute> --workspace <distinct-target> --state-dir <target-state> --config <absolute> [--json]
