@@ -18,7 +18,7 @@ import (
 	"github.com/fxbin/yifold/internal/config"
 )
 
-func reviewActualLearningOpportunityCLI(t *testing.T, binary, workspace, state, home string, cfg config.Config, exploration formalExplorationEvidence) {
+func reviewActualLearningOpportunityCLI(t *testing.T, binary, workspace, state, home string, cfg config.Config, exploration formalExplorationEvidence) string {
 	t.Helper()
 	hash, err := app.WorkspaceHash(workspace, cfg)
 	if err != nil {
@@ -68,6 +68,7 @@ func reviewActualLearningOpportunityCLI(t *testing.T, binary, workspace, state, 
 			t.Fatalf("learning observation unexpectedly exposed private/raw data")
 		}
 	}
+	return o.CommandDigest
 }
 
 // Check exact accepted-task binding even when the accepted author Worker has

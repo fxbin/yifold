@@ -88,8 +88,13 @@ func (p *formalLearningProvider) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		if authorGoal != "" && strings.Contains(m.Content, authorGoal) {
 			workerGoal = true
-			_, remainder, ok := strings.Cut(m.Content, "MODE=")
-			if ok {
+			if _, remainder, ok := strings.Cut(m.Content, "Observed argv shape: "); ok {
+				line, _, _ := strings.Cut(remainder, "\n")
+				var shape []string
+				if json.Unmarshal([]byte(line), &shape) == nil && len(shape) == 3 && shape[2] == "<ARG_1>" {
+					currentMode = shape[1]
+				}
+			} else if _, remainder, ok := strings.Cut(m.Content, "MODE="); ok {
 				currentMode, _, _ = strings.Cut(remainder, "\n")
 			}
 		}
@@ -390,7 +395,8 @@ func TestFormalTaskLearnReviewedSkillAndReuseE2E(t *testing.T) {
 	exploreCfg.Verification.Commands = nil
 	exploreCfg.Verification.AutoAfterPatch = false
 	exploration := runFormalExploration(t, svc, workspace, exploreState, exploreCfg, p)
-	reviewActualLearningOpportunityCLI(t, binary, workspace, exploreState, home, exploreCfg, exploration)
+	opportunityCommandDigest := reviewActualLearningOpportunityCLI(t, binary, workspace, exploreState, home, exploreCfg, exploration)
+	authorDraft := reviewActualLearningAuthorDraftCLI(t, binary, workspace, exploreState, state, home, configPath, opportunityCommandDigest, cfg, exploration)
 	if exploration.Mode != local.Mode || formalLearningGit(t, workspace, "rev-parse", "HEAD") != local.Parent || formalLearningGit(t, workspace, "status", "--porcelain=v1", "--untracked-files=all") != "" {
 		t.Fatal("独立前置探测修改原Git或未真实获得动态MODE")
 	}
@@ -398,11 +404,14 @@ func TestFormalTaskLearnReviewedSkillAndReuseE2E(t *testing.T) {
 		t.Fatal("前置探测不能提前写候选")
 	}
 	assertCatalog(0)
-	goal := "根据操作者明确核对的前置探测原运行 " + string(exploration.RunID) + " 的实际成功事实，制作独立非注册候选 SKILL.md；不要安装或启动。\nMODE=" + exploration.Mode + "\n帮助真实结果引用 " + exploration.HelpRef.SHA256 + "；A真实正确输出结果引用 " + exploration.SuccessRef.SHA256 + "；原结果已核对，候选仍必须通过独立新样本和错误检查。"
+	goal := authorDraft.Goal
 	p.mu.Lock()
 	p.phase, p.authorGoal = "formal", goal
 	p.mu.Unlock()
 	accepted := acceptFormalLearningCandidate(t, f, local.Parent, goal, p.draft)
+	if !reflect.DeepEqual(accepted.Definition, authorDraft) {
+		t.Fatal("explicitly created original author Task differs from generated draft")
+	}
 	reviewAcceptedLearningAnchorCLI(t, binary, workspace, state, home, accepted, exploration)
 	counts, learned, workerTarget, _ := p.stats()
 	if !reflect.DeepEqual(counts, map[string]int{"explore": 4, "worker": 2, "review": 2}) || learned != local.Mode || accepted.Completion == nil || accepted.Workflow == nil || accepted.Workflow.Verification == nil || workerTarget != string(accepted.Workflow.Verification.WorkerRunID) || accepted.State != "completed" {
