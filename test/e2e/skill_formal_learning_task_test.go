@@ -25,7 +25,7 @@ import (
 )
 
 // acceptFormalLearningCandidate 只批准测试操作者逐项观察的原工具，然后独立完成原工作流、原任务。
-func acceptFormalLearningCandidate(t *testing.T, fixture taskCLI, parent, goal string, expectedDraft func() string, explicit ...app.Task) app.TaskView {
+func acceptFormalLearningCandidate(t *testing.T, fixture taskCLI, parent, goal string, expectedDraft func() string, explicit ...formalAuthorPreparedInput) app.TaskView {
 	t.Helper()
 	ctx := t.Context()
 	svc := app.Service{}
@@ -41,11 +41,11 @@ func acceptFormalLearningCandidate(t *testing.T, fixture taskCLI, parent, goal s
 	}
 	var created app.Task
 	if len(explicit) == 1 {
-		original, e := svc.GetTask(ctx, scope, explicit[0].ID)
-		if e != nil || !reflect.DeepEqual(original.Task, explicit[0]) || len(original.Assignments) != 0 || original.Workflow != nil {
-			t.Fatal("original explicit author task is not the persisted unstarted task", e)
+		original, e := svc.GetTask(ctx, scope, explicit[0].Created.ID)
+		if e != nil || !reflect.DeepEqual(original.Task, explicit[0].Prepared) || len(original.Assignments) != 0 || original.WorkflowBinding == nil || original.WorkflowBinding.Attached || original.Completion != nil {
+			t.Fatal("original explicit author plan is not the persisted prepared task", e)
 		}
-		created = original.Task
+		created = explicit[0].Created
 	} else if len(explicit) == 0 {
 		created = twoRoundJSON[app.Task](t, fixture.run(t, 0, "task", "create", goal, "--accept", formalLearningCriterionStatement, "--criterion-id", formalLearningCriterionID, "--check", formalLearningCriterionID))
 	} else {
@@ -55,21 +55,36 @@ func acceptFormalLearningCandidate(t *testing.T, fixture taskCLI, parent, goal s
 		t.Fatal("formal candidate task not independently created", created)
 	}
 	id := string(created.ID)
-	plan := twoRoundJSON[app.TaskPlan](t, fixture.run(t, 0, "task", "plan", id, "--expected-revision", "0", "--max-model-requests", "4"))
+	var plan app.TaskPlan
+	var saved app.WorkflowDefinition
+	if len(explicit) == 1 {
+		plan = explicit[0].Plan
+		saved = plan.Definition
+	} else {
+		plan = twoRoundJSON[app.TaskPlan](t, fixture.run(t, 0, "task", "plan", id, "--expected-revision", "0", "--max-model-requests", "4"))
+		saved = twoRoundJSON[app.WorkflowDefinition](t, fixture.run(t, 0, "task", "save-plan", id, "--task-revision", number(created.Revision), "--expected-revision", "0", "--plan-digest", plan.Digest, "--max-model-requests", "4"))
+	}
 	if plan.TaskID != created.ID || plan.TaskRevision != created.Revision || plan.ExpectedDefinitionRevision != 0 || plan.Definition.MaxModelRequests != 4 || len(plan.Definition.Nodes) != 4 || !contract.ValidEvidenceDigest(plan.Digest) {
 		t.Fatal("formal task not reviewed four-step bounded plan", plan)
 	}
-	saved := twoRoundJSON[app.WorkflowDefinition](t, fixture.run(t, 0, "task", "save-plan", id, "--task-revision", number(created.Revision), "--expected-revision", "0", "--plan-digest", plan.Digest, "--max-model-requests", "4"))
 	if saved.ID != plan.Definition.ID || saved.Revision != 1 || saved.MaxModelRequests != 4 {
 		t.Fatal("saved candidate plan drift", saved)
 	}
 	anchor := []string{id, "--task-revision", number(created.Revision), "--definition-revision", number(saved.Revision), "--plan-digest", plan.Digest}
-	admission := twoRoundJSON[app.ReviewedTaskExecutionAdmission](t, fixture.run(t, 0, append([]string{"task", "plan-admission"}, anchor...)...))
-	if !contract.ValidEvidenceDigest(admission.ConfigFingerprint) || admission.MaxModelRequests != 4 {
-		t.Fatal("candidate execution admission not bound", admission)
+	if len(explicit) == 1 {
+		b := explicit[0].Prepared.WorkflowBinding
+		if b == nil || !contract.ValidEvidenceDigest(b.ConfigFingerprint) || b.ReviewedPlanDigest != plan.Digest || b.MaxModelRequests != 4 {
+			t.Fatal("explicit author plan admission not bound")
+		}
+		anchor = append(anchor, "--config-fingerprint", b.ConfigFingerprint)
+	} else {
+		admission := twoRoundJSON[app.ReviewedTaskExecutionAdmission](t, fixture.run(t, 0, append([]string{"task", "plan-admission"}, anchor...)...))
+		if !contract.ValidEvidenceDigest(admission.ConfigFingerprint) || admission.MaxModelRequests != 4 {
+			t.Fatal("candidate execution admission not bound", admission)
+		}
+		anchor = append(anchor, "--config-fingerprint", admission.ConfigFingerprint)
+		fixture.run(t, 0, append([]string{"task", "prepare-reviewed-plan"}, anchor...)...)
 	}
-	anchor = append(anchor, "--config-fingerprint", admission.ConfigFingerprint)
-	fixture.run(t, 0, append([]string{"task", "prepare-reviewed-plan"}, anchor...)...)
 	prepared := fixture.get(t, created.ID)
 	if prepared.State != task.Active || prepared.WorkflowBinding == nil || prepared.WorkflowBinding.Attached || prepared.Completion != nil {
 		t.Fatal("preparation advanced candidate", prepared)

@@ -19,7 +19,7 @@ import (
 	"github.com/fxbin/yifold/internal/config"
 )
 
-func createActualReviewedAuthorTaskCLI(t *testing.T, binary, workspace, sourceState, targetState, home, configPath, commandDigest string, cfg config.Config, exploration formalExplorationEvidence, draft app.SkillAuthorDraft) app.Task {
+func createActualReviewedAuthorTaskCLI(t *testing.T, binary, workspace, sourceState, targetState, home, configPath, commandDigest string, cfg config.Config, exploration formalExplorationEvidence, draft app.SkillAuthorDraft) formalAuthorPreparedInput {
 	t.Helper()
 	hash, e := app.WorkspaceHash(workspace, cfg)
 	if e != nil {
@@ -167,5 +167,5 @@ func createActualReviewedAuthorTaskCLI(t *testing.T, binary, workspace, sourceSt
 		t.Fatal("original claim changed after duplicates")
 	}
 	t.Logf("original explicit author task %s; independently reserved fault original %s; no candidate/model/task retry", result.TaskID, reserved.TaskID)
-	return *result.Current
+	return prepareActualReviewedAuthorPlanCLI(t, binary, workspace, home, *result.Current, create)
 }

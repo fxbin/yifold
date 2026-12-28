@@ -22,6 +22,8 @@ user-invocable: true
 
 原观察可用 `skills review-author-draft` 生成固定候选作者Task定义。仅在操作者明确核对原审阅并接受后，用 `skills create-reviewed-author-task` 把同一原观察、相同审阅摘要/接受时间/理由及配置创建为一个尚未启动的持久Task；同一实际目标状态下原Run与命令只可领取一次，不因路径别名、候选名称或限额改变刷新领取。未知时仅按原Run和原决定用 `skills read-reviewed-author-task` 冷核原Task ID，不重试创建。这个动作不写候选、不启动模型、不授权独立Task执行或安装；实际冻结计划、模型与工具权限仍分别审阅。
 
+原作者Task已领取后，可用 `skills review-author-plan` 核原Task、原配置与原请求限额并取得精确四阶段审阅；再明确 `skills prepare-reviewed-author-plan` 保存及准备原计划，不创建Run、不写候选、不启动模型或批准工具。部分保存或返回未知，仅用 `skills read-author-plan` 冷核原计划摘要、定义与准备事实；不得自动重试或重新授予范围。真正首次运行仍需原独立执行入口及正常权限，验收仍由独立程序、Review与人确认。
+
 原任务成功后，先完成原任务。只有用户明确授权提炼，才开启单独的候选作者任务；继承原权限，不自动扩大范围。用已核验的原始执行及验收记录确定候选目的、输入域、适用版本和证据依据。若证据不足则保留实验笔记，不晋升为可复用方法。
 
 候选写入明确批准的原 coding 工作区固定目录 `candidate-skill/<技能名>/`（例如 `candidate-skill/example-query/`），便于原生 Studio 按名称只读核对。CLI 仍可显式指定其它已核对的绝对候选来源，不需要迁移旧候选。必须事先核实该目录不处于任何实际技能发现根中（包括工作区或用户的原生、共享、skillshare 与配置的额外根），不直接放进 `.agent/skills`、`.agents/skills` 或用户技能目录。避免符号链接、覆盖已有包或修改运行配置。按以下最小格式编写：
