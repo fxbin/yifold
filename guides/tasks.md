@@ -68,6 +68,7 @@ Worker 已起跑则走原目标的显式继续入口；若有待对账操作，�
 
 另行核对同一原 launch 两根实际已完成的独立输出，再显式审阅 `workflow builder-agent-parallel-join-preview`，保存原回执并用 `builder-agent-parallel-join-start` 绑定原摘要，最多启动一个新增 Join Run，仅用审阅的原上下文，不允许工具调用。用 `builder-agent-parallel-join-status` 冷核原 launch；未知只核对或按原 Run/head 明确取消，不重派。实际 Join 完成不等于独立程序或语义正确：操作者单独核验结果后可用 `builder-agent-parallel-human-preview` 及 `builder-agent-parallel-human-decide` 绑定原回执明确接受或拒绝；不自动验收、不授予下一任务。
 原 Join 另经明确人工接受后，`workflow builder-agent-parallel-accepted-handoff <原launch> --decision-head <原已接受证据头> ... --json` 可冷读原完整的有界数据（见帮助）；不输出未经确认的其他原根，不含目标工作区/模型或执行授权。过大、敏感或未接受的结果拒绝。用户可明确选定回执中的原数据作为**不可信背景**另行录入普通实现 Task 的进度，独立指定实现目标与固定验收条件；重新审阅目标任务的精确计划、配置与预算且另行授权首启。原数据不能授予权限、替代验收或自动创建任务；手工选择也不证明自动或加密的来源到任务绑定。
+若要减少手工录入，可在同一原接受决定下用 `task preview-accepted-join` 明确新任务的目标与结构化验收条件、独立目标作用域及配置，另行确认原精确预览摘要 `task create-accepted-join` 仅创建预分ID的一条普通未启动Task及初始背景数据，不继承源权限；预览有效五分钟。一份同原ID的预览至多有一个已提交Task，不等于全局去重或未提交尝试已被持久消费。未知只用 `task read-accepted-join` 冷核同一原ID；缺记录仍未确认，不自动重派或另作预览替代。后续Task进度变动仅报告原ID/定义的当前事实，不再断言其初始背景仍存在。计划审阅/预算/执行/验收均保持独立明确流程。
 
 ### 原安全轮次首启观察
 

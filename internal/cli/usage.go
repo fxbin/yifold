@@ -146,6 +146,9 @@ Usage:
   yifold session side merge <side-id> <side-run> <target-run> --source-event-hash <hash> --excerpt <text> [--excerpt <text>] [scope flags] [--json]
   yifold session side merge-status <target-run> <receipt-id> [scope flags] [--json]
   yifold task create <goal> --accept <condition> [--check <id>] [--autonomous --rework-attempts <n>] [scope flags] [--json]
+  yifold task preview-accepted-join <goal> --source-workspace <absolute> --source-state-dir <absolute> --source-launch <id> --decision-head <hash> --accept <condition> --check <id> [--criterion-id <id>] --workspace <absolute> --state-dir <absolute> --config <absolute> --json
+  yifold task create-accepted-join <review.json> --confirm-digest <sha256> --source-workspace <absolute> --source-state-dir <absolute> --workspace <absolute> --state-dir <absolute> --config <absolute> --json
+  yifold task read-accepted-join <review.json> --confirm-digest <sha256> --source-workspace <absolute> --source-state-dir <absolute> --workspace <absolute> --state-dir <absolute> --json
     Instead of --autonomous, optionally supply all five source flags exactly once:
     --issue-repository <namespace/repo> --issue-repository-id <repository-id> --issue <number> --issue-id <id> --issue-revision <sha256:...>
     Operator-provided metadata only; no fetch, execution, verification or authorization.
