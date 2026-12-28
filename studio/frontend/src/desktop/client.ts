@@ -164,6 +164,13 @@ import type {
   NativeSignalWatchPreview,
   NativeSignalWatchView,
   NativeSignalWatchHistory,
+  NativeSignalBackgroundWatchRequest,
+  NativeSignalBackgroundWatchPreview,
+  NativeSignalBackgroundWatchStartRequest,
+  NativeSignalBackgroundWatchStatusRequest,
+  NativeSignalBackgroundWatchReceipt,
+  NativeSignalBackgroundWatchView,
+  NativeSignalBackgroundWatchHistory,
   NativeSignalBaselineRequest,
   NativeSignalBaselineConfirmRequest,
   NativeSignalBaselinePreview,
@@ -620,6 +627,19 @@ export const desktop = {
     nativePersonalRecordsCall(() => DesktopAPI.ConfirmPersonalTodoCompleteNative(...args)),
   readPersonalTodoStatusNative: (...args: [string]): Promise<NativeTodoStatusView> =>
     nativePersonalRecordsCall(() => DesktopAPI.ReadPersonalTodoStatusNative(...args)),
+  nativeSignalBackgroundWatchAvailable: (): boolean =>
+    nativeBindingsAvailable("NativeSignalBackgroundWatchAvailable", "PreviewSignalBackgroundWatchNative", "StartSignalBackgroundWatchNative", "ReadSignalBackgroundWatchStatusNative", "ListSignalBackgroundWatchHistoryNative", "ReadSignalMandateStatusNative"),
+  signalBackgroundWatchAvailable: (): Promise<boolean> =>
+    nativeBindingsAvailable("NativeSignalBackgroundWatchAvailable", "PreviewSignalBackgroundWatchNative", "StartSignalBackgroundWatchNative", "ReadSignalBackgroundWatchStatusNative", "ListSignalBackgroundWatchHistoryNative", "ReadSignalMandateStatusNative")
+      ? call(() => DesktopAPI.NativeSignalBackgroundWatchAvailable()) : Promise.resolve(false),
+  previewSignalBackgroundWatchNative: (...args: [NativeSignalBackgroundWatchRequest]): Promise<NativeSignalBackgroundWatchPreview> =>
+    call(() => DesktopAPI.PreviewSignalBackgroundWatchNative(...args)),
+  startSignalBackgroundWatchNative: (...args: [NativeSignalBackgroundWatchStartRequest]): Promise<NativeSignalBackgroundWatchReceipt> =>
+    call(() => DesktopAPI.StartSignalBackgroundWatchNative(...args)),
+  readSignalBackgroundWatchStatusNative: (...args: [NativeSignalBackgroundWatchStatusRequest]): Promise<NativeSignalBackgroundWatchView> =>
+    call(() => DesktopAPI.ReadSignalBackgroundWatchStatusNative(...args)),
+  listSignalBackgroundWatchHistoryNative: (...args: []): Promise<NativeSignalBackgroundWatchHistory> =>
+    call(() => DesktopAPI.ListSignalBackgroundWatchHistoryNative(...args)),
   nativeSignalWatchHistoryAvailable: (): boolean => nativeBindingsAvailable("ListSignalWatchHistoryNative", "ReadSignalWatchStatusNative"),
   listSignalWatchHistoryNative: (...args: []): Promise<NativeSignalWatchHistory> =>
     nativeSignalReviewCall(() => DesktopAPI.ListSignalWatchHistoryNative(...args)),

@@ -1344,6 +1344,59 @@ export interface NativeSignalWatchHistory {
   gaps: string[];
 }
 
+/** 有限一次后台公开检查。独立模式与同意，不沿用前台许可。 */
+export interface NativeSignalBackgroundWatchRequest extends NativeSignalWatchRequest {
+  max_checks: 1;
+}
+export interface NativeSignalBackgroundWatchPreview extends NativeSignalWatchPreview {
+  mode: "background";
+  max_checks: 1;
+}
+export interface NativeSignalBackgroundWatchStartRequest extends NativeSignalBackgroundWatchRequest {
+  watch_id: string;
+  created_at: string;
+  until: string;
+  valid_until: string;
+  review_digest: string;
+  mode: "background";
+  allow_background_public_read: true;
+}
+export interface NativeSignalBackgroundWatchStatusRequest {
+  mandate_id: string;
+  revision: number;
+  watch_id: string;
+}
+export interface NativeSignalBackgroundWatchReceipt extends NativeSignalBackgroundWatchStatusRequest {
+  mode: "background";
+  review_digest: string;
+  status: "launch_requested" | "unconfirmed";
+}
+/** 耐久观察不是进程存活状态，也不重新授予读取权限。 */
+export interface NativeSignalBackgroundWatchView extends NativeSignalBackgroundWatchStatusRequest {
+  status: "not_found" | "unconfirmed" | "launch_reserved" | "child_claimed" | "watch_claimed" | "ended";
+  mode?: "background";
+  review_digest?: string;
+  launched_at?: string;
+  until?: string;
+  max_checks?: 1;
+  started_at?: string;
+  last_revision?: number;
+  checks_attempted?: number;
+  checks_confirmed?: number;
+  reason?: NativeSignalWatchView["reason"];
+  last_result?: NativeSignalWatchView["last_result"];
+}
+export interface NativeSignalBackgroundWatchHistoryItem extends NativeSignalBackgroundWatchStatusRequest {
+  launched_at: string;
+  until: string;
+  status: "launch_reserved";
+}
+export interface NativeSignalBackgroundWatchHistory {
+  coverage: "complete" | "partial" | "unavailable";
+  items: NativeSignalBackgroundWatchHistoryItem[];
+  gaps: string[];
+}
+
 export interface NativeSignalBaselineRequest {
   mandate_id: string;
   revision: number;

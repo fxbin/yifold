@@ -8,6 +8,7 @@ import { desktop } from "../desktop/client";
 import type { AttentionItem, AttentionView, DiscoveryNativeRunView, RunHistoryView, WorkflowInstanceView } from "../desktop/types";
 import SignalReviewPanel from "./SignalReviewPanel";
 import SignalWatchHistoryPanel from "./SignalWatchHistoryPanel";
+import NativeSignalBackgroundWatchPanel from "./NativeSignalBackgroundWatchPanel";
 import NativeTodoPanel, {type NativeTodoAttempt} from "./NativeTodoPanel";
 import type {TodoReminderLocator} from "./NativeTodoReminderPanel";
 import {itemID,mandateID,line} from "./nativeCaptureFields";
@@ -228,7 +229,8 @@ export default function AttentionHome(props: Props) {
   const savingRef = useRef<symbol>();
   const reviewOwner=useMemo(()=>Symbol("attention-signal"),[reviewEntry]);
   const reportOwner=useMemo(()=>Symbol("attention-report"),[reportEntry]);
-  const activeOwners=useRef({reviewOwner,reportOwner});activeOwners.current={reviewOwner,reportOwner};
+  const backgroundSignalOwner=useMemo(()=>Symbol("attention-background-signal"),[]);
+  const activeOwners=useRef({reviewOwner,reportOwner,backgroundSignalOwner});activeOwners.current={reviewOwner,reportOwner,backgroundSignalOwner};
   const mounted=useRef(true);
   const localAttempts=useRef<DiscoveryAttemptLedger>(new Map());
   const attempts=props.discoveryAttempts??localAttempts.current;
@@ -347,6 +349,7 @@ export default function AttentionHome(props: Props) {
   const nativeReview = typeof desktop.nativeSignalReviewAvailable === "function" && desktop.nativeSignalReviewAvailable();
   const nativeDiscovery = typeof desktop.nativeDiscoveryReviewAvailable === "function" && desktop.nativeDiscoveryReviewAvailable();
   const nativeWatchHistory = desktop.nativeSignalWatchHistoryAvailable?.() === true;
+  const nativeBackgroundSignal = desktop.nativeSignalBackgroundWatchAvailable?.() === true;
   const nativePersonalTodos = desktop.nativePersonalTodosAvailable?.() === true;
   const nativeTodoLocator=nativePersonalTodos&&desktop.nativePersonalTodoReminderAvailable?.()===true;
   const nativeCreatedReminderLocator=nativeTodoLocator&&desktop.nativePersonalTodoReminderAckAvailable?.()===true;
@@ -526,6 +529,9 @@ export default function AttentionHome(props: Props) {
                 onChatTodoDraftConsumed={consumeChatTodoDraft}/>
             </fieldset>}
             {nativeWatchHistory && <fieldset disabled={calendarBusy||props.todoReminderWaitActive===true} style={{display:"contents"}}><SignalWatchHistoryPanel /></fieldset>}
+            {nativeBackgroundSignal&&<NativeSignalBackgroundWatchPanel disabled={busy||refreshing||calendarBusy||todoLocatorBusy||hasInFlight()||props.personalChatActive===true||props.todoReminderWaitActive===true||personalSaving&&savingRef.current!==backgroundSignalOwner}
+              canStart={()=>mounted.current&&!isLocked()&&!todoLocatorBusyRef.current&&!attentionReadQueue.current.running&&!busy&&!refreshing}
+              onBusyChange={value=>{setPersonalSaving(backgroundSignalOwner,value);}}/>}
             {view && <>
               <Section title="长期委托" rows={view.mandates.map(row=>reminderLocatorRow(row,"due"))}
                 empty={view.issues.some(row => row.id.startsWith("mandate_")) ? "当前委托均在「需要核对」中显示。" : "尚无委托。创建后可在这里查看检查次数和下次时间。"} />

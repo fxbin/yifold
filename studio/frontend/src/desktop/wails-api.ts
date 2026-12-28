@@ -171,6 +171,13 @@ import type {
   NativeSignalWatchPreview,
   NativeSignalWatchView,
   NativeSignalWatchHistory,
+  NativeSignalBackgroundWatchRequest,
+  NativeSignalBackgroundWatchPreview,
+  NativeSignalBackgroundWatchStartRequest,
+  NativeSignalBackgroundWatchStatusRequest,
+  NativeSignalBackgroundWatchReceipt,
+  NativeSignalBackgroundWatchView,
+  NativeSignalBackgroundWatchHistory,
   NativeSignalBaselineRequest,
   NativeSignalBaselineConfirmRequest,
   NativeSignalBaselinePreview,
@@ -453,6 +460,11 @@ interface DesktopBindings {
   PreviewPersonalTodoCompleteNative(request: NativeTodoCompleteRequest): Promise<NativeTodoCompletePreview>;
   ConfirmPersonalTodoCompleteNative(request: NativeTodoCompleteConfirmRequest): Promise<NativeTodoChangeReceipt>;
   ReadPersonalTodoStatusNative(id: string): Promise<NativeTodoStatusView>;
+  NativeSignalBackgroundWatchAvailable(): Promise<boolean>;
+  PreviewSignalBackgroundWatchNative(request: NativeSignalBackgroundWatchRequest): Promise<NativeSignalBackgroundWatchPreview>;
+  StartSignalBackgroundWatchNative(request: NativeSignalBackgroundWatchStartRequest): Promise<NativeSignalBackgroundWatchReceipt>;
+  ReadSignalBackgroundWatchStatusNative(request: NativeSignalBackgroundWatchStatusRequest): Promise<NativeSignalBackgroundWatchView>;
+  ListSignalBackgroundWatchHistoryNative(): Promise<NativeSignalBackgroundWatchHistory>;
   ListSignalWatchHistoryNative(): Promise<NativeSignalWatchHistory>;
   PreviewSignalWatchNative(request: NativeSignalWatchRequest): Promise<NativeSignalWatchPreview>;
   StartSignalWatchNative(request: NativeSignalWatchStartRequest): Promise<NativeSignalWatchView>;
@@ -2574,6 +2586,112 @@ function nativeCalendarRescheduleStatus(value: unknown, q: NativeCalendarResched
   return { ...row, ...(record ? { record } : {}), ...(replacement ? { replacement } : {}) } as unknown as NativeCalendarRescheduleStatusView;
 }
 
+const backgroundSignalWatchMethods = ["NativeSignalBackgroundWatchAvailable", "PreviewSignalBackgroundWatchNative", "StartSignalBackgroundWatchNative",
+  "ReadSignalBackgroundWatchStatusNative", "ListSignalBackgroundWatchHistoryNative"] as const;
+const backgroundSignalWatchCoordinates = ["mandate_id", "revision", "watch_id"] as const;
+const backgroundSignalWatchRequestKeys = ["mandate_id", "revision", "duration_minutes", "max_checks"] as const;
+const backgroundSignalWatchStartKeys = [...backgroundSignalWatchRequestKeys, "watch_id", "created_at", "until", "valid_until", "review_digest",
+  "mode", "allow_background_public_read"] as const;
+const backgroundSignalWatchGrantKeys = [...backgroundSignalWatchCoordinates, "status", "mode", "review_digest", "launched_at", "until", "max_checks"] as const;
+const backgroundSignalWatchClaimKeys = [...backgroundSignalWatchGrantKeys, "started_at", "last_revision", "checks_attempted", "checks_confirmed", "reason"] as const;
+const backgroundSignalWatchReasons = new Set(["elapsed", "budget", "changed", "source_lost", "unavailable", "control_changed", "pending", "cancelled", "unknown"]);
+const backgroundSignalWatchResults = new Set(["same", "changed", "source_lost", "unavailable"]);
+
+function nativeBackgroundSignalWatchRequest(args: unknown[], start: boolean): NativeSignalBackgroundWatchRequest | NativeSignalBackgroundWatchStartRequest | undefined {
+  if (args.length !== 1) return;
+  const row = exactNativeHistoryObject(args[0], start ? backgroundSignalWatchStartKeys : backgroundSignalWatchRequestKeys);
+  if (!row || !matchesNativePattern(row.mandate_id, nativeMandateID) || !inNativeRange(row.revision, 1, Number.MAX_SAFE_INTEGER - 1)
+      || !inNativeRange(row.duration_minutes, 1, 1440) || row.max_checks !== 1) return;
+  if (start && (!matchesNativePattern(row.watch_id, nativeSignalWatchID) || !nativeDeliveryDigest(row.review_digest)
+      || row.mode !== "background" || row.allow_background_public_read !== true
+      || !validNativeTodoReminderWaitWindow(row.created_at, row.until, row.valid_until, row.duration_minutes as number))) return;
+  return row as unknown as NativeSignalBackgroundWatchRequest | NativeSignalBackgroundWatchStartRequest;
+}
+
+function nativeBackgroundSignalWatchStatusRequest(args: unknown[]): NativeSignalBackgroundWatchStatusRequest | undefined {
+  if (args.length !== 1) return;
+  const row = exactNativeHistoryObject(args[0], backgroundSignalWatchCoordinates);
+  if (!row || !matchesNativePattern(row.mandate_id, nativeMandateID) || !inNativeRange(row.revision, 1, Number.MAX_SAFE_INTEGER - 1)
+      || !matchesNativePattern(row.watch_id, nativeSignalWatchID)) return;
+  return row as unknown as NativeSignalBackgroundWatchStatusRequest;
+}
+
+function backgroundSignalWatchOwner(row: Record<string, unknown>, q: NativeSignalBackgroundWatchStatusRequest): boolean {
+  return row.mandate_id === q.mandate_id && row.revision === q.revision && row.watch_id === q.watch_id;
+}
+
+function nativeBackgroundSignalWatchPreview(value: unknown, q: NativeSignalBackgroundWatchRequest): NativeSignalBackgroundWatchPreview | undefined {
+  const row = exactNativeHistoryObject(value, [...backgroundSignalWatchRequestKeys, "mode", "status", "watch_id", "record_id", "source_url", "match",
+    "created_at", "until", "valid_until", "review_digest", "checks", "checks_performed", "next_at", "interval_ns", "mandate_until"]);
+  if (!row || row.mode !== "background" || row.status !== "reviewable" || row.mandate_id !== q.mandate_id
+      || row.revision !== q.revision || row.duration_minutes !== q.duration_minutes || row.max_checks !== 1
+      || !matchesNativePattern(row.watch_id, nativeSignalWatchID) || !matchesNativePattern(row.record_id, nativeMemoryID)
+      || !validNativePublicURL(row.source_url) || !validNativePersonalText(row.match, 512) || !nativeDeliveryDigest(row.review_digest)
+      || !validNativeTodoReminderWaitWindow(row.created_at, row.until, row.valid_until, q.duration_minutes)
+      || !validNativeChatMemoryTime(row.next_at) || !validNativeChatMemoryTime(row.mandate_until) || !validNativeChatMemoryTime(row.until)
+      || !nativeUTCBefore(row.next_at, row.until) || nativeUTCBefore(row.mandate_until, row.until)
+      || !inNativeRange(row.checks, 1, 512) || !inNativeRange(row.checks_performed, 0, (row.checks as number) - 1)
+      || !inNativeRange(row.interval_ns, 15 * 60 * 1e9, 30 * 24 * 60 * 60 * 1e9)) return;
+  // 有效公开信号记录可能先于原委托绝对截止到期；其上限由 App 核对。
+  return row as unknown as NativeSignalBackgroundWatchPreview;
+}
+
+function nativeBackgroundSignalWatchReceipt(value: unknown, q: NativeSignalBackgroundWatchStartRequest): NativeSignalBackgroundWatchReceipt | undefined {
+  const row = exactNativeHistoryObject(value, [...backgroundSignalWatchCoordinates, "status", "mode", "review_digest"]);
+  if (!row || !backgroundSignalWatchOwner(row, q) || row.mode !== "background" || row.review_digest !== q.review_digest
+      || (row.status !== "launch_requested" && row.status !== "unconfirmed")) return;
+  return row as unknown as NativeSignalBackgroundWatchReceipt;
+}
+
+function nativeBackgroundSignalWatchView(value: unknown, q: NativeSignalBackgroundWatchStatusRequest): NativeSignalBackgroundWatchView | undefined {
+  const bare = exactNativeHistoryObject(value, [...backgroundSignalWatchCoordinates, "status"]);
+  if (bare) return backgroundSignalWatchOwner(bare, q) && (bare.status === "not_found" || bare.status === "unconfirmed")
+    ? bare as unknown as NativeSignalBackgroundWatchView : undefined;
+  const grant = exactNativeHistoryObject(value, backgroundSignalWatchGrantKeys);
+  const claim = exactNativeHistoryObject(value, backgroundSignalWatchClaimKeys);
+  const withResult = exactNativeHistoryObject(value, [...backgroundSignalWatchClaimKeys, "last_result"]);
+  const row = grant ?? claim ?? withResult;
+  if (!row || !backgroundSignalWatchOwner(row, q) || row.mode !== "background" || row.max_checks !== 1 || !nativeDeliveryDigest(row.review_digest)
+      || !validNativeChatMemoryTime(row.launched_at) || !validNativeChatMemoryTime(row.until) || !nativeUTCBefore(row.launched_at, row.until)
+      || !nativeUTCAtMostDuration(row.launched_at, row.until, 1440 * 60000)) return;
+  if (grant) return row.status === "launch_reserved" || row.status === "child_claimed" ? row as unknown as NativeSignalBackgroundWatchView : undefined;
+  if ((row.status !== "watch_claimed" && row.status !== "ended") || !validNativeChatMemoryTime(row.started_at)
+      || nativeUTCBefore(row.started_at, row.launched_at) || !nativeUTCBefore(row.started_at, row.until)
+      || !inNativeRange(row.checks_attempted, 0, 1) || !inNativeRange(row.checks_confirmed, 0, row.checks_attempted as number)
+      || row.last_revision !== q.revision + (row.checks_confirmed as number)
+      || typeof row.reason !== "string" || !backgroundSignalWatchReasons.has(row.reason)
+      || (row.checks_confirmed === 0 ? !!withResult : !withResult || typeof row.last_result !== "string" || !backgroundSignalWatchResults.has(row.last_result))) return;
+  if (row.status === "ended" && (row.checks_attempted !== row.checks_confirmed || row.reason === "pending" || row.reason === "unknown"
+      || row.reason === "budget" && row.checks_confirmed !== 1 || row.reason === "changed" && row.last_result !== "changed"
+      || row.reason === "unavailable" && row.last_result !== "unavailable")) return;
+  return row as unknown as NativeSignalBackgroundWatchView;
+}
+
+function nativeBackgroundSignalWatchHistory(value: unknown): NativeSignalBackgroundWatchHistory | undefined {
+  const row = exactNativeHistoryObject(value, ["coverage", "items", "gaps"]);
+  if (!row) return;
+  const items = exactNativeHistoryArray(row.items, 24), gaps = exactNativeHistoryArray(row.gaps, 6);
+  if (!items || !gaps || !gaps.every(gap => typeof gap === "string" && reminderHistoryGaps.has(gap)) || new Set(gaps).size !== gaps.length) return;
+  if (row.coverage === "complete" ? gaps.length !== 0
+    : row.coverage === "partial" ? gaps.length === 0
+      : row.coverage === "unavailable" ? gaps.length === 0 || items.length !== 0 : true) return;
+  const ids = new Set<string>(), slots = new Set<string>(), projected: Record<string, unknown>[] = [];
+  let previous: { launched: string; id: string } | undefined;
+  for (const value of items) {
+    const item = exactNativeHistoryObject(value, [...backgroundSignalWatchCoordinates, "launched_at", "until", "status"]);
+    if (!item || !matchesNativePattern(item.mandate_id, nativeMandateID) || !inNativeRange(item.revision, 1, Number.MAX_SAFE_INTEGER - 1)
+        || !matchesNativePattern(item.watch_id, nativeSignalWatchID) || ids.has(item.watch_id) || slots.has(item.mandate_id + ":" + item.revision)
+        || item.status !== "launch_reserved" || !validNativeChatMemoryTime(item.launched_at) || !validNativeChatMemoryTime(item.until)
+        || !nativeUTCBefore(item.launched_at, item.until) || !nativeUTCAtMostDuration(item.launched_at, item.until, 1440 * 60000)
+        || (previous && (nativeUTCBefore(previous.launched, item.launched_at)
+          || (previous.launched === item.launched_at && previous.id >= item.watch_id)))) return;
+    ids.add(item.watch_id); slots.add(item.mandate_id + ":" + item.revision);
+    previous = { launched: item.launched_at, id: item.watch_id };
+    projected.push(item);
+  }
+  return { ...row, items: projected, gaps } as unknown as NativeSignalBackgroundWatchHistory;
+}
+
 const backgroundWaitMethods = ["NativePersonalTodoReminderBackgroundWaitAvailable", "PreviewPersonalTodoReminderBackgroundWaitNative",
   "StartPersonalTodoReminderBackgroundWaitNative", "ReadPersonalTodoReminderBackgroundWaitStatusNative", "ListPersonalTodoReminderBackgroundWaitHistoryNative"] as const;
 const backgroundWaitCoordinates = ["mandate_id", "revision", "wait_id"] as const;
@@ -2839,6 +2957,48 @@ const impl: DesktopBindings = new Proxy({} as DesktopBindings, {
         }
         const result = nativeCalendarReschedulePreview(await raw.PreviewPersonalCalendarRescheduleNative(request), request);
         if (!available() || !result) return reject("原日程改期预览无法核对");
+        return result;
+      };
+    }
+    if ((backgroundSignalWatchMethods as readonly string[]).includes(prop)) {
+      return async (...args: unknown[]) => {
+        const reject = (detail: string): never => { throw new BridgeUnavailableError(prop, detail); };
+        const available = () => nativeBindingsAvailable(...backgroundSignalWatchMethods, "ReadSignalMandateStatusNative");
+        if (!available()) return reject("仅受支持的真实原生桌面可处理有限后台公开信号值守");
+        const raw = RawAPI as unknown as DesktopBindings;
+        if (prop === "NativeSignalBackgroundWatchAvailable") {
+          if (args.length !== 0) return reject("可用性探测不接收参数");
+          const capability = await raw.NativeSignalBackgroundWatchAvailable();
+          if (!available() || typeof capability !== "boolean") return reject("原生后台公开信号能力无法确认");
+          return capability;
+        }
+        if (prop === "ListSignalBackgroundWatchHistoryNative") {
+          if (args.length !== 0) return reject("后台公开信号历史不接收参数");
+          if (await raw.NativeSignalBackgroundWatchAvailable() !== true || !available()) return reject("当前宿主不支持后台公开信号值守");
+          const result = nativeBackgroundSignalWatchHistory(await raw.ListSignalBackgroundWatchHistoryNative());
+          if (!available() || !result) return reject("后台公开信号领取索引无法核对");
+          return result;
+        }
+        if (prop === "ReadSignalBackgroundWatchStatusNative") {
+          const q = nativeBackgroundSignalWatchStatusRequest(args);
+          if (!q) return reject("原委托、修订和值守编号不合法");
+          if (await raw.NativeSignalBackgroundWatchAvailable() !== true || !available()) return reject("当前宿主不支持后台公开信号值守");
+          const result = nativeBackgroundSignalWatchView(await raw.ReadSignalBackgroundWatchStatusNative(q), q);
+          if (!available() || !result) return reject("原后台公开信号回执无法核对");
+          return result;
+        }
+        const start = prop === "StartSignalBackgroundWatchNative";
+        const request = nativeBackgroundSignalWatchRequest(args, start);
+        if (!request) return reject("原后台公开读取窗口或独立明确同意不合法");
+        if (await raw.NativeSignalBackgroundWatchAvailable() !== true || !available()) return reject("当前宿主不支持后台公开信号值守");
+        if (start) {
+          const q = request as NativeSignalBackgroundWatchStartRequest;
+          const result = nativeBackgroundSignalWatchReceipt(await raw.StartSignalBackgroundWatchNative(q), q);
+          if (!available() || !result) return reject("原后台启动请求回执无法核对");
+          return result;
+        }
+        const result = nativeBackgroundSignalWatchPreview(await raw.PreviewSignalBackgroundWatchNative(request), request);
+        if (!available() || !result) return reject("原后台公开信号预览无法核对");
         return result;
       };
     }
