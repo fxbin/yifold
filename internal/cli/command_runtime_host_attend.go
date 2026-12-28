@@ -218,9 +218,14 @@ func runtimeHostAttendScope(flags *appCommandFlags) (app.TaskScope, [3]runtimeHo
 
 // pinRuntimeHostAttendScope 不以新配置替换原范围，每条任务前重核路径、身份及完整有效配置。
 func pinRuntimeHostAttendScope(flags *appCommandFlags) (func() (app.TaskScope, error), error) {
+	load, _, err := pinRuntimeHostAttendScopeWithPaths(flags)
+	return load, err
+}
+
+func pinRuntimeHostAttendScopeWithPaths(flags *appCommandFlags) (func() (app.TaskScope, error), [3]runtimeHostAttendPath, error) {
 	initial, paths, err := runtimeHostAttendScope(flags)
 	if err != nil {
-		return nil, err
+		return nil, paths, err
 	}
 	return func() (app.TaskScope, error) {
 		current, observed, err := runtimeHostAttendScope(flags)
@@ -236,7 +241,7 @@ func pinRuntimeHostAttendScope(flags *appCommandFlags) (func() (app.TaskScope, e
 			return app.TaskScope{}, app.ErrConfigDrift
 		}
 		return initial, nil
-	}, nil
+	}, paths, nil
 }
 
 // hostAttendPlainWriter 让任务和模型文字只能作为终端文本展示，保留正常换行与制表。

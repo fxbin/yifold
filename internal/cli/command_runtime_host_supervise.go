@@ -35,9 +35,10 @@ type hostSuperviseEntry app.RuntimeHostSupervisedAnchor
 // runtimeHostSupervise 仅从显式参数加载一次固定清单；先整体复核再逐项首启。
 func (command Command) runtimeHostSupervise(ctx context.Context, args []string) int {
 	const label = "runtime-host service supervise"
-	flags := command.appFlags(label, "--workspace <path> --state-dir <path> --task <id:rev:workflow:def-rev> ... [--timeout <duration>] [--check-only] [--wait-accepted]")
+	flags := command.appFlags(label, "--workspace <path> --state-dir <path> --task <id:rev:workflow:def-rev> ... [--timeout <duration>] [--check-only] [--wait-accepted] [--record-launch-witness]")
 	checkOnly := flags.Bool("check-only", false, "inspect all bindings and admission offline; do not start a host or task")
 	waitAccepted := flags.Bool("wait-accepted", false, "keep this finite foreground pass waiting for each exact original independent Task acceptance; never approve or resume")
+	recordWitness := flags.Bool("record-launch-witness", false, "record immutable historical launch facts; requires explicit config and --wait-accepted; no recovery authority")
 	// The opt-in is a literal separate choice, never a repeated/aliased bool.
 	if !hostSupervisorWaitAcceptedLiteralV1(args) {
 		flags.Usage()
@@ -69,7 +70,11 @@ func (command Command) runtimeHostSupervise(ctx context.Context, args []string) 
 		flags.Usage()
 		return ExitUsage
 	}
-	loadScope, err := pinRuntimeHostAttendScope(flags)
+	if *recordWitness && (!*waitAccepted || flags.configPath == "" || !hostSupervisorWitnessArgsV1(args)) {
+		flags.Usage()
+		return ExitUsage
+	}
+	loadScope, pinnedPaths, err := pinRuntimeHostAttendScopeWithPaths(flags)
 	if err != nil {
 		fmt.Fprintf(command.Stderr, "%s: %q\n", label, err)
 		return ExitUsage
@@ -79,13 +84,47 @@ func (command Command) runtimeHostSupervise(ctx context.Context, args []string) 
 		fmt.Fprintln(command.Stderr, label+": scope unavailable")
 		return ExitUsage
 	}
-	passCtx, cancel := context.WithTimeout(ctx, *timeout)
+	var passCtx context.Context
+	var cancel context.CancelFunc
+	var started, originalDeadline time.Time
+	var configPin app.SupervisorLaunchWitnessConfigV1
+	var witnessSlots []app.SupervisorLaunchWitnessSlotV1
+	anchors := make([]app.RuntimeHostSupervisedAnchor, len(entries))
+	for i, e := range entries {
+		anchors[i] = app.RuntimeHostSupervisedAnchor(e)
+	}
+	if *recordWitness {
+		if flags.workspace != pinnedPaths[0].path || flags.stateDir != pinnedPaths[1].path || flags.configPath != pinnedPaths[2].path {
+			fmt.Fprintln(command.Stderr, label+": witness requires exact canonical explicit scope and configuration")
+			return ExitUsage
+		}
+		configPin, err = app.CaptureSupervisorLaunchWitnessConfigV1(pinnedPaths[2].path, pinnedPaths[2].info)
+		if err != nil {
+			fmt.Fprintln(command.Stderr, label+": original configuration identity unavailable")
+			return ExitDenied
+		}
+		started = time.Now()
+		passCtx, cancel = context.WithDeadline(ctx, started.Add(*timeout))
+		originalDeadline, _ = passCtx.Deadline()
+	} else {
+		passCtx, cancel = context.WithTimeout(ctx, *timeout)
+	}
 	defer cancel()
+	if *recordWitness {
+		witnessSlots, err = command.Service.ReviewSupervisorLaunchWitnessSlotsV1(passCtx, initial, anchors)
+		if err != nil {
+			fmt.Fprintln(command.Stderr, label+": original launch witness preflight unavailable; no host or task started")
+			if passCtx.Err() != nil {
+				return ExitCancelled
+			}
+			return ExitDenied
+		}
+	}
 	// 先排除整个固定清单中已知不可首启的项；此后每项仍由应用在原锁内重核。
 	if code := command.checkHostSupervisorBatch(passCtx, label, initial, entries, *checkOnly, *waitAccepted); code != ExitOK || *checkOnly {
 		return code
 	}
-	return command.withRuntimeHostControl(passCtx, label, initial, hostControlSupervised, func(root *os.Root, _ string) error {
+	return command.withRuntimeHostControl(passCtx, label, initial, hostControlSupervised, func(root *os.Root, hostID string) error {
 		if err := app.WriteRuntimeHostMarker(root, hostDispatchLock); err != nil {
 			return err
 		}
@@ -96,7 +135,22 @@ func (command Command) runtimeHostSupervise(ctx context.Context, args []string) 
 		if err := writeHostSupervisorReceipt(root, app.RuntimeHostSupervisorScopeFile, body); err != nil {
 			return err
 		}
-		return app.WriteRuntimeHostMarker(root, app.RuntimeHostSlotStopMarker)
+		if err := app.WriteRuntimeHostMarker(root, app.RuntimeHostSlotStopMarker); err != nil {
+			return err
+		}
+		if *recordWitness {
+			scope, err := loadScope()
+			if err != nil {
+				return err
+			}
+			if _, err := command.Service.RecordSupervisorAcceptanceLaunchWitnessV1(passCtx, scope, root, hostID, anchors, witnessSlots,
+				pinnedPaths[2].path, pinnedPaths[2].info, configPin, started, originalDeadline, *timeout); err != nil {
+				return err
+			}
+			_, err = loadScope()
+			return err
+		}
+		return nil
 	}, func(runCtx context.Context, _ app.TaskScope, root *os.Root) int {
 		code := command.driveHostSupervisor(runCtx, label, root, loadScope, entries, *waitAccepted)
 		outcome := []byte(strconv.Itoa(code) + "\n")
@@ -111,6 +165,7 @@ func (command Command) runtimeHostSupervise(ctx context.Context, args []string) 
 // unusual relative path names) while accepting only one separate new literal.
 func hostSupervisorWaitAcceptedLiteralV1(args []string) bool {
 	seen := false
+	seenWitness := false
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
 		if !strings.HasPrefix(arg, "-") {
@@ -127,9 +182,38 @@ func hostSupervisorWaitAcceptedLiteralV1(args []string) bool {
 				return false
 			}
 			seen = true
+		case "record-launch-witness":
+			if arg != "--record-launch-witness" || seenWitness {
+				return false
+			}
+			seenWitness = true
 		}
 	}
-	return true
+	return !seenWitness || seen
+}
+
+// New explicit witness mode rejects ambiguous duplicate or aliased options;
+// the original supervisor flags retain their existing parsing behavior.
+func hostSupervisorWitnessArgsV1(args []string) bool {
+	seen := make(map[string]bool)
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		if arg != "--task" && seen[arg] {
+			return false
+		}
+		seen[arg] = true
+		switch arg {
+		case "--workspace", "--state-dir", "--config", "--timeout", "--task":
+			i++
+			if i == len(args) || args[i] == "" {
+				return false
+			}
+		case "--wait-accepted", "--record-launch-witness", "--check-only":
+		default:
+			return false
+		}
+	}
+	return seen["--workspace"] && seen["--state-dir"] && seen["--config"] && seen["--task"] && seen["--wait-accepted"] && seen["--record-launch-witness"]
 }
 
 // parseHostSuperviseEntry 接受一个完整锚点，不接受正文、路径或省略版本的缩写。

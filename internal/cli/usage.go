@@ -31,7 +31,8 @@ Usage:
   yifold inspect [--workspace <path>] [--state-dir <path>] [--config <path>] [--trial-activation] [--events] [--json] <run-id>
   yifold runtime-host service run <task-id> --revision <n> --workflow-id <id> --definition-revision <n> --workspace <path> --state-dir <path> [--config <path>]
   yifold runtime-host service run-goal <task-id> --revision <n> --workflow-id <id> --definition-revision <n> --workspace <path> --state-dir <path> --goal-handoff <file> --sequence-digest <digest> [--config <path>]
-  yifold runtime-host service supervise --workspace <path> --state-dir <path> --task <id:revision:workflow:definition-revision> [--task ...] [--config <path>] [--timeout <duration>] [--check-only] [--wait-accepted]
+  yifold runtime-host service supervise --workspace <path> --state-dir <path> --task <id:revision:workflow:definition-revision> [--task ...] [--config <path>] [--timeout <duration>] [--check-only] [--wait-accepted] [--record-launch-witness]
+  yifold runtime-host service supervisor-witness <host-id> --workspace <absolute> --state-dir <absolute> [--json]
   yifold runtime-host service stop <control-id> --workspace <path> --state-dir <path> [--expect-slot <n>]
   yifold runtime-host recovery status <run-id> --operation <id> (--started-hash <sha256> | --locate-start) --workspace <path> --state-dir <path> [--json]
   yifold runtime-host service wait <host-id> --workspace <path> --state-dir <path> --timeout <duration> [--json]

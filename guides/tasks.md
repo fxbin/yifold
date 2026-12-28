@@ -102,6 +102,10 @@ Worker 已起跑则走原目标的显式继续入口；若有待对账操作，�
 
 对同一原普通 Task，`task review-builder-join-progress` 以原启动ID、决策头及保存审阅文件/摘要显式预览。操作者另用 `confirm-builder-join-progress --allow-progress-update` 和精确审阅文件/摘要确认一次；`read-builder-join-progress` 冷核原更新。仅附加已接受结果数据，不新建任务、授权、派发或自动验收。
 
+### 监督启动见证
+
+在明示物理配置的 `runtime-host service supervise --wait-accepted --record-launch-witness` 中可保存独立历史启动见证。使用原宿主ID、物理工作区及状态目录通过 `runtime-host service supervisor-witness` 冷读，不启动或恢复任务，也不延长原期限。
+
 ### 已审阅后续目标的独立创建
 
 原已完成Goal的后续候选可先由 `task review-completed-goal-followup` 生成；明确接受原 JSON 审阅文件、摘要、UTC与理由后，`task create-reviewed-completed-goal-followup --allow-create` 仅创建一个独立未启动普通Task。不继承旧授权或自动运行。未知时用原文件及原决定 `task read-completed-goal-followup-creation` 冷核原领取；保留原记录，不重派原Task。

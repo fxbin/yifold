@@ -67,7 +67,7 @@ func credentialFreeCommand(args []string) bool {
 	}
 	if len(args) >= 3 && args[0] == "runtime-host" && args[1] == "service" {
 		switch args[2] {
-		case "goal-watch-start", "goal-watch-status", "goal-watch-stop", "goal-watch-takeover", "goal-watch-child-v1":
+		case "supervisor-witness", "goal-watch-start", "goal-watch-status", "goal-watch-stop", "goal-watch-takeover", "goal-watch-child-v1":
 			return true
 		}
 	}
