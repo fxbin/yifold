@@ -228,6 +228,24 @@ func (journal *Journal) migrate(ctx context.Context) error {
 
 // Append 在单个事务中校验日志头并追加带哈希的领域事件。
 func (journal *Journal) Append(ctx context.Context, expectedSeq uint64, draft domain.EventDraft) (domain.Event, error) {
+	return journal.appendExpectedHead(ctx, expectedSeq, "", draft)
+}
+
+// AppendExactHead only appends to an already established original Journal head.
+// The old Append retains its original sequence-only contract.
+func (journal *Journal) AppendExactHead(ctx context.Context, expectedSeq uint64, expectedHash string, draft domain.EventDraft) (domain.Event, error) {
+	if expectedSeq == 0 || len(expectedHash) != 64 || expectedHash == domain.GenesisHash {
+		return domain.Event{}, ErrConflict
+	}
+	for _, c := range expectedHash {
+		if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f') {
+			return domain.Event{}, ErrConflict
+		}
+	}
+	return journal.appendExpectedHead(ctx, expectedSeq, expectedHash, draft)
+}
+
+func (journal *Journal) appendExpectedHead(ctx context.Context, expectedSeq uint64, expectedHash string, draft domain.EventDraft) (domain.Event, error) {
 	transaction, err := journal.db.BeginTx(ctx, nil)
 	if err != nil {
 		return domain.Event{}, fmt.Errorf("start journal append: %w", err)
@@ -248,6 +266,9 @@ func (journal *Journal) Append(ctx context.Context, expectedSeq uint64, draft do
 	}
 	if sequence != expectedSeq {
 		return domain.Event{}, fmt.Errorf("%w: run %s expected %d, current %d", ErrConflict, draft.RunID, expectedSeq, sequence)
+	}
+	if expectedHash != "" && previousHash != expectedHash {
+		return domain.Event{}, fmt.Errorf("%w: original journal head changed", ErrConflict)
 	}
 	event, err := domain.NewEvent(draft, sequence+1, previousHash)
 	if err != nil {

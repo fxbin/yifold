@@ -64,7 +64,7 @@ Worker 已起跑则走原目标的显式继续入口；若有待对账操作，�
 
 ## 动态团队的两个独立只读根
 
-保存并明确核对恰好两独立分析根、后继汇合与人工门的原动态草案。用 `workflow builder-agent-parallel-roots-preview` 核原工作区、草案版本、已准入命名模型、独立两成员与原请求限额；另明确 `builder-agent-parallel-roots-start <原review.json> --confirm-digest <原摘要> ... --json`，持原工作区排他租约只派发这两个预分ID的只读Run，两条实际原创建证据齐才发送模型。仅允许原有限文件观察，不写或执行、不委派、不会自动派发汇合/验收。未知以 `builder-agent-parallel-roots-status <原launch-id>` 冷核；若实际原Run可明确取消，用 `builder-agent-parallel-roots-cancel` 同一launch及原Run/head seq/hash/reason，不重派、不通过通用入口继续。
+保存并明确核对恰好两独立分析根、后继汇合与人工门的原动态草案。用 `workflow builder-agent-parallel-roots-preview` 核原工作区、草案版本、已准入命名模型、独立两成员与原请求限额；另明确 `builder-agent-parallel-roots-start <原review.json> --confirm-digest <原摘要> ... --json`，持原工作区排他租约只派发这两个预分ID的只读Run，两条实际原创建证据齐才发送模型。仅允许原有限文件观察，不写或执行、不委派、不会自动派发汇合/验收。未知以 `builder-agent-parallel-roots-status <原launch-id>` 冷核；若原手动只读根在完整末轮已耐久且无未知结果时丢失终态，可显式 `builder-agent-parallel-roots-settle` 核原launch/Run、当前精确seq/hash及原租约和授权边界后，仅补同一原Run终态，不发模型、不重派、不自动汇合；自动汇合授权或已经领取Join时不支持此入口。若实际原Run可明确取消，用 `builder-agent-parallel-roots-cancel` 同一launch及原Run/head seq/hash/reason，不重派、不通过通用入口继续。
 
 对明确授权将未来原两根有界输出传给同一个原模型的用户，可选择独立 `builder-agent-parallel-auto-join-preview` 后以原回执摘要与显式 `--allow-original-root-answers` 调用 `builder-agent-parallel-auto-join-start`。同一原租约、原绝对期限与总计最多5次模型请求下，两根真实成功且证据精确才自动派发一次原预分ID Join，仍停在独立人工门；失败/未知/过期不重派，不复活旧授权或创建普通Task。旧手动方式仍可用。
 
