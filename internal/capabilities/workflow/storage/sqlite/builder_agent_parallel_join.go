@@ -54,11 +54,23 @@ func (store *Store) appendBuilderAgentParallelFollowupV1(ctx context.Context, wo
 		return out, err
 	}
 	if seq == 2 {
-		if run == "" || creation == "" || runs[run] || creations[creation] {
+		if run == "" || creation == "" {
 			return out, workflow.ErrConflict
 		}
-		if err = verifyLegacyReservationOverlapV2(ctx, tx, workspace, map[domain.RunID]bool{run: true}, map[string]bool{creation: true}); err != nil {
-			return out, err
+		if r.Claim.AutoJoin != nil {
+			// The full authoritative scanner checked uniqueness and legacy overlap
+			// across all chains. Do not insert/count this already reserved identity.
+			own := r.Claim.AutoJoin.Join
+			if run != own.RunID || creation != own.CreationEventID || !runs[run] || !creations[creation] {
+				return out, workflow.ErrConflict
+			}
+		} else {
+			if runs[run] || creations[creation] {
+				return out, workflow.ErrConflict
+			}
+			if err = verifyLegacyReservationOverlapV2(ctx, tx, workspace, map[domain.RunID]bool{run: true}, map[string]bool{creation: true}); err != nil {
+				return out, err
+			}
 		}
 	} else if seq != 3 || run != "" || creation != "" {
 		return out, workflow.ErrConflict

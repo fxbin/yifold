@@ -33,14 +33,15 @@ type BuilderAgentParallelAnswerProofV1 struct {
 }
 
 type BuilderAgentParallelJoinClaimV1 struct {
-	RootClaimHash string                               `json:"root_claim_hash"`
-	Roots         [2]BuilderAgentParallelAnswerProofV1 `json:"roots"`
-	Claims        [1]BuilderAgentParallelRootClaimV1   `json:"claims"`
-	ContextDigest string                               `json:"context_digest"`
-	ContextBytes  int64                                `json:"context_bytes"`
-	ReviewedAt    string                               `json:"reviewed_at"`
-	ValidUntil    string                               `json:"valid_until"`
-	ReviewDigest  string                               `json:"review_digest"`
+	RootClaimHash       string                               `json:"root_claim_hash"`
+	Roots               [2]BuilderAgentParallelAnswerProofV1 `json:"roots"`
+	Claims              [1]BuilderAgentParallelRootClaimV1   `json:"claims"`
+	ContextDigest       string                               `json:"context_digest"`
+	ContextBytes        int64                                `json:"context_bytes"`
+	ReviewedAt          string                               `json:"reviewed_at"`
+	ValidUntil          string                               `json:"valid_until"`
+	ReviewDigest        string                               `json:"review_digest"`
+	AutoJoinGrantDigest string                               `json:"auto_join_grant_digest,omitempty"`
 }
 
 type BuilderAgentParallelHumanDecisionV1 struct {
@@ -89,7 +90,7 @@ func BuilderAgentParallelHumanReviewDigestV1(workspace string, c BuilderAgentPar
 func builderParallelJoinShapeV1(workspace string, c BuilderAgentParallelJoinClaimV1, at time.Time) bool {
 	j := c.Claims[0]
 	digest, e := BuilderAgentParallelJoinReviewDigestV1(workspace, c)
-	return contract.ValidEvidenceDigest(workspace) && builderParallelHeadValidV1(c.RootClaimHash) && builderParallelAnswerProofValidV1(c.Roots[0]) && builderParallelAnswerProofValidV1(c.Roots[1]) && c.Roots[0].StepID != c.Roots[1].StepID && c.Roots[0].RunID != c.Roots[1].RunID &&
+	return (c.AutoJoinGrantDigest == "" || contract.ValidEvidenceDigest(c.AutoJoinGrantDigest)) && contract.ValidEvidenceDigest(workspace) && builderParallelHeadValidV1(c.RootClaimHash) && builderParallelAnswerProofValidV1(c.Roots[0]) && builderParallelAnswerProofValidV1(c.Roots[1]) && c.Roots[0].StepID != c.Roots[1].StepID && c.Roots[0].RunID != c.Roots[1].RunID &&
 		validDefinitionID(j.StepID) && builderParallelRunID.MatchString(string(j.RunID)) && builderParallelCreationID.MatchString(j.CreationEventID) && builderParallelSessionID.MatchString(j.SessionID) && contract.ValidEvidenceDigest(j.GoalDigest) && j.Allowance == 1 &&
 		contract.ValidEvidenceDigest(c.ContextDigest) && c.ContextBytes >= c.Roots[0].AnswerBytes+c.Roots[1].AnswerBytes && c.ContextBytes <= BuilderAgentParallelJoinContextMaxBytesV1 && builderParallelReviewWindowV1(c.ReviewedAt, c.ValidUntil, at) && e == nil && digest == c.ReviewDigest
 }
@@ -103,8 +104,20 @@ func builderParallelReviewedBeforeV1(review string, prior time.Time) bool {
 }
 
 func builderParallelJoinAgainstV1(r BuilderAgentParallelRootsReservationV1, c BuilderAgentParallelJoinClaimV1, at time.Time) bool {
-	if len(r.Claim.Draft.Nodes) != 4 || r.Join != nil || r.Decision != nil || !builderParallelJoinShapeV1(r.WorkspaceHash, c, at) || c.RootClaimHash != r.Event.EventHash || at.Before(r.Event.OccurredAt) || builderParallelReviewedBeforeV1(c.ReviewedAt, r.Event.OccurredAt) {
+	if len(r.Claim.Draft.Nodes) != 4 || r.Join != nil || r.Decision != nil || !builderParallelJoinShapeV1(r.WorkspaceHash, c, at) || c.RootClaimHash != r.Event.EventHash || at.Before(r.Event.OccurredAt) {
 		return false
+	}
+	if r.Claim.AutoJoin == nil {
+		if c.AutoJoinGrantDigest != "" || builderParallelReviewedBeforeV1(c.ReviewedAt, r.Event.OccurredAt) {
+			return false
+		}
+	} else {
+		// This derived claim consumes exactly the originally reviewed reserved
+		// identity and original review window; it is not a new answer review.
+		if !builderParallelAutoJoinPermitAgainstV1(r.Claim, at) || c.AutoJoinGrantDigest != r.Claim.ReviewDigest ||
+			c.Claims[0] != r.Claim.AutoJoin.Join || c.ReviewedAt != r.Claim.ReviewedAt || c.ValidUntil != r.Claim.ValidUntil {
+			return false
+		}
 	}
 	j := c.Claims[0]
 	node := r.Claim.Draft.Nodes[2]

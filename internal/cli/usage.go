@@ -281,6 +281,8 @@ Usage:
   yifold workflow builder-agent-parallel-roots-preview <draft-id> --revision <n> --preset <name> --launch-id <id> --workspace <absolute> --state-dir <absolute> --config <absolute> --json
   yifold workflow builder-agent-parallel-roots-start <original-review.json> --confirm-digest <sha256> --workspace <absolute> --state-dir <absolute> --config <absolute> --json
   yifold workflow builder-agent-parallel-roots-status <launch-id> --workspace <absolute> --state-dir <absolute> --json
+  yifold workflow builder-agent-parallel-auto-join-preview <draft-id> --revision <n> --preset <name> --launch-id <id> --workspace <absolute> --state-dir <absolute> --config <absolute> --json
+  yifold workflow builder-agent-parallel-auto-join-start <original-review.json> --confirm-digest <sha256> --allow-original-root-answers --workspace <absolute> --state-dir <absolute> --config <absolute> --json
   yifold workflow builder-agent-parallel-roots-cancel <launch-id> --run-id <original> --expected-seq <n> --expected-event-hash <hash> --reason <text> --workspace <absolute> --state-dir <absolute> --config <absolute> --json
   yifold workflow builder-agent-parallel-join-preview <launch-id> --workspace <absolute> --state-dir <absolute> --config <absolute> --json
   yifold workflow builder-agent-parallel-join-start <launch-id> <original-review.json> --confirm-digest <sha256> --workspace <absolute> --state-dir <absolute> --config <absolute> --json

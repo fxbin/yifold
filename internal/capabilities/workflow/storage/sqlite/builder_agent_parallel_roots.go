@@ -21,6 +21,19 @@ type BuilderAgentParallelRootsReceiptV1 struct {
 	Confirmed bool
 }
 
+// A validated root claim preallocates either two (manual) or three (auto)
+// identities. A later auto Join consumes its own existing third reservation.
+func builderParallelReservedIdentitiesV1(c workflow.BuilderAgentParallelRootsClaimV1, join *workflow.BuilderAgentParallelJoinClaimV1) []workflow.BuilderAgentParallelRootClaimV1 {
+	ids := make([]workflow.BuilderAgentParallelRootClaimV1, 0, 3)
+	ids = append(ids, c.Claims[:]...)
+	if c.AutoJoin != nil {
+		ids = append(ids, c.AutoJoin.Join)
+	} else if join != nil {
+		ids = append(ids, join.Claims[0])
+	}
+	return ids
+}
+
 func loadBuilderAgentParallelRootsTxV1(ctx context.Context, tx *sql.Tx, id workflow.ID) (workflow.BuilderAgentParallelRootsReservationV1, error) {
 	var out workflow.BuilderAgentParallelRootsReservationV1
 	rows, err := tx.QueryContext(ctx, `SELECT schema_version,event_id,workflow_id,workspace_hash,seq,occurred_at,event_type,
@@ -74,14 +87,8 @@ func (store *Store) ReadBuilderAgentParallelRootsV1(ctx context.Context, workspa
 	if err != nil {
 		return workflow.BuilderAgentParallelRootsReservationV1{}, err
 	}
-	for _, root := range out.Claim.Claims {
+	for _, root := range builderParallelReservedIdentitiesV1(out.Claim, out.Join) {
 		if !runs[root.RunID] || !creations[root.CreationEventID] {
-			return workflow.BuilderAgentParallelRootsReservationV1{}, ErrPersistedContent
-		}
-	}
-	if out.Join != nil {
-		j := out.Join.Claims[0]
-		if !runs[j.RunID] || !creations[j.CreationEventID] {
 			return workflow.BuilderAgentParallelRootsReservationV1{}, ErrPersistedContent
 		}
 	}
@@ -122,7 +129,7 @@ func (store *Store) ClaimBuilderAgentParallelRootsV1(ctx context.Context, worksp
 	}
 	newRuns := map[domain.RunID]bool{}
 	newCreations := map[string]bool{}
-	for _, root := range c.Claims {
+	for _, root := range builderParallelReservedIdentitiesV1(c, nil) {
 		if runs[root.RunID] || creations[root.CreationEventID] {
 			return out, workflow.ErrConflict
 		}
@@ -168,20 +175,12 @@ func scanBuilderAgentParallelRootsReservationsV1(events []workflow.Event, id wor
 	if err != nil || r.WorkflowID != id || r.WorkspaceHash != workspace {
 		return fmt.Errorf("%w: damaged builder parallel reservation", ErrPersistedContent)
 	}
-	for _, root := range r.Claim.Claims {
+	for _, root := range builderParallelReservedIdentitiesV1(r.Claim, r.Join) {
 		if runs[root.RunID] || creations[root.CreationEventID] {
 			return fmt.Errorf("%w: duplicate builder parallel reservation", ErrPersistedContent)
 		}
 		runs[root.RunID] = true
 		creations[root.CreationEventID] = true
-	}
-	if r.Join != nil {
-		j := r.Join.Claims[0]
-		if runs[j.RunID] || creations[j.CreationEventID] {
-			return fmt.Errorf("%w: duplicate builder parallel join reservation", ErrPersistedContent)
-		}
-		runs[j.RunID] = true
-		creations[j.CreationEventID] = true
 	}
 	return nil
 }

@@ -5,6 +5,7 @@ package app
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"io"
@@ -192,8 +193,11 @@ func builderParallelAdmissionV1(s builderParallelScopeV1, worker config.Config) 
 	}
 	return canonicaljson.Fingerprint("yifold.builder-parallel-admission.v1", struct{ Base, Worker admissionCheckSeal }{base, derived})
 }
-func (service Service) prepareBuilderParallelRootsV1(ctx context.Context, input WorkflowScope, sel BuilderAgentSelection, prior *workflow.BuilderAgentParallelRootsClaimV1) (BuilderAgentParallelRootsReviewV1, builderParallelScopeV1, config.Config, error) {
+func (service Service) prepareBuilderParallelRootsV1(ctx context.Context, input WorkflowScope, sel BuilderAgentSelection, prior *workflow.BuilderAgentParallelRootsClaimV1, auto bool) (BuilderAgentParallelRootsReviewV1, builderParallelScopeV1, config.Config, error) {
 	var z BuilderAgentParallelRootsReviewV1
+	if ctx == nil || prior != nil && (prior.AutoJoin != nil) != auto {
+		return z, builderParallelScopeV1{}, config.Config{}, workflow.ErrConflict
+	}
 	s, e := resolveBuilderParallelScopeV1(input)
 	if e != nil {
 		return z, s, config.Config{}, e
@@ -235,6 +239,42 @@ func (service Service) prepareBuilderParallelRootsV1(ctx context.Context, input 
 		}
 		c.Claims[i] = root
 	}
+	// 旧手工预览不把已保留的自动授权当作新手工领取。
+	if prior == nil {
+		st, err := openWorkflowStoreReadOnly(s.scope.StateDir, s.hash)
+		if err != nil {
+			// 保存的 Builder 草案与实例使用独立数据库；首个预览可以确实没有实例库。
+			// 不把悬空别名或其它读取错误误当作可用槽。
+			_, le := os.Lstat(workflowDBPath(s.scope.StateDir, s.hash))
+			if !errors.Is(err, ErrWorkflowNotFound) || !errors.Is(le, os.ErrNotExist) {
+				return z, s, cfg, err
+			}
+		} else {
+			existing, err := st.ReadBuilderAgentParallelRootsV1(ctx, s.hash, c.LaunchID)
+			closeErr := st.Close()
+			if closeErr != nil || err == nil && existing.Claim.AutoJoin != nil || auto && !errors.Is(err, sql.ErrNoRows) {
+				return z, s, cfg, workflow.ErrConflict
+			}
+		}
+	}
+	dataScope := "仅原工作区只读文件与两个独立目标可发送；每根最多2次逻辑请求，不写/执行/委派，不自动派发后续节点。"
+	if auto {
+		reviewed, err := time.Parse(time.RFC3339Nano, c.ReviewedAt)
+		if err != nil {
+			return z, s, cfg, workflow.ErrConflict
+		}
+		node := c.Draft.Nodes[2]
+		join := workflow.BuilderAgentParallelRootClaimV1{StepID: node.ID, RunID: domain.NewRunID(), CreationEventID: domain.NewID("evt"), SessionID: domain.NewID("session"), GoalDigest: workflow.BuilderAgentParallelGoalDigestV1(node.Goal), Allowance: 1}
+		if prior != nil {
+			join.RunID, join.CreationEventID, join.SessionID = prior.AutoJoin.Join.RunID, prior.AutoJoin.Join.CreationEventID, prior.AutoJoin.Join.SessionID
+		}
+		c.AutoJoin = &workflow.BuilderAgentParallelAutoJoinPermitV1{
+			Mode: workflow.BuilderAgentParallelAutoJoinModeV1, AllowOriginalRootAnswers: true,
+			Deadline:              reviewed.Add(time.Duration(c.MaxWallSeconds) * time.Second).UTC().Format(time.RFC3339Nano),
+			TotalMaxModelRequests: c.Claims[0].Allowance + c.Claims[1].Allowance + 1, Join: join,
+		}
+		dataScope = "仅原工作区只读文件与两个独立目标可发送；本次明确同意在原截止时间内，把两根实际成功且已核验的有界结果（不可信数据）及原汇合目标自动发送至同一审阅模型一次；总逻辑请求不超过审阅额度，失败、未知或过期即停，不写/执行/委派、不自动接受或创建任务。"
+	}
 	c.ReviewDigest, e = workflow.BuilderAgentParallelReviewDigestV1(s.hash, c)
 	if e != nil {
 		return z, s, cfg, e
@@ -242,10 +282,10 @@ func (service Service) prepareBuilderParallelRootsV1(ctx context.Context, input 
 	if _, e = workflow.NewBuilderAgentParallelRootsEventV1(s.hash, c, now); e != nil || !s.unchanged() || ctx.Err() != nil {
 		return z, s, cfg, workflow.ErrConflict
 	}
-	return BuilderAgentParallelRootsReviewV1{s.scope.Workspace, source.Destination, source.Model, "仅原工作区只读文件与两个独立目标可发送；每根最多2次逻辑请求，不写/执行/委派，不自动派发后续节点。", c}, s, cfg, nil
+	return BuilderAgentParallelRootsReviewV1{s.scope.Workspace, source.Destination, source.Model, dataScope, c}, s, cfg, nil
 }
 func (service Service) PreviewBuilderAgentParallelRootsV1(ctx context.Context, scope WorkflowScope, sel BuilderAgentSelection) (BuilderAgentParallelRootsReviewV1, error) {
-	v, _, _, e := service.prepareBuilderParallelRootsV1(ctx, scope, sel, nil)
+	v, _, _, e := service.prepareBuilderParallelRootsV1(ctx, scope, sel, nil, false)
 	return v, e
 }
 
@@ -403,7 +443,7 @@ func (w *builderParallelWaveV1) verify(ctx context.Context) error {
 	active := w.active && w.lease != nil
 	w.mu.Unlock()
 	st, e := os.Lstat(workspaceLockPath(w.s.scope.StateDir, w.s.hash))
-	if !active || e != nil || !os.SameFile(w.lockInfo, st) || !w.s.unchanged() || ctx.Err() != nil {
+	if !active || e != nil || !os.SameFile(w.lockInfo, st) || !w.s.unchanged() || ctx.Err() != nil || !builderParallelAutoGrantLiveV1(ctx, w.reservation.Claim) {
 		return workflow.ErrConflict
 	}
 	r, e := w.store.ReadBuilderAgentParallelRootsV1(ctx, w.s.hash, w.reservation.Claim.LaunchID)
@@ -412,6 +452,9 @@ func (w *builderParallelWaveV1) verify(ctx context.Context) error {
 	}
 	ad, e := builderParallelAdmissionV1(w.s, w.cfg)
 	if e != nil || ad != r.Claim.AdmissionDigest {
+		return workflow.ErrConflict
+	}
+	if r.Claim.AutoJoin != nil && (!builderParallelAutoSavedDraftV1(ctx, w.s, r.Claim) || !builderParallelAutoAnchorLiveV1(ctx, w.s, w.lockInfo, r.Claim)) {
 		return workflow.ErrConflict
 	}
 	return nil
@@ -528,13 +571,23 @@ func (p builderParallelProviderV1) Stream(ctx context.Context, req ports.ModelRe
 	return p.next.Stream(ctx, req, emit)
 }
 
-func (service Service) StartBuilderAgentParallelRootsV1(ctx context.Context, input WorkflowScope, requested BuilderAgentParallelRootsReviewV1, expected string, sink EventSink) (out BuilderAgentParallelRootsViewV1, retErr error) {
+func (service Service) StartBuilderAgentParallelRootsV1(ctx context.Context, input WorkflowScope, requested BuilderAgentParallelRootsReviewV1, expected string, sink EventSink) (BuilderAgentParallelRootsViewV1, error) {
+	return service.startBuilderParallelRootsV1(ctx, input, requested, expected, sink, nil)
+}
+
+// after is an in-process continuation on this very lease and original claim.
+// It is never supplied by a public caller or reconstructed from storage.
+func (service Service) startBuilderParallelRootsV1(ctx context.Context, input WorkflowScope, requested BuilderAgentParallelRootsReviewV1, expected string, sink EventSink, after func(context.Context, *builderParallelWaveV1, EventSink) error) (out BuilderAgentParallelRootsViewV1, retErr error) {
 	c := requested.Claim
+	auto := after != nil
+	if ctx == nil || (c.AutoJoin != nil) != auto {
+		return out, workflow.ErrConflict
+	}
 	if expected == "" || expected != c.ReviewDigest {
 		return out, workflow.ErrConflict
 	}
 	sel := BuilderAgentSelection{DraftID: c.DraftID, Revision: c.DraftRevision, Preset: c.ProviderPreset, LaunchID: c.LaunchID}
-	review, s, cfg, e := service.prepareBuilderParallelRootsV1(ctx, input, sel, &c)
+	review, s, cfg, e := service.prepareBuilderParallelRootsV1(ctx, input, sel, &c, auto)
 	if e != nil || !reflect.DeepEqual(review, requested) {
 		return out, workflow.ErrConflict
 	}
@@ -554,7 +607,11 @@ func (service Service) StartBuilderAgentParallelRootsV1(ctx context.Context, inp
 	// No existing active run or reserved identity may be borrowed by this wave.
 	if j, e := openReadOnlyJournalContext(ctx, s.scope.StateDir, s.hash); e == nil {
 		active, aerr := j.NonTerminalRuns(ctx, s.hash)
-		for _, root := range c.Claims {
+		ids := append([]workflow.BuilderAgentParallelRootClaimV1(nil), c.Claims[:]...)
+		if auto {
+			ids = append(ids, c.AutoJoin.Join)
+		}
+		for _, root := range ids {
 			events, err := j.Load(ctx, root.RunID)
 			if err != nil || len(events) != 0 {
 				aerr = workflow.ErrConflict
@@ -567,7 +624,7 @@ func (service Service) StartBuilderAgentParallelRootsV1(ctx context.Context, inp
 	} else if !errors.Is(e, os.ErrNotExist) {
 		return out, e
 	}
-	review, again, _, e := service.prepareBuilderParallelRootsV1(ctx, input, sel, &c)
+	review, again, _, e := service.prepareBuilderParallelRootsV1(ctx, input, sel, &c, auto)
 	if e != nil || !reflect.DeepEqual(review, requested) || again.digest != s.digest || !s.unchanged() {
 		return out, workflow.ErrConflict
 	}
@@ -596,6 +653,12 @@ func (service Service) StartBuilderAgentParallelRootsV1(ctx context.Context, inp
 	deadline := r.Event.OccurredAt.Add(time.Duration(c.MaxWallSeconds) * time.Second)
 	if validUntil.Before(deadline) {
 		deadline = validUntil
+	}
+	if auto {
+		deadline, e = workflow.BuilderAgentParallelAutoJoinDeadlineV1(c)
+		if e != nil {
+			return out, e
+		}
 	}
 	runCtx, cancel := context.WithDeadline(ctx, deadline)
 	defer cancel()
@@ -643,10 +706,18 @@ func (service Service) StartBuilderAgentParallelRootsV1(ctx context.Context, inp
 	w.mu.Lock()
 	w.active = false
 	w.mu.Unlock()
+	var afterErr error
+	if auto && errs[0] == nil && errs[1] == nil {
+		if !builderParallelAutoGrantLiveV1(runCtx, c) {
+			afterErr = workflow.ErrConflict
+		} else {
+			afterErr = after(runCtx, w, sink)
+		}
+	}
 	readCtx, stop := context.WithTimeout(context.WithoutCancel(ctx), workflowCommitTimeout)
 	defer stop()
 	out, e = service.ReadBuilderAgentParallelRootsV1(readCtx, input, c.LaunchID)
-	return out, errors.Join(errs[0], errs[1], e)
+	return out, errors.Join(errs[0], errs[1], afterErr, e)
 }
 
 // Cancellation uses only original existing Run and exact head; no model or retry.

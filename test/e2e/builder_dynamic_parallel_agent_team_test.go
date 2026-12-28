@@ -23,6 +23,8 @@ import (
 	"time"
 
 	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
 	"github.com/fxbin/yifold/internal/config"
 	"github.com/fxbin/yifold/internal/contract"
 	"github.com/fxbin/yifold/internal/core/agent"
@@ -59,7 +61,47 @@ type b90TeamDecisionFixture struct {
 	Status                   func() app.BuilderAgentParallelJoinViewV1
 }
 
+// Neutral test-only fixture handoff. It delegates no production authority;
+// the Runtime lane drives its separate actual original-root process.
+type b95RootFaultFixture struct {
+	Workspace, State, Launch, ReviewFile, ConfigPath, TempDir string
+	Config                                                    config.Config
+	Review                                                    app.BuilderAgentParallelRootsReviewV1
+	Invoke                                                    func(success, configFlag bool, args ...string) []byte
+	Status                                                    func() app.BuilderAgentParallelRootsViewV1
+	NewCommand                                                func(context.Context, bool, ...string) *exec.Cmd
+	Snapshot                                                  func() []string
+	Expected                                                  []string
+	BothReached                                               <-chan struct{}
+	ReleaseRoots, ReleaseWestFinal                            chan struct{}
+}
+
+func b90DynamicParallelBuilderTeamWithRootFault(t *testing.T, rootFault func(b95RootFaultFixture)) {
+	t.Helper()
+	if rootFault == nil {
+		t.Fatal("missing explicit test-only original root fault callback")
+	}
+	b90DynamicParallelBuilderTeamMode(t, false, "", "", rootFault)
+}
+
 func b90DynamicParallelBuilderTeam(t *testing.T, interrupted bool, joinMode string, follow ...func(b90TeamDecisionFixture)) {
+	t.Helper()
+	b90DynamicParallelBuilderTeamMode(t, interrupted, joinMode, "", nil, follow...)
+}
+
+func TestB95DynamicParallelBuilderAutoJoinE2E(t *testing.T) {
+	b90DynamicParallelBuilderTeamMode(t, false, "", "success", nil)
+}
+func TestB95DynamicParallelBuilderAutoRootInterruptedE2E(t *testing.T) {
+	b90DynamicParallelBuilderTeamMode(t, true, "", "root-kill", nil)
+}
+func TestB95DynamicParallelBuilderAutoJoinInterruptedE2E(t *testing.T) {
+	b90DynamicParallelBuilderTeamMode(t, false, "interrupt", "join-kill", nil)
+}
+func TestB95DynamicParallelBuilderAutoJoinDeadlineE2E(t *testing.T) {
+	b90DynamicParallelBuilderTeamMode(t, false, "", "deadline", nil)
+}
+func b90DynamicParallelBuilderTeamMode(t *testing.T, interrupted bool, joinMode, autoMode string, rootFault func(b95RootFaultFixture), follow ...func(b90TeamDecisionFixture)) {
 	t.Helper()
 	physical := func() string {
 		p, e := filepath.EvalSymlinks(t.TempDir())
@@ -86,6 +128,8 @@ func b90DynamicParallelBuilderTeam(t *testing.T, interrupted bool, joinMode stri
 	var order []string
 	var observedReads [2]string
 	bothReached, releaseRoots, westDisconnected := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	releaseWestFinal := make(chan struct{})
+	deadlineDisconnected := make(chan string, 2)
 	firstRoots := map[string]bool{}
 	allowRootRequests := false
 	allowJoinRequests := false
@@ -205,6 +249,16 @@ func b90DynamicParallelBuilderTeam(t *testing.T, interrupted bool, joinMode stri
 					close(bothReached)
 				}
 				mu.Unlock()
+				if autoMode == "deadline" {
+					select {
+					case <-r.Context().Done():
+						deadlineDisconnected <- label
+					case <-time.After(12 * time.Second):
+						t.Error("original absolute deadline did not close physical root")
+					}
+					mu.Lock()
+					return
+				}
 				select {
 				case <-releaseRoots:
 				case <-time.After(8 * time.Second):
@@ -235,6 +289,20 @@ func b90DynamicParallelBuilderTeam(t *testing.T, interrupted bool, joinMode stri
 				}
 				if json.Unmarshal([]byte(last.Content), &result) == nil && result.OK && result.Code == "ok" && !result.Truncated && result.SHA256 == fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(body))) && result.Bytes == int64(len(body)) && json.Unmarshal(result.Data, &read) == nil && read.Path == path && read.Content == body && read.Offset == 0 {
 					observedReads[index] = result.SHA256
+					if rootFault != nil && label == "west" {
+						mu.Unlock()
+						select {
+						case <-releaseWestFinal:
+						case <-r.Context().Done():
+							mu.Lock()
+							return
+						case <-time.After(12 * time.Second):
+							t.Error("test-only original West final barrier not released")
+							mu.Lock()
+							return
+						}
+						mu.Lock()
+					}
 					b87Stream(w, nil, answer)
 					return
 				}
@@ -249,6 +317,9 @@ func b90DynamicParallelBuilderTeam(t *testing.T, interrupted bool, joinMode stri
 	}
 	cfgPath := filepath.Join(tmp, "config.yaml")
 	yaml := fmt.Sprintf("version: 2\nprovider:\n  use: b87-local\n  presets:\n    b87-local:\n      id: custom\n      admission: required\n      base_url: %q\n      model: %s\n      api_key_env: %s\n      capability:\n        tool_calls: true\n        streaming_usage: true\n      request_timeout: 10s\nbudget:\n  max_turns: 4\n  max_input_tokens: 12000\n  max_output_tokens: 4000\n", server.URL, b87Model, b87KeyEnv)
+	if autoMode == "deadline" {
+		yaml += "  max_wall_time: 8s\n"
+	}
 	if err := os.WriteFile(cfgPath, []byte(yaml), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -437,6 +508,387 @@ func b90DynamicParallelBuilderTeam(t *testing.T, interrupted bool, joinMode stri
 		var v app.BuilderAgentParallelRootsViewV1
 		read(invoke(true, false, "workflow", "builder-agent-parallel-roots-status", launch), &v)
 		return v
+	}
+	if rootFault != nil {
+		rootFault(b95RootFaultFixture{Workspace: workspace, State: state, Launch: launch, ReviewFile: reviewFile, ConfigPath: cfgPath, TempDir: tmp, Config: cfg, Review: reviewed, Invoke: invoke, Status: status, NewCommand: newCommand, Snapshot: snapshot, Expected: append([]string(nil), expected...), BothReached: bothReached, ReleaseRoots: releaseRoots, ReleaseWestFinal: releaseWestFinal})
+		return
+	}
+	if autoMode != "" {
+		// Original manual reviews above are controls only; no launch or model dispatch.
+		// Start one NEW explicit auto review after them, using same graph and launch.
+		var auto app.BuilderAgentParallelRootsReviewV1
+		read(invoke(true, true, append([]string{"workflow", "builder-agent-parallel-auto-join-preview"}, launchArgs...)...), &auto)
+		count(expected)
+		permit := auto.Claim.AutoJoin
+		if permit == nil || permit.Mode != workflow.BuilderAgentParallelAutoJoinModeV1 || !permit.AllowOriginalRootAnswers || permit.TotalMaxModelRequests != 5 || permit.Join.Allowance != 1 || permit.Join.StepID != saved.Review.Draft.Nodes[2].ID || permit.Join.GoalDigest != workflow.BuilderAgentParallelGoalDigestV1(saved.Review.Draft.Nodes[2].Goal) || auto.Claim.DraftDigest != saved.Review.Digest || auto.Destination != server.URL {
+			t.Fatal("wrong explicit grant", auto)
+		}
+		reviewedAt, e := time.Parse(time.RFC3339Nano, auto.Claim.ReviewedAt)
+		if e != nil {
+			t.Fatal(e)
+		}
+		deadline, e := workflow.BuilderAgentParallelAutoJoinDeadlineV1(auto.Claim)
+		if e != nil || !deadline.Equal(reviewedAt.Add(time.Duration(auto.Claim.MaxWallSeconds)*time.Second)) {
+			t.Fatal("wrong original deadline", deadline, e)
+		}
+		for _, root := range auto.Claim.Claims {
+			if root.RunID == permit.Join.RunID || root.CreationEventID == permit.Join.CreationEventID || root.SessionID == permit.Join.SessionID {
+				t.Fatal("same identity")
+			}
+		}
+		autoFile := filepath.Join(tmp, "auto-review.json")
+		raw, e := json.Marshal(auto)
+		if e != nil {
+			t.Fatal(e)
+		}
+		if e = os.WriteFile(autoFile, raw, 0600); e != nil {
+			t.Fatal(e)
+		}
+		autoStart := []string{"workflow", "builder-agent-parallel-auto-join-start", autoFile, "--confirm-digest", auto.Claim.ReviewDigest, "--allow-original-root-answers"}
+		if autoMode != "deadline" {
+			invoke(false, true, autoStart[:len(autoStart)-1]...)
+			invoke(false, true, "workflow", "builder-agent-parallel-roots-start", autoFile, "--confirm-digest", auto.Claim.ReviewDigest)
+			bad := auto
+			cp := *permit
+			cp.Deadline = deadline.Add(time.Second).Format(time.RFC3339Nano)
+			bad.Claim.AutoJoin = &cp
+			wh, we := app.WorkspaceHash(workspace, cfg)
+			if we != nil {
+				t.Fatal(we)
+			}
+			bad.Claim.ReviewDigest, _ = workflow.BuilderAgentParallelReviewDigestV1(wh, bad.Claim)
+			// Even recomputing arbitrary malformed review material cannot authorize it.
+			badFile := filepath.Join(tmp, "wrong-auto-review.json")
+			badRaw, _ := json.Marshal(bad)
+			if e = os.WriteFile(badFile, badRaw, 0600); e != nil {
+				t.Fatal(e)
+			}
+			invoke(false, true, "workflow", "builder-agent-parallel-auto-join-start", badFile, "--confirm-digest", bad.Claim.ReviewDigest, "--allow-original-root-answers")
+			if autoMode == "success" {
+				// Shape-valid original-graph review with correctly recomputed current
+				// workspace digest, but falsely names another physical scope identity.
+				foreign := auto
+				foreign.Claim.ScopeDigest = "sha256:" + strings.Repeat("f", 64)
+				if foreign.Claim.ScopeDigest == auto.Claim.ScopeDigest {
+					t.Fatal("foreign fixture identity collision")
+				}
+				foreign.Claim.ReviewDigest, e = workflow.BuilderAgentParallelReviewDigestV1(wh, foreign.Claim)
+				if e != nil {
+					t.Fatal(e)
+				}
+				if _, e = workflow.NewBuilderAgentParallelRootsEventV1(wh, foreign.Claim, time.Now().UTC()); e != nil {
+					t.Fatal("foreign proof not independently shape valid", e)
+				}
+				foreignRaw, e := json.Marshal(foreign)
+				if e != nil {
+					t.Fatal(e)
+				}
+				foreignFile := filepath.Join(tmp, "foreign-auto-review.json")
+				if e = os.WriteFile(foreignFile, foreignRaw, 0600); e != nil {
+					t.Fatal(e)
+				}
+				if _, e = app.ReadBuilderAgentParallelRootsReviewFileV1(foreignFile, foreign.Claim.ReviewDigest); e != nil {
+					t.Fatal("foreign review file not valid format", e)
+				}
+				invoke(false, true, "workflow", "builder-agent-parallel-auto-join-start", foreignFile, "--confirm-digest", foreign.Claim.ReviewDigest, "--allow-original-root-answers")
+				invoke(false, false, "workflow", "builder-agent-parallel-join-status", launch)
+			}
+			count(expected)
+		}
+		var material [2]struct {
+			StepID string       `json:"step_id"`
+			RunID  domain.RunID `json:"run_id"`
+			Answer string       `json:"answer"`
+		}
+		for i, answer := range []string{b87AAnswer, b87BAnswer} {
+			material[i].StepID = auto.Claim.Claims[i].StepID
+			material[i].RunID = auto.Claim.Claims[i].RunID
+			material[i].Answer = answer
+		}
+		contextRaw, e := canonicaljson.Marshal(material)
+		if e != nil {
+			t.Fatal(e)
+		}
+		mu.Lock()
+		expectedJoinContext = string(contextRaw)
+		allowJoinRequests = true
+		mu.Unlock()
+		teamStatus := func() app.BuilderAgentParallelJoinViewV1 {
+			var v app.BuilderAgentParallelJoinViewV1
+			read(invoke(true, false, "workflow", "builder-agent-parallel-join-status", launch), &v)
+			return v
+		}
+		callCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
+		cmd := newCommand(callCtx, true, autoStart...)
+		var stdout, stderr bytes.Buffer
+		cmd.Stdout, cmd.Stderr = &stdout, &stderr
+		if e = cmd.Start(); e != nil {
+			t.Fatal(e)
+		}
+		waited := false
+		defer func() {
+			if !waited {
+				_ = cmd.Process.Kill()
+				_ = cmd.Wait()
+			}
+		}()
+		select {
+		case <-bothReached:
+		case <-time.After(8 * time.Second):
+			t.Fatal("auto roots did not truly overlap", snapshot())
+		}
+		live := teamStatus()
+		if live.AutoJoin == nil || live.AutoJoin.RunID != permit.Join.RunID || live.AutoJoin.Deadline != permit.Deadline || live.Sequence != 1 || live.Join != nil || live.Decision != nil || live.Status != "auto_join_unconfirmed" {
+			t.Fatal("auto future identity not original reserved-only", live)
+		}
+		for i, r := range live.Roots {
+			want := auto.Claim.Claims[i]
+			v, e := svc.Inspect(ctx, workspace, state, cfg, want.RunID, true)
+			if e != nil || r.RunID != want.RunID || r.Status != "run_unconfirmed" || r.ModelAttempts != 1 || len(v.Events) == 0 || v.Events[0].EventID != want.CreationEventID || v.Projection.SessionID != want.SessionID {
+				t.Fatal("actual prior root creation not exact", r, e)
+			}
+		}
+		runs, e := svc.ListRuns(ctx, workspace, state, cfg)
+		if e != nil || len(runs) != 2 {
+			t.Fatal("future Join falsely created", runs, e)
+		}
+		before := snapshot()
+		if len(before) != len(expected)+2 || before[len(expected)] == before[len(expected)+1] {
+			t.Fatal("actual physical overlap wrong", before)
+		}
+		if autoMode != "deadline" {
+			invoke(false, true, autoStart...)
+			invoke(false, true, "workflow", "builder-agent-parallel-join-preview", launch)
+			if autoMode == "success" {
+				// Old correctly formatted manual review referencing actual current
+				// auto seq1 head and its original IDs. The roots are still held, so
+				// the supplied illustrative answers are NOT evidence of terminal success.
+				// The model must not receive even one extra dispatch on this path.
+				now := time.Now().UTC()
+				manual := app.BuilderAgentParallelJoinReviewV1{Workspace: workspace, Destination: auto.Destination, Model: auto.Model, DataScope: "仅原两根已核结果和原汇合目标，1次模型请求，不调用工具/读取新文件，不自动人工接受。", Goal: auto.Claim.Draft.Nodes[2].Goal, Context: string(contextRaw)}
+				manual.Claim = workflow.BuilderAgentParallelJoinClaimV1{RootClaimHash: live.EventHash, ContextDigest: workflow.BuilderAgentParallelGoalDigestV1(string(contextRaw)), ContextBytes: int64(len(contextRaw)), ReviewedAt: now.Format(time.RFC3339Nano), ValidUntil: now.Add(5 * time.Minute).Format(time.RFC3339Nano)}
+				for i, r := range live.Roots {
+					manual.Claim.Roots[i] = workflow.BuilderAgentParallelAnswerProofV1{StepID: r.StepID, RunID: r.RunID, Sequence: r.Sequence, EventHash: r.EventHash, AnswerDigest: workflow.BuilderAgentParallelGoalDigestV1(material[i].Answer), AnswerBytes: int64(len(material[i].Answer))}
+				}
+				manual.Claim.Claims[0] = permit.Join
+				manual.Claim.ReviewDigest, e = workflow.BuilderAgentParallelJoinReviewDigestV1(live.WorkspaceHash, manual.Claim)
+				if e != nil {
+					t.Fatal(e)
+				}
+				manualRaw, e := json.Marshal(manual)
+				if e != nil {
+					t.Fatal(e)
+				}
+				manualFile := filepath.Join(tmp, "old-manual-auto-seq1-review.json")
+				if e = os.WriteFile(manualFile, manualRaw, 0600); e != nil {
+					t.Fatal(e)
+				}
+				if _, e = app.ReadBuilderAgentParallelJoinReviewFileV1(manualFile, manual.Claim.ReviewDigest); e != nil {
+					t.Fatal("old manual format not valid", e)
+				}
+				invoke(false, true, "workflow", "builder-agent-parallel-join-start", launch, manualFile, "--confirm-digest", manual.Claim.ReviewDigest)
+				if after := teamStatus(); !reflect.DeepEqual(after, live) {
+					t.Fatal("foreign manual path changed original reserved claim", after)
+				}
+			}
+			invoke(false, false, "workflow", "builder-agent-parallel-human-preview", launch, "--decision", "accepted", "--note", "Premature auto acceptance")
+			if _, e = svc.Run(ctx, app.RunOptions{Task: "future reserved takeover", Workspace: workspace, StateDir: state, Config: cfg, PreassignedRunID: permit.Join.RunID}); e == nil {
+				t.Fatal("ordinary future identity takeover")
+			}
+			if !reflect.DeepEqual(before, snapshot()) {
+				t.Fatal("denied paths dispatched")
+			}
+			close(releaseRoots)
+		}
+		switch autoMode {
+		case "root-kill":
+			stop := time.Now().Add(6 * time.Second)
+			var partial app.BuilderAgentParallelJoinViewV1
+			for {
+				partial = teamStatus()
+				if partial.Roots[0].Status == "succeeded" {
+					break
+				}
+				if time.Now().After(stop) {
+					t.Fatal("east never terminal", partial)
+				}
+				time.Sleep(20 * time.Millisecond)
+			}
+			if partial.Sequence != 1 || partial.Roots[1].Status != "run_unconfirmed" || partial.Join != nil {
+				t.Fatal("original West not unknown", partial)
+			}
+			if e = cmd.Process.Kill(); e != nil {
+				t.Fatal(e)
+			}
+			if e = cmd.Wait(); e == nil {
+				t.Fatal("killed auto succeeded")
+			}
+			waited = true
+			select {
+			case <-westDisconnected:
+			case <-time.After(5 * time.Second):
+				t.Fatal("original West not disconnected")
+			}
+			if !reflect.DeepEqual(partial, teamStatus()) {
+				t.Fatal("changed frozen unknown")
+			}
+			before = snapshot()
+			invoke(false, true, autoStart...)
+			invoke(false, true, "workflow", "builder-agent-parallel-join-preview", launch)
+			invoke(false, true, append([]string{"workflow", "builder-agent-parallel-roots-preview"}, launchArgs...)...)
+			if !reflect.DeepEqual(before, snapshot()) {
+				t.Fatal("revived original auto")
+			}
+			rr := partial.Roots[1]
+			invoke(true, true, "workflow", "builder-agent-parallel-roots-cancel", launch, "--run-id", string(rr.RunID), "--expected-seq", strconv.FormatUint(rr.Sequence, 10), "--expected-event-hash", rr.EventHash, "--reason", "Stop original unknown root")
+			if after := teamStatus(); after.Sequence != 1 || after.Join != nil || after.Roots[1].Status != "failed" || after.Roots[0] != partial.Roots[0] {
+				t.Fatal("wrong original cancellation", after)
+			}
+			if !reflect.DeepEqual(before, snapshot()) {
+				t.Fatal("root cancel sent")
+			}
+		case "deadline":
+			// Both actual root HTTP calls entered before the reviewed absolute deadline.
+			// Keep both blocked until production request context disconnects.
+			for i := 0; i < 2; i++ {
+				select {
+				case <-deadlineDisconnected:
+				case <-time.After(15 * time.Second):
+					t.Fatal("deadline did not disconnect root")
+				}
+			}
+			if e = cmd.Wait(); e == nil {
+				t.Fatal("expired auto appeared successful")
+			}
+			waited = true
+			if time.Now().Before(deadline) {
+				t.Fatal("provider disconnected before original deadline")
+			}
+			cold := teamStatus()
+			if cold.Sequence != 1 || cold.Join != nil || cold.Decision != nil || cold.AutoJoin.RunID != permit.Join.RunID {
+				t.Fatal("expired Join claimed", cold)
+			}
+			before = snapshot()
+			invoke(false, true, autoStart...)
+			invoke(false, true, "workflow", "builder-agent-parallel-join-preview", launch)
+			if !reflect.DeepEqual(before, snapshot()) || len(before) != len(expected)+2 {
+				t.Fatal("expiry sent more requests", before)
+			}
+		case "join-kill":
+			select {
+			case <-joinReached:
+			case <-time.After(8 * time.Second):
+				t.Fatal("automatic Join physical request missing", snapshot())
+			}
+			cold := teamStatus()
+			if cold.Sequence != 2 || cold.Status != "join_unconfirmed" || cold.Join == nil || cold.Join.RunID != permit.Join.RunID || cold.Join.ModelAttempts != 1 || cold.Roots[0].Status != "succeeded" || cold.Roots[1].Status != "succeeded" {
+				t.Fatal("not exact original Join unknown", cold)
+			}
+			in, e := svc.Inspect(ctx, workspace, state, cfg, permit.Join.RunID, true)
+			if e != nil || len(in.Events) == 0 || in.Events[0].EventID != permit.Join.CreationEventID || in.Projection.SessionID != permit.Join.SessionID {
+				t.Fatal("missing original Join creation", e)
+			}
+			if e = cmd.Process.Kill(); e != nil {
+				t.Fatal(e)
+			}
+			if e = cmd.Wait(); e == nil {
+				t.Fatal("killed Join success")
+			}
+			waited = true
+			select {
+			case <-joinDisconnected:
+			case <-time.After(5 * time.Second):
+				t.Fatal("Join not disconnected")
+			}
+			if !reflect.DeepEqual(cold, teamStatus()) {
+				t.Fatal("old unknown not frozen")
+			}
+			before = snapshot()
+			invoke(false, true, autoStart...)
+			invoke(false, true, "workflow", "builder-agent-parallel-join-preview", launch)
+			invoke(false, false, "workflow", "builder-agent-parallel-human-preview", launch, "--decision", "accepted", "--note", "Original Join unknown")
+			invoke(false, true, "resume", string(permit.Join.RunID))
+			invoke(true, true, "workflow", "builder-agent-parallel-join-cancel", launch, "--run-id", string(cold.Join.RunID), "--expected-seq", strconv.FormatUint(cold.Join.Sequence, 10), "--expected-event-hash", cold.Join.EventHash, "--reason", "Stop original unknown auto Join")
+			if after := teamStatus(); after.Sequence != 2 || after.Join == nil || after.Join.Status != "failed" || after.Roots != cold.Roots || after.Decision != nil {
+				t.Fatal("wrong original cancellation", after)
+			}
+			if !reflect.DeepEqual(before, snapshot()) || len(before) != len(expected)+5 {
+				t.Fatal("unknown replay sent more", before)
+			}
+		case "success":
+			if e = cmd.Wait(); e != nil {
+				waited = true
+				t.Fatalf("auto failed: %v stdout=%s stderr=%s calls=%v", e, stdout.String(), stderr.String(), snapshot())
+			}
+			waited = true
+			var joined app.BuilderAgentParallelJoinViewV1
+			read(stdout.Bytes(), &joined)
+			if joined.Sequence != 2 || joined.Status != "waiting_human" || joined.Join == nil || joined.Join.RunID != permit.Join.RunID || joined.Join.ModelAttempts != 1 || joined.Join.Reads != 0 || joined.Decision != nil || joined.AutoJoin == nil || !reflect.DeepEqual(joined, teamStatus()) {
+				t.Fatal("auto exact Join/human gate", joined)
+			}
+			mu.Lock()
+			reads := observedReads
+			mu.Unlock()
+			for i, root := range joined.Roots {
+				if root.RunID != auto.Claim.Claims[i].RunID || root.Status != "succeeded" || root.ModelAttempts != 2 || root.Reads != 1 || reads[i] == "" {
+					t.Fatal("actual root read/terminal", root)
+				}
+			}
+			in, e := svc.Inspect(ctx, workspace, state, cfg, permit.Join.RunID, true)
+			if e != nil || len(in.Events) == 0 || in.Events[0].EventID != permit.Join.CreationEventID || in.Projection.SessionID != permit.Join.SessionID || in.Projection.LastMutationSeq != 0 {
+				t.Fatal("original exact Join proof", e)
+			}
+			var materialRefs struct {
+				Project json.RawMessage `json:"project_instructions_ref"`
+				Prior   *contract.Ref   `json:"prior_context_ref"`
+			}
+			if json.Unmarshal(in.Events[0].Payload, &materialRefs) != nil || len(materialRefs.Project) != 0 || materialRefs.Prior == nil || materialRefs.Prior.SHA256 != fmt.Sprintf("sha256:%x", sha256.Sum256(contextRaw)) {
+				t.Fatal("wrong original Join context proof")
+			}
+			var a, b, gotA, gotB, diff int
+			aa, _ := os.ReadFile(filepath.Join(workspace, b87APath))
+			bb, _ := os.ReadFile(filepath.Join(workspace, b87BPath))
+			na, _ := fmt.Sscanf(string(aa), "east boxes: %d", &a)
+			nb, _ := fmt.Sscanf(string(bb), "west boxes: %d", &b)
+			nj, _ := fmt.Sscanf(in.Projection.LastAssistantMessage, "east=%d; west=%d; difference=%d", &gotA, &gotB, &diff)
+			if na != 1 || nb != 1 || nj != 3 || a != gotA || b != gotB || diff != a-b {
+				t.Fatal("independent real Join oracle failed")
+			}
+			before = snapshot()
+			if len(before) != len(expected)+5 || before[len(before)-1] != "join:1" {
+				t.Fatal("physical 2+2+1 violated", before)
+			}
+			invoke(false, true, autoStart...)
+			invoke(false, true, append([]string{"workflow", "builder-agent-parallel-roots-preview"}, launchArgs...)...)
+			invoke(false, true, "workflow", "builder-agent-parallel-join-preview", launch)
+			invoke(false, false, "workflow", "builder-agent-parallel-accepted-handoff", launch, "--decision-head", joined.EventHash)
+			if !reflect.DeepEqual(before, snapshot()) || !reflect.DeepEqual(joined, teamStatus()) {
+				t.Fatal("replay or implicit acceptance")
+			}
+		default:
+			t.Fatal("wrong auto case")
+		}
+		for path, body := range map[string]string{b87APath: b87ABody, b87BPath: b87BBody} {
+			raw, e := os.ReadFile(filepath.Join(workspace, path))
+			if e != nil || string(raw) != body {
+				t.Fatal("auto modified source", e)
+			}
+		}
+		entries, e := os.ReadDir(workspace)
+		if e != nil || len(entries) != 2 {
+			t.Fatal("auto wrote source", entries, e)
+		}
+		runs, e = svc.ListRuns(ctx, workspace, state, cfg)
+		wantRuns := 2
+		if autoMode == "success" || autoMode == "join-kill" {
+			wantRuns = 3
+		}
+		if e != nil || len(runs) != wantRuns {
+			t.Fatal("extra/unexpected original Runs", runs, e)
+		}
+		t.Logf("B95 real finite auto mode=%s original deadline=%s calls=%v original Runs=%d, no downstream acceptance or real model", autoMode, permit.Deadline, snapshot(), len(runs))
+		return
 	}
 	callCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()

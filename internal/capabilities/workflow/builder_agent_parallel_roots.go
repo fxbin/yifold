@@ -35,22 +35,79 @@ type BuilderAgentParallelRootClaimV1 struct {
 // the entire first root wave in a single event. The original draft, admission
 // and physical scope are independently authenticated by the App at confirmation.
 type BuilderAgentParallelRootsClaimV1 struct {
-	LaunchID                string                             `json:"launch_id"`
-	DraftID                 string                             `json:"draft_id"`
-	DraftRevision           uint64                             `json:"draft_revision"`
-	DraftDigest             string                             `json:"draft_digest"`
-	IntentDigest            string                             `json:"intent_digest"`
-	Draft                   BuilderDraft                       `json:"draft"`
-	ScopeDigest             string                             `json:"scope_digest"`
-	ConfigFingerprint       string                             `json:"config_fingerprint"`
-	WorkerConfigFingerprint string                             `json:"worker_config_fingerprint"`
-	AdmissionDigest         string                             `json:"admission_digest"`
-	ProviderPreset          string                             `json:"provider_preset"`
-	ReviewedAt              string                             `json:"reviewed_at"`
-	ValidUntil              string                             `json:"valid_until"`
-	MaxWallSeconds          int                                `json:"max_wall_seconds"`
-	Claims                  [2]BuilderAgentParallelRootClaimV1 `json:"claims"`
-	ReviewDigest            string                             `json:"review_digest"`
+	LaunchID                string                                `json:"launch_id"`
+	DraftID                 string                                `json:"draft_id"`
+	DraftRevision           uint64                                `json:"draft_revision"`
+	DraftDigest             string                                `json:"draft_digest"`
+	IntentDigest            string                                `json:"intent_digest"`
+	Draft                   BuilderDraft                          `json:"draft"`
+	ScopeDigest             string                                `json:"scope_digest"`
+	ConfigFingerprint       string                                `json:"config_fingerprint"`
+	WorkerConfigFingerprint string                                `json:"worker_config_fingerprint"`
+	AdmissionDigest         string                                `json:"admission_digest"`
+	ProviderPreset          string                                `json:"provider_preset"`
+	ReviewedAt              string                                `json:"reviewed_at"`
+	ValidUntil              string                                `json:"valid_until"`
+	MaxWallSeconds          int                                   `json:"max_wall_seconds"`
+	Claims                  [2]BuilderAgentParallelRootClaimV1    `json:"claims"`
+	ReviewDigest            string                                `json:"review_digest"`
+	AutoJoin                *BuilderAgentParallelAutoJoinPermitV1 `json:"auto_join_v1,omitempty"`
+}
+
+// BuilderAgentParallelAutoJoinPermitV1 is the original explicit finite grant.
+// Its future identity is reserved, not a Run, dispatch or output approval.
+type BuilderAgentParallelAutoJoinPermitV1 struct {
+	Mode                     string                          `json:"mode"`
+	AllowOriginalRootAnswers bool                            `json:"allow_original_root_answers"`
+	Deadline                 string                          `json:"deadline"`
+	TotalMaxModelRequests    uint64                          `json:"total_max_model_requests"`
+	Join                     BuilderAgentParallelRootClaimV1 `json:"join"`
+}
+
+const BuilderAgentParallelAutoJoinModeV1 = "automatic_under_original_grant"
+
+// BuilderAgentParallelAutoJoinDeadlineV1 validates the original reviewed
+// absolute deadline, not a newly computed relative execution budget.
+func BuilderAgentParallelAutoJoinDeadlineV1(c BuilderAgentParallelRootsClaimV1) (time.Time, error) {
+	if c.AutoJoin == nil || c.MaxWallSeconds < 1 || c.MaxWallSeconds > 180 {
+		return time.Time{}, ErrConflict
+	}
+	reviewed, er := time.Parse(time.RFC3339Nano, c.ReviewedAt)
+	valid, ev := time.Parse(time.RFC3339Nano, c.ValidUntil)
+	deadline, ed := time.Parse(time.RFC3339Nano, c.AutoJoin.Deadline)
+	if er != nil || ev != nil || ed != nil || reviewed.IsZero() || c.ReviewedAt != reviewed.UTC().Format(time.RFC3339Nano) || c.ValidUntil != valid.UTC().Format(time.RFC3339Nano) ||
+		c.AutoJoin.Deadline != deadline.UTC().Format(time.RFC3339Nano) || !valid.Equal(reviewed.Add(5*time.Minute)) || !deadline.Equal(reviewed.Add(time.Duration(c.MaxWallSeconds)*time.Second)) || deadline.After(valid) {
+		return time.Time{}, ErrConflict
+	}
+	return deadline, nil
+}
+
+func builderParallelAutoJoinPermitAgainstV1(c BuilderAgentParallelRootsClaimV1, at time.Time) bool {
+	p := c.AutoJoin
+	if p == nil {
+		return true
+	}
+	if len(c.Draft.Nodes) != 4 || p.Mode != BuilderAgentParallelAutoJoinModeV1 || !p.AllowOriginalRootAnswers ||
+		c.Claims[0].Allowance < 1 || c.Claims[0].Allowance > 2 || c.Claims[1].Allowance < 1 || c.Claims[1].Allowance > 2 ||
+		p.TotalMaxModelRequests != c.Claims[0].Allowance+c.Claims[1].Allowance+1 || p.TotalMaxModelRequests > 5 {
+		return false
+	}
+	deadline, err := BuilderAgentParallelAutoJoinDeadlineV1(c)
+	review, re := time.Parse(time.RFC3339Nano, c.ReviewedAt)
+	if err != nil || re != nil || at.Before(review) || !at.Before(deadline) {
+		return false
+	}
+	j, node := p.Join, c.Draft.Nodes[2]
+	if j.StepID != node.ID || j.GoalDigest != BuilderAgentParallelGoalDigestV1(node.Goal) || j.Allowance != 1 ||
+		!builderParallelRunID.MatchString(string(j.RunID)) || !builderParallelCreationID.MatchString(j.CreationEventID) || !builderParallelSessionID.MatchString(j.SessionID) {
+		return false
+	}
+	for _, root := range c.Claims {
+		if j.RunID == root.RunID || j.CreationEventID == root.CreationEventID || j.SessionID == root.SessionID {
+			return false
+		}
+	}
+	return true
 }
 
 // BuilderAgentParallelRootsReservationV1 has only the facts this first schema
@@ -143,6 +200,9 @@ func validateBuilderAgentParallelRootsClaimV1(workspace string, at time.Time, c 
 	}
 	a, b := c.Claims[0], c.Claims[1]
 	if a.RunID == b.RunID || a.CreationEventID == b.CreationEventID || a.SessionID == b.SessionID {
+		return bad
+	}
+	if !builderParallelAutoJoinPermitAgainstV1(c, at) {
 		return bad
 	}
 	digest, err := BuilderAgentParallelReviewDigestV1(workspace, c)

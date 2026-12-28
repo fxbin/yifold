@@ -72,6 +72,7 @@ type BuilderAgentParallelJoinViewV1 struct {
 	Join          *BuilderAgentParallelRootViewV1               `json:"join,omitempty"`
 	HumanStepID   string                                        `json:"human_step_id"`
 	Decision      *workflow.BuilderAgentParallelHumanDecisionV1 `json:"decision,omitempty"`
+	AutoJoin      *BuilderAgentParallelAutoJoinLocatorV1        `json:"auto_join,omitempty"`
 }
 type builderParallelJoinAnswerV1 struct {
 	StepID string       `json:"step_id"`
@@ -152,7 +153,7 @@ func (service Service) prepareBuilderParallelJoinV1(ctx context.Context, input W
 	}
 	defer store.Close()
 	r, err = store.ReadBuilderAgentParallelRootsV1(ctx, s.hash, launch)
-	if err != nil || r.Claim.ScopeDigest != s.digest || r.Join != nil {
+	if err != nil || r.Claim.ScopeDigest != s.digest || r.Join != nil || r.Claim.AutoJoin != nil || prior != nil && prior.AutoJoinGrantDigest != "" {
 		return out, s, cfg, r, workflow.ErrConflict
 	}
 	cfg, err = builderParallelJoinConfigV1(s, r)
@@ -295,6 +296,11 @@ func readBuilderParallelJoinV1(ctx context.Context, input WorkflowScope, launch 
 		return out, s, r, f, p, workflow.ErrConflict
 	}
 	out = BuilderAgentParallelJoinViewV1{WorkflowID: r.WorkflowID, WorkspaceHash: s.hash, LaunchID: launch, Status: "roots_unconfirmed", Sequence: 1, EventHash: r.Event.EventHash, HumanStepID: r.Claim.Draft.Nodes[3].ID}
+	if r.Claim.AutoJoin != nil {
+		a := r.Claim.AutoJoin
+		out.AutoJoin = &BuilderAgentParallelAutoJoinLocatorV1{Mode: a.Mode, StepID: a.Join.StepID, RunID: a.Join.RunID, Deadline: a.Deadline}
+		out.Status = "auto_join_unconfirmed"
+	}
 	for i, root := range r.Claim.Claims {
 		out.Roots[i] = BuilderAgentParallelRootViewV1{StepID: root.StepID, RunID: root.RunID, Status: "reserved_unconfirmed"}
 	}
@@ -327,12 +333,18 @@ func readBuilderParallelJoinV1(ctx context.Context, input WorkflowScope, launch 
 		}
 		out.Roots[i] = v
 	}
+	if r.Claim.AutoJoin != nil && r.Join == nil {
+		future, e := j.Load(ctx, r.Claim.AutoJoin.Join.RunID)
+		if e != nil || len(future) != 0 {
+			return BuilderAgentParallelJoinViewV1{}, s, r, f, p, errors.Join(ErrStateCorrupt, e)
+		}
+	}
 	if out.Roots[0].Status == "succeeded" && out.Roots[1].Status == "succeeded" {
 		f, e = readBuilderParallelRootFactsV1(ctx, s, r, j)
 		if e != nil {
 			return out, s, r, f, p, e
 		}
-		if r.Join == nil {
+		if r.Join == nil && r.Claim.AutoJoin == nil {
 			out.Status = "roots_succeeded"
 		}
 	}
@@ -392,7 +404,7 @@ func (p *builderParallelJoinPermitV1) claim() workflow.BuilderAgentParallelRootC
 }
 func (p *builderParallelJoinPermitV1) verify(ctx context.Context) error {
 	st, e := os.Lstat(workspaceLockPath(p.s.scope.StateDir, p.s.hash))
-	if !p.active.Load() || p.lease == nil || e != nil || !os.SameFile(p.lockInfo, st) || !p.s.unchanged() || ctx.Err() != nil {
+	if !p.active.Load() || p.lease == nil || e != nil || !os.SameFile(p.lockInfo, st) || !p.s.unchanged() || ctx.Err() != nil || !builderParallelAutoGrantLiveV1(ctx, p.r.Claim) {
 		return workflow.ErrConflict
 	}
 	current, e := p.store.ReadBuilderAgentParallelRootsV1(ctx, p.s.hash, p.r.Claim.LaunchID)
@@ -409,6 +421,9 @@ func (p *builderParallelJoinPermitV1) verify(ctx context.Context) error {
 	defer j.Close()
 	f, e := readBuilderParallelRootFactsV1(ctx, p.s, p.r, j)
 	if e != nil || !reflect.DeepEqual(f, p.facts) {
+		return workflow.ErrConflict
+	}
+	if p.r.Claim.AutoJoin != nil && (!builderParallelAutoSavedDraftV1(ctx, p.s, p.r.Claim) || !builderParallelAutoAnchorLiveV1(ctx, p.s, p.lockInfo, p.r.Claim)) {
 		return workflow.ErrConflict
 	}
 	return nil
@@ -509,7 +524,7 @@ func (p *builderParallelJoinProviderV1) Stream(ctx context.Context, req ports.Mo
 
 func (service Service) StartBuilderAgentParallelJoinV1(ctx context.Context, input WorkflowScope, launch string, requested BuilderAgentParallelJoinReviewV1, expected string, sink EventSink) (out BuilderAgentParallelJoinViewV1, retErr error) {
 	c := requested.Claim
-	if expected == "" || expected != c.ReviewDigest {
+	if ctx == nil || c.AutoJoinGrantDigest != "" || expected == "" || expected != c.ReviewDigest {
 		return out, workflow.ErrConflict
 	}
 	review, s, cfg, r, e := service.prepareBuilderParallelJoinV1(ctx, input, launch, &c)
@@ -558,6 +573,17 @@ func (service Service) StartBuilderAgentParallelJoinV1(ctx context.Context, inpu
 	if e != nil || r.JoinEvent == nil || r.JoinEvent.EventHash != receipt.Attempted.EventHash {
 		return out, workflow.ErrConflict
 	}
+	return service.runBuilderParallelJoinClaimedV1(ctx, input, s, cfg, r, facts, store, lease, info, sink)
+}
+
+// Only an original live owner with a confirmed exact Join claim calls this.
+func (service Service) runBuilderParallelJoinClaimedV1(ctx context.Context, input WorkflowScope, s builderParallelScopeV1, cfg config.Config, r workflow.BuilderAgentParallelRootsReservationV1, facts builderParallelJoinFactsV1, store *workflowsqlite.Store, lease *lock.Lock, info os.FileInfo, sink EventSink) (out BuilderAgentParallelJoinViewV1, retErr error) {
+	if r.Join == nil || r.JoinEvent == nil || !builderParallelJoinFactsMatchV1(facts, *r.Join) || ctx == nil {
+		return out, workflow.ErrConflict
+	}
+	c := *r.Join
+	launch := r.Claim.LaunchID
+	var e error
 	p := &builderParallelJoinPermitV1{s: s, cfg: cfg, r: r, facts: facts, store: store, lease: lease, lockInfo: info}
 	p.active.Store(true)
 	defer p.active.Store(false)
@@ -565,6 +591,12 @@ func (service Service) StartBuilderAgentParallelJoinV1(ctx context.Context, inpu
 	deadline := r.JoinEvent.OccurredAt.Add(time.Duration(r.Claim.MaxWallSeconds) * time.Second)
 	if until.Before(deadline) {
 		deadline = until
+	}
+	if r.Claim.AutoJoin != nil {
+		deadline, e = workflow.BuilderAgentParallelAutoJoinDeadlineV1(r.Claim)
+		if e != nil {
+			return out, e
+		}
 	}
 	runCtx, cancel := context.WithDeadline(ctx, deadline)
 	defer cancel()
@@ -587,7 +619,7 @@ func (service Service) StartBuilderAgentParallelJoinV1(ctx context.Context, inpu
 		return &builderParallelJoinProviderV1{p: p, next: next}, nil
 	}}
 	root := p.claim()
-	_, runErr := runner.run(runCtx, RunOptions{Task: requested.Goal, Workspace: s.scope.Workspace, StateDir: s.scope.StateDir, Config: cfg, OnEvent: sink, DisableUserInstructions: true, PreassignedRunID: root.RunID, SessionID: root.SessionID, PriorContext: facts.context, builderParallelRoot: p}, nil)
+	_, runErr := runner.run(runCtx, RunOptions{Task: r.Claim.Draft.Nodes[2].Goal, Workspace: s.scope.Workspace, StateDir: s.scope.StateDir, Config: cfg, OnEvent: sink, DisableUserInstructions: true, PreassignedRunID: root.RunID, SessionID: root.SessionID, PriorContext: facts.context, builderParallelRoot: p}, nil)
 	readCtx, stop := context.WithTimeout(context.WithoutCancel(ctx), workflowCommitTimeout)
 	defer stop()
 	out, e = service.ReadBuilderAgentParallelJoinV1(readCtx, input, launch)

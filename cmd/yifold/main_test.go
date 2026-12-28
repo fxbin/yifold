@@ -12,6 +12,7 @@ func TestCredentialFreeProjectVerificationNamespace(t *testing.T) {
 		{"workflow", "project-verify", "unknown", "--config", "outside"},
 		{"workflow", "builder-agent-parallel-roots-preview"},
 		{"workflow", "builder-agent-parallel-roots-status"},
+		{"workflow", "builder-agent-parallel-auto-join-preview"},
 		{"workflow", "builder-agent-parallel-join-preview"},
 		{"workflow", "builder-agent-parallel-join-status"},
 		{"workflow", "builder-agent-parallel-human-preview"},
@@ -25,6 +26,8 @@ func TestCredentialFreeProjectVerificationNamespace(t *testing.T) {
 	for _, args := range [][]string{
 		{"workflow", "project-verify-other", "preview", "--stdin"},
 		{"workflow", "builder-agent-parallel-roots-start"},
+		{"workflow", "builder-agent-parallel-auto-join-start"},
+		{"workflow", "builder-agent-parallel-auto-join-preview-other"},
 		{"workflow", "builder-agent-parallel-roots-cancel"},
 		{"workflow", "builder-agent-parallel-join-start"},
 		{"workflow", "builder-agent-parallel-join-cancel"},

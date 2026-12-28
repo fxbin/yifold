@@ -174,6 +174,9 @@ func taskParallelOwnerIDsV2(ctx context.Context, tx *sql.Tx, workspace string, r
 	}
 	query := `SELECT DISTINCT e.workflow_id FROM workflow_events e, json_each(CAST(e.payload_json AS TEXT), '$.claims') c WHERE e.workspace_hash = ? AND e.event_type IN (?, ?, ?, ?, ?, ?, ?, ?) AND ((? != '' AND json_extract(c.value, '$.run_id') = ?) OR (? != '' AND json_extract(c.value, '$.creation_event_id') = ?))`
 	args := []any{workspace, workflow.TaskParallelWaveClaimedV2, workflow.TaskParallelBatchWaveClaimedV1, workflow.TaskParallelBatchSecondWaveClaimedV2, workflow.TaskParallelDecisionDeliveryWaveClaimedV1, workflow.TaskParallelDecisionDeliveryWaveClaimedV2, workflow.TaskParallelDecisionDeliveryWaveClaimedV3, workflow.BuilderAgentParallelRootsClaimedV1, workflow.BuilderAgentParallelJoinClaimedV1, runID, runID, creationID, creationID}
+	// 预留的自动 Join 已由完整原链扫描核验；它与后续同号领取属于同一个所有者。
+	query += ` UNION SELECT DISTINCT workflow_id FROM workflow_events WHERE workspace_hash = ? AND schema_version = ? AND event_type = ? AND ((? != '' AND json_extract(CAST(payload_json AS TEXT), '$.auto_join_v1.join.run_id') = ?) OR (? != '' AND json_extract(CAST(payload_json AS TEXT), '$.auto_join_v1.join.creation_event_id') = ?))`
+	args = append(args, workspace, workflow.BuilderAgentParallelRootsSchemaV1, workflow.BuilderAgentParallelRootsClaimedV1, runID, runID, creationID, creationID)
 	if includeLegacy {
 		query += ` UNION SELECT DISTINCT workflow_id FROM workflow_events WHERE workspace_hash = ? AND event_type = ? AND ((? != '' AND json_extract(CAST(payload_json AS TEXT), '$.run_id') = ?) OR (? != '' AND json_extract(CAST(payload_json AS TEXT), '$.creation_event_id') = ?))`
 		args = append(args, workspace, workflow.EventStepStarted, runID, runID, creationID, creationID)
