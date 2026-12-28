@@ -67,7 +67,13 @@ func (service Service) CreateTask(ctx context.Context, scope TaskScope, definiti
 }
 
 // createTaskChecked 允许专用入口在原工作区锁内复核冻结任务，不改变普通创建合同。
-func (Service) createTaskChecked(ctx context.Context, scope TaskScope, definition TaskDefinition, check func(TaskScope, string, Task) error) (Task, error) {
+func (service Service) createTaskChecked(ctx context.Context, scope TaskScope, definition TaskDefinition, check func(TaskScope, string, Task) error) (Task, error) {
+	return service.createTaskCheckedBeforeStore(ctx, scope, definition, check, nil)
+}
+
+// createTaskCheckedBeforeStore runs the optional dedicated reservation exactly once
+// with the actual allocated Task under the existing workspace lock, before opening the Task store.
+func (Service) createTaskCheckedBeforeStore(ctx context.Context, scope TaskScope, definition TaskDefinition, check, beforeStore func(TaskScope, string, Task) error) (Task, error) {
 	if err := rejectResidentMiniMaxReservedMutationV1(scope.StateDir); err != nil {
 		return Task{}, err
 	}
@@ -112,6 +118,11 @@ func (Service) createTaskChecked(ctx context.Context, scope TaskScope, definitio
 	}
 	if check != nil {
 		if err := check(scope, hash, current); err != nil {
+			return Task{}, err
+		}
+	}
+	if beforeStore != nil {
+		if err := beforeStore(scope, hash, current); err != nil {
 			return Task{}, err
 		}
 	}

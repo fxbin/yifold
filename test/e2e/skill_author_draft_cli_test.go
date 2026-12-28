@@ -19,7 +19,7 @@ import (
 	"time"
 )
 
-func reviewActualLearningAuthorDraftCLI(t *testing.T, binary, workspace, sourceState, targetState, home, configPath, commandDigest string, cfg config.Config, exploration formalExplorationEvidence) app.TaskDefinition {
+func reviewActualLearningAuthorDraftCLI(t *testing.T, binary, workspace, sourceState, targetState, home, configPath, commandDigest string, cfg config.Config, exploration formalExplorationEvidence) app.SkillAuthorDraft {
 	t.Helper()
 	hash, err := app.WorkspaceHash(workspace, cfg)
 	if err != nil {
@@ -53,17 +53,7 @@ func reviewActualLearningAuthorDraftCLI(t *testing.T, binary, workspace, sourceS
 		return raw
 	}
 	raw := run(0, args)
-	var d struct {
-		ReviewOnly        bool               `json:"review_only"`
-		CandidateCreated  bool               `json:"candidate_created"`
-		TaskCreated       bool               `json:"task_created"`
-		ReviewDigest      string             `json:"review_digest"`
-		CandidatePath     string             `json:"candidate_path"`
-		ConfigFingerprint string             `json:"config_fingerprint"`
-		MaxModelRequests  uint64             `json:"max_model_requests"`
-		Definition        app.TaskDefinition `json:"task_definition"`
-		ArgumentShape     []string           `json:"argument_shape"`
-	}
+	var d app.SkillAuthorDraft
 	if json.Unmarshal(raw, &d) != nil || bytes.Count(raw, []byte("\n")) != 1 || !d.ReviewOnly || d.CandidateCreated || d.TaskCreated || !contract.ValidEvidenceDigest(d.ReviewDigest) || d.CandidatePath != learnSkillRelative || d.ConfigFingerprint != cfg.Fingerprint() || d.MaxModelRequests != 4 ||
 		!reflect.DeepEqual(d.ArgumentShape, []string{"./fixture-cli", exploration.Mode, "<ARG_1>"}) || !strings.Contains(d.Definition.Goal, exploration.HelpRef.SHA256) || !strings.Contains(d.Definition.Goal, exploration.SuccessRef.SHA256) {
 		t.Fatalf("author draft does not preserve only reviewed source coordinates and sanitized shape: %s", raw)
@@ -106,5 +96,5 @@ func reviewActualLearningAuthorDraftCLI(t *testing.T, binary, workspace, sourceS
 	if _, err := os.Lstat(filepath.Join(workspace, learnSkillRelative)); !os.IsNotExist(err) {
 		t.Fatal("author review wrote candidate", err)
 	}
-	return d.Definition
+	return d
 }

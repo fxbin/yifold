@@ -25,7 +25,7 @@ import (
 )
 
 // acceptFormalLearningCandidate 只批准测试操作者逐项观察的原工具，然后独立完成原工作流、原任务。
-func acceptFormalLearningCandidate(t *testing.T, fixture taskCLI, parent, goal string, expectedDraft func() string) app.TaskView {
+func acceptFormalLearningCandidate(t *testing.T, fixture taskCLI, parent, goal string, expectedDraft func() string, explicit ...app.Task) app.TaskView {
 	t.Helper()
 	ctx := t.Context()
 	svc := app.Service{}
@@ -39,7 +39,18 @@ func acceptFormalLearningCandidate(t *testing.T, fixture taskCLI, parent, goal s
 	if strings.TrimSpace(goal) == "" || !strings.Contains(goal, "run_") || !strings.Contains(goal, "--canonical-") {
 		t.Fatal("formal author task must explicitly receive prior exploration run identifier and learned mode")
 	}
-	created := twoRoundJSON[app.Task](t, fixture.run(t, 0, "task", "create", goal, "--accept", formalLearningCriterionStatement, "--criterion-id", formalLearningCriterionID, "--check", formalLearningCriterionID))
+	var created app.Task
+	if len(explicit) == 1 {
+		original, e := svc.GetTask(ctx, scope, explicit[0].ID)
+		if e != nil || !reflect.DeepEqual(original.Task, explicit[0]) || len(original.Assignments) != 0 || original.Workflow != nil {
+			t.Fatal("original explicit author task is not the persisted unstarted task", e)
+		}
+		created = original.Task
+	} else if len(explicit) == 0 {
+		created = twoRoundJSON[app.Task](t, fixture.run(t, 0, "task", "create", goal, "--accept", formalLearningCriterionStatement, "--criterion-id", formalLearningCriterionID, "--check", formalLearningCriterionID))
+	} else {
+		t.Fatal("one original author task required")
+	}
 	if created.ID == "" || created.Revision != 1 || created.State != task.Active || created.WorkflowBinding != nil || created.Completion != nil || created.Definition.Goal != goal || len(created.Definition.Criteria) != 1 {
 		t.Fatal("formal candidate task not independently created", created)
 	}

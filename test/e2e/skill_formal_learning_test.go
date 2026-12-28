@@ -404,12 +404,13 @@ func TestFormalTaskLearnReviewedSkillAndReuseE2E(t *testing.T) {
 		t.Fatal("前置探测不能提前写候选")
 	}
 	assertCatalog(0)
-	goal := authorDraft.Goal
+	createdAuthor := createActualReviewedAuthorTaskCLI(t, binary, workspace, exploreState, state, home, configPath, opportunityCommandDigest, cfg, exploration, authorDraft)
+	goal := authorDraft.Definition.Goal
 	p.mu.Lock()
 	p.phase, p.authorGoal = "formal", goal
 	p.mu.Unlock()
-	accepted := acceptFormalLearningCandidate(t, f, local.Parent, goal, p.draft)
-	if !reflect.DeepEqual(accepted.Definition, authorDraft) {
+	accepted := acceptFormalLearningCandidate(t, f, local.Parent, goal, p.draft, createdAuthor)
+	if !reflect.DeepEqual(accepted.Definition, authorDraft.Definition) {
 		t.Fatal("explicitly created original author Task differs from generated draft")
 	}
 	reviewAcceptedLearningAnchorCLI(t, binary, workspace, state, home, accepted, exploration)
