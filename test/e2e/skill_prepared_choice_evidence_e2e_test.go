@@ -768,5 +768,6 @@ func provePreparedSkillChoiceEvidenceB96(t *testing.T, binary string, source app
 			t.Fatal("historical current read wrote HOME", e)
 		}
 		t.Logf("same actual changed compiled CLI: separate fixed J old-recipe control exit19 (no model/Run), current explicit new J %s accepted after real valid+invalid Program, independent Review and two human gates; exact original 3+prior 5 distinct Runs, 2 tool approvals/Worker3 Program0 Review2 local surrogate requests; history cold exact, original packages unchanged. Specific observed outcomes only, no automatic selection/causal or real model claim.", created.ID)
+		provePreparedSkillOptionB98(t, f, currentScope, complete, receipt, home)
 	})
 }

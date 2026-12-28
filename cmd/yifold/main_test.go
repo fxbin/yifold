@@ -122,6 +122,12 @@ func TestRepairedTailCredentialScopeIsExact(t *testing.T) {
 		t.Fatal("real watch must retain execution credentials policy")
 	}
 }
+func TestPreparedSkillOptionCredentialScopeIsExact(t *testing.T) {
+	if !credentialFreeCommand([]string{"task", "review-prepared-skill-option"}) || credentialFreeCommand([]string{"task", "review-prepared-skill-option-other"}) || credentialFreeCommand([]string{"task", "start-prepared-with-skill"}) {
+		t.Fatal("prepared skill option credential or execution boundary changed")
+	}
+}
+
 func TestGoalWatchCredentialScopeIsExact(t *testing.T) {
 	for _, a := range []string{"goal-watch-start", "goal-watch-status", "goal-watch-stop", "goal-watch-child-v1"} {
 		if !credentialFreeCommand([]string{"runtime-host", "service", a}) || credentialFreeCommand([]string{"runtime-host", "service", a + "-other"}) {
