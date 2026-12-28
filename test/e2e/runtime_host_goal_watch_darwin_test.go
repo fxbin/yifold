@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/fxbin/yifold/internal/app"
+	"github.com/fxbin/yifold/internal/capabilities/task"
 	"github.com/fxbin/yifold/internal/cli"
 	"github.com/fxbin/yifold/internal/contract"
 	"github.com/fxbin/yifold/internal/runtime/lock"
@@ -312,4 +313,161 @@ func TestB97GoalWatchLostAckOriginalConsumedActualE2E(t *testing.T) {
 	q.assertCounts(t, 3, 2, 0, 0, 0, 0, 0, 0)
 	b97GoalWatchCheck(t, q, b97GoalWatchInvoke(t, q, 0, b97GoalWatchArgs(q, "goal-watch-stop", "--launch-digest", launch.LaunchDigest, "--allow-stop-background-goal-watch")...), "stop_recorded")
 	t.Log("actual immutable launch/consume survived injected private ACK failure; no watcher/no B even after independent A acceptance; original CLI cold ID recovered, no replay")
+}
+
+// B97 stopped after B and V3's earlier four-stage proof kept the foreground
+// initiator alive. Here the one detached child must advance all three original
+// tail items after the initiating process has exited, without any replacement.
+func TestB98GoalWatchFullOriginalFourStageActualE2E(t *testing.T) {
+	q := b97GoalWatchFixture(t)
+	g, f := q.g, q.g.f
+	original := g.journals(t, 1)
+	startArgs := b97GoalWatchArgs(q, "goal-watch-start", "--allow-background-goal-watch")
+	launch := b97GoalWatchCheck(t, q, b97GoalWatchInvoke(t, q, 0, startArgs...), "child_consumed")
+	// The initiating CLI has been reaped by cmd.Output. Only the exact immutable
+	// launch/consume can authorize the background observer; status is not PID
+	// liveness, and no replacement observer is started by this test.
+	t.Cleanup(func() {
+		if t.Failed() {
+			b97GoalWatchInvoke(t, q, 0, b97GoalWatchArgs(q, "goal-watch-stop", "--launch-digest", launch.LaunchDigest, "--allow-stop-background-goal-watch")...)
+		}
+	})
+	prefix := strings.TrimSuffix(q.grantPath, "-grant.v1")
+	launchPath, consumePath, stopPath := prefix+"-background-launch.v1", prefix+"-background-consume.v1", prefix+"-background-stop.v1"
+	launchPin, consumePin := q.readPin(t, launchPath), q.readPin(t, consumePath)
+	observe := func(n int) {
+		t.Helper()
+		q.read(t, n)
+		if got := b97GoalWatchCheck(t, q, b97GoalWatchInvoke(t, q, 0, b97GoalWatchArgs(q, "goal-watch-status")...), "child_consumed"); got != launch {
+			t.Fatal("original durable background launch changed", got)
+		}
+		for _, pin := range []struct {
+			path string
+			old  threePhysicalClaim
+		}{{launchPath, launchPin}, {consumePath, consumePin}} {
+			now := q.readPin(t, pin.path)
+			if !os.SameFile(now.info, pin.old.info) || !bytes.Equal(now.raw, pin.old.raw) {
+				t.Fatal("original launch/consume inode or bytes changed")
+			}
+		}
+		if _, e := os.Lstat(stopPath); !errors.Is(e, os.ErrNotExist) {
+			t.Fatal("unrequested stop/replacement marker", e)
+		}
+	}
+	observe(0)
+	if !reflect.DeepEqual(original, g.journals(t, 1)) {
+		t.Fatal("background launch changed original A Run before approval")
+	}
+	var rows []app.TaskView
+	saved := original
+	for i, candidate := range q.tasks {
+		// No subsequent start/watch invocation: each next original Ask must
+		// appear after the preceding independent Task acceptance.
+		var pending app.TaskView
+		deadline := time.Now().Add(45 * time.Second)
+		for {
+			pending = f.get(t, candidate.ID)
+			if pending.Workflow != nil && pending.Workflow.PendingApproval != nil {
+				break
+			}
+			if time.Now().After(deadline) || !time.Now().Before(q.decision.ExpiresAt) {
+				t.Fatal("one detached original did not reach next Ask", i, pending)
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+		if pending.WorkflowBinding == nil || pending.WorkflowBinding.GoalSequenceDigest != q.review.Original.Checkpoint.SequenceDigest || pending.WorkflowBinding.ReviewedPlanDigest != q.plans[i].Digest || pending.Workflow.PendingApproval.RunID == "" {
+			t.Fatal("wrong exact original Ask", i)
+		}
+		observe(i)
+		actual := g.journals(t, 3*i+1)
+		for id, old := range saved {
+			if !reflect.DeepEqual(actual[id], old) {
+				t.Fatal("earlier unchanged Run proof drifted", id)
+			}
+		}
+		for j := i + 1; j < len(q.tasks); j++ {
+			if !reflect.DeepEqual(f.get(t, q.tasks[j].ID).Task, q.tasks[j]) {
+				t.Fatal("future original Task started before its predecessor", j)
+			}
+		}
+		want := [8]int{}
+		for j := 0; j < i; j++ {
+			want[2*j], want[2*j+1] = 3, 2
+		}
+		want[2*i] = 2
+		q.assertCounts(t, want[0], want[1], want[2], want[3], want[4], want[5], want[6], want[7])
+		t.Logf("original detached stage %d exact first Ask, prior %d durable claims, same launch/consume", i+1, i)
+		g.acceptWithTargets(t, candidate.ID, g.old, q.originalFile, q.criteria[i], i, threeFixedTargets, func() {
+			if i < 3 {
+				time.Sleep(1100 * time.Millisecond)
+			}
+			observe(i)
+			want[2*i], want[2*i+1] = 3, 2
+			q.assertCounts(t, want[0], want[1], want[2], want[3], want[4], want[5], want[6], want[7])
+			for j := i + 1; j < len(q.tasks); j++ {
+				if !reflect.DeepEqual(f.get(t, q.tasks[j].ID).Task, q.tasks[j]) {
+					t.Fatal("Workflow-only gate dispatched future", j)
+				}
+			}
+			saved = g.journals(t, 3*(i+1))
+		})
+		accepted := f.get(t, candidate.ID)
+		if accepted.State != task.Completed || accepted.Completion == nil || accepted.Workflow == nil || accepted.Workflow.Verification == nil {
+			t.Fatal("original child not independently completed", i)
+		}
+		rows = append(rows, accepted)
+		if i == 0 {
+			g.accepted = rows[0]
+		}
+	}
+	finalClaims := q.read(t, 3)
+	observe(3)
+	q.assertCounts(t, 3, 2, 3, 2, 3, 2, 3, 2)
+	before := g.journals(t, 12)
+	head := f.git(t, "rev-parse", "HEAD")
+	// The parent is still a separate original aggregate decision, not any child
+	// Run's success. Reuse its existing actual CLI review and cold read.
+	parent := f.get(t, g.goal.ID)
+	d := rows[3]
+	if parent.State != task.Active || parent.GoalAggregateAcceptance != nil || parent.Completion != nil || len(b97GoalWatchInvoke(t, q, -1, startArgs...)) != 0 {
+		t.Fatal("four child acceptances implicitly accepted parent or replayed watch")
+	}
+	if out := f.run(t, cli.ExitFailed, q.args("watch-goal-bounded-sequence", false)...); len(out) != 0 {
+		t.Fatal("old foreground path replayed exact detached original")
+	}
+	reviewRaw := f.run(t, 0, "task", "review-goal-aggregate-acceptance", q.originalFile, "--integration-task", string(d.ID))
+	review := twoRoundJSON[app.GoalAggregateAcceptanceReviewV1](t, reviewRaw)
+	if !review.ReviewOnly || len(review.Children) != 4 || len(review.PriorLineages) != 0 || len(review.IntegrationProgramProof.Checks) != 4 ||
+		review.IntegrationProgramProof.RunID != d.Workflow.Verification.ProgramRunID {
+		t.Fatal("wrong independent original four-child aggregate proof")
+	}
+	for i, c := range review.Children {
+		if c.Pin.TaskID != rows[i].ID || c.Position != i+1 || c.SequenceDigest != q.review.Original.Checkpoint.SequenceDigest || c.Review.RunID != rows[i].Completion.RunID {
+			t.Fatal("wrong original detached child in aggregate", i)
+		}
+	}
+	path := filepath.Join(filepath.Dir(q.originalFile), "background-aggregate-review.json")
+	if e := os.WriteFile(path, reviewRaw, 0600); e != nil {
+		t.Fatal(e)
+	}
+	args := []string{"task", "confirm-goal-aggregate-acceptance", path, "--expect-review-digest", review.Digest, "--accepted-at", time.Now().UTC().Format(time.RFC3339Nano), "--reason", "独立明确验收原后台四项及最终固定整合检查"}
+	if out := f.run(t, cli.ExitUsage, args...); len(out) != 0 {
+		t.Fatal("parent aggregate completed without separate consent")
+	}
+	complete := twoRoundJSON[app.TaskView](t, f.run(t, 0, append(args, "--allow-complete")...))
+	if complete.ID != parent.ID || complete.State != task.Completed || complete.Revision != parent.Revision+1 || complete.Completion != nil || complete.WorkflowBinding != nil || complete.GoalAggregateAcceptance == nil {
+		t.Fatal("wrong separate original parent aggregate acceptance")
+	}
+	cold := twoRoundJSON[app.GoalAggregateAcceptanceReceiptV1](t, f.run(t, 0, "task", "read-goal-aggregate-acceptance", string(parent.ID), "--result-revision", goalMemoryNum(complete.Revision), "--expect-review-digest", review.Digest, "--expect-decision-digest", complete.GoalAggregateAcceptance.DecisionDigest))
+	if !reflect.DeepEqual(cold.Review, review) || !reflect.DeepEqual(finalClaims, q.read(t, 3)) || !reflect.DeepEqual(before, g.journals(t, 12)) || head != f.git(t, "rev-parse", "HEAD") {
+		t.Fatal("parent cold aggregate changed original child evidence or authority")
+	}
+	for _, row := range rows {
+		if !reflect.DeepEqual(row, f.get(t, row.ID)) {
+			t.Fatal("accepted child changed after explicit parent acceptance")
+		}
+	}
+	observe(3)
+	q.assertCounts(t, 3, 2, 3, 2, 3, 2, 3, 2)
+	t.Log("Initiating CLI reaped before any independent A acceptance; one original detached launch/consume and three original tail claims kept identical through B/C/D separate tool/Workflow/Task gates, 20 total synthetic physical requests, 12 original distinct Runs, separate parent acceptance and stable cold original aggregate; no new watcher, auto approval or real model.")
 }
