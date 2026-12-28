@@ -18,20 +18,26 @@ const skillAuthorCreateUsage = "Usage: yifold skills create-reviewed-author-task
 const skillAuthorCreateReadUsage = "Usage: yifold skills read-reviewed-author-task " + skillAuthorCreateBaseUsage
 
 func (command Command) reviewedSkillAuthorTask(ctx context.Context, action string, args []string) int {
-	create := action == "create-reviewed-author-task"
-	if !create && action != "read-reviewed-author-task" {
+	mcp := action == "create-reviewed-mcp-author-task" || action == "read-reviewed-mcp-author-task"
+	create := action == "create-reviewed-author-task" || action == "create-reviewed-mcp-author-task"
+	if !create && action != "read-reviewed-author-task" && action != "read-reviewed-mcp-author-task" {
 		return ExitUsage
 	}
 	usageText := skillAuthorCreateReadUsage
 	if create {
 		usageText = skillAuthorCreateUsage
 	}
+	digestFlag := "--command-digest"
+	if mcp {
+		digestFlag = "--mcp-observation-digest"
+		usageText = strings.ReplaceAll(strings.ReplaceAll(strings.ReplaceAll(usageText, "create-reviewed-author-task", "create-reviewed-mcp-author-task"), "read-reviewed-author-task", "read-reviewed-mcp-author-task"), "--command-digest", digestFlag)
+	}
 	usage := func() int { fmt.Fprintln(command.Stderr, usageText); return ExitUsage }
 	if len(args) == 1 && (args[0] == "--help" || args[0] == "-h") {
 		fmt.Fprintln(command.Stdout, usageText)
 		return ExitOK
 	}
-	keys := map[string]bool{"--workspace": true, "--source-state-dir": true, "--state-dir": true, "--expect-review-digest": true, "--command-digest": true, "--accepted-at": true, "--reason": true}
+	keys := map[string]bool{"--workspace": true, "--source-state-dir": true, "--state-dir": true, "--expect-review-digest": true, digestFlag: true, "--accepted-at": true, "--reason": true}
 	if create {
 		for _, k := range []string{"--config", "--expect-workspace-hash", "--candidate-name", "--check-id", "--max-model-requests"} {
 			keys[k] = true
@@ -66,7 +72,7 @@ func (command Command) reviewedSkillAuthorTask(ctx context.Context, action strin
 		}
 		run = domain.RunID(a)
 	}
-	if len(values) != len(keys) || run == "" || !contract.ValidEvidenceDigest(values["--expect-review-digest"]) || !contract.ValidEvidenceDigest(values["--command-digest"]) {
+	if len(values) != len(keys) || run == "" || !contract.ValidEvidenceDigest(values["--expect-review-digest"]) || !contract.ValidEvidenceDigest(values[digestFlag]) {
 		return usage()
 	}
 	for _, k := range []string{"--workspace", "--source-state-dir", "--state-dir"} {
@@ -97,10 +103,11 @@ func (command Command) reviewedSkillAuthorTask(ctx context.Context, action strin
 		if !reviewedSkillAbsolutePath(values["--config"]) {
 			return usage()
 		}
-		q := app.SkillAuthorDraftQuery{CommandDigest: values["--command-digest"], CandidateName: values["--candidate-name"], CheckID: values["--check-id"], Learning: app.SkillLearningQuery{RunID: run, WorkspaceHash: values["--expect-workspace-hash"]}}
+		learning := app.SkillLearningQuery{RunID: run, WorkspaceHash: values["--expect-workspace-hash"]}
 		n, ok := preparedSkillCLIRevision(values["--max-model-requests"])
-		q.MaxModelRequests = n
-		if !ok || !q.Valid() {
+		q := app.SkillAuthorDraftQuery{CommandDigest: values[digestFlag], CandidateName: values["--candidate-name"], CheckID: values["--check-id"], Learning: learning, MaxModelRequests: n}
+		mq := app.SkillMCPAuthorDraftQuery{ObservationDigest: values[digestFlag], CandidateName: values["--candidate-name"], CheckID: values["--check-id"], Learning: learning, MaxModelRequests: n}
+		if !ok || (mcp && !mq.Valid()) || (!mcp && !q.Valid()) {
 			return usage()
 		}
 		if !preparedSkillCLIConfigFile(values["--config"]) {
@@ -111,9 +118,15 @@ func (command Command) reviewedSkillAuthorTask(ctx context.Context, action strin
 			return failure()
 		}
 		scope.Config = cfg
-		result, e = command.Service.CreateSkillAuthorTask(ctx, values["--source-state-dir"], scope, q, d)
+		if mcp {
+			result, e = command.Service.CreateSkillMCPAuthorTask(ctx, values["--source-state-dir"], scope, mq, d)
+		} else {
+			result, e = command.Service.CreateSkillAuthorTask(ctx, values["--source-state-dir"], scope, q, d)
+		}
+	} else if mcp {
+		result, e = command.Service.ReadSkillMCPAuthorTaskCreation(ctx, values["--source-state-dir"], scope, run, values[digestFlag], d)
 	} else {
-		result, e = command.Service.ReadSkillAuthorTaskCreation(ctx, values["--source-state-dir"], scope, run, values["--command-digest"], d)
+		result, e = command.Service.ReadSkillAuthorTaskCreation(ctx, values["--source-state-dir"], scope, run, values[digestFlag], d)
 	}
 	if e != nil || ctx.Err() != nil || result.ReviewDigest != d.ReviewDigest || result.TaskID == "" || (create && result.Status != "created") || (result.Status != "created" && result.Status != "reserved") {
 		return failure()

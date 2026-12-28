@@ -66,6 +66,10 @@ func skillAuthorCreateFresh(d SkillAuthorCreateDecision, now time.Time) bool {
 	return skillAuthorCreateDecisionValid(d) && !now.Before(d.AcceptedAt) && now.Before(d.AcceptedAt.Add(skillAuthorCreateTTL))
 }
 func resolveAuthorCreateScope(source string, target TaskScope, run domain.RunID, observation string) (authorCreateScope, error) {
+	return resolveAuthorCreateScopeWithKind(source, target, run, observation, false)
+}
+
+func resolveAuthorCreateScopeWithKind(source string, target TaskScope, run domain.RunID, observation string, mcp bool) (authorCreateScope, error) {
 	var z authorCreateScope
 	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
 		return z, ErrTaskConflict
@@ -85,13 +89,18 @@ func resolveAuthorCreateScope(source string, target TaskScope, run domain.RunID,
 	if e != nil || t != target.StateDir {
 		return z, ErrTaskConflict
 	}
+	if mcp && (os.SameFile(wi, si) || os.SameFile(wi, ti) || os.SameFile(si, ti) || !independentMCPAuthorScopes(w, s, t)) {
+		return z, ErrTaskConflict
+	}
 	resolved, h, e := taskMemoryScope(TaskScope{Workspace: w, StateDir: t, Config: config.Defaults()})
 	if e != nil || resolved.Workspace != w || resolved.StateDir != t {
 		return z, ErrTaskConflict
 	}
-	digest := func(p string) string {
-		return residentDigest([]byte("yifold-skill-author-scope-v1\x00" + h + "\x00" + p))
+	domainPrefix := "yifold-skill-author-scope-v1\x00"
+	if mcp {
+		domainPrefix = "yifold-skill-mcp-author-scope-v1\x00"
 	}
+	digest := func(p string) string { return residentDigest([]byte(domainPrefix + h + "\x00" + p)) }
 	key := authorCreateKey{h, digest(s), digest(t), run, observation}
 	// The physical target root is already the namespace. Do not include path
 	// spellings or source copies in the slot: one original Run/command in this target
@@ -160,11 +169,20 @@ func readAuthorCreateReceipt(root *os.Root, slot string) (authorCreateReceipt, [
 
 // ReadSkillAuthorTaskCreation reads immutable original claim, not current draft or execution.
 func (service Service) ReadSkillAuthorTaskCreation(ctx context.Context, source string, target TaskScope, run domain.RunID, observation string, d SkillAuthorCreateDecision) (SkillAuthorCreateObservation, error) {
+	return service.readSkillAuthorTaskCreation(ctx, source, target, run, observation, d, false)
+}
+
+// ReadSkillMCPAuthorTaskCreation 只读取原MCP作者创建领取，不装配当前目录或授予执行。
+func (service Service) ReadSkillMCPAuthorTaskCreation(ctx context.Context, source string, target TaskScope, run domain.RunID, observation string, d SkillAuthorCreateDecision) (SkillAuthorCreateObservation, error) {
+	return service.readSkillAuthorTaskCreation(ctx, source, target, run, observation, d, true)
+}
+
+func (service Service) readSkillAuthorTaskCreation(ctx context.Context, source string, target TaskScope, run domain.RunID, observation string, d SkillAuthorCreateDecision, mcp bool) (SkillAuthorCreateObservation, error) {
 	z := SkillAuthorCreateObservation{Status: "unconfirmed", ReviewDigest: d.ReviewDigest}
 	if ctx == nil || ctx.Err() != nil || !skillAuthorCreateDecisionValid(d) {
 		return z, ErrTaskConflict
 	}
-	s, e := resolveAuthorCreateScope(source, target, run, observation)
+	s, e := resolveAuthorCreateScopeWithKind(source, target, run, observation, mcp)
 	if e != nil {
 		return z, e
 	}
@@ -175,6 +193,11 @@ func (service Service) ReadSkillAuthorTaskCreation(ctx context.Context, source s
 	defer root.Close()
 	rec, raw, info, e := readAuthorCreateReceipt(root, s.slot)
 	if e != nil || rec.Key != s.key || rec.Decision.ReviewDigest != d.ReviewDigest || !rec.Decision.AcceptedAt.Equal(d.AcceptedAt) || rec.Decision.Reason != d.Reason {
+		return z, ErrTaskConflict
+	}
+	// MCP claim and Task time must belong to the explicitly accepted window,
+	// even when read long after that window. Legacy CLI receipts are unchanged.
+	if mcp && (rec.CreatedAt.Location() != time.UTC || !skillAuthorCreateFresh(d, rec.CreatedAt)) {
 		return z, ErrTaskConflict
 	}
 	z.Status = "reserved"
@@ -203,13 +226,42 @@ func (service Service) ReadSkillAuthorTaskCreation(ctx context.Context, source s
 }
 
 // CreateSkillAuthorTask creates only the explicitly reviewed Task (not a Run).
+type authorCreationDraftFacts struct {
+	ReviewDigest, SourceScopeDigest, TargetScopeDigest, ConfigFingerprint string
+	MaxModelRequests                                                      uint64
+	Definition                                                            TaskDefinition
+}
+
 func (service Service) CreateSkillAuthorTask(ctx context.Context, source string, target TaskScope, q SkillAuthorDraftQuery, d SkillAuthorCreateDecision) (SkillAuthorCreateObservation, error) {
+	if !q.Valid() {
+		return SkillAuthorCreateObservation{Status: "unconfirmed", ReviewDigest: d.ReviewDigest}, ErrTaskConflict
+	}
+	return service.createSkillAuthorTaskFromReview(ctx, source, target, q.Learning.RunID, q.CommandDigest, q.Learning.WorkspaceHash, d, false, func(scope TaskScope) (authorCreationDraftFacts, error) {
+		v, e := service.ReviewSkillAuthorDraft(ctx, source, scope, q)
+		return authorCreationDraftFacts{v.ReviewDigest, v.SourceScopeDigest, v.TargetScopeDigest, v.ConfigFingerprint, v.MaxModelRequests, v.Definition}, e
+	})
+}
+
+// CreateSkillMCPAuthorTask 只在独立明确审阅后创建普通原作者任务，仍不授予模型/执行权限。
+func (service Service) CreateSkillMCPAuthorTask(ctx context.Context, source string, target TaskScope, q SkillMCPAuthorDraftQuery, d SkillAuthorCreateDecision) (SkillAuthorCreateObservation, error) {
+	if !q.Valid() {
+		return SkillAuthorCreateObservation{Status: "unconfirmed", ReviewDigest: d.ReviewDigest}, ErrTaskConflict
+	}
+	return service.createSkillAuthorTaskFromReview(ctx, source, target, q.Learning.RunID, q.ObservationDigest, q.Learning.WorkspaceHash, d, true, func(scope TaskScope) (authorCreationDraftFacts, error) {
+		v, e := service.ReviewSkillMCPAuthorDraft(ctx, source, scope, q)
+		if e == nil && (!v.ReviewOnly || v.TaskCreated || v.CandidateCreated || v.ReuseAuthority || !v.CurrentCapabilityNotVerified || v.ValidationScope != "candidate_procedure_only") {
+			e = ErrTaskConflict
+		}
+		return authorCreationDraftFacts{v.ReviewDigest, v.SourceScopeDigest, v.TargetScopeDigest, v.ConfigFingerprint, v.MaxModelRequests, v.Definition}, e
+	})
+}
+func (service Service) createSkillAuthorTaskFromReview(ctx context.Context, source string, target TaskScope, run domain.RunID, observation, workspaceHash string, d SkillAuthorCreateDecision, mcp bool, review func(TaskScope) (authorCreationDraftFacts, error)) (SkillAuthorCreateObservation, error) {
 	z := SkillAuthorCreateObservation{Status: "unconfirmed", ReviewDigest: d.ReviewDigest}
-	if ctx == nil || ctx.Err() != nil || !q.Valid() || !skillAuthorCreateFresh(d, time.Now().UTC()) {
+	if ctx == nil || ctx.Err() != nil || review == nil || !skillAuthorCreateFresh(d, time.Now().UTC()) {
 		return z, ErrTaskConflict
 	}
-	s, e := resolveAuthorCreateScope(source, target, q.Learning.RunID, q.CommandDigest)
-	if e != nil || s.hash != q.Learning.WorkspaceHash {
+	s, e := resolveAuthorCreateScopeWithKind(source, target, run, observation, mcp)
+	if e != nil || s.hash != workspaceHash {
 		return z, ErrTaskConflict
 	}
 	// Early read-only duplicate check; absence isn't authority; O_EXCL under actual lock decides.
@@ -222,7 +274,7 @@ func (service Service) CreateSkillAuthorTask(ctx context.Context, source string,
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return z, ErrTaskConflict
 	}
-	draft, e := service.ReviewSkillAuthorDraft(ctx, source, target, q)
+	draft, e := review(target)
 	if e != nil || draft.ReviewDigest != d.ReviewDigest || draft.SourceScopeDigest != s.key.SourceScopeDigest || draft.TargetScopeDigest != s.key.TargetScopeDigest || draft.ConfigFingerprint != target.Config.Fingerprint() {
 		return z, ErrTaskConflict
 	}
@@ -231,10 +283,13 @@ func (service Service) CreateSkillAuthorTask(ctx context.Context, source string,
 		return z, e
 	}
 	check := func(locked TaskScope, h string, current Task) error {
+		if mcp && (current.CreatedAt.Location() != time.UTC || !skillAuthorCreateFresh(d, current.CreatedAt)) {
+			return ErrTaskConflict
+		}
 		if locked.Workspace != target.Workspace || locked.StateDir != target.StateDir || h != s.hash || locked.Config.Fingerprint() != draft.ConfigFingerprint || !s.verify() || !skillAuthorCreateFresh(d, time.Now().UTC()) || ctx.Err() != nil {
 			return ErrTaskConflict
 		}
-		again, e := service.ReviewSkillAuthorDraft(ctx, source, locked, q)
+		again, e := review(locked)
 		exact, e2 := canonicaljson.Fingerprint("yifold.skill-author-create.definition.v1", current.Definition)
 		if e != nil || e2 != nil || again.ReviewDigest != draft.ReviewDigest || exact != originalDef {
 			return ErrTaskConflict
@@ -280,7 +335,7 @@ func (service Service) CreateSkillAuthorTask(ctx context.Context, source string,
 	if e != nil {
 		return z, e
 	}
-	observed, e := service.ReadSkillAuthorTaskCreation(ctx, source, target, q.Learning.RunID, q.CommandDigest, d)
+	observed, e := service.readSkillAuthorTaskCreation(ctx, source, target, run, observation, d, mcp)
 	if e != nil || observed.Status != "created" || observed.TaskID != created.ID {
 		return z, ErrTaskConflict
 	}

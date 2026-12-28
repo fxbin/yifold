@@ -926,6 +926,10 @@ func TestConfiguredMCPDeferredDiscoveryActualCLI(t *testing.T) {
 					t.Fatal("draft used model/external or changed original")
 				}
 				t.Logf("explicit historical MCP author definition confirmed %s; no Task/candidate/Program/model/external operation performed by review", draft.ReviewDigest)
+				proveMCPAuthorTaskCreationE2E(t, taskCLI{binary, workspace, authorState, authorCfg}, draftArgs, draft.ReviewDigest, draft.Definition, runDraft)
+				if rpc.snapshot() != actual || model.count() != sourceModelAttempts || !reflect.DeepEqual(cold().Events, view.Events) {
+					t.Fatal("explicit local author task creation changed original source authority or invoked model/external")
+				}
 				// Existing next standalone Run uses ONLY explicitly adopted harmless draft navigation,
 				// not a selected-Skill load, not a formal MCP Task and not old authority.
 				o.Server, o.Alias = draft.Original.Server, draft.Original.Alias
