@@ -64,6 +64,7 @@ type formalTransferProvider struct {
 	calls                      map[string]int
 	rawSHA, mode, workerTarget string
 	loaded                     *contract.SkillContent
+	study                      *formalMatchedStudy // nil preserves original E fixture
 }
 
 func (p *formalTransferProvider) facts() (map[string]int, string, string, *contract.SkillContent) {
@@ -94,12 +95,17 @@ func (p *formalTransferProvider) serve(w http.ResponseWriter, r *http.Request) {
 		reject("unexpected transfer mock request")
 		return
 	}
+	goalName, criterion, statement := transferGoal, transferCriterion, transferStatement
+	ordinary := p.study != nil && p.study.ordinary
+	if p.study != nil {
+		goalName, criterion, statement = matchedFormalGoal, matchedFormalCriterion, matchedFormalStatement
+	}
 	goal, reviewRaw, blocks := false, "", []string{}
 	for _, m := range call.Messages {
 		if m.Role != "user" {
 			continue
 		}
-		goal = goal || strings.Contains(m.Content, transferGoal)
+		goal = goal || strings.Contains(m.Content, goalName)
 		if _, frag, ok := strings.Cut(m.Content, "冻结验证上下文：\n"); ok {
 			reviewRaw, _, _ = strings.Cut(frag, "\n仅输出")
 		}
@@ -130,7 +136,7 @@ func (p *formalTransferProvider) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if role == "worker" {
-		if !goal || !toolSet["apply_patch"] || !strings.Contains(skillDescription, learnSkillName) {
+		if !goal || !toolSet["apply_patch"] || (ordinary && strings.Contains(skillDescription, learnSkillName)) || (!ordinary && !strings.Contains(skillDescription, learnSkillName)) {
 			reject("exact selected worker unavailable")
 			return
 		}
@@ -141,14 +147,30 @@ func (p *formalTransferProvider) serve(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			for _, m := range call.Messages {
-				if strings.Contains(m.Content, "MODE=--canonical-") {
+				if strings.Contains(m.Content, "MODE=--canonical-") || (p.study != nil && strings.Contains(m.Content, "--canonical-")) {
 					reject("learned option injected before actual load")
 					return
 				}
 			}
-			learnSSE(w, role, n, "skill", encode(map[string]string{"name": learnSkillName}), "")
+			if ordinary {
+				learnSSE(w, role, n, "read_file", encode(map[string]any{"path": "fixture-cli", "offset": 0, "limit": p.study.sourceBytes}), "")
+			} else {
+				learnSSE(w, role, n, "skill", encode(map[string]string{"name": learnSkillName}), "")
+			}
 			return
 		case 2:
+			if ordinary {
+				learned, ok := matchedFormalSourceMode(last.Content, p.study)
+				if !ok || len(blocks) != 0 {
+					reject("ordinary arm lacks exact full script read")
+					return
+				}
+				p.mu.Lock()
+				p.mode = learned
+				p.mu.Unlock()
+				learnSSE(w, role, n, "apply_patch", encode(map[string]string{"path": "recipe.txt", "mode": "create", "expected_sha256": "absent", "content": learned + "\n"}), "")
+				return
+			}
 			var receipt contract.ToolResult
 			var actual []contract.SkillContent
 			if len(blocks) != 1 {
@@ -178,11 +200,15 @@ func (p *formalTransferProvider) serve(w http.ResponseWriter, r *http.Request) {
 				BeforeHash string `json:"before_hash"`
 				AfterHash  string `json:"after_hash"`
 			}
-			if len(blocks) != 1 || json.Unmarshal([]byte(last.Content), &result) != nil || !result.OK || result.Truncated || result.SHA256 != goalMemorySHA(mode+"\n") || json.Unmarshal(result.Data, &data) != nil || data.Path != "recipe.txt" || data.BeforeHash != "absent" || data.AfterHash != result.SHA256 {
+			if (ordinary && len(blocks) != 0 || !ordinary && len(blocks) != 1) || json.Unmarshal([]byte(last.Content), &result) != nil || !result.OK || result.Truncated || result.SHA256 != goalMemorySHA(mode+"\n") || json.Unmarshal(result.Data, &data) != nil || data.Path != "recipe.txt" || data.BeforeHash != "absent" || data.AfterHash != result.SHA256 {
 				reject("actual worker patch not matching material")
 				return
 			}
-			learnSSE(w, role, n, "", nil, "已记录同一明确选用方式，等待固定独立程序及审查。")
+			answer := "已记录同一明确选用方式，等待固定独立程序及审查。"
+			if p.study != nil {
+				answer = "已记录实际可用参数，等待独立固定程序及审查。"
+			}
+			learnSSE(w, role, n, "", nil, answer)
 			return
 		}
 	} else {
@@ -200,7 +226,7 @@ func (p *formalTransferProvider) serve(w http.ResponseWriter, r *http.Request) {
 				Ref   contract.Ref
 			}
 		}
-		if json.Unmarshal([]byte(reviewRaw), &frozen) != nil || frozen.TargetRunID == "" || len(frozen.Criteria) != 1 || !reflect.DeepEqual(frozen.Criteria[0], contract.AcceptanceCriterion{ID: transferCriterion, Statement: transferStatement, Required: true, Checks: []string{transferCriterion}}) || len(frozen.ProgramCriteria) != 1 || frozen.ProgramCriteria[0].CriterionID != transferCriterion || frozen.ProgramCriteria[0].Status != "passed" || len(frozen.ProgramCriteria[0].Checks) != 1 || frozen.ProgramCriteria[0].Checks[0].CheckID != transferCriterion || frozen.ProgramCriteria[0].Checks[0].Status != "passed" {
+		if json.Unmarshal([]byte(reviewRaw), &frozen) != nil || frozen.TargetRunID == "" || len(frozen.Criteria) != 1 || !reflect.DeepEqual(frozen.Criteria[0], contract.AcceptanceCriterion{ID: criterion, Statement: statement, Required: true, Checks: []string{criterion}}) || len(frozen.ProgramCriteria) != 1 || frozen.ProgramCriteria[0].CriterionID != criterion || frozen.ProgramCriteria[0].Status != "passed" || len(frozen.ProgramCriteria[0].Checks) != 1 || frozen.ProgramCriteria[0].Checks[0].CheckID != criterion || frozen.ProgramCriteria[0].Checks[0].Status != "passed" {
 			reject("independent review frozen program evidence mismatch")
 			return
 		}
