@@ -69,14 +69,22 @@ func (store *Store) ReadBuilderAgentParallelRootsV1(ctx context.Context, workspa
 	if !contract.ValidEvidenceDigest(workspace) || !workflow.DefinitionID(launchID).Valid() {
 		return out, workflow.ErrConflict
 	}
-	id := workflow.BuilderAgentParallelRootsIDV1(workspace, launchID)
 	cold, tx, err := store.openTaskParallelReadV2(ctx)
 	if err != nil {
 		return out, err
 	}
 	defer cold.Close()
 	defer tx.Rollback()
-	out, err = loadBuilderAgentParallelRootsTxV1(ctx, tx, id)
+	return readBuilderAgentParallelRootsInTxV1(ctx, tx, workspace, launchID)
+}
+
+func readBuilderAgentParallelRootsInTxV1(ctx context.Context, tx *sql.Tx, workspace, launchID string) (workflow.BuilderAgentParallelRootsReservationV1, error) {
+	var out workflow.BuilderAgentParallelRootsReservationV1
+	if !contract.ValidEvidenceDigest(workspace) || !workflow.DefinitionID(launchID).Valid() {
+		return out, workflow.ErrConflict
+	}
+	id := workflow.BuilderAgentParallelRootsIDV1(workspace, launchID)
+	out, err := loadBuilderAgentParallelRootsTxV1(ctx, tx, id)
 	if err != nil {
 		return out, err
 	}

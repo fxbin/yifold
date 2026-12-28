@@ -98,6 +98,10 @@ Worker 已起跑则走原目标的显式继续入口；若有待对账操作，�
 
 **已完成父目标的下一独立候选**：`task review-completed-goal-followup <父任务ID> --result-revision 2 --expect-review-digest <原审阅摘要> --expect-decision-digest <原决定摘要> --criterion <原验收项ID> --purpose <新目的> --max-model-requests <每项建议次数> --total-model-requests <所有选中项建议总数> --workspace <原工作区> --state-dir <原状态目录> --json`，每个所选原验收项独立重复 `--criterion`。只读核原已完成父目标与历史验收，返回建议，不创建任务、授权、Run 或扩大旧预算；新任务仍须用户独立选择创建、审阅和授权。
 
+### 原始已接受 Join 的进展附记
+
+对同一原普通 Task，`task review-builder-join-progress` 以原启动ID、决策头及保存审阅文件/摘要显式预览。操作者另用 `confirm-builder-join-progress --allow-progress-update` 和精确审阅文件/摘要确认一次；`read-builder-join-progress` 冷核原更新。仅附加已接受结果数据，不新建任务、授权、派发或自动验收。
+
 ### 已审阅后续目标的独立创建
 
 原已完成Goal的后续候选可先由 `task review-completed-goal-followup` 生成；明确接受原 JSON 审阅文件、摘要、UTC与理由后，`task create-reviewed-completed-goal-followup --allow-create` 仅创建一个独立未启动普通Task。不继承旧授权或自动运行。未知时用原文件及原决定 `task read-completed-goal-followup-creation` 冷核原领取；保留原记录，不重派原Task。

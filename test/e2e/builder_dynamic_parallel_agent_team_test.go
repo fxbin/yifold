@@ -62,6 +62,11 @@ type b90TeamDecisionFixture struct {
 	// Optional stricter oracle for a source which already has ordinary Tasks.
 	CheckSource            func()
 	PrivateSourceSentinels []string
+	// Optional original-Task progress adoption fixture; no execution grant.
+	OriginalSaveReviewFile, OriginalSaveReviewDigest string
+	OriginalTask                                     app.Task
+	NewCommand                                       func(context.Context, bool, ...string) *exec.Cmd
+	CheckSourceHistory                               func()
 }
 
 // Neutral test-only fixture handoff. It delegates no production authority;
@@ -112,7 +117,8 @@ func TestB95DynamicParallelBuilderAutoJoinDeadlineE2E(t *testing.T) {
 }
 func b90DynamicParallelBuilderTeamMode(t *testing.T, interrupted bool, joinMode, autoMode string, rootFault func(b95RootFaultFixture), follow ...func(b90TeamDecisionFixture)) {
 	t.Helper()
-	deliverTask := autoMode == "task-bound-delivery"
+	adoptProgress := autoMode == "task-bound-progress"
+	deliverTask := autoMode == "task-bound-delivery" || adoptProgress
 	fromTask := autoMode == "task-bound-success" || deliverTask
 	if fromTask {
 		autoMode = "success"
@@ -447,6 +453,9 @@ func b90DynamicParallelBuilderTeamMode(t *testing.T, interrupted bool, joinMode,
 	var taskSaveView app.TaskBuilderCoordinatorSavedViewV1
 	var privateSourceSentinels []string
 	checkOriginalTask := func() {}
+	checkOtherTask := func() {}
+	var originalTask app.Task
+	var originalSaveReviewFile, originalSaveReviewDigest string
 	checkOriginalSave := func() {}
 	if fromTask {
 		taskScope := app.TaskScope{Workspace: workspace, StateDir: state, Config: cfg}
@@ -462,6 +471,7 @@ func b90DynamicParallelBuilderTeamMode(t *testing.T, interrupted bool, joinMode,
 		if e != nil {
 			t.Fatal(e)
 		}
+		originalTask = original
 		other, e := svc.CreateTask(ctx, taskScope, app.TaskDefinition{Goal: unrelatedTaskSentinel, Acceptance: []string{"Unrelated task"}})
 		if e != nil {
 			t.Fatal(e)
@@ -492,6 +502,26 @@ func b90DynamicParallelBuilderTeamMode(t *testing.T, interrupted bool, joinMode,
 		dbBytes, e := os.ReadFile(dbPath)
 		if e != nil {
 			t.Fatal(e)
+		}
+		checkOtherTask = func() {
+			t.Helper()
+			otherAfter, e := svc.GetTask(ctx, taskScope, other.ID)
+			if e != nil || !reflect.DeepEqual(otherAfter, otherBefore) {
+				t.Fatal("unrelated Task changed", otherAfter, e)
+			}
+			if adoptProgress {
+				catalog, e := svc.ListTasks(ctx, taskScope, app.TaskCatalogOptions{Limit: 10})
+				if e != nil || len(catalog.Tasks) != 2 || catalog.NextCursor != "" {
+					t.Fatal("unexpected Task creation", catalog, e)
+				}
+				ids := map[app.TaskID]bool{}
+				for _, row := range catalog.Tasks {
+					ids[row.ID] = true
+				}
+				if !ids[original.ID] || !ids[other.ID] {
+					t.Fatal("original Tasks displaced", catalog)
+				}
+			}
 		}
 		checkOriginalTask = func() {
 			t.Helper()
@@ -570,6 +600,7 @@ func b90DynamicParallelBuilderTeamMode(t *testing.T, interrupted bool, joinMode,
 		noRuns()
 		checkOriginalTask()
 		saveFile := writeReview("original-task-save-review.json", saveReview)
+		originalSaveReviewFile, originalSaveReviewDigest = saveFile, saveReview.SaveReviewDigest
 		var notYet app.TaskBuilderCoordinatorSavedViewV1
 		read(invoke(true, false, "task", "builder-coordinator-save-status", saveFile, "--confirm-digest", saveReview.SaveReviewDigest), &notYet)
 		if notYet.Status != "unconfirmed" || notYet.Version != nil {
@@ -1221,14 +1252,17 @@ func b90DynamicParallelBuilderTeamMode(t *testing.T, interrupted bool, joinMode,
 					}
 					sourcePins = append(sourcePins, sourcePin{path, data, info})
 				}
-				checkSource := func() {
+				checkSourceHistory := func() {
 					t.Helper()
-					checkOriginalTask()
+					checkOtherTask()
 					checkOriginalSave()
 					if !reflect.DeepEqual(accepted, teamStatus()) || !reflect.DeepEqual(sourceEvents, sourceJournal()) || !reflect.DeepEqual(before, snapshot()) {
 						t.Fatal("independent target changed original accepted Team or its events")
 					}
 					for _, pin := range sourcePins {
+						if adoptProgress && filepath.Base(pin.path) == "tasks.db" {
+							continue
+						}
 						data, e := os.ReadFile(pin.path)
 						info, ie := os.Lstat(pin.path)
 						if e != nil || ie != nil || !os.SameFile(info, pin.info) || !bytes.Equal(data, pin.data) {
@@ -1236,10 +1270,16 @@ func b90DynamicParallelBuilderTeamMode(t *testing.T, interrupted bool, joinMode,
 						}
 					}
 				}
+				checkSource := func() { checkOriginalTask(); checkSourceHistory() }
 				checkSource()
-				follow[0](b90TeamDecisionFixture{Workspace: workspace, State: state, Launch: launch, View: accepted, Invoke: invoke, Status: teamStatus, CheckSource: checkSource, PrivateSourceSentinels: privateSourceSentinels})
-				checkSource()
-				t.Log("B99 actual Task-derived graph original human accepted seq3, independent target callback complete; original source Task stays active, source three Journals/DBs/digest receipts same, no new source HTTP")
+				follow[0](b90TeamDecisionFixture{Workspace: workspace, State: state, Launch: launch, View: accepted, Invoke: invoke, Status: teamStatus, CheckSource: checkSource, PrivateSourceSentinels: privateSourceSentinels, OriginalTask: originalTask, OriginalSaveReviewFile: originalSaveReviewFile, OriginalSaveReviewDigest: originalSaveReviewDigest, NewCommand: newCommand, CheckSourceHistory: checkSourceHistory})
+				if adoptProgress {
+					checkSourceHistory()
+					t.Log("B102 original accepted graph history/other Task unchanged; original Task progress explicitly reviewed separately")
+				} else {
+					checkSource()
+					t.Log("B99 actual Task-derived graph original human accepted seq3, independent target callback complete; original source Task stays active, source three Journals/DBs/digest receipts same, no new source HTTP")
+				}
 			}
 		default:
 			t.Fatal("wrong auto case")
@@ -1263,13 +1303,19 @@ func b90DynamicParallelBuilderTeamMode(t *testing.T, interrupted bool, joinMode,
 			t.Fatal("extra/unexpected original Runs", runs, e)
 		}
 		if fromTask {
-			checkOriginalTask()
+			if adoptProgress {
+				checkOtherTask()
+			} else {
+				checkOriginalTask()
+			}
 			checkOriginalSave()
 			if !deliverTask {
 				t.Logf("B98 actual Task-bound Coordinator/save → independently reviewed same graph %s rev1 → two overlapping physical read-only roots, distinct Join pending human; original Task DB/row/revision/assignments and unrelated Task unchanged; 2 admission probes +1 Coordinator +5 execution requests; no real model or claim of Task acceptance", draft)
 			}
 		}
-		if deliverTask {
+		if adoptProgress {
+			t.Logf("B102 actual accepted source deadline=%s calls=%v original source Runs=%d; no additional execution or Task acceptance", permit.Deadline, snapshot(), len(runs))
+		} else if deliverTask {
 			t.Logf("B99 actual accepted source deadline=%s calls=%v original source Runs=%d; separate target authority, no source Task acceptance or real model", permit.Deadline, snapshot(), len(runs))
 		} else {
 			t.Logf("B95 real finite auto mode=%s original deadline=%s calls=%v original Runs=%d, no downstream acceptance or real model", autoMode, permit.Deadline, snapshot(), len(runs))

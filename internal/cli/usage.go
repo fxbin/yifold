@@ -199,6 +199,9 @@ Usage:
   yifold task builder-coordinator-save-preview <candidate.json> --candidate-digest <sha256> --draft-id <new-id> --workspace <absolute> --state-dir <absolute> --json
   yifold task builder-coordinator-save <save-review.json> --confirm-digest <sha256> --workspace <absolute> --state-dir <absolute> --json
   yifold task builder-coordinator-save-status <save-review.json> --confirm-digest <sha256> --workspace <absolute> --state-dir <absolute> --json
+  yifold task review-builder-join-progress <original-launch-id> --decision-head <64hex> --save-review <absolute-file> --expect-save-review-digest <sha256> --workspace <absolute> --state-dir <absolute> --json
+  yifold task confirm-builder-join-progress <progress-review.json> --expect-review-digest <sha256> --allow-progress-update --save-review <absolute-file> --expect-save-review-digest <sha256> --workspace <absolute> --state-dir <absolute> --json
+  yifold task read-builder-join-progress <progress-review.json> --expect-review-digest <sha256> --save-review <absolute-file> --expect-save-review-digest <sha256> --workspace <absolute> --state-dir <absolute> --json
   yifold task review-goal-bounded-sequence <original-handoff.json> --total-model-requests <exact-sum> --workspace <absolute> --state-dir <absolute> [--config <absolute>] [--json]
   yifold task grant-goal-bounded-sequence <review.json> --expect-review-digest <sha256> --accepted-at <UTC> --expires-at <UTC exact +15m> --reason <text> --workspace <absolute> --state-dir <absolute> [--config <absolute>] [--json]
   yifold task watch-goal-bounded-sequence <review.json> --expect-review-digest <sha256> --expect-grant-digest <sha256> --workspace <absolute> --state-dir <absolute> [--config <absolute>] [--json]

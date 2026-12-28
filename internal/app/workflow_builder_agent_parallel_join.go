@@ -14,6 +14,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	journalsqlite "github.com/fxbin/yifold/internal/adapters/journal/sqlite"
 	"github.com/fxbin/yifold/internal/canonicaljson"
 	"github.com/fxbin/yifold/internal/capabilities/workflow"
 	workflowsqlite "github.com/fxbin/yifold/internal/capabilities/workflow/storage/sqlite"
@@ -281,16 +282,39 @@ func validateBuilderParallelJoinRunV1(s builderParallelScopeV1, r workflow.Build
 }
 
 // Actual root results remain independently cold-verifiable; no second settlement record.
-func readBuilderParallelJoinV1(ctx context.Context, input WorkflowScope, launch string) (out BuilderAgentParallelJoinViewV1, s builderParallelScopeV1, r workflow.BuilderAgentParallelRootsReservationV1, f builderParallelJoinFactsV1, p domain.RunProjection, err error) {
+type builderParallelJoinWorkflowReaderV1 interface {
+	ReadBuilderAgentParallelRootsV1(context.Context, string, string) (workflow.BuilderAgentParallelRootsReservationV1, error)
+	Close() error
+}
+type builderParallelJoinReadOpenersV1 struct {
+	workflow func(context.Context, builderParallelScopeV1) (builderParallelJoinWorkflowReaderV1, error)
+	journal  func(context.Context, builderParallelScopeV1) (*journalsqlite.Journal, error)
+}
+
+func readBuilderParallelJoinV1(ctx context.Context, input WorkflowScope, launch string) (BuilderAgentParallelJoinViewV1, builderParallelScopeV1, workflow.BuilderAgentParallelRootsReservationV1, builderParallelJoinFactsV1, domain.RunProjection, error) {
+	return readBuilderParallelJoinWithOpenersV1(ctx, input, launch, nil)
+}
+
+func readBuilderParallelJoinWithOpenersV1(ctx context.Context, input WorkflowScope, launch string, open *builderParallelJoinReadOpenersV1) (out BuilderAgentParallelJoinViewV1, s builderParallelScopeV1, r workflow.BuilderAgentParallelRootsReservationV1, f builderParallelJoinFactsV1, p domain.RunProjection, err error) {
 	s, err = resolveBuilderParallelScopeV1(input)
 	if err != nil {
 		return
 	}
-	store, err := openWorkflowStoreReadOnly(s.scope.StateDir, s.hash)
+	var store builderParallelJoinWorkflowReaderV1
+	if open == nil {
+		store, err = openWorkflowStoreReadOnly(s.scope.StateDir, s.hash)
+	} else {
+		store, err = open.workflow(ctx, s)
+	}
 	if err != nil {
 		return out, s, r, f, p, err
 	}
-	defer store.Close()
+	defer func() {
+		if e := store.Close(); e != nil && open != nil {
+			out = BuilderAgentParallelJoinViewV1{}
+			err = errors.Join(err, e)
+		}
+	}()
 	r, err = store.ReadBuilderAgentParallelRootsV1(ctx, s.hash, launch)
 	if err != nil || r.Claim.ScopeDigest != s.digest {
 		return out, s, r, f, p, workflow.ErrConflict
@@ -310,7 +334,13 @@ func readBuilderParallelJoinV1(ctx context.Context, input WorkflowScope, launch 
 		out.Join = &BuilderAgentParallelRootViewV1{StepID: j.StepID, RunID: j.RunID, Status: "reserved_unconfirmed"}
 		out.Status = "join_unconfirmed"
 	}
-	j, e := openReadOnlyJournalContext(ctx, s.scope.StateDir, s.hash)
+	var j *journalsqlite.Journal
+	var e error
+	if open == nil {
+		j, e = openReadOnlyJournalContext(ctx, s.scope.StateDir, s.hash)
+	} else {
+		j, e = open.journal(ctx, s)
+	}
 	if e != nil {
 		if errors.Is(e, os.ErrNotExist) && r.Join == nil && s.unchanged() {
 			again, aerr := store.ReadBuilderAgentParallelRootsV1(ctx, s.hash, launch)
@@ -321,7 +351,12 @@ func readBuilderParallelJoinV1(ctx context.Context, input WorkflowScope, launch 
 		}
 		return out, s, r, f, p, e
 	}
-	defer j.Close()
+	defer func() {
+		if e := j.Close(); e != nil && open != nil {
+			out = BuilderAgentParallelJoinViewV1{}
+			err = errors.Join(err, e)
+		}
+	}()
 	for i, root := range r.Claim.Claims {
 		events, e := j.Load(ctx, root.RunID)
 		if e != nil {
