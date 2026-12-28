@@ -479,8 +479,12 @@ func TestFormalTaskLearnReviewedSkillAndReuseE2E(t *testing.T) {
 	if patchFacts != 1 {
 		t.Fatal("独审未锚定唯一原Worker patch成功事件")
 	}
+	headlessReview := reviewFormalLearningCandidateCLI(t, binary, workspace, state, home, cfg, accepted, approvedRaw)
+	if afterProof, _, _, _ := p.stats(); !reflect.DeepEqual(afterProof, counts) {
+		t.Fatal("只读候选来源核对新增模型调用")
+	}
 	portable := adoptFormalLearningCandidate(t, binary, workspace, approvedRaw)
-	if !contract.ValidEvidenceDigest(portable) {
+	if !contract.ValidEvidenceDigest(portable) || portable != headlessReview.PackageDigest {
 		t.Fatal("采用的原可移植完整包摘要不合法")
 	}
 	assertCatalog(1)
@@ -619,6 +623,17 @@ func TestFormalTaskLearnReviewedSkillAndReuseE2E(t *testing.T) {
 	}
 	if currentRaw, err := os.ReadFile(filepath.Join(workspace, learnSkillRelative)); err != nil || string(currentRaw) != approvedRaw {
 		t.Fatal("原已验收候选被变化", err)
+	}
+	// 撤回是另一项明确用户操作，在原复用通过后才执行，绝不影响原历史。
+	disableFormalLearningCandidateCLI(t, binary, workspace, home, headlessReview, approvedRaw)
+	if afterDisable, _, _, _ := p.stats(); !reflect.DeepEqual(afterDisable, counts) {
+		t.Fatal("明确停用新增模型调用")
+	}
+	if current := f.get(t, accepted.ID); !reflect.DeepEqual(current, accepted) {
+		t.Fatal("明确停用改变原已验收 Task")
+	}
+	if currentIndex, err := os.ReadFile(indexPath); err != nil || !reflect.DeepEqual(currentIndex, acceptedIndex) {
+		t.Fatal("明确停用污染原 Git index")
 	}
 	t.Logf("standalone exploration4 local mock (explicit prior facts), formal reviewed Task accepted: worker2/program-fixed/review2 physical local mock, exact Git=%s candidate raw=%s portable=%s; later explicit adoption and independent C reuse3 local requests, one normal exec approval, original exploration+3 Task Journals/Task/Git tracked unchanged. No real LLM or automatic adoption/benefit claim.", acceptedHead, sha, portable)
 }
