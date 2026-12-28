@@ -150,6 +150,19 @@ func (store SkillStore) InstallReviewedWorkspaceCandidateDisabled(name string, e
 	if !reviewedSkillPublicationSupported() {
 		return ReviewedSkillPackage{}, ErrReviewedSkillInstallUnsupported
 	}
+	if store.reviewedAnchor == nil {
+		return ReviewedSkillPackage{}, errReviewedSkillSource
+	}
+	return store.InstallReviewedWorkspaceCandidateFromDisabled(store.reviewedAnchor.path, store.reviewedAnchor.identity, name, expected, beforePublish)
+}
+
+// InstallReviewedWorkspaceCandidateFromDisabled pins the explicitly chosen fixed
+// candidate at a separate original workspace while retaining the destination
+// store's original lock. The caller must verify the source's accepted history.
+func (store SkillStore) InstallReviewedWorkspaceCandidateFromDisabled(sourceWorkspace string, sourceIdentity os.FileInfo, name string, expected ReviewedSkillPackage, beforePublish func(name string) error) (report ReviewedSkillPackage, err error) {
+	if !reviewedSkillPublicationSupported() {
+		return ReviewedSkillPackage{}, ErrReviewedSkillInstallUnsupported
+	}
 	anchor := store.reviewedAnchor
 	if anchor == nil || anchor.acquire == nil || store.Root != filepath.Join(anchor.path, ".agent", "skills") ||
 		name != expected.Name || !ValidSkillName(name) || string(contract.Redact([]byte(name))) != name ||
@@ -157,7 +170,7 @@ func (store SkillStore) InstallReviewedWorkspaceCandidateDisabled(name string, e
 		expected.PackageBytes <= 0 || expected.PackageBytes > SkillMaxPackageBytes || beforePublish == nil {
 		return ReviewedSkillPackage{}, errReviewedSkillSource
 	}
-	c, err := openReviewedWorkspaceCandidate(anchor.path, anchor.identity, name, store.openPackage)
+	c, err := openReviewedWorkspaceCandidate(sourceWorkspace, sourceIdentity, name, store.openPackage)
 	if err != nil {
 		return ReviewedSkillPackage{}, err
 	}

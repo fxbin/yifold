@@ -380,7 +380,7 @@ func proveFormalReviewedSkillTransferE2E(t *testing.T, binary string, source app
 				t.Fatal("wrong explicit target state")
 			}
 		}
-		management(0, "skills", "install-reviewed", filepath.Dir(sourceCandidate), "--workspace", workspace, "--expect-package-digest", wantIdentity.Digest, "--json")
+		proveAcceptedTransferInstallE2E(t, source, scope, cfgPath, sourceProof, management)
 		status(true)
 		num := func(v uint64) string { return strconv.FormatUint(v, 10) }
 		created := twoRoundJSON[app.Task](t, f.run(t, 0, "task", "create", transferGoal, "--accept", transferStatement, "--criterion-id", transferCriterion, "--check", transferCriterion))

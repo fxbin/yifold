@@ -52,6 +52,11 @@ func (service Service) InstallWorkspaceSkillCandidateDisabled(ctx context.Contex
 }
 
 func (service Service) installWorkspaceSkillCandidateDisabledChecked(ctx context.Context, workspace string, cfg config.Config, expected WorkspaceSkillCandidateInstallSelection, check func() error) (WorkspaceSkillCandidateInstallSelection, error) {
+	return service.installWorkspaceSkillCandidateFromChecked(ctx, workspace, cfg, expected, nil, check)
+}
+
+// A nonnil source is selected only by the explicit accepted-transfer path.
+func (service Service) installWorkspaceSkillCandidateFromChecked(ctx context.Context, workspace string, cfg config.Config, expected WorkspaceSkillCandidateInstallSelection, from *acceptedTransferDir, check func() error) (WorkspaceSkillCandidateInstallSelection, error) {
 	var empty WorkspaceSkillCandidateInstallSelection
 	if ctx == nil || !expected.Valid() {
 		return empty, errReviewedSkillRoot
@@ -67,9 +72,21 @@ func (service Service) installWorkspaceSkillCandidateDisabledChecked(ctx context
 	if err != nil || hash != expected.WorkspaceHash {
 		return empty, errReviewedSkillRoot
 	}
-	fresh, err := service.ReviewWorkspaceSkillCandidate(ctx, physical, cfg, expected.Name)
-	if err != nil || !expected.matchesReview(fresh) || !reviewedSkillSameDirectory(physical, workspaceInfo) {
-		return empty, errReviewedSkillRoot
+	sourcePhysical, sourceInfo := physical, workspaceInfo
+	if from == nil {
+		fresh, err := service.ReviewWorkspaceSkillCandidate(ctx, physical, cfg, expected.Name)
+		if err != nil || !expected.matchesReview(fresh) || !reviewedSkillSameDirectory(physical, workspaceInfo) {
+			return empty, errReviewedSkillRoot
+		}
+	} else {
+		if check == nil || cfg.Preset != config.PresetCoding || cfg.Skills == nil || !cfg.Skills.Enabled || config.Validate(cfg) != nil || !reviewedSkillSameDirectory(from.path, from.identity) || !distinctAcceptedTransferDirectories(acceptedTransferDir{physical, workspaceInfo}, *from) {
+			return empty, errReviewedSkillRoot
+		}
+		sourcePhysical, sourceInfo = from.path, from.identity
+		fresh, err := skills.ReviewWorkspaceSkillCandidate(sourcePhysical, sourceInfo, expected.Name, openSkillPackageView)
+		if err != nil || fresh != expected.packageReport() || !reviewedSkillSameDirectory(physical, workspaceInfo) || !reviewedSkillSameDirectory(sourcePhysical, sourceInfo) {
+			return empty, errReviewedSkillRoot
+		}
 	}
 	homePath, err := os.UserHomeDir()
 	if err != nil {
@@ -85,7 +102,7 @@ func (service Service) installWorkspaceSkillCandidateDisabledChecked(ctx context
 	if err != nil {
 		return empty, err
 	}
-	parentPath := filepath.Join(physical, "candidate-skill")
+	parentPath := filepath.Join(sourcePhysical, "candidate-skill")
 	parentCanonical, parentInfo, err := reviewedSkillPhysicalDirectory(parentPath)
 	if err != nil || parentCanonical != parentPath {
 		return empty, errReviewedSkillRoot
@@ -96,7 +113,9 @@ func (service Service) installWorkspaceSkillCandidateDisabledChecked(ctx context
 		return empty, errReviewedSkillRoot
 	}
 	for _, path := range roots {
-		if reviewedSkillContains(path, candidatePath) || reviewedSkillContains(candidatePath, path) {
+		// 跨工作区的目标发现根即使使用大小写物理别名，也不能与原候选重叠。
+		if reviewedSkillContains(path, candidatePath) || reviewedSkillContains(candidatePath, path) ||
+			(from != nil && (skillAuthorFoldedContains(path, candidatePath) || skillAuthorFoldedContains(candidatePath, path))) {
 			return empty, errReviewedSkillRoot
 		}
 	}
@@ -116,7 +135,7 @@ func (service Service) installWorkspaceSkillCandidateDisabledChecked(ctx context
 		}
 	}
 	current := func() bool {
-		return reviewedSkillSameDirectory(physical, workspaceInfo) && reviewedSkillSameDirectory(home, homeInfo) &&
+		return reviewedSkillSameDirectory(physical, workspaceInfo) && reviewedSkillSameDirectory(sourcePhysical, sourceInfo) && reviewedSkillSameDirectory(home, homeInfo) &&
 			reviewedSkillSameDirectory(parentPath, parentInfo) && reviewedSkillSameDirectory(candidatePath, candidateInfo)
 	}
 	if err := ctx.Err(); err != nil {
@@ -169,7 +188,12 @@ func (service Service) installWorkspaceSkillCandidateDisabledChecked(ctx context
 		}
 		return nil
 	}
-	report, err := store.InstallReviewedWorkspaceCandidateDisabled(expected.Name, expected.packageReport(), beforePublish)
+	var report skills.ReviewedSkillPackage
+	if from == nil {
+		report, err = store.InstallReviewedWorkspaceCandidateDisabled(expected.Name, expected.packageReport(), beforePublish)
+	} else {
+		report, err = store.InstallReviewedWorkspaceCandidateFromDisabled(sourcePhysical, sourceInfo, expected.Name, expected.packageReport(), beforePublish)
+	}
 	if err != nil {
 		return empty, err
 	}
