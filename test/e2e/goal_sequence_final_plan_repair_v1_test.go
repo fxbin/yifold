@@ -18,7 +18,14 @@ import (
 )
 
 func TestGoalSequenceFinalPlanRepairV1ActualAfterB(t *testing.T) {
-	q := newThreeGoalSequenceFixture(t)
+	completeFinalRepairedThreeGoalStages(t, false)
+}
+
+// Keep the actual B94 acceptance path identical when reused by a later,
+// independently authorized integration Task and parent decision.
+func completeFinalRepairedThreeGoalStages(t *testing.T, includeIntegration bool) (*threeGoalSequenceFixture, []byte, string) {
+	t.Helper()
+	q := newThreeGoalSequenceFixture(t, includeIntegration)
 	q.reviewAndGrant(t, true)
 	g, f, svc := q.g, q.g.f, app.Service{}
 	watch := q.startWatch(t)
@@ -217,4 +224,5 @@ func TestGoalSequenceFinalPlanRepairV1ActualAfterB(t *testing.T) {
 		t.Fatal("tail completion wrong or parent falsely completed", e)
 	}
 	t.Log("Actual A+B independent original acceptance, one old expired B claim unchanged, review-only same C plan repair, separate explicit C first start and five real tool approvals + four actual Go checks + independent Review + two human gates; 15 physical local substitutes/9 terminal Journals; original parent integration gap remains.")
+	return q, raw, file
 }

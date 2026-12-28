@@ -17,8 +17,14 @@ import (
 )
 
 func TestGoalAggregateAcceptanceActualFourWithIndependentHumanDecision(t *testing.T) {
+	q, dID, repaired, final := completeIntegratedFourGoalStages(t, assertUnacceptedIntegrationCannotAggregate(t))
+	reviewAndAcceptIntegratedGoal(t, q, dID, repaired, final, 0)
+}
+
+func assertUnacceptedIntegrationCannotAggregate(t *testing.T) func(*threeGoalSequenceFixture, app.TaskID, string, string) {
+	t.Helper()
 	svc := app.Service{}
-	q, dID, repaired, final := completeIntegratedFourGoalStages(t, func(q *threeGoalSequenceFixture, dID app.TaskID, prior, extended string) {
+	return func(q *threeGoalSequenceFixture, dID app.TaskID, prior, extended string) {
 		g := q.g
 		raw, err := os.ReadFile(extended)
 		if err != nil {
@@ -35,7 +41,12 @@ func TestGoalAggregateAcceptanceActualFourWithIndependentHumanDecision(t *testin
 		if _, err = svc.ReviewGoalAggregateAcceptanceV1(t.Context(), g.scope, raw, [][]byte{old, mid}, dID); err == nil {
 			t.Fatal("unaccepted D incorrectly covered parent")
 		}
-	})
+	}
+}
+
+func reviewAndAcceptIntegratedGoal(t *testing.T, q *threeGoalSequenceFixture, dID app.TaskID, repaired, final string, originalClaims int) app.GoalAggregateAcceptanceReceiptV1 {
+	t.Helper()
+	svc := app.Service{}
 	g, f := q.g, q.g.f
 	parent := f.get(t, g.goal.ID)
 	d := f.get(t, dID)
@@ -110,7 +121,7 @@ func TestGoalAggregateAcceptanceActualFourWithIndependentHumanDecision(t *testin
 				t.Fatal("child changed", v.ID)
 			}
 		}
-		q.read(t, 0)
+		q.read(t, originalClaims)
 	}
 	unchanged()
 	// Invalid lineage/selected last requirement should fail, not substitute C.
@@ -262,6 +273,7 @@ func TestGoalAggregateAcceptanceActualFourWithIndependentHumanDecision(t *testin
 			t.Fatal("original child changed on parent completion", v.ID)
 		}
 	}
-	q.read(t, 0)
-	t.Log("Actual four independent child Task/Workflow acceptances, one separate parent aggregate human decision, no parent Run/extra physical request; original 12 Journals, four child rows, old expired zero-claim grant and Git intact. Historical parent receipt revalidated after later workspace edit; wrong lineage/last task/digest, no consent, stale D and replay stopped.")
+	q.read(t, originalClaims)
+	t.Log("Actual four independent child Task/Workflow acceptances, one separate parent aggregate human decision, no parent Run/extra physical request; original 12 Journals, four child rows, original expired grant and Git intact. Historical parent receipt revalidated after later workspace edit; wrong lineage/last task/digest, no consent, stale D and replay stopped.")
+	return receipt
 }

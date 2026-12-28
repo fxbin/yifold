@@ -25,6 +25,11 @@ func TestGoalIntegratedFourthCriterionActual(t *testing.T) {
 func completeIntegratedFourGoalStages(t *testing.T, beforeD ...func(*threeGoalSequenceFixture, app.TaskID, string, string)) (*threeGoalSequenceFixture, app.TaskID, string, string) {
 	t.Helper()
 	q, raw, file := completeRepairedThreeGoalStages(t, true)
+	return completeIntegratedFourthGoalStage(t, q, raw, file, 0, beforeD...)
+}
+
+func completeIntegratedFourthGoalStage(t *testing.T, q *threeGoalSequenceFixture, raw []byte, file string, originalClaims int, beforeD ...func(*threeGoalSequenceFixture, app.TaskID, string, string)) (*threeGoalSequenceFixture, app.TaskID, string, string) {
+	t.Helper()
 	g, f, svc := q.g, q.g.f, app.Service{}
 	previous := twoRoundJSON[app.GoalHandoff](t, raw)
 	originalParent := f.get(t, g.goal.ID)
@@ -39,7 +44,7 @@ func completeIntegratedFourGoalStages(t *testing.T, beforeD ...func(*threeGoalSe
 		}
 	}
 	assertDCalls(0, 0)
-	q.read(t, 0)
+	q.read(t, originalClaims)
 	// Original existing draft reveals the one remaining required criterion, not
 	// an authorization. The user chooses a distinct practical cross-package test.
 	draft := twoRoundJSON[app.GoalBatchDraft](t, f.run(t, cli.ExitOK, "task", "draft-goal-next-batch", file, "--max-model-requests", "5"))
@@ -93,7 +98,7 @@ func completeIntegratedFourGoalStages(t *testing.T, beforeD ...func(*threeGoalSe
 		fn(q, newD.ID, file, extended)
 	}
 	assertDCalls(0, 0)
-	q.read(t, 0)
+	q.read(t, originalClaims)
 	g.unchangedSource(t, 9)
 	// Even all criteria being listed doesn't allow child Run to impersonate parent.
 	if out := f.run(t, cli.ExitFailed, "task", "complete", string(g.goal.ID), "--revision", goalMemoryNum(g.goal.Revision), "--run", string(accepted[2].Completion.RunID)); len(out) != 0 {
@@ -173,12 +178,12 @@ func completeIntegratedFourGoalStages(t *testing.T, beforeD ...func(*threeGoalSe
 		if checked != 1 {
 			t.Fatal("actual root integration test result was not unique", checked)
 		}
-		q.read(t, 0)
+		q.read(t, originalClaims)
 	})
 	checkCoverage(4, 1)
 	assertDCalls(3, 2)
 	g.unchangedSource(t, 12)
-	q.read(t, 0)
+	q.read(t, originalClaims)
 	for _, v := range accepted {
 		if !reflect.DeepEqual(v, f.get(t, v.ID)) {
 			t.Fatal("prior child acceptance mutated", v.ID)
@@ -209,7 +214,7 @@ func completeIntegratedFourGoalStages(t *testing.T, beforeD ...func(*threeGoalSe
 	if noGaps.Status != "no_required_gaps" || noGaps.AcceptedPrefix != 4 || noGaps.RemainingRequired != 0 || len(noGaps.Items) != 0 {
 		t.Fatal("fully covered Goal drafted another task", noGaps)
 	}
-	q.read(t, 0)
+	q.read(t, originalClaims)
 	assertDCalls(3, 2)
 	g.unchangedSource(t, 12)
 	t.Log("Actual fourth integration Task independently delivered a real cross-package composition test, all four actual Go packages ran; physical20 synthetic,16 fixed Go,20 explicit tool approvals+4 dual human gates, all 4 child criteria actually accepted; original expired grant unchanged, parent generic child-Run completion correctly rejected and parent remains active")
