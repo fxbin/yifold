@@ -628,5 +628,6 @@ func continueIndependentProjectGoalB100(t *testing.T, old *repairedTailFixtureB9
 	if e != nil || !bytes.Equal(cfgNow, originalConfig) {
 		t.Fatal("old config rewritten")
 	}
+	checkCompletedGoalFollowupDraftB101(t, nf, ng, accepted, second, file, oldReceipt, mark, counts, func() { checkOld(18); observe(true) })
 	t.Log("B100 actual new independently scoped E/F Goal in same physical project/state; two real new Git candidates, existing two-row V3 original grant/watch only after E Task acceptance, 10 new physical substitutes, eight actual Go checks, ten asks, six new original Runs and independent second parent schema8/rev2; prior accepted parent receipt/four child rows/12 Journals/two grants/three claims and 20 original physical unchanged despite subsequent actual project commits; no parent fake Run or real model")
 }
