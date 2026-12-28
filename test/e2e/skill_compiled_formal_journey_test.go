@@ -61,6 +61,17 @@ func buildCompiledSkillFixture(t *testing.T, approved string) []byte {
 	if !ok {
 		t.Fatal("accepted original option unavailable")
 	}
+	return buildCompiledSkillFixtureMode(t, mode)
+}
+
+// Build a new isolated version from a strict synthetic option, without giving
+// its source or option to either provider. The fixed independent oracle and
+// actual standalone help are the only runtime facts used by the two Tasks.
+func buildCompiledSkillFixtureMode(t *testing.T, mode string) []byte {
+	t.Helper()
+	if !learnModePattern.MatchString(mode) {
+		t.Fatal("invalid isolated compiled fixture mode")
+	}
 	d, e := filepath.EvalSymlinks(t.TempDir())
 	if e != nil {
 		t.Fatal(e)

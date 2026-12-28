@@ -100,6 +100,9 @@ type matchedFormalResult struct {
 	workerRequests, reviewRequests, userGrants, humanGates, explicitSelectionReviews int
 	discoveryRequests, discoveryGrants, progressSelections                           int
 	discoveryRun                                                                     domain.RunID
+	taskID                                                                           app.TaskID
+	accepted                                                                         bool
+	recheck                                                                          func(*testing.T)
 }
 
 // Compare exact actual Ask/Grant fingerprints, actor, policy and proposal/start
@@ -107,6 +110,16 @@ type matchedFormalResult struct {
 // verification proposal kind, not a fabricated normal tool-call proposal.
 func matchedFormalGrant(t *testing.T, events []domain.Event, op domain.OperationID, fingerprint string, program bool, verifier string) {
 	t.Helper()
+	matchedFormalGrantTerminal(t, events, op, fingerprint, program, verifier, domain.EventOperationSucceeded)
+}
+
+// Preserve the exact approval chronology for either an actual success or the
+// explicitly expected physical Program failure; never treat failure as success.
+func matchedFormalGrantTerminal(t *testing.T, events []domain.Event, op domain.OperationID, fingerprint string, program bool, verifier string, terminal domain.EventType) {
+	t.Helper()
+	if terminal != domain.EventOperationSucceeded && (!program || terminal != domain.EventOperationFailed) {
+		t.Fatal("unexpected terminal oracle")
+	}
 	var proposal, policyAsk, ask, grant, policyAllow, start, success uint64
 	once := func(dst *uint64, v uint64) {
 		if *dst != 0 {
@@ -168,10 +181,13 @@ func matchedFormalGrant(t *testing.T, events []domain.Event, op domain.Operation
 			once(&grant, ev.Seq)
 		case domain.EventOperationStarted:
 			once(&start, ev.Seq)
-		case domain.EventOperationSucceeded:
+		case domain.EventOperationSucceeded, domain.EventOperationFailed:
+			if ev.Type != terminal {
+				t.Fatal("unexpected actual original terminal")
+			}
 			once(&success, ev.Seq)
-		case domain.EventOperationFailed, domain.EventOperationCancelled, domain.EventOperationReconciled, domain.EventApprovalDenied, domain.EventApprovalGrantedBoundedV1:
-			t.Fatal("not exact successful original approval")
+		case domain.EventOperationCancelled, domain.EventOperationReconciled, domain.EventApprovalDenied, domain.EventApprovalGrantedBoundedV1:
+			t.Fatal("not exact original approval")
 		}
 	}
 	if proposal == 0 || !(proposal < policyAsk && policyAsk < ask && ask < grant && grant < policyAllow && policyAllow < start && start < success) {
@@ -189,6 +205,14 @@ func proveFormalMatchedSkillReuseE2E(t *testing.T, binary string, source app.Tas
 
 func proveFormalMatchedSkillJourneyE2E(t *testing.T, binary string, source app.TaskScope, raw string, sourceProof app.WorkspaceSkillCandidateSourceReview, compiled []byte) {
 	t.Helper()
+	proveFormalSkillStudyE2E(t, binary, source, raw, sourceProof, compiled, "")
+}
+
+func proveFormalSkillStudyE2E(t *testing.T, binary string, source app.TaskScope, raw string, sourceProof app.WorkspaceSkillCandidateSourceReview, compiled []byte, staleMode string) {
+	t.Helper()
+	if staleMode != "" && (compiled == nil || !learnModePattern.MatchString(staleMode)) {
+		t.Fatal("invalid changed-cli study")
+	}
 	if sourceProof.Name != learnSkillName || sourceProof.SkillSHA256 != goalMemorySHA(raw) || sourceProof.PackageBytes != int64(len(raw)) || !sourceProof.ReviewOnly {
 		t.Fatal("no actual original authored package")
 	}
@@ -211,6 +235,9 @@ func proveFormalMatchedSkillJourneyE2E(t *testing.T, binary string, source app.T
 		external = compiled
 		goal, criterion, statement, inputFile, badFile, verifier, programOutput = compiledFormalGoal, compiledFormalCriterion, compiledFormalStatement, "g.txt", "invalid-g.txt", "verify-g", compiledFormalProgramOutput
 		input, bad, oracle = compiledFormalInput, matchedFormalInvalid, compiledFormalVerifier
+		if staleMode != "" {
+			oracle = compiledChangedModeVerifier
+		}
 	}
 	inputs := map[string][]byte{"fixture-cli": external, inputFile: []byte(input), badFile: []byte(bad), verifier: []byte(oracle)}
 	var active atomic.Pointer[formalTransferProvider]
@@ -230,13 +257,28 @@ func proveFormalMatchedSkillJourneyE2E(t *testing.T, binary string, source app.T
 	}))
 	defer server.Close()
 	cfgRaw := baseSignalConfig(server.URL) + "\npolicy:\n  write: ask\n  exec: ask\nskills:\n  enabled: true\nverification:\n  commands:\n    - id: " + criterion + "\n      argv: [./" + verifier + "]\n      cwd: .\n"
+	studyT := t
 	var pair [2]matchedFormalResult
-	for i, arm := range []string{"ordinary", "explicit_selected_skill"} {
+	arms := []string{"ordinary", "explicit_selected_skill"}
+	if staleMode != "" {
+		// First prove the stale historical choice is not a success. Then
+		// separately and explicitly choose fresh discovery in a new Task.
+		arms = []string{"explicit_selected_skill", "ordinary"}
+	}
+	for _, arm := range arms {
 		t.Run(arm, func(t *testing.T) {
-			ordinary := i == 0
+			ordinary := arm == "ordinary"
+			i := 1
+			if ordinary {
+				i = 0
+			}
 			temp := func() string {
 				t.Helper()
-				p, e := filepath.EvalSymlinks(t.TempDir())
+				owner := t
+				if staleMode != "" {
+					owner = studyT
+				}
+				p, e := filepath.EvalSymlinks(owner.TempDir())
 				if e != nil {
 					t.Fatal(e)
 				}
@@ -305,16 +347,29 @@ func proveFormalMatchedSkillJourneyE2E(t *testing.T, binary string, source app.T
 			// startup must not auto-select even though it exists.
 			manage(0, "skills", "install-reviewed", filepath.Dir(sourceFile), "--workspace", workspace, "--expect-package-digest", sourceProof.PackageDigest, "--json")
 			manage(0, "skills", "enable-reviewed", learnSkillName, "--workspace", workspace, "--expect-package-digest", sourceProof.PackageDigest, "--json")
-			var status struct {
-				Name          string
-				PackageDigest string `json:"package_digest"`
-				PackageFiles  int    `json:"package_files"`
-				PackageBytes  int64  `json:"package_bytes"`
-				Disabled      *bool
+			installedSkillPath := filepath.Join(workspace, ".agent", "skills", learnSkillName, "SKILL.md")
+			installedSkillInfo, e := os.Lstat(installedSkillPath)
+			if e != nil || !installedSkillInfo.Mode().IsRegular() {
+				t.Fatal("installed historical skill unavailable", e)
 			}
-			if json.Unmarshal(manage(0, "skills", "status-reviewed", learnSkillName, "--workspace", workspace, "--json"), &status) != nil || status.Name != learnSkillName || status.PackageDigest != sourceProof.PackageDigest || status.PackageFiles != 1 || status.PackageBytes != sourceProof.PackageBytes || status.Disabled == nil || *status.Disabled || string(read(filepath.Join(workspace, ".agent", "skills", learnSkillName, "SKILL.md"))) != raw {
-				t.Fatal("matched management identity differs")
+			assertSkillUnchanged := func() {
+				t.Helper()
+				now, e := os.Lstat(installedSkillPath)
+				if e != nil || !os.SameFile(now, installedSkillInfo) || !now.ModTime().Equal(installedSkillInfo.ModTime()) {
+					t.Fatal("original installed historical skill rewritten", e)
+				}
+				var status struct {
+					Name          string
+					PackageDigest string `json:"package_digest"`
+					PackageFiles  int    `json:"package_files"`
+					PackageBytes  int64  `json:"package_bytes"`
+					Disabled      *bool
+				}
+				if json.Unmarshal(manage(0, "skills", "status-reviewed", learnSkillName, "--workspace", workspace, "--json"), &status) != nil || status.Name != learnSkillName || status.PackageDigest != sourceProof.PackageDigest || status.PackageFiles != 1 || status.PackageBytes != sourceProof.PackageBytes || status.Disabled == nil || *status.Disabled || string(read(installedSkillPath)) != raw {
+					t.Fatal("matched management identity differs")
+				}
 			}
+			assertSkillUnchanged()
 			var discoveryEvents []domain.Event
 			var discoveryScope app.TaskScope
 			if compiled != nil && ordinary {
@@ -403,6 +458,22 @@ func proveFormalMatchedSkillJourneyE2E(t *testing.T, binary string, source app.T
 				t.Fatal("not independent Program")
 			}
 			f.approve(t, pr, 0)
+			if staleMode != "" && !ordinary {
+				result := proveChangedCompiledSkillRejected(t, f, scope, p, created, wa, pa, sourceProof, staleMode, verifier)
+				result.workspaceHash, result.config, result.tree = hash, ad.ConfigFingerprint, tree
+				result.explicitSelectionReviews = pair[i].explicitSelectionReviews
+				pair[i] = result
+				assertSkillUnchanged()
+				for name, body := range inputs {
+					if !bytes.Equal(read(filepath.Join(workspace, name)), body) || formalLearningGit(t, workspace, "show", "HEAD:"+name) != string(body) {
+						t.Fatal("changed CLI negative input drift", name)
+					}
+				}
+				if formalLearningGit(t, workspace, "rev-parse", "HEAD") != head || formalLearningGit(t, workspace, "rev-parse", "HEAD^{tree}") != tree || formalLearningGit(t, workspace, "diff", "HEAD", "--") != "" || !bytes.Equal(index, read(filepath.Join(workspace, ".git", "index"))) {
+					t.Fatal("changed CLI negative frozen Git drift")
+				}
+				return
+			}
 			gate := f.get(t, created.ID)
 			if gate.Workflow == nil || gate.Workflow.Phase != "waiting_human" || gate.State != task.Active || gate.Completion != nil || gate.Workflow.Verification == nil || gate.Workflow.Verification.Evaluation.Verdict != contract.VerdictPassed {
 				t.Fatal("not independently passed before human gate")
@@ -566,11 +637,22 @@ func proveFormalMatchedSkillJourneyE2E(t *testing.T, binary string, source app.T
 					t.Fatal("original discovery changed after formal delivery", e)
 				}
 			}
+			if staleMode != "" {
+				if !ordinary || mode == staleMode {
+					t.Fatal("fresh ordinary Task did not actually discover new mode")
+				}
+				assertSkillUnchanged()
+			}
 			pair[i].workspaceHash, pair[i].config, pair[i].acceptance, pair[i].recipe, pair[i].programOutput, pair[i].tree = hash, ad.ConfigFingerprint, c.AcceptanceDigest, recipe, programOutput, tree
 			pair[i].runs, pair[i].workerRequests, pair[i].reviewRequests, pair[i].userGrants, pair[i].humanGates = runs, calls["worker"], calls["review"], grants, 2
+			pair[i].accepted, pair[i].taskID = true, created.ID
 		})
 	}
 	a, b := pair[0], pair[1]
+	if staleMode != "" {
+		verifyChangedCompiledStudyPair(t, a, b, sourceProof, staleMode)
+		return
+	}
 	if a.workspaceHash == "" || b.workspaceHash == "" || a.workspaceHash == b.workspaceHash || a.config == "" || a.config != b.config || a.acceptance == "" || a.acceptance != b.acceptance || a.tree == "" || a.tree != b.tree || a.recipe == "" || a.recipe != b.recipe || a.programOutput != b.programOutput {
 		t.Fatal("arms not matched")
 	}
