@@ -92,6 +92,12 @@ func b90DynamicParallelBuilderTeam(t *testing.T, interrupted bool, joinMode stri
 func TestB95DynamicParallelBuilderAutoJoinE2E(t *testing.T) {
 	b90DynamicParallelBuilderTeamMode(t, false, "", "success", nil)
 }
+
+// B98 composes the original Task-derived candidate and local saved-version
+// receipts with the existing independently authorized B95 execution.
+func TestB98TaskBoundCoordinatorSavedAutoJoinE2E(t *testing.T) {
+	b90DynamicParallelBuilderTeamMode(t, false, "", "task-bound-success", nil)
+}
 func TestB95DynamicParallelBuilderAutoRootInterruptedE2E(t *testing.T) {
 	b90DynamicParallelBuilderTeamMode(t, true, "", "root-kill", nil)
 }
@@ -103,6 +109,10 @@ func TestB95DynamicParallelBuilderAutoJoinDeadlineE2E(t *testing.T) {
 }
 func b90DynamicParallelBuilderTeamMode(t *testing.T, interrupted bool, joinMode, autoMode string, rootFault func(b95RootFaultFixture), follow ...func(b90TeamDecisionFixture)) {
 	t.Helper()
+	fromTask := autoMode == "task-bound-success"
+	if fromTask {
+		autoMode = "success"
+	}
 	physical := func() string {
 		p, e := filepath.EvalSymlinks(t.TempDir())
 		if e != nil {
@@ -111,6 +121,13 @@ func b90DynamicParallelBuilderTeamMode(t *testing.T, interrupted bool, joinMode,
 		return p
 	}
 	workspace, state, home, tmp := physical(), physical(), physical(), physical()
+	if fromTask {
+		for _, path := range []string{workspace, state, home, tmp} {
+			if e := os.Chmod(path, 0700); e != nil {
+				t.Fatal(e)
+			}
+		}
+	}
 	// This process's admission call also uses an isolated HOME and never loads a
 	// real user configuration or API key. Child processes receive only the allowlist.
 	for key, value := range map[string]string{"HOME": home, "YIFOLD_HOME": filepath.Join(home, ".yifold"), "XDG_CONFIG_HOME": filepath.Join(home, "config"), "XDG_CACHE_HOME": filepath.Join(home, "cache"), "XDG_DATA_HOME": filepath.Join(home, "data"), "XDG_STATE_HOME": filepath.Join(home, "state")} {
@@ -134,13 +151,20 @@ func b90DynamicParallelBuilderTeamMode(t *testing.T, interrupted bool, joinMode,
 	allowRootRequests := false
 	allowJoinRequests := false
 	var expectedJoinContext string
+	var taskSource app.TaskBuilderCoordinatorReviewV1
+	const taskProgressSentinel = "B98-private-task-progress-sentinel"
+	const unrelatedTaskSentinel = "B98-unrelated-task-sentinel"
+	const verifierArgvSentinel = "./never-run-b98-verification"
 	joinReached, joinDisconnected := make(chan struct{}), make(chan struct{})
 	snapshot := func() []string { mu.Lock(); defer mu.Unlock(); return append([]string(nil), order...) }
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
 		defer mu.Unlock()
 		reject := func(msg string) { t.Error(msg); w.WriteHeader(http.StatusBadRequest) }
-		var req b87BuilderWire
+		var req struct {
+			b87BuilderWire
+			MaxTokens int `json:"max_tokens"`
+		}
 		if r.Method != "POST" || r.URL.Path != "/chat/completions" || r.Header.Get("Authorization") != "" || json.NewDecoder(http.MaxBytesReader(w, r.Body, 256*1024)).Decode(&req) != nil || req.Model != b87Model || len(req.Messages) == 0 {
 			reject("wrong actual fixture request")
 			return
@@ -178,6 +202,16 @@ func b90DynamicParallelBuilderTeamMode(t *testing.T, interrupted bool, joinMode,
 				}
 			}
 		}
+		if fromTask && label != "probe" && label != "coordinator" {
+			for _, message := range req.Messages {
+				for _, forbidden := range []string{taskProgressSentinel, unrelatedTaskSentinel, verifierArgvSentinel, state, string(taskSource.TaskID)} {
+					if strings.Contains(message.Content, forbidden) {
+						reject("independently reviewed Worker/Join inherited private Task data")
+						return
+					}
+				}
+			}
+		}
 		ordinal := 0
 		for _, s := range order {
 			if strings.HasPrefix(s, label+":") {
@@ -197,6 +231,22 @@ func b90DynamicParallelBuilderTeamMode(t *testing.T, interrupted bool, joinMode,
 				return
 			}
 		case "coordinator":
+			if fromTask {
+				if taskSource.ReviewDigest == "" || ordinal != 1 || len(req.Messages) != 2 || req.Messages[0].Role != "system" || req.Messages[0].Content != taskSource.Instructions || last.Role != "user" || last.Content != taskSource.Intent || req.MaxTokens != taskSource.Budget.MaxOutputTokens {
+					reject("Task-bound actual Coordinator differs from reviewed exact source")
+					return
+				}
+				for _, message := range req.Messages {
+					for _, forbidden := range []string{taskProgressSentinel, unrelatedTaskSentinel, verifierArgvSentinel, workspace, state, string(taskSource.TaskID), b87ABody, b87BBody} {
+						if strings.Contains(message.Content, forbidden) {
+							reject("unreviewed private Task/workspace material reached Coordinator")
+							return
+						}
+					}
+				}
+				b87Stream(w, nil, b87Proposal)
+				return
+			}
 			if ordinal == 1 && len(req.Messages) == 2 && req.Messages[0].Role == "system" && last.Role == "user" && last.Content == b87Intent {
 				b87Stream(w, nil, b87Proposal)
 				return
@@ -320,6 +370,11 @@ func b90DynamicParallelBuilderTeamMode(t *testing.T, interrupted bool, joinMode,
 	if autoMode == "deadline" {
 		yaml += "  max_wall_time: 8s\n"
 	}
+	if fromTask {
+		// Registered solely for the original ordinary Task contract; B95 read-only
+		// workers cannot execute it, and the actual program does not exist.
+		yaml += "verification:\n  commands:\n    - id: inventory-audit\n      argv: [" + verifierArgvSentinel + "]\n      cwd: .\n"
+	}
 	if err := os.WriteFile(cfgPath, []byte(yaml), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -380,34 +435,214 @@ func b90DynamicParallelBuilderTeamMode(t *testing.T, interrupted bool, joinMode,
 		}
 	}
 	expected := []string{"probe:1", "probe:2"}
-	var source app.BuilderAgentDraftSourceReview
-	read(invoke(true, true, "workflow", "builder-agent-draft-preview", "--preset", "b87-local", "--intent", b87Intent), &source)
-	count(expected)
-	if source.Intent != b87Intent || source.Digest == "" || source.Destination != server.URL {
-		t.Fatal("wrong coordinator review")
-	}
-	invoke(false, true, "workflow", "builder-agent-draft-generate", "--preset", "b87-local", "--intent", b87Intent, "--confirm-digest", "sha256:"+strings.Repeat("a", 64))
-	count(expected)
-	raw := invoke(true, true, "workflow", "builder-agent-draft-generate", "--preset", "b87-local", "--intent", b87Intent, "--confirm-digest", source.Digest)
-	expected = append(expected, "coordinator:1")
-	count(expected)
+	const draft, launch = "b89-parallel-draft", "b89-parallel-launch"
+	var raw []byte
 	var candidate app.BuilderAgentDraftCandidate
-	read(raw, &candidate)
+	var saved app.WorkflowBuilderVersion
+	var taskCandidate app.TaskBuilderCoordinatorCandidateV1
+	var taskSaveView app.TaskBuilderCoordinatorSavedViewV1
+	checkOriginalTask := func() {}
+	checkOriginalSave := func() {}
+	if fromTask {
+		taskScope := app.TaskScope{Workspace: workspace, StateDir: state, Config: cfg}
+		criteria := []contract.AcceptanceCriterion{
+			{ID: "inventory-match", Statement: "Compare both physical inventory counts independently", Required: true, Checks: []string{"inventory-audit"}},
+			{ID: "report-gap", Statement: "Report the discrepancy without deciding ordinary Task acceptance", Required: false, Checks: []string{"inventory-audit"}},
+		}
+		original, e := svc.CreateTask(ctx, taskScope, app.TaskDefinition{Goal: "Reconcile two physical inventory sources", Criteria: criteria})
+		if e != nil {
+			t.Fatal(e)
+		}
+		original, e = svc.UpdateTaskProgress(ctx, taskScope, original.ID, original.Revision, app.TaskProgress{Summary: taskProgressSentinel, Remaining: original.Definition.Acceptance})
+		if e != nil {
+			t.Fatal(e)
+		}
+		other, e := svc.CreateTask(ctx, taskScope, app.TaskDefinition{Goal: unrelatedTaskSentinel, Acceptance: []string{"Unrelated task"}})
+		if e != nil {
+			t.Fatal(e)
+		}
+		before, e := svc.GetTask(ctx, taskScope, original.ID)
+		if e != nil || !reflect.DeepEqual(before.Task, original) || string(before.State) != "active" || before.WorkflowBinding != nil || before.Completion != nil || before.Workflow != nil || len(before.Assignments) != 0 {
+			t.Fatal("original ordinary Task fixture", before, e)
+		}
+		otherBefore, e := svc.GetTask(ctx, taskScope, other.ID)
+		if e != nil {
+			t.Fatal(e)
+		}
+		var dbPath string
+		if e = filepath.WalkDir(state, func(path string, d os.DirEntry, e error) error {
+			if e != nil {
+				return e
+			}
+			if d.Name() == "tasks.db" {
+				if dbPath != "" {
+					return fmt.Errorf("duplicate Task database")
+				}
+				dbPath = path
+			}
+			return nil
+		}); e != nil || dbPath == "" {
+			t.Fatal(dbPath, e)
+		}
+		dbBytes, e := os.ReadFile(dbPath)
+		if e != nil {
+			t.Fatal(e)
+		}
+		checkOriginalTask = func() {
+			t.Helper()
+			after, e := svc.GetTask(ctx, taskScope, original.ID)
+			if e != nil || !reflect.DeepEqual(after, before) {
+				t.Fatal("source Task changed by separate Builder execution", after, e)
+			}
+			otherAfter, e := svc.GetTask(ctx, taskScope, other.ID)
+			if e != nil || !reflect.DeepEqual(otherAfter, otherBefore) {
+				t.Fatal("unrelated Task changed", otherAfter, e)
+			}
+			current, e := os.ReadFile(dbPath)
+			if e != nil || !bytes.Equal(current, dbBytes) {
+				t.Fatal("original Task database bytes changed", e)
+			}
+		}
+		noRuns := func() {
+			t.Helper()
+			runs, e := svc.ListRuns(ctx, workspace, state, cfg)
+			if e != nil || len(runs) != 0 {
+				t.Fatal("premature independent Runs", runs, e)
+			}
+		}
+		writeReview := func(name string, v any) string {
+			t.Helper()
+			p := filepath.Join(tmp, name)
+			raw, e := json.Marshal(v)
+			if e != nil {
+				t.Fatal(e)
+			}
+			if e = os.WriteFile(p, raw, 0600); e != nil {
+				t.Fatal(e)
+			}
+			return p
+		}
+		var source app.TaskBuilderCoordinatorReviewV1
+		read(invoke(true, true, "task", "builder-coordinator-preview", string(original.ID), "--expected-revision", strconv.FormatUint(original.Revision, 10), "--preset", "b87-local"), &source)
+		independent, e := canonicaljson.Marshal(struct {
+			Goal     string                         `json:"goal"`
+			Criteria []contract.AcceptanceCriterion `json:"criteria"`
+		}{original.Definition.Goal, original.Definition.Criteria})
+		if e != nil || source.TaskID != original.ID || source.TaskRevision != original.Revision || source.Goal != original.Definition.Goal || !reflect.DeepEqual(source.Criteria, original.Definition.Criteria) || source.AcceptanceDigest != original.Definition.AcceptanceDigest || source.Intent != string(independent) || source.IntentDigest != fmt.Sprintf("sha256:%x", sha256.Sum256(independent)) || source.Destination != server.URL || source.Model != b87Model || source.Budget.MaxRequests != 1 || source.ReviewDigest == "" {
+			t.Fatal("wrong exact Task-bound review", source, e)
+		}
+		mu.Lock()
+		taskSource = source
+		mu.Unlock()
+		sourceFile := writeReview("original-task-coordinator-review.json", source)
+		gen := []string{"task", "builder-coordinator-generate", sourceFile, "--confirm-digest", source.ReviewDigest, "--allow-task-goal-criteria-send"}
+		invoke(false, true, gen[:len(gen)-1]...)
+		count(expected)
+		noRuns()
+		raw = invoke(true, true, gen...)
+		read(raw, &taskCandidate)
+		expected = append(expected, "coordinator:1")
+		count(expected)
+		if !reflect.DeepEqual(taskCandidate.Source, source) || taskCandidate.CandidateDigest == "" || taskCandidate.Candidate.Review.IntentDigest != source.IntentDigest || taskCandidate.Usage.TotalTokens != 2 {
+			t.Fatal("original candidate proof differs", taskCandidate)
+		}
+		candidate = taskCandidate.Candidate
+		invoke(false, true, gen...)
+		count(expected)
+		checkOriginalTask()
+		noRuns()
+		candidateFile := writeReview("original-task-candidate.json", taskCandidate)
+		var saveReview app.TaskBuilderCoordinatorSaveReviewV1
+		read(invoke(true, false, "task", "builder-coordinator-save-preview", candidateFile, "--candidate-digest", taskCandidate.CandidateDigest, "--draft-id", draft), &saveReview)
+		if saveReview.DraftID != draft || saveReview.Revision != 1 || saveReview.SaveReviewDigest == "" || saveReview.SourceReceiptDigest == "" || !reflect.DeepEqual(saveReview.Original, taskCandidate) {
+			t.Fatal("different original local save proof", saveReview)
+		}
+		count(expected)
+		noRuns()
+		checkOriginalTask()
+		saveFile := writeReview("original-task-save-review.json", saveReview)
+		var notYet app.TaskBuilderCoordinatorSavedViewV1
+		read(invoke(true, false, "task", "builder-coordinator-save-status", saveFile, "--confirm-digest", saveReview.SaveReviewDigest), &notYet)
+		if notYet.Status != "unconfirmed" || notYet.Version != nil {
+			t.Fatal("premature save result", notYet)
+		}
+		invoke(false, false, "task", "builder-coordinator-save", saveFile, "--confirm-digest", "sha256:"+strings.Repeat("b", 64))
+		count(expected)
+		read(invoke(true, false, "task", "builder-coordinator-save", saveFile, "--confirm-digest", saveReview.SaveReviewDigest), &taskSaveView)
+		if taskSaveView.Status != "saved" || taskSaveView.Version == nil || taskSaveView.DraftID != draft || taskSaveView.Revision != 1 || taskSaveView.CandidateDigest != taskCandidate.CandidateDigest || taskSaveView.SaveReviewDigest != saveReview.SaveReviewDigest {
+			t.Fatal("wrong saved original", taskSaveView)
+		}
+		saved = *taskSaveView.Version
+		receiptBytes := map[string][]byte{}
+		receiptInfo := map[string]os.FileInfo{}
+		checkOriginalSave = func() {
+			t.Helper()
+			var cold app.TaskBuilderCoordinatorSavedViewV1
+			read(invoke(true, false, "task", "builder-coordinator-save-status", saveFile, "--confirm-digest", saveReview.SaveReviewDigest), &cold)
+			if !reflect.DeepEqual(cold, taskSaveView) {
+				t.Fatal("original historical save differs", cold)
+			}
+			for _, suffix := range []string{"task-builder-claim", "task-builder-candidate", "task-builder-save-claim", "task-builder-save-result"} {
+				paths, e := filepath.Glob(filepath.Join(state, "model-sends-v1", "*."+suffix+".json"))
+				if e != nil || len(paths) != 1 {
+					t.Fatal("missing/duplicate original Coordinator/save receipt", suffix, paths, e)
+				}
+				b, e := os.ReadFile(paths[0])
+				if e != nil || bytes.Contains(b, []byte(taskProgressSentinel)) || bytes.Contains(b, []byte(unrelatedTaskSentinel)) {
+					t.Fatal("private data present in original digest receipt", suffix, e)
+				}
+				info, e := os.Lstat(paths[0])
+				if e != nil {
+					t.Fatal(e)
+				}
+				if prior, ok := receiptBytes[suffix]; ok {
+					if !bytes.Equal(prior, b) || !os.SameFile(receiptInfo[suffix], info) {
+						t.Fatal("original Coordinator/save receipt changed", suffix)
+					}
+				} else {
+					receiptBytes[suffix] = b
+					receiptInfo[suffix] = info
+				}
+			}
+		}
+		checkOriginalSave()
+		invoke(false, false, "task", "builder-coordinator-save", saveFile, "--confirm-digest", saveReview.SaveReviewDigest)
+		count(expected)
+		checkOriginalTask()
+		noRuns()
+	} else {
+		var source app.BuilderAgentDraftSourceReview
+		read(invoke(true, true, "workflow", "builder-agent-draft-preview", "--preset", "b87-local", "--intent", b87Intent), &source)
+		count(expected)
+		if source.Intent != b87Intent || source.Digest == "" || source.Destination != server.URL {
+			t.Fatal("wrong coordinator review")
+		}
+		invoke(false, true, "workflow", "builder-agent-draft-generate", "--preset", "b87-local", "--intent", b87Intent, "--confirm-digest", "sha256:"+strings.Repeat("a", 64))
+		count(expected)
+		raw = invoke(true, true, "workflow", "builder-agent-draft-generate", "--preset", "b87-local", "--intent", b87Intent, "--confirm-digest", source.Digest)
+		expected = append(expected, "coordinator:1")
+		count(expected)
+		read(raw, &candidate)
+		if !candidate.Review.ReviewOnly || len(candidate.Review.Draft.Nodes) != 4 || candidate.Review.Draft.Nodes[0].ID != "east-root" || candidate.Review.Draft.Nodes[1].ID != "west-root" || !reflect.DeepEqual(candidate.Review.Draft.Nodes[2].DependsOn, []string{"east-root", "west-root"}) || candidate.Review.Draft.Nodes[3].ID != "human-gate" {
+			t.Fatal("dynamic proposal was not preserved")
+		}
+		candidatePath := filepath.Join(tmp, "candidate.json")
+		if err := os.WriteFile(candidatePath, raw, 0600); err != nil {
+			t.Fatal(err)
+		}
+		saveArgs := []string{"workflow", "builder-save", draft, candidatePath, "--from-agent-candidate", "--intent", b87Intent, "--expected-revision", "0", "--confirm-digest"}
+		invoke(false, true, append(saveArgs, "sha256:"+strings.Repeat("b", 64))...)
+		count(expected)
+		read(invoke(true, true, append(saveArgs, candidate.Review.Digest)...), &saved)
+		count(expected)
+		if saved.ID != draft || saved.Revision != 1 || saved.Review.Digest != candidate.Review.Digest || !reflect.DeepEqual(saved.Review.Draft, candidate.Review.Draft) {
+			t.Fatal("frozen saved candidate differs")
+		}
+	}
 	if !candidate.Review.ReviewOnly || len(candidate.Review.Draft.Nodes) != 4 || candidate.Review.Draft.Nodes[0].ID != "east-root" || candidate.Review.Draft.Nodes[1].ID != "west-root" || !reflect.DeepEqual(candidate.Review.Draft.Nodes[2].DependsOn, []string{"east-root", "west-root"}) || candidate.Review.Draft.Nodes[3].ID != "human-gate" {
 		t.Fatal("dynamic proposal was not preserved")
 	}
-	const draft, launch = "b89-parallel-draft", "b89-parallel-launch"
-	candidatePath := filepath.Join(tmp, "candidate.json")
-	if err := os.WriteFile(candidatePath, raw, 0600); err != nil {
-		t.Fatal(err)
-	}
-	saveArgs := []string{"workflow", "builder-save", draft, candidatePath, "--from-agent-candidate", "--intent", b87Intent, "--expected-revision", "0", "--confirm-digest"}
-	invoke(false, true, append(saveArgs, "sha256:"+strings.Repeat("b", 64))...)
-	count(expected)
-	var saved app.WorkflowBuilderVersion
-	read(invoke(true, true, append(saveArgs, candidate.Review.Digest)...), &saved)
-	count(expected)
-	if saved.ID != draft || saved.Revision != 1 || saved.Review.Digest != candidate.Review.Digest || !reflect.DeepEqual(saved.Review.Draft, candidate.Review.Draft) {
+	if saved.ID != draft || saved.Revision != 1 || saved.Review.Digest != candidate.Review.Digest || !reflect.DeepEqual(saved.Review.Draft, candidate.Review.Draft) || saved.Review.IntentDigest != candidate.Review.IntentDigest {
 		t.Fatal("frozen saved candidate differs")
 	}
 	var coldDraft app.WorkflowBuilderVersion
@@ -415,6 +650,7 @@ func b90DynamicParallelBuilderTeamMode(t *testing.T, interrupted bool, joinMode,
 	if !reflect.DeepEqual(saved, coldDraft) {
 		t.Fatal("cold draft differs")
 	}
+
 	launchArgs := []string{draft, "--revision", "1", "--preset", "b87-local", "--launch-id", launch}
 	var reviewed app.BuilderAgentParallelRootsReviewV1
 	read(invoke(true, true, append([]string{"workflow", "builder-agent-parallel-roots-preview"}, launchArgs...)...), &reviewed)
@@ -520,6 +756,19 @@ func b90DynamicParallelBuilderTeamMode(t *testing.T, interrupted bool, joinMode,
 		read(invoke(true, true, append([]string{"workflow", "builder-agent-parallel-auto-join-preview"}, launchArgs...)...), &auto)
 		count(expected)
 		permit := auto.Claim.AutoJoin
+		if fromTask {
+			if auto.Claim.DraftID != taskSaveView.DraftID || auto.Claim.DraftRevision != taskSaveView.Revision || auto.Claim.DraftDigest != taskCandidate.Candidate.Review.Digest || auto.Claim.IntentDigest != taskCandidate.Source.IntentDigest || auto.Claim.ScopeDigest != taskCandidate.Source.ScopeDigest || !reflect.DeepEqual(auto.Claim.Draft, taskCandidate.Candidate.Review.Draft) {
+				t.Fatal("separate actual auto-Join grant not the exact saved Task-derived graph", auto)
+			}
+			checkOriginalTask()
+			checkOriginalSave()
+			invoke(false, false, "workflow", "builder-agent-parallel-join-status", launch)
+			runs, e := svc.ListRuns(ctx, workspace, state, cfg)
+			if e != nil || len(runs) != 0 {
+				t.Fatal("preview created independent Runs", runs, e)
+			}
+			count(expected)
+		}
 		if permit == nil || permit.Mode != workflow.BuilderAgentParallelAutoJoinModeV1 || !permit.AllowOriginalRootAnswers || permit.TotalMaxModelRequests != 5 || permit.Join.Allowance != 1 || permit.Join.StepID != saved.Review.Draft.Nodes[2].ID || permit.Join.GoalDigest != workflow.BuilderAgentParallelGoalDigestV1(saved.Review.Draft.Nodes[2].Goal) || auto.Claim.DraftDigest != saved.Review.Digest || auto.Destination != server.URL {
 			t.Fatal("wrong explicit grant", auto)
 		}
@@ -834,10 +1083,19 @@ func b90DynamicParallelBuilderTeamMode(t *testing.T, interrupted bool, joinMode,
 				if root.RunID != auto.Claim.Claims[i].RunID || root.Status != "succeeded" || root.ModelAttempts != 2 || root.Reads != 1 || reads[i] == "" {
 					t.Fatal("actual root read/terminal", root)
 				}
+				if fromTask {
+					inspected, e := svc.Inspect(ctx, workspace, state, cfg, root.RunID, true)
+					if e != nil || inspected.Projection.Task != auto.Claim.Draft.Nodes[i].Goal || inspected.Projection.PrevRunID != "" || inspected.Projection.ParentRunID != "" || inspected.Projection.LastMutationSeq != 0 {
+						t.Fatal("Task-derived graph root was not independent read-only goal", root, e)
+					}
+				}
 			}
 			in, e := svc.Inspect(ctx, workspace, state, cfg, permit.Join.RunID, true)
 			if e != nil || len(in.Events) == 0 || in.Events[0].EventID != permit.Join.CreationEventID || in.Projection.SessionID != permit.Join.SessionID || in.Projection.LastMutationSeq != 0 {
 				t.Fatal("original exact Join proof", e)
+			}
+			if fromTask && (in.Projection.Task != auto.Claim.Draft.Nodes[2].Goal || in.Projection.PrevRunID != "" || in.Projection.ParentRunID != "") {
+				t.Fatal("Task-derived Join was not independent reviewed join goal")
 			}
 			var materialRefs struct {
 				Project json.RawMessage `json:"project_instructions_ref"`
@@ -886,6 +1144,11 @@ func b90DynamicParallelBuilderTeamMode(t *testing.T, interrupted bool, joinMode,
 		}
 		if e != nil || len(runs) != wantRuns {
 			t.Fatal("extra/unexpected original Runs", runs, e)
+		}
+		if fromTask {
+			checkOriginalTask()
+			checkOriginalSave()
+			t.Logf("B98 actual Task-bound Coordinator/save → independently reviewed same graph %s rev1 → two overlapping physical read-only roots, distinct Join pending human; original Task DB/row/revision/assignments and unrelated Task unchanged; 2 admission probes +1 Coordinator +5 execution requests; no real model or claim of Task acceptance", draft)
 		}
 		t.Logf("B95 real finite auto mode=%s original deadline=%s calls=%v original Runs=%d, no downstream acceptance or real model", autoMode, permit.Deadline, snapshot(), len(runs))
 		return
