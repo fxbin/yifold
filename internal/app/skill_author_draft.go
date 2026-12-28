@@ -12,6 +12,8 @@ import (
 	"reflect"
 	"regexp"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/fxbin/yifold/internal/config"
 	"github.com/fxbin/yifold/internal/contract"
@@ -22,6 +24,7 @@ const skillAuthorAcceptanceStatement = "候选方法经独立固定程序验证�
 const maxSkillAuthorRequests = 64
 
 var skillAuthorOption = regexp.MustCompile(`^--?[A-Za-z][A-Za-z0-9-]{0,63}$`)
+var skillAuthorSubcommand = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
 
 type SkillAuthorDraftQuery struct {
 	Learning         SkillLearningQuery `json:"learning"`
@@ -75,7 +78,72 @@ func skillAuthorDocumentedOption(help, option string) bool {
 	return false
 }
 
-// skillAuthorArgumentShape retains at most a documented first option hint.
+// A first literal subcommand is a hint only if the exact observed root help
+// explicitly lists it in an unambiguous generic Commands section. This never
+// interprets usage/prose or deeper CLI grammar; unsupported layouts fail closed.
+func skillAuthorDocumentedSubcommand(help, name string) bool {
+	if len(help) == 0 || len(help) > 64<<10 || !utf8.ValidString(help) || !skillAuthorSubcommand.MatchString(name) {
+		return false
+	}
+	help = strings.ReplaceAll(help, "\r\n", "\n")
+	if strings.ContainsFunc(help, func(r rune) bool {
+		return (unicode.IsControl(r) && r != '\n' && r != '\t') || unicode.In(r, unicode.Cf, unicode.Bidi_Control) || r == '\u2028' || r == '\u2029'
+	}) {
+		return false
+	}
+	heading := func(line string) bool {
+		header := strings.ToLower(strings.TrimSuffix(strings.TrimRight(line, " \t"), ":"))
+		switch header {
+		case "commands", "available commands", "subcommands", "available subcommands", "core commands", "additional commands", "general commands", "other commands", "basic commands", "advanced commands":
+			return true
+		}
+		return false
+	}
+	section := false
+	matches := 0
+	for _, line := range strings.Split(help, "\n") {
+		if strings.TrimSpace(line) == "" {
+			section = false
+			continue
+		}
+		row := strings.TrimLeft(line, " \t")
+		if line == row {
+			section = heading(line)
+			continue
+		}
+		if !section || len(row) < len(name) || !strings.EqualFold(row[:len(name)], name) {
+			continue
+		}
+		rest := row[len(name):]
+		if len(rest) > 0 && ((rest[0] >= 'a' && rest[0] <= 'z') || (rest[0] >= 'A' && rest[0] <= 'Z') || (rest[0] >= '0' && rest[0] <= '9') || rest[0] == '-' || rest[0] == '_') {
+			continue // a different complete name, not the requested literal.
+		}
+		// Same-token malformed rows and duplicate occurrences are ambiguous,
+		// even if another row looks correct. A one-space prose line is not a command.
+		if row[:len(name)] != name || (!strings.HasPrefix(line, "  ") && !strings.HasPrefix(line, "\t")) {
+			return false
+		}
+		if strings.HasPrefix(rest, ":") {
+			rest = rest[1:]
+			if !strings.HasPrefix(rest, " ") && !strings.HasPrefix(rest, "\t") {
+				return false
+			}
+		} else if !strings.HasPrefix(rest, "  ") && !strings.HasPrefix(rest, "\t") {
+			return false
+		}
+		description := strings.TrimSpace(rest)
+		if description == "" || strings.ContainsRune("=|,:", rune(description[0])) {
+			return false
+		}
+		matches++
+		if matches > 1 {
+			return false
+		}
+	}
+	return matches == 1
+}
+
+// skillAuthorArgumentShape retains at most a documented first option/subcommand hint.
 // Every subsequent token is a placeholder, irrespective of dash spelling;
 // even the hint must be rechecked and is not an argv to replay.
 func skillAuthorArgumentShape(args []string, help string) ([]string, bool) {
@@ -87,13 +155,30 @@ func skillAuthorArgumentShape(args []string, help string) ([]string, bool) {
 		executable = "./" + executable
 	}
 	name, _, hasValue := strings.Cut(args[1], "=")
-	if !skillAuthorDocumentedOption(help, name) || string(contract.Redact([]byte(name))) != name {
+	option := skillAuthorOption.MatchString(name)
+	if string(contract.Redact([]byte(name))) != name {
+		return nil, false
+	}
+	if option {
+		if !skillAuthorDocumentedOption(help, name) {
+			return nil, false
+		}
+	} else if hasValue || !skillAuthorDocumentedSubcommand(help, name) {
 		return nil, false
 	}
 	low := strings.ToLower(name)
 	for _, part := range []string{"token", "secret", "password", "credential", "api-key", "apikey", "authorization", "access-key", "customer", "email", "account"} {
 		if strings.Contains(low, part) {
 			return nil, false
+		}
+	}
+	if !option {
+		// A conservative additional restriction for new literal hints only;
+		// the historical option checks and their review bytes remain unchanged.
+		for _, part := range []string{"auth", "login", "logout", "key"} {
+			if strings.Contains(low, part) {
+				return nil, false
+			}
 		}
 	}
 	if hasValue {
@@ -351,7 +436,11 @@ func (service Service) ReviewSkillAuthorDraft(ctx context.Context, sourceState s
 	if err != nil {
 		return z, ErrTaskUnverified
 	}
-	goal := fmt.Sprintf("依据原本机CLI观察（独立效果仍待验证）编写未安装的候选技能，只能在 %s 创建单一非可执行 SKILL.md；不安装、不启用、不启动其它任务。\n原Run %s：失败制品 %s；帮助制品 %s；实践制品 %s。\nObserved argv shape: %s\n仅保留原帮助中明确出现的首个选项提示，后续参数全部占位；未推断CLI参数语法，须重新核实，不得直接重放或复制原输入/路径/凭据。用明确选定的独立固定程序检查 %s 验证新样本和坏输入，保留原审批与权限边界。", path, q.Learning.RunID, selected.Failure.ResultSHA256, selected.Help.ResultSHA256, selected.Practice.ResultSHA256, string(shapeRaw), q.CheckID)
+	hint := "选项"
+	if !strings.HasPrefix(shape[1], "-") {
+		hint = "子命令"
+	}
+	goal := fmt.Sprintf("依据原本机CLI观察（独立效果仍待验证）编写未安装的候选技能，只能在 %s 创建单一非可执行 SKILL.md；不安装、不启用、不启动其它任务。\n原Run %s：失败制品 %s；帮助制品 %s；实践制品 %s。\nObserved argv shape: %s\n仅保留原帮助中明确出现的首个%s提示，后续参数全部占位；未推断CLI参数语法，须重新核实，不得直接重放或复制原输入/路径/凭据。用明确选定的独立固定程序检查 %s 验证新样本和坏输入，保留原审批与权限边界。", path, q.Learning.RunID, selected.Failure.ResultSHA256, selected.Help.ResultSHA256, selected.Practice.ResultSHA256, string(shapeRaw), hint, q.CheckID)
 	criterion := contract.AcceptanceCriterion{ID: q.CheckID, Statement: skillAuthorAcceptanceStatement, Required: true, Checks: []string{q.CheckID}}
 	acceptance, e := contract.NewAcceptanceContract([]contract.AcceptanceCriterion{criterion})
 	if e != nil {
