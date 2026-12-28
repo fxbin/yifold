@@ -10,6 +10,8 @@ func TestCredentialFreeProjectVerificationNamespace(t *testing.T) {
 		{"workflow", "project-verify", "review", "--stdin"},
 		{"workflow", "project-verify", "status", "--stdin"},
 		{"workflow", "project-verify", "unknown", "--config", "outside"},
+		{"workflow", "builder-agent-parallel-roots-preview"},
+		{"workflow", "builder-agent-parallel-roots-status"},
 	} {
 		if !credentialFreeCommand(args) {
 			t.Fatal("offline project verification namespace loaded credentials")
@@ -17,6 +19,8 @@ func TestCredentialFreeProjectVerificationNamespace(t *testing.T) {
 	}
 	for _, args := range [][]string{
 		{"workflow", "project-verify-other", "preview", "--stdin"},
+		{"workflow", "builder-agent-parallel-roots-start"},
+		{"workflow", "builder-agent-parallel-roots-cancel"},
 		{"workflow", "run"},
 		{"workflow", "approve"},
 		{"task", "start-goal-next-with-memory"},
@@ -28,24 +32,24 @@ func TestCredentialFreeProjectVerificationNamespace(t *testing.T) {
 }
 
 func TestOfflineTaskEvidenceSkipsCredentialPreload(t *testing.T) {
-	for _, name := range []string{"issue-plan-check", "delivery-check", "pr-snapshot-check", "pr-checkout-inspect", "issue-observe", "pr-ci-observe", "resume-goal-handoff", "review-goal-continuation", "read-goal-continuation", "review-deferred-goal-continuation", "grant-deferred-goal-continuation", "read-deferred-goal-continuation"} {
+	for _, name := range []string{"issue-plan-check", "delivery-check", "pr-snapshot-check", "pr-checkout-inspect", "issue-observe", "pr-ci-observe", "resume-goal-handoff", "review-goal-continuation", "read-goal-continuation", "review-deferred-goal-continuation", "grant-deferred-goal-continuation", "read-deferred-goal-continuation", "review-goal-sequence-continuation", "grant-goal-sequence-continuation", "read-goal-sequence-continuation"} {
 		if !credentialFreeCommand([]string{"task", name}) {
 			t.Errorf("%s loaded credentials", name)
 		}
 	}
-	if credentialFreeCommand([]string{"task", "run"}) || credentialFreeCommand([]string{"task", "complete"}) || credentialFreeCommand([]string{"task", "resume-goal-handoff-other"}) || credentialFreeCommand([]string{"task", "start-reviewed-goal-continuation"}) || credentialFreeCommand([]string{"task", "read-goal-continuation-other"}) || credentialFreeCommand([]string{"task", "advance-deferred-goal-continuation"}) || credentialFreeCommand([]string{"task", "wait-deferred-goal-continuation"}) || credentialFreeCommand([]string{"task", "grant-deferred-goal-continuation-other"}) {
+	if credentialFreeCommand([]string{"task", "run"}) || credentialFreeCommand([]string{"task", "complete"}) || credentialFreeCommand([]string{"task", "resume-goal-handoff-other"}) || credentialFreeCommand([]string{"task", "start-reviewed-goal-continuation"}) || credentialFreeCommand([]string{"task", "read-goal-continuation-other"}) || credentialFreeCommand([]string{"task", "advance-deferred-goal-continuation"}) || credentialFreeCommand([]string{"task", "wait-deferred-goal-continuation"}) || credentialFreeCommand([]string{"task", "watch-goal-sequence-continuation"}) || credentialFreeCommand([]string{"task", "grant-deferred-goal-continuation-other"}) {
 		t.Fatal("task run must retain its normal credential policy")
 	}
 }
 
 func TestReviewedSkillCommandsSkipAmbientCredentialPreload(t *testing.T) {
 	for _, scope := range []string{"skills", "skill"} {
-		for _, action := range []string{"inspect-source", "review-source", "install-reviewed", "status-reviewed", "enable-reviewed", "review-candidate", "review-candidate-source", "disable-reviewed", "list-configured", "show-configured", "review-accepted-reuse", "review-learning-opportunities", "compare-observed-reuse", "review-author-draft", "create-reviewed-author-task", "read-reviewed-author-task"} {
+		for _, action := range []string{"inspect-source", "review-source", "install-reviewed", "status-reviewed", "enable-reviewed", "review-candidate", "review-candidate-source", "disable-reviewed", "list-configured", "show-configured", "review-accepted-reuse", "review-learning-opportunities", "compare-observed-reuse", "review-author-draft", "create-reviewed-author-task", "read-reviewed-author-task", "review-author-plan", "prepare-reviewed-author-plan", "read-author-plan"} {
 			if !credentialFreeCommand([]string{scope, action}) {
 				t.Fatalf("%s %s loaded credentials", scope, action)
 			}
 		}
-		for _, action := range []string{"review-source-other", "review-candidate-other", "review-candidate-source-other", "disable-reviewed-other", "list-configured-other", "show-configured-other", "review-accepted-reuse-other", "review-learning-opportunities-other", "compare-observed-reuse-other", "review-author-draft-other", "create-reviewed-author-task-other", "read-reviewed-author-task-other", "enable", "install", "disable"} {
+		for _, action := range []string{"review-source-other", "review-candidate-other", "review-candidate-source-other", "disable-reviewed-other", "list-configured-other", "show-configured-other", "review-accepted-reuse-other", "review-learning-opportunities-other", "compare-observed-reuse-other", "review-author-draft-other", "create-reviewed-author-task-other", "read-reviewed-author-task-other", "review-author-plan-other", "prepare-reviewed-author-plan-other", "read-author-plan-other", "enable", "install", "disable"} {
 			if credentialFreeCommand([]string{scope, action}) {
 				t.Fatalf("%s %s changed legacy policy", scope, action)
 			}
