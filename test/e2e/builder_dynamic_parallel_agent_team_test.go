@@ -59,6 +59,9 @@ type b90TeamDecisionFixture struct {
 	View                     app.BuilderAgentParallelJoinViewV1
 	Invoke                   func(success, configFlag bool, args ...string) []byte
 	Status                   func() app.BuilderAgentParallelJoinViewV1
+	// Optional stricter oracle for a source which already has ordinary Tasks.
+	CheckSource            func()
+	PrivateSourceSentinels []string
 }
 
 // Neutral test-only fixture handoff. It delegates no production authority;
@@ -109,7 +112,8 @@ func TestB95DynamicParallelBuilderAutoJoinDeadlineE2E(t *testing.T) {
 }
 func b90DynamicParallelBuilderTeamMode(t *testing.T, interrupted bool, joinMode, autoMode string, rootFault func(b95RootFaultFixture), follow ...func(b90TeamDecisionFixture)) {
 	t.Helper()
-	fromTask := autoMode == "task-bound-success"
+	deliverTask := autoMode == "task-bound-delivery"
+	fromTask := autoMode == "task-bound-success" || deliverTask
 	if fromTask {
 		autoMode = "success"
 	}
@@ -441,6 +445,7 @@ func b90DynamicParallelBuilderTeamMode(t *testing.T, interrupted bool, joinMode,
 	var saved app.WorkflowBuilderVersion
 	var taskCandidate app.TaskBuilderCoordinatorCandidateV1
 	var taskSaveView app.TaskBuilderCoordinatorSavedViewV1
+	var privateSourceSentinels []string
 	checkOriginalTask := func() {}
 	checkOriginalSave := func() {}
 	if fromTask {
@@ -534,6 +539,10 @@ func b90DynamicParallelBuilderTeamMode(t *testing.T, interrupted bool, joinMode,
 		mu.Lock()
 		taskSource = source
 		mu.Unlock()
+		privateSourceSentinels = []string{taskProgressSentinel, unrelatedTaskSentinel, verifierArgvSentinel, state, string(original.ID), string(other.ID), source.Goal, source.Intent}
+		for _, criterion := range source.Criteria {
+			privateSourceSentinels = append(privateSourceSentinels, criterion.Statement)
+		}
 		sourceFile := writeReview("original-task-coordinator-review.json", source)
 		gen := []string{"task", "builder-coordinator-generate", sourceFile, "--confirm-digest", source.ReviewDigest, "--allow-task-goal-criteria-send"}
 		invoke(false, true, gen[:len(gen)-1]...)
@@ -1124,6 +1133,114 @@ func b90DynamicParallelBuilderTeamMode(t *testing.T, interrupted bool, joinMode,
 			if !reflect.DeepEqual(before, snapshot()) || !reflect.DeepEqual(joined, teamStatus()) {
 				t.Fatal("replay or implicit acceptance")
 			}
+			if deliverTask {
+				if len(follow) != 1 || follow[0] == nil {
+					t.Fatal("missing independent target fixture")
+				}
+				checkOriginalTask()
+				checkOriginalSave()
+				// A distinct explicit synthetic human decision; the Join itself
+				// granted no acceptance or target execution.
+				var human app.BuilderAgentParallelHumanReviewV1
+				read(invoke(true, false, "workflow", "builder-agent-parallel-human-preview", launch, "--decision", "accepted", "--note", "Explicit human reviewed the independently checked original comparison"), &human)
+				answer := in.Projection.LastAssistantMessage
+				if human.Answer != answer || human.Decision.JoinClaimHash != joined.EventHash || human.Decision.Join.RunID != joined.Join.RunID || human.Decision.Join.EventHash != joined.Join.EventHash || human.Decision.Join.Sequence != joined.Join.Sequence || human.Decision.Join.AnswerDigest != fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(answer))) || human.Decision.Join.AnswerBytes != int64(len(answer)) || human.Decision.HumanStepID != joined.HumanStepID || human.Decision.Decision != "accepted" || human.Decision.Actor != "human" {
+					t.Fatal("wrong original autoJoin human review", human)
+				}
+				writeHuman := func(name string, v app.BuilderAgentParallelHumanReviewV1) string {
+					t.Helper()
+					path := filepath.Join(tmp, name)
+					data, e := json.Marshal(v)
+					if e != nil {
+						t.Fatal(e)
+					}
+					if e = os.WriteFile(path, data, 0600); e != nil {
+						t.Fatal(e)
+					}
+					return path
+				}
+				ha := []string{"workflow", "builder-agent-parallel-human-decide", launch, writeHuman("b99-original-human-review.json", human), "--confirm-digest", human.Decision.ReviewDigest}
+				wrong := append([]string(nil), ha...)
+				wrong[len(wrong)-1] = "sha256:" + strings.Repeat("f", 64)
+				invoke(false, false, wrong...)
+				badHuman := human
+				badHuman.Answer += " tampered"
+				wrong = append([]string(nil), ha...)
+				wrong[3] = writeHuman("b99-wrong-human-review.json", badHuman)
+				invoke(false, false, wrong...)
+				if !reflect.DeepEqual(joined, teamStatus()) || !reflect.DeepEqual(before, snapshot()) {
+					t.Fatal("wrong proof changed original waiting Join")
+				}
+				var accepted app.BuilderAgentParallelJoinViewV1
+				read(invoke(true, false, ha...), &accepted)
+				if accepted.Status != "accepted" || accepted.Sequence != 3 || accepted.Roots != joined.Roots || accepted.Join == nil || *accepted.Join != *joined.Join || accepted.Decision == nil || !reflect.DeepEqual(*accepted.Decision, human.Decision) || accepted.AutoJoin == nil || !reflect.DeepEqual(accepted, teamStatus()) {
+					t.Fatal("explicit original autoJoin acceptance not exact", accepted)
+				}
+				invoke(false, false, ha...)
+				if !reflect.DeepEqual(accepted, teamStatus()) || !reflect.DeepEqual(before, snapshot()) {
+					t.Fatal("replay changed original accepted Join")
+				}
+				checkOriginalTask()
+				checkOriginalSave()
+				// Freeze the actual accepted source, not a similar new source
+				// fixture. Only independent target state may now change.
+				sourceJournal := func() map[domain.RunID][]domain.Event {
+					t.Helper()
+					rows, e := svc.ListRuns(ctx, workspace, state, cfg)
+					if e != nil || len(rows) != 3 {
+						t.Fatal("unexpected original source Runs", rows, e)
+					}
+					out := map[domain.RunID][]domain.Event{}
+					for _, row := range rows {
+						v, e := svc.Inspect(ctx, workspace, state, cfg, row.ID, true)
+						if e != nil || v.Projection.ID != row.ID || len(v.Events) == 0 {
+							t.Fatal("actual source Journal unavailable", row.ID, e)
+						}
+						out[row.ID] = v.Events
+					}
+					for _, rid := range []domain.RunID{accepted.Roots[0].RunID, accepted.Roots[1].RunID, accepted.Join.RunID} {
+						if len(out[rid]) == 0 {
+							t.Fatal("wrong original source Run identity", rid)
+						}
+					}
+					return out
+				}
+				sourceEvents := sourceJournal()
+				type sourcePin struct {
+					path string
+					data []byte
+					info os.FileInfo
+				}
+				var sourcePins []sourcePin
+				for _, name := range []string{"tasks.db", "runs.db", "workflow.db", "workflow-builder-drafts.db"} {
+					path := filepath.Join(state, "workspaces", accepted.WorkspaceHash, name)
+					data, e := os.ReadFile(path)
+					info, ie := os.Lstat(path)
+					if e != nil || ie != nil || !info.Mode().IsRegular() {
+						t.Fatal("original source database absent", name, e, ie)
+					}
+					sourcePins = append(sourcePins, sourcePin{path, data, info})
+				}
+				checkSource := func() {
+					t.Helper()
+					checkOriginalTask()
+					checkOriginalSave()
+					if !reflect.DeepEqual(accepted, teamStatus()) || !reflect.DeepEqual(sourceEvents, sourceJournal()) || !reflect.DeepEqual(before, snapshot()) {
+						t.Fatal("independent target changed original accepted Team or its events")
+					}
+					for _, pin := range sourcePins {
+						data, e := os.ReadFile(pin.path)
+						info, ie := os.Lstat(pin.path)
+						if e != nil || ie != nil || !os.SameFile(info, pin.info) || !bytes.Equal(data, pin.data) {
+							t.Fatal("independent target changed original source database", filepath.Base(pin.path), e, ie)
+						}
+					}
+				}
+				checkSource()
+				follow[0](b90TeamDecisionFixture{Workspace: workspace, State: state, Launch: launch, View: accepted, Invoke: invoke, Status: teamStatus, CheckSource: checkSource, PrivateSourceSentinels: privateSourceSentinels})
+				checkSource()
+				t.Log("B99 actual Task-derived graph original human accepted seq3, separate target verified delivery; original source Task stays active, source three Journals/DBs/digest receipts same, no new source HTTP")
+			}
 		default:
 			t.Fatal("wrong auto case")
 		}
@@ -1148,9 +1265,15 @@ func b90DynamicParallelBuilderTeamMode(t *testing.T, interrupted bool, joinMode,
 		if fromTask {
 			checkOriginalTask()
 			checkOriginalSave()
-			t.Logf("B98 actual Task-bound Coordinator/save → independently reviewed same graph %s rev1 → two overlapping physical read-only roots, distinct Join pending human; original Task DB/row/revision/assignments and unrelated Task unchanged; 2 admission probes +1 Coordinator +5 execution requests; no real model or claim of Task acceptance", draft)
+			if !deliverTask {
+				t.Logf("B98 actual Task-bound Coordinator/save → independently reviewed same graph %s rev1 → two overlapping physical read-only roots, distinct Join pending human; original Task DB/row/revision/assignments and unrelated Task unchanged; 2 admission probes +1 Coordinator +5 execution requests; no real model or claim of Task acceptance", draft)
+			}
 		}
-		t.Logf("B95 real finite auto mode=%s original deadline=%s calls=%v original Runs=%d, no downstream acceptance or real model", autoMode, permit.Deadline, snapshot(), len(runs))
+		if deliverTask {
+			t.Logf("B99 actual accepted source deadline=%s calls=%v original source Runs=%d; separate target authority, no source Task acceptance or real model", permit.Deadline, snapshot(), len(runs))
+		} else {
+			t.Logf("B95 real finite auto mode=%s original deadline=%s calls=%v original Runs=%d, no downstream acceptance or real model", autoMode, permit.Deadline, snapshot(), len(runs))
+		}
 		return
 	}
 	callCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
@@ -1526,7 +1649,7 @@ func b90DynamicParallelBuilderTeamMode(t *testing.T, interrupted bool, joinMode,
 					t.Fatal("invalid test-only continuation")
 				}
 				v := teamStatus()
-				follow[0](b90TeamDecisionFixture{workspace, state, launch, v, invoke, teamStatus})
+				follow[0](b90TeamDecisionFixture{Workspace: workspace, State: state, Launch: launch, View: v, Invoke: invoke, Status: teamStatus})
 				if !reflect.DeepEqual(v, teamStatus()) {
 					t.Fatal("target activity changed source Team receipt")
 				}

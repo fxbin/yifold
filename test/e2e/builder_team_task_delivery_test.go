@@ -60,6 +60,16 @@ func TestB93CreatedAcceptedTeamTaskToDeliveryE2E(t *testing.T) {
 	})
 }
 
+// B99 uses the actual Task-derived B98 autoJoin source and a separate explicit
+// human decision before the existing B92/B93 independent engineering target.
+func TestB99TaskBoundCoordinatorAcceptedJoinDeliveryE2E(t *testing.T) {
+	b90DynamicParallelBuilderTeamMode(t, false, "", "task-bound-delivery", nil, func(original b90TeamDecisionFixture) {
+		t.Run("exact-source-accepted-to-independent-target", func(t *testing.T) {
+			b91DeliverAcceptedTeamData(t, original, true, false)
+		})
+	})
+}
+
 // The ordinary Task is explicitly placed in an independently created parent
 // Goal BEFORE preparing/dispatching it. The parent has its own human decision;
 // the accepted source Join and child completion cannot replace that decision.
@@ -76,15 +86,20 @@ func b91DeliverAcceptedTeamData(t *testing.T, original b90TeamDecisionFixture, a
 	if accepted.Status != "accepted" || accepted.Sequence != 3 || accepted.Decision == nil || accepted.Join == nil {
 		t.Fatal("source not exact accepted original", accepted)
 	}
-	// Source has no ordinary Task database; export must not create one.
+	// Old sources have no ordinary Task database; preserve that exact oracle.
+	// B99 instead pins pre-existing original Tasks, receipts and Journals.
 	sourceTaskDB := filepath.Join(original.State, "workspaces", accepted.WorkspaceHash, "tasks.db")
-	assertSourceNoTask := func() {
+	assertSourceUnchanged := func() {
 		t.Helper()
+		if original.CheckSource != nil {
+			original.CheckSource()
+			return
+		}
 		if _, e := os.Lstat(sourceTaskDB); !os.IsNotExist(e) {
 			t.Fatal("source export created ordinary Task state", e)
 		}
 	}
-	assertSourceNoTask()
+	assertSourceUnchanged()
 	args := []string{"workflow", "builder-agent-parallel-accepted-handoff", original.Launch, "--decision-head", accepted.EventHash}
 	bad := append([]string{}, args...)
 	bad[4] = accepted.Decision.JoinClaimHash
@@ -112,6 +127,9 @@ func b91DeliverAcceptedTeamData(t *testing.T, original b90TeamDecisionFixture, a
 	}
 	if !reflect.DeepEqual(accepted, original.Status()) || !bytes.Equal(raw, original.Invoke(true, false, args...)) {
 		t.Fatal("accepted data cold export changed original or bytes")
+	}
+	if original.CheckSource != nil {
+		assertSourceUnchanged()
 	}
 
 	physical := func() string {
@@ -215,6 +233,12 @@ func b91DeliverAcceptedTeamData(t *testing.T, original b90TeamDecisionFixture, a
 				if strings.Contains(m.Content, b87AAnswer) || strings.Contains(m.Content, b87BAnswer) || strings.Contains(m.Content, original.Workspace) || strings.Contains(m.Content, "Synthetic unrelated Join guidance") {
 					reject("unselected original root/source contents reached target")
 					return
+				}
+				for _, sentinel := range original.PrivateSourceSentinels {
+					if sentinel == "" || strings.Contains(m.Content, sentinel) {
+						reject("unselected private original Task material reached independent target")
+						return
+					}
 				}
 			}
 		}
@@ -850,9 +874,12 @@ func b91DeliverAcceptedTeamData(t *testing.T, original b90TeamDecisionFixture, a
 			t.Fatal("standalone accepted child without original Goal sequence retroactively attributed")
 		}
 	}
-	assertSourceNoTask()
+	assertSourceUnchanged()
 	if !bytes.Equal(raw, original.Invoke(true, false, args...)) || !reflect.DeepEqual(accepted, original.Status()) {
 		t.Fatal("target changed original accepted data")
 	}
 	t.Logf("source accepted Join=%s target three distinct Runs=%v fixed program passed + explicit independent human Task acceptance; exact source summary digest=%s; synthetic loopback only", accepted.Join.RunID, runs, handoff.SummaryDigest)
+	if original.CheckSource != nil {
+		t.Logf("B99 independent target actual calls=%v; accepted original data only, 2 independent probes +3 Worker +2 Review, Program had no model", snapshot())
+	}
 }
