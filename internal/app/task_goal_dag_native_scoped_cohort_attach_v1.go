@@ -54,6 +54,7 @@ type goalDAGScopedNativeAttachedChildFactsV1 struct {
 	receipt                           task.GoalDAGClaimAttachmentV1
 	attached                          task.Task
 	attachedDigest                    string
+	birth                             *goalDAGScopedBirthPairChildV1
 }
 type goalDAGScopedNativeAttachRequestV1 struct {
 	out                         *goalDAGScopedNativeAttachmentV1
@@ -198,6 +199,22 @@ func (s Service) recheckNativeScopedAttachmentChildrenV1(ctx context.Context, p 
 	if e != nil || len(states) != n {
 		return ErrTaskConflict
 	}
+	if e = s.recheckNativeScopedAttachmentChildrenAgainstParentV1(ctx, p, states, parent, roster, head, n); e != nil {
+		return e
+	}
+	after, _, h, _, e := goalDAGScopedNativeAttachParentV1(ctx, p)
+	if e != nil || h != head || !reflect.DeepEqual(after, parent) {
+		return ErrTaskConflict
+	}
+	return nil
+}
+
+// Factual child/Workflow/Journal observation against the exact original
+// prebirth parent anchor. It is not a current parent authority check.
+func (s Service) recheckNativeScopedAttachmentChildrenAgainstParentV1(ctx context.Context, p *goalDAGNativeSelectedChildrenV1, states []goalDAGScopedNativeAttachedChildFactsV1, parent task.Task, roster task.GoalDAGParentNativeRosterV1, head string, n int) error {
+	if p == nil || len(states) != n || p.validateOrder(roster, n) != nil || goalDAGScopedBirthPrefixV1(states) != nil {
+		return ErrTaskConflict
+	}
 	prefix := true
 	bindPrefix := true
 	for j := 0; j < n; j++ {
@@ -224,7 +241,7 @@ func (s Service) recheckNativeScopedAttachmentChildrenV1(ctx context.Context, p 
 		}
 		fp, cap, e := goalDAGNativeChildWorkerFactsV1(ctx, c.child, c.node, c.original)
 		regFP, manifest, me := goalDAGParentScopedWorkerCoordinatesV1(ctx, c.child, c.node)
-		if e != nil || me != nil || fp != c.member.Subject.ConfigFingerprint || regFP != fp || cap != c.member.MaxModelRequests || manifest != c.member.Subject.ToolManifestDigest || c.leafExact(ctx, p.scopedOwner.intent) != nil || goalDAGAttachmentNoJournalV1(c.child) != nil {
+		if e != nil || me != nil || fp != c.member.Subject.ConfigFingerprint || regFP != fp || cap != c.member.MaxModelRequests || manifest != c.member.Subject.ToolManifestDigest || c.leafExact(ctx, p.scopedOwner.intent) != nil || goalDAGScopedBirthJournalCurrentV1(ctx, c, st) != nil {
 			return ErrTaskConflict
 		}
 		current, assign, e := tasksqlite.ReadColdTask(ctx, c.child.scope.databasePath(c.child.hash), c.original.ID)
@@ -244,6 +261,14 @@ func (s Service) recheckNativeScopedAttachmentChildrenV1(ctx context.Context, p 
 		if e = goalDAGNativeScopedCreatedExactV1(ctx, c, st); e != nil {
 			return e
 		}
+		if st.birth != nil && st.birth.confirmed {
+			original := st.birth.fact
+			again, e := goalDAGScopedBirthDraftsV1(p, c, st, parent, original.Events[0].OccurredAt, original.Events[1].OccurredAt, original.Events[1].EventID)
+			if e != nil || !reflect.DeepEqual(again, original) {
+				return errors.Join(ErrTaskConflict, e)
+			}
+		}
+
 		raw, e := goalDAGAttachmentDefinitionBytesV1(c.child, c.prepared)
 		if e != nil || !bytes.Equal(raw, st.definitionJSON) {
 			return ErrTaskConflict
@@ -279,10 +304,6 @@ func (s Service) recheckNativeScopedAttachmentChildrenV1(ctx context.Context, p 
 		if c.child.recheck() != nil {
 			return ErrTaskConflict
 		}
-	}
-	after, _, h, _, e := goalDAGScopedNativeAttachParentV1(ctx, p)
-	if e != nil || h != head || !reflect.DeepEqual(after, parent) {
-		return ErrTaskConflict
 	}
 	return nil
 }

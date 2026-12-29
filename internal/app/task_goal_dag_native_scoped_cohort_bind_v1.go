@@ -35,6 +35,7 @@ type goalDAGScopedNativeBindRequestV1 struct {
 	out        *goalDAGScopedNativeBindingV1
 	beforeBind func() error
 	afterBind  func(task.ID, int) error
+	draft      *goalDAGScopedBirthDraftRequestV1
 }
 
 func (s Service) claimPrepareAttachBindNativeScopedCohortV1(ctx context.Context, o *goalDAGParentScopedOwnerV1) (goalDAGScopedNativeBindingV1, error) {
@@ -203,5 +204,8 @@ func (s Service) bindNativeScopedSelectedChildrenV1(ctx context.Context, p *goal
 		}
 	}
 	req.binding.out.AllBound = true
+	if req.binding.draft != nil {
+		return s.buildNativeScopedBoundBirthDraftsV1(ctx, p, req)
+	}
 	return nil
 }

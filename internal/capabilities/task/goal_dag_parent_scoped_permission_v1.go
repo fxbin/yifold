@@ -24,10 +24,11 @@ const (
 )
 
 type GoalDAGParentNativeSelectionV1 struct {
-	Roster              GoalDAGParentNativeRosterV1 `json:"roster"`
-	ScopedPermission    bool                        `json:"scoped_permission"`
-	SharedOutput        bool                        `json:"shared_output"`
-	CohortBirthRequired bool                        `json:"cohort_birth_required,omitempty"`
+	Roster                    GoalDAGParentNativeRosterV1 `json:"roster"`
+	ScopedPermission          bool                        `json:"scoped_permission"`
+	SharedOutput              bool                        `json:"shared_output"`
+	CohortBirthRequired       bool                        `json:"cohort_birth_required,omitempty"`
+	BudgetCohortBirthRequired bool                        `json:"budget_cohort_birth_required,omitempty"`
 }
 
 // Same original physical B169 pin and stable ScopeKey, not a new slot.
@@ -56,6 +57,7 @@ type GoalDAGParentScopedPermissionEvidenceV1 struct {
 	Head        *contract.ScopedPermissionHeadV1        `json:"head,omitempty"`
 	LedgerEvent *contract.ScopedPermissionLedgerEventV1 `json:"ledger_event,omitempty"`
 	Birth       *GoalDAGParentNativeCohortBirthV1       `json:"birth,omitempty"`
+	BudgetBirth *GoalDAGParentNativeBudgetCohortBirthV1 `json:"budget_birth,omitempty"`
 }
 
 func cloneGoalDAGParentScopedPermissionEvidenceV1(v *GoalDAGParentScopedPermissionEvidenceV1) *GoalDAGParentScopedPermissionEvidenceV1 {
@@ -64,6 +66,7 @@ func cloneGoalDAGParentScopedPermissionEvidenceV1(v *GoalDAGParentScopedPermissi
 	}
 	q := *v
 	q.Birth = cloneGoalDAGNativeCohortBirthV1(v.Birth)
+	q.BudgetBirth = cloneGoalDAGNativeBudgetCohortBirthV1(v.BudgetBirth)
 	if v.Selection != nil {
 		s := *v.Selection
 		s.Roster.Members = make([]GoalDAGParentNativeMemberV1, len(v.Selection.Roster.Members))
@@ -115,8 +118,9 @@ type GoalDAGParentScopedPermissionViewV1 struct {
 	Snapshot                                                                               *contract.ScopedPermissionLedgerSnapshotV1
 	Pending                                                                                *contract.ScopedPermissionLedgerEventV1
 	OwedScopeSlots, OwedBudgetSlots, OwedClaimSlots, OwedReacquireSlots, CapacityFreeSlots uint64
-	Birth                                                                                  *GoalDAGParentNativeCohortBirthV1 `json:"Birth,omitempty"`
-	OwedBirthSlots                                                                         uint64                            `json:"OwedBirthSlots,omitempty"`
+	Birth                                                                                  *GoalDAGParentNativeCohortBirthV1       `json:"Birth,omitempty"`
+	BudgetBirth                                                                            *GoalDAGParentNativeBudgetCohortBirthV1 `json:"BudgetBirth,omitempty"`
+	OwedBirthSlots                                                                         uint64                                  `json:"OwedBirthSlots,omitempty"`
 }
 
 type goalDAGParentScopedPermissionReplayV1 struct {
@@ -126,7 +130,7 @@ type goalDAGParentScopedPermissionReplayV1 struct {
 
 func isGoalDAGParentScopedPermissionKindV1(k string) bool {
 	switch k {
-	case GoalDAGParentNativeRosterDeclaredV1, GoalDAGParentScopedPermissionIssueV1, GoalDAGParentScopedPermissionBindV1, GoalDAGParentScopedPermissionIntentV1, GoalDAGParentScopedPermissionPublishV1, GoalDAGParentNativeCohortBirthConfirmedV1:
+	case GoalDAGParentNativeRosterDeclaredV1, GoalDAGParentScopedPermissionIssueV1, GoalDAGParentScopedPermissionBindV1, GoalDAGParentScopedPermissionIntentV1, GoalDAGParentScopedPermissionPublishV1, GoalDAGParentNativeCohortBirthConfirmedV1, GoalDAGParentNativeBudgetCohortBirthConfirmedV1:
 		return true
 	}
 	return false
@@ -151,7 +155,7 @@ func (s *goalDAGParentScopedPermissionReplayV1) apply(parent GoalDAGParentCapaci
 	if p == nil || event.SharedOutput != nil || event.TaskID != parent.Graph.GoalID || event.NodeDigest != parent.GraphDigest || event.ClaimDigest != "" || event.Observation != nil || event.ParkedEventHash != "" {
 		return ErrConflict
 	}
-	if (p.Birth != nil) != (event.Kind == GoalDAGParentNativeCohortBirthConfirmedV1) {
+	if (p.Birth != nil) != (event.Kind == GoalDAGParentNativeCohortBirthConfirmedV1) || (p.BudgetBirth != nil) != (event.Kind == GoalDAGParentNativeBudgetCohortBirthConfirmedV1) {
 		return ErrConflict
 	}
 	raw, e := json.Marshal(event)
@@ -165,6 +169,8 @@ func (s *goalDAGParentScopedPermissionReplayV1) apply(parent GoalDAGParentCapaci
 		limit = nativeScopeMaxGrantEventBytesV1
 	} else if event.Kind == GoalDAGParentNativeCohortBirthConfirmedV1 {
 		limit = nativeScopeMaxBirthEventBytesV1
+	} else if event.Kind == GoalDAGParentNativeBudgetCohortBirthConfirmedV1 {
+		limit = nativeBudgetMaxBirthEventBytesV1
 	} else if event.Kind == GoalDAGParentScopedPermissionIntentV1 || event.Kind == GoalDAGParentScopedPermissionPublishV1 {
 		limit = nativeScopeMaxLedgerEventBytesV1
 	}
@@ -192,6 +198,13 @@ func (s *goalDAGParentScopedPermissionReplayV1) apply(parent GoalDAGParentCapaci
 		return nil
 	}
 	v := s.view
+	if event.Kind == GoalDAGParentNativeBudgetCohortBirthConfirmedV1 {
+		if v == nil || p.Selection != nil || p.Principal != "" || p.Grant != nil || p.Pin != nil || p.Head != nil || p.LedgerEvent != nil || !p.BudgetBirth.valid(parent, event, prefix, v, claims, b) {
+			return ErrConflict
+		}
+		v.BudgetBirth = cloneGoalDAGNativeBudgetCohortBirthV1(p.BudgetBirth)
+		return nil
+	}
 	if v == nil || !v.Selection.ScopedPermission || p.Selection != nil || v.Pending != nil && event.Kind != GoalDAGParentScopedPermissionPublishV1 {
 		return ErrConflict
 	}
@@ -291,7 +304,7 @@ func (s *goalDAGParentScopedPermissionReplayV1) permitsBudgetEvent(parent GoalDA
 	case GoalDAGParentSharedOutputIssueV1:
 		raw, err := json.Marshal(e)
 		m := e.SharedOutput.Mandate
-		return err == nil && len(raw) <= nativeScopeMaxBudgetEventBytesV1 && s.active(e.At) && m != nil && v.Selection.Roster.ValidateSharedOutput(parent, *m) == nil && (v.Grant == nil || m.ApprovalReceiptDigest != v.Grant.ConsentProofDigest)
+		return err == nil && len(raw) <= nativeScopeMaxBudgetEventBytesV1 && s.active(e.At) && m != nil && v.Selection.Roster.ValidateSharedOutput(parent, *m) == nil && (!v.Selection.BudgetCohortBirthRequired || goalDAGNativeBudgetBirthMandateMatchesV1(parent, v.Selection.Roster, *m)) && (v.Grant == nil || m.ApprovalReceiptDigest != v.Grant.ConsentProofDigest)
 	case GoalDAGParentSharedOutputBindV1:
 		return s.active(e.At)
 	case GoalDAGParentSharedOutputPublishV1:
@@ -300,6 +313,23 @@ func (s *goalDAGParentScopedPermissionReplayV1) permitsBudgetEvent(parent GoalDA
 			return false
 		}
 		if p.Kind == contract.SharedModelOutputReservationV1 {
+			if v.Selection.BudgetCohortBirthRequired {
+				if v.BudgetBirth == nil || b.mandate == nil {
+					return false
+				}
+				// Reviewer is only reserved in the birth receipt; its actual
+				// native later-stage admission is a separate future gate.
+				worker := false
+				for _, member := range b.mandate.Review.Participants {
+					if member.ID == p.ParticipantID && member.Role == contract.SharedModelOutputWorkerV1 {
+						worker = true
+						break
+					}
+				}
+				if !worker {
+					return false
+				}
+			}
 			return s.ready(b, e.At) && len(claims) == len(parent.Graph.Nodes)
 		}
 		// A prior admitted request's exact factual settlement may finish after revoke.
@@ -319,7 +349,10 @@ func (s *goalDAGParentScopedPermissionReplayV1) permitsCapacityEvent(e GoalDAGPa
 	}
 	if e.Kind == GoalDAGParentCapacityParkV1 || e.Kind == GoalDAGParentCapacityReacquireV1 {
 		m, ok := s.member(e.TaskID)
-		return (!s.view.Selection.CohortBirthRequired || s.view.Birth != nil) && ok && e.Observation != nil && e.Observation.WorkflowSequence == 2 && e.Observation.RunID == m.Subject.RunID && e.Observation.CreationEventID == m.CreationEventID
+		if s.view.Selection.CohortBirthRequired && !goalDAGParentNativeScopeBirthAskV1(s.view.Birth, e) {
+			return false
+		}
+		return (!s.view.Selection.CohortBirthRequired || s.view.Birth != nil) && (!s.view.Selection.BudgetCohortBirthRequired || s.view.BudgetBirth != nil) && ok && e.Observation != nil && e.Observation.WorkflowSequence == 2 && e.Observation.RunID == m.Subject.RunID && e.Observation.CreationEventID == m.CreationEventID
 	}
 	return e.Kind == GoalDAGParentCapacityClaimV1
 }
@@ -393,7 +426,11 @@ func (s *goalDAGParentScopedPermissionReplayV1) checkRow(t Task, seq uint64, b *
 	}
 	// Reserve larger exact scoped receipt+intent events in addition to the legacy
 	// 2048-byte tails; no legacy budget bound changes. Conservative owed includes bind.
-	extra := v.OwedScopeSlots*(nativeScopeMaxLedgerEventBytesV1-goalDAGParentSharedOutputMaxTailEventBytesV1) + v.OwedBirthSlots*(nativeScopeMaxBirthEventBytesV1-goalDAGParentSharedOutputMaxTailEventBytesV1)
+	birthBytes := uint64(nativeScopeMaxBirthEventBytesV1)
+	if v.Selection.BudgetCohortBirthRequired {
+		birthBytes = nativeBudgetMaxBirthEventBytesV1
+	}
+	extra := v.OwedScopeSlots*(nativeScopeMaxLedgerEventBytesV1-goalDAGParentSharedOutputMaxTailEventBytesV1) + v.OwedBirthSlots*(birthBytes-goalDAGParentSharedOutputMaxTailEventBytesV1)
 	if v.Selection.ScopedPermission && v.Grant == nil {
 		extra += nativeScopeMaxGrantEventBytesV1 - goalDAGParentSharedOutputMaxTailEventBytesV1
 	}
@@ -442,4 +479,26 @@ func (s *goalDAGParentScopedPermissionReplayV1) checkCapacityTailEvent(e GoalDAG
 		return ErrConflict
 	}
 	return nil
+}
+
+// The prospective scope-only all-born barrier records exact immutable
+// original child coordinates. A later observation may change only the
+// original Ask/epoch facts, never the attached Task or Worker binding.
+func goalDAGParentNativeScopeBirthAskV1(b *GoalDAGParentNativeCohortBirthV1, e GoalDAGParentCapacityEventV1) bool {
+	if b == nil || e.Observation == nil {
+		return false
+	}
+	a := e.Observation
+	for _, c := range b.Children {
+		if c.TaskID != e.TaskID {
+			continue
+		}
+		return e.ClaimDigest == c.ClaimDigest && a.ChildTaskRevision == c.AttachedRevision &&
+			a.ChildTaskDigest == c.AttachedTaskDigest && a.ChildBindingDigest == c.AttachedBindingDigest &&
+			a.PhysicalScopeDigest == c.PhysicalScopeDigest && a.WorkflowID == c.WorkflowID &&
+			a.WorkflowSequence == 2 && a.WorkflowEventHash == c.WorkflowStartedHash &&
+			a.RunID == c.RunID && a.CreationEventID == c.CreationEventID &&
+			a.AskSequence > 2 && a.AskEventHash != c.RunCreatedHash && a.AskEventHash != c.RunStartedHash
+	}
+	return false
 }

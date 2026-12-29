@@ -271,6 +271,16 @@ func (s Service) claimPrepareNativeScopedCohortInlineV1(ctx context.Context, o *
 			return out, errors.Join(ErrTaskConflict, e)
 		}
 	}
+	if attachment != nil && attachment.binding != nil && attachment.binding.draft != nil && attachment.binding.draft.artifact != nil {
+		if e = s.preflightNativeScopedBirthArtifactDirsV1(ac, o, children, attachment); e != nil {
+			return out, e
+		}
+	}
+	if goalDAGScopedPairRequestV1(attachment) != nil {
+		if e = s.preflightNativeScopedBirthPairsV1(ac, o, children, attachment); e != nil {
+			return out, e
+		}
+	}
 	// Only actual B224 one-use owner claim; future shared budget uses a different
 	// typed source, never this scope-only ingress or the old per-root callback.
 	cohort, e := s.claimGoalDAGParentScopedCohortV1(ac, o, nil)
@@ -280,7 +290,8 @@ func (s Service) claimPrepareNativeScopedCohortInlineV1(ctx context.Context, o *
 	out.ClaimsConfirmed = true
 	out.ParentRevision = cohort.current.Revision
 	defer func() {
-		if !out.Prepared || attachment != nil && (!attachment.out.AllAttached || attachment.binding != nil && !attachment.binding.out.AllBound) {
+		pair := goalDAGScopedPairRequestV1(attachment)
+		if !out.Prepared || pair != nil && !pair.out.AllPairsBorn || attachment != nil && (!attachment.out.AllAttached || attachment.binding != nil && (!attachment.binding.out.AllBound || attachment.binding.draft != nil && (!attachment.binding.draft.out.Complete || attachment.binding.draft.artifact != nil && !attachment.binding.draft.artifact.out.Complete))) {
 			o.held.Store(true)
 			retErr = errors.Join(retErr, errGoalDAGScopedCohortPrepareHoldV1)
 			if attachment != nil {

@@ -58,6 +58,31 @@ func cloneGoalDAGNativeCohortBirthV1(b *GoalDAGParentNativeCohortBirthV1) *GoalD
 	return &q
 }
 func nativeScopeBirthSelectionV1(s GoalDAGParentNativeSelectionV1) bool {
+	if s.BudgetCohortBirthRequired {
+		if s.CohortBirthRequired || s.ScopedPermission || !s.SharedOutput || len(s.Roster.Members) < 4 || len(s.Roster.Members)%2 != 0 {
+			return false
+		}
+		// Complete role pairs and cap sums are already enforced by roster.Validate.
+		workers, reviewers := 0, 0
+		for _, m := range s.Roster.Members {
+			switch m.Subject.Role {
+			case contract.SharedModelOutputWorkerV1:
+				if m.PatchLeaf == nil {
+					return false
+				}
+				workers++
+			case contract.SharedModelOutputReviewerV1:
+				if m.PatchLeaf != nil {
+					return false
+				}
+				reviewers++
+			default:
+				return false
+			}
+		}
+		return workers == reviewers
+	}
+
 	if !s.CohortBirthRequired {
 		return true
 	}
@@ -132,6 +157,13 @@ func (b GoalDAGParentNativeCohortBirthV1) valid(parent GoalDAGParentCapacityMand
 	return true
 }
 func (s *goalDAGParentScopedPermissionReplayV1) birthOwed() uint64 {
+	if s.view != nil && s.view.Selection.BudgetCohortBirthRequired {
+		if s.view.BudgetBirth == nil {
+			return 1
+		}
+		return 0
+	}
+
 	if s.view == nil || !s.view.Selection.CohortBirthRequired || s.view.Birth != nil {
 		return 0
 	}

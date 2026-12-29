@@ -101,6 +101,15 @@ func GoalDAGNativeScopedPermissionPinDigestV1(p GoalDAGParentScopedPermissionPin
 	return canonicaljson.Fingerprint("yifold.goal-dag.native-scoped-permission-pin.v1", p)
 }
 
+// Exact factual shared ledger pin domain; not a live owner, authority or file
+// availability. App must rederive it from the actual original parent and ledger.
+func GoalDAGNativeSharedOutputPinDigestV1(p GoalDAGParentSharedOutputPinV1, parent GoalDAGParentCapacityMandateV1, m GoalDAGParentSharedOutputMandateV1) (string, error) {
+	if parent.Validate() != nil || !m.valid(parent, m.ApprovedAt) || !p.valid(parent.Graph.GoalID, m) {
+		return "", ErrConflict
+	}
+	return canonicaljson.Fingerprint("yifold.goal-dag.native-shared-output-pin.v1", p)
+}
+
 func (a GoalDAGClaimAttachmentV1) validNativeSelected(d *GoalDAGClaimBindingV1) bool {
 	if d.NativeParent == nil {
 		return a.NativeSelectedMode == "" && a.NativeSelectionDigest == "" && a.NativeWorkerCoordinateDigest == "" && a.NativeScopedPermissionPinDigest == "" && a.NativeWorkerRole == ""
