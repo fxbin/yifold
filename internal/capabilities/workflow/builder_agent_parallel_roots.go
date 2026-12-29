@@ -52,6 +52,31 @@ type BuilderAgentParallelRootsClaimV1 struct {
 	Claims                  [2]BuilderAgentParallelRootClaimV1    `json:"claims"`
 	ReviewDigest            string                                `json:"review_digest"`
 	AutoJoin                *BuilderAgentParallelAutoJoinPermitV1 `json:"auto_join_v1,omitempty"`
+	Budget                  *BuilderAgentParallelBudgetV1         `json:"budget,omitempty"`
+}
+
+// BuilderAgentParallelBudgetV1 是显式审阅的自动汇合预算；旧事件省略此字段。
+type BuilderAgentParallelBudgetV1 struct {
+	RootMaxTurns          int    `json:"root_max_turns"`
+	RootMaxToolCalls      int    `json:"root_max_tool_calls"`
+	TotalMaxModelRequests uint64 `json:"total_max_model_requests"`
+}
+
+// 预留两根节点的全部轮次及一次汇合请求，不将剩余额度转授给节点。
+func builderParallelRootBudgetValidV1(c BuilderAgentParallelRootsClaimV1) bool {
+	if c.Budget == nil {
+		return c.Claims[0].Allowance >= 1 && c.Claims[0].Allowance <= 2 &&
+			c.Claims[1].Allowance >= 1 && c.Claims[1].Allowance <= 2
+	}
+	b := c.Budget
+	if c.AutoJoin == nil || b.RootMaxTurns < 1 || b.RootMaxTurns > 4 ||
+		b.RootMaxToolCalls < 1 || b.RootMaxToolCalls > 6 ||
+		b.TotalMaxModelRequests > 9 {
+		return false
+	}
+	turns := uint64(b.RootMaxTurns)
+	return c.Claims[0].Allowance == turns && c.Claims[1].Allowance == turns &&
+		b.TotalMaxModelRequests >= 2*turns+1
 }
 
 // BuilderAgentParallelAutoJoinPermitV1 is the original explicit finite grant.
@@ -88,8 +113,9 @@ func builderParallelAutoJoinPermitAgainstV1(c BuilderAgentParallelRootsClaimV1, 
 		return true
 	}
 	if len(c.Draft.Nodes) != 4 || p.Mode != BuilderAgentParallelAutoJoinModeV1 || !p.AllowOriginalRootAnswers ||
-		c.Claims[0].Allowance < 1 || c.Claims[0].Allowance > 2 || c.Claims[1].Allowance < 1 || c.Claims[1].Allowance > 2 ||
-		p.TotalMaxModelRequests != c.Claims[0].Allowance+c.Claims[1].Allowance+1 || p.TotalMaxModelRequests > 5 {
+		!builderParallelRootBudgetValidV1(c) ||
+		p.TotalMaxModelRequests != c.Claims[0].Allowance+c.Claims[1].Allowance+1 ||
+		(c.Budget != nil && p.TotalMaxModelRequests > c.Budget.TotalMaxModelRequests) {
 		return false
 	}
 	deadline, err := BuilderAgentParallelAutoJoinDeadlineV1(c)
@@ -194,7 +220,7 @@ func validateBuilderAgentParallelRootsClaimV1(workspace string, at time.Time, c 
 	for i, root := range c.Claims {
 		if root.StepID != n[i].ID || root.GoalDigest != BuilderAgentParallelGoalDigestV1(n[i].Goal) ||
 			!builderParallelRunID.MatchString(string(root.RunID)) || !builderParallelCreationID.MatchString(root.CreationEventID) ||
-			!builderParallelSessionID.MatchString(root.SessionID) || root.Allowance == 0 || root.Allowance > 2 {
+			!builderParallelSessionID.MatchString(root.SessionID) {
 			return bad
 		}
 	}
@@ -202,7 +228,7 @@ func validateBuilderAgentParallelRootsClaimV1(workspace string, at time.Time, c 
 	if a.RunID == b.RunID || a.CreationEventID == b.CreationEventID || a.SessionID == b.SessionID {
 		return bad
 	}
-	if !builderParallelAutoJoinPermitAgainstV1(c, at) {
+	if !builderParallelRootBudgetValidV1(c) || !builderParallelAutoJoinPermitAgainstV1(c, at) {
 		return bad
 	}
 	digest, err := BuilderAgentParallelReviewDigestV1(workspace, c)

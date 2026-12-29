@@ -39,12 +39,16 @@ func isBuilderAgentAuthorization(source string) bool {
 	}
 }
 
+// BuilderAgentParallelBudgetV1 是独立自动汇合审阅的可选显式限额。
+type BuilderAgentParallelBudgetV1 = workflow.BuilderAgentParallelBudgetV1
+
 // BuilderAgentSelection 绑定单次显式启动意图；同一工作区不得重复使用 LaunchID。
 type BuilderAgentSelection struct {
-	DraftID  string `json:"draft_id"`
-	Revision uint64 `json:"revision"`
-	Preset   string `json:"preset"`
-	LaunchID string `json:"launch_id"`
+	DraftID        string                        `json:"draft_id"`
+	Revision       uint64                        `json:"revision"`
+	Preset         string                        `json:"preset"`
+	LaunchID       string                        `json:"launch_id"`
+	ParallelBudget *BuilderAgentParallelBudgetV1 `json:"parallel_budget,omitempty"`
 }
 
 // BuilderAgentReview 展示会交给 Worker 的目标及工作区资料发送范围。
@@ -69,7 +73,7 @@ func (service Service) prepareBuilderAgent(ctx context.Context, scope WorkflowSc
 	if err := ctx.Err(); err != nil {
 		return BuilderAgentReview{}, WorkflowScope{}, "", err
 	}
-	if selection.Revision == 0 || !workflow.DefinitionID(selection.LaunchID).Valid() {
+	if selection.ParallelBudget != nil || selection.Revision == 0 || !workflow.DefinitionID(selection.LaunchID).Valid() {
 		return BuilderAgentReview{}, WorkflowScope{}, "", workflow.ErrConflict
 	}
 	scope, hash, err := scope.resolve()

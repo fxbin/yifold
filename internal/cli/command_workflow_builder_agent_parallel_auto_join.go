@@ -14,13 +14,34 @@ import (
 
 const builderAutoJoinPreviewV1 = "builder-agent-parallel-auto-join-preview"
 const builderAutoJoinStartV1 = "builder-agent-parallel-auto-join-start"
-const builderAutoJoinPreviewUsageV1 = "yifold workflow " + builderAutoJoinPreviewV1 + " <draft-id> --revision <n> --preset <name> --launch-id <id> --workspace <absolute> --state-dir <absolute> --config <absolute> --json"
+const builderAutoJoinBudgetUsageV1 = " [--root-max-turns <1..4> --root-max-tool-calls <1..6> --total-max-model-requests <1..9>]"
+const builderAutoJoinPreviewUsageV1 = "yifold workflow " + builderAutoJoinPreviewV1 + " <draft-id> --revision <n> --preset <name> --launch-id <id> --workspace <absolute> --state-dir <absolute> --config <absolute> --json" + builderAutoJoinBudgetUsageV1
 const builderAutoJoinStartUsageV1 = "yifold workflow " + builderAutoJoinStartV1 + " <original-review.json> --confirm-digest <sha256> --allow-original-root-answers --workspace <absolute> --state-dir <absolute> --config <absolute> --json"
 
 type builderAutoJoinArgsV1 struct {
-	subject  string
-	values   map[string]string
-	revision uint64
+	subject        string
+	values         map[string]string
+	revision       uint64
+	parallelBudget *app.BuilderAgentParallelBudgetV1
+}
+
+func parseBuilderAutoJoinBudgetV1(values map[string]string) (*app.BuilderAgentParallelBudgetV1, bool) {
+	if values["--root-max-turns"] == "" && values["--root-max-tool-calls"] == "" && values["--total-max-model-requests"] == "" {
+		return nil, true
+	}
+	parse := func(key string, max uint64) (uint64, bool) {
+		raw := values[key]
+		n, err := strconv.ParseUint(raw, 10, 64)
+		return n, err == nil && n > 0 && n <= max && strconv.FormatUint(n, 10) == raw
+	}
+	turns, turnsOK := parse("--root-max-turns", 4)
+	tools, toolsOK := parse("--root-max-tool-calls", 6)
+	total, totalOK := parse("--total-max-model-requests", 9)
+	// 两个根各自保留声明的上限，另为一次原 Join 保留一份。
+	if !turnsOK || !toolsOK || !totalOK || total < 2*turns+1 {
+		return nil, false
+	}
+	return &app.BuilderAgentParallelBudgetV1{RootMaxTurns: int(turns), RootMaxToolCalls: int(tools), TotalMaxModelRequests: total}, true
 }
 
 func parseBuilderAutoJoinArgsV1(action string, args []string) (builderAutoJoinArgsV1, bool) {
@@ -35,6 +56,9 @@ func parseBuilderAutoJoinArgsV1(action string, args []string) (builderAutoJoinAr
 	if preview {
 		for _, k := range []string{"--revision", "--preset", "--launch-id"} {
 			permitted[k] = true
+		}
+		for _, k := range []string{"--root-max-turns", "--root-max-tool-calls", "--total-max-model-requests"} {
+			permitted[k] = false // 可选，但须共同出现。
 		}
 	} else {
 		permitted["--confirm-digest"] = true
@@ -54,7 +78,7 @@ func parseBuilderAutoJoinArgsV1(action string, args []string) (builderAutoJoinAr
 			}
 			consent = true
 		default:
-			if !permitted[a] || p.values[a] != "" || i+1 >= len(args) {
+			if _, known := permitted[a]; !known || p.values[a] != "" || i+1 >= len(args) {
 				return p, false
 			}
 			i++
@@ -64,8 +88,13 @@ func parseBuilderAutoJoinArgsV1(action string, args []string) (builderAutoJoinAr
 			p.values[a] = args[i]
 		}
 	}
-	if !jsonOut || (!preview && !consent) || len(p.values) != len(permitted) {
+	if !jsonOut || (!preview && !consent) {
 		return p, false
+	}
+	for key, required := range permitted {
+		if required && p.values[key] == "" {
+			return p, false
+		}
 	}
 	for _, k := range []string{"--workspace", "--state-dir", "--config"} {
 		if !reviewedSkillAbsolutePath(p.values[k]) {
@@ -78,6 +107,11 @@ func parseBuilderAutoJoinArgsV1(action string, args []string) (builderAutoJoinAr
 			return p, false
 		}
 		p.revision = n
+		var ok bool
+		p.parallelBudget, ok = parseBuilderAutoJoinBudgetV1(p.values)
+		if !ok {
+			return p, false
+		}
 	} else if !reviewedSkillAbsolutePath(p.subject) {
 		return p, false
 	}
@@ -109,7 +143,7 @@ func (command Command) workflowBuilderAgentParallelAutoJoinV1(ctx context.Contex
 		return exitFor(e)
 	}
 	if action == builderAutoJoinPreviewV1 {
-		view, e := command.Service.PreviewBuilderAgentParallelAutoJoinV1(ctx, scope, app.BuilderAgentSelection{DraftID: p.subject, Revision: p.revision, Preset: p.values["--preset"], LaunchID: p.values["--launch-id"]})
+		view, e := command.Service.PreviewBuilderAgentParallelAutoJoinV1(ctx, scope, app.BuilderAgentSelection{DraftID: p.subject, Revision: p.revision, Preset: p.values["--preset"], LaunchID: p.values["--launch-id"], ParallelBudget: p.parallelBudget})
 		if e != nil {
 			return fail(e)
 		}

@@ -81,7 +81,7 @@ func (service Service) startBuilderParallelAutoJoinOnLeaseV1(ctx context.Context
 	if !stopped || store == nil || c.AutoJoin == nil || r.Join != nil || r.Decision != nil || !reflect.DeepEqual(c, requested.Claim) || !builderParallelAutoAnchorLiveV1(ctx, s, w.lockInfo, c) {
 		return out, workflow.ErrConflict
 	}
-	sel := BuilderAgentSelection{DraftID: c.DraftID, Revision: c.DraftRevision, Preset: c.ProviderPreset, LaunchID: c.LaunchID}
+	sel := BuilderAgentSelection{DraftID: c.DraftID, Revision: c.DraftRevision, Preset: c.ProviderPreset, LaunchID: c.LaunchID, ParallelBudget: c.Budget}
 	again, scope, derived, e := service.prepareBuilderParallelRootsV1(ctx, input, sel, &c, true)
 	if e != nil || !reflect.DeepEqual(again, requested) || scope.digest != s.digest || derived.Fingerprint() != cfg.Fingerprint() {
 		return out, workflow.ErrConflict

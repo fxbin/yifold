@@ -318,7 +318,8 @@ Usage:
   yifold workflow builder-agent-parallel-roots-preview <draft-id> --revision <n> --preset <name> --launch-id <id> --workspace <absolute> --state-dir <absolute> --config <absolute> --json
   yifold workflow builder-agent-parallel-roots-start <original-review.json> --confirm-digest <sha256> --workspace <absolute> --state-dir <absolute> --config <absolute> --json
   yifold workflow builder-agent-parallel-roots-status <launch-id> --workspace <absolute> --state-dir <absolute> --json
-  yifold workflow builder-agent-parallel-auto-join-preview <draft-id> --revision <n> --preset <name> --launch-id <id> --workspace <absolute> --state-dir <absolute> --config <absolute> --json
+  yifold workflow builder-agent-parallel-auto-join-preview <draft-id> --revision <n> --preset <name> --launch-id <id> --workspace <absolute> --state-dir <absolute> --config <absolute> --json [--root-max-turns <1..4> --root-max-tool-calls <1..6> --total-max-model-requests <1..9>]
+    Optional budget flags are all-or-none; total reserves both root limits plus one Join (>= 2 * root-max-turns + 1). Start takes the original reviewed budget only.
   yifold workflow builder-agent-parallel-auto-join-start <original-review.json> --confirm-digest <sha256> --allow-original-root-answers --workspace <absolute> --state-dir <absolute> --config <absolute> --json
   yifold workflow builder-agent-parallel-roots-settle <launch-id> --run-id <original> --expected-seq <n> --expected-event-hash <hash> --workspace <absolute> --state-dir <absolute> --config <absolute> --json [--from-finished-response]
   yifold workflow builder-agent-parallel-roots-cancel <launch-id> --run-id <original> --expected-seq <n> --expected-event-hash <hash> --reason <text> --workspace <absolute> --state-dir <absolute> --config <absolute> --json

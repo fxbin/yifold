@@ -132,7 +132,7 @@ func sameBuilderParallelHeadV1(a, b workflow.BuilderAgentParallelRootsReservatio
 	return a.DecisionEvent == nil || a.DecisionEvent.EventHash == b.DecisionEvent.EventHash
 }
 func builderParallelJoinConfigV1(s builderParallelScopeV1, r workflow.BuilderAgentParallelRootsReservationV1) (config.Config, error) {
-	cfg, e := builderParallelConfigV1(s.scope.Config)
+	cfg, e := builderParallelConfigWithBudgetV1(s.scope.Config, r.Claim.Budget)
 	if e != nil || r.Claim.ConfigFingerprint != s.scope.Config.Fingerprint() || r.Claim.WorkerConfigFingerprint != cfg.Fingerprint() {
 		return config.Config{}, workflow.ErrConflict
 	}
@@ -737,7 +737,7 @@ func (service Service) CancelBuilderAgentParallelJoinV1(ctx context.Context, inp
 	if e != nil || v.Join == nil || v.Join.RunID != run || v.Join.Sequence != seq || v.Join.EventHash != head || v.Join.Status != "run_unconfirmed" || r.Claim.ConfigFingerprint != s.scope.Config.Fingerprint() {
 		return out, workflow.ErrConflict
 	}
-	cfg, e := builderParallelConfigV1(s.scope.Config)
+	cfg, e := builderParallelConfigWithBudgetV1(s.scope.Config, r.Claim.Budget)
 	if e != nil || cfg.Fingerprint() != r.Claim.WorkerConfigFingerprint {
 		return out, workflow.ErrConflict
 	}

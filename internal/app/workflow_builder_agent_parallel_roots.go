@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -164,6 +165,10 @@ func (s builderParallelScopeV1) unchanged() bool {
 }
 
 func builderParallelConfigV1(base config.Config) (config.Config, error) {
+	return builderParallelConfigWithBudgetV1(base, nil)
+}
+
+func builderParallelConfigWithBudgetV1(base config.Config, budget *workflow.BuilderAgentParallelBudgetV1) (config.Config, error) {
 	cfg, e := builderAgentConfig(base)
 	if e != nil || base.Provider.Admission != config.ProviderAdmissionRequired {
 		return config.Config{}, workflow.ErrConflict
@@ -172,8 +177,20 @@ func builderParallelConfigV1(base config.Config) (config.Config, error) {
 	if cfg.Budget.MaxTurns <= 0 || cfg.Budget.MaxToolCalls <= 0 {
 		return config.Config{}, workflow.ErrConflict
 	}
-	cfg.Budget.MaxTurns = min(cfg.Budget.MaxTurns, 2)
-	cfg.Budget.MaxToolCalls = min(cfg.Budget.MaxToolCalls, 2)
+	if budget == nil {
+		cfg.Budget.MaxTurns = min(cfg.Budget.MaxTurns, 2)
+		cfg.Budget.MaxToolCalls = min(cfg.Budget.MaxToolCalls, 2)
+	} else {
+		// 本次完整预留须落在明确总上限内，并且不得抬高原配置的限额。
+		if budget.RootMaxTurns < 1 || budget.RootMaxTurns > 4 || budget.RootMaxToolCalls < 1 || budget.RootMaxToolCalls > 6 ||
+			budget.TotalMaxModelRequests < uint64(2*budget.RootMaxTurns+1) || budget.TotalMaxModelRequests > 9 ||
+			budget.RootMaxTurns > base.Budget.MaxTurns || budget.RootMaxToolCalls > base.Budget.MaxToolCalls ||
+			budget.RootMaxTurns > cfg.Budget.MaxTurns || budget.RootMaxToolCalls > cfg.Budget.MaxToolCalls {
+			return config.Config{}, workflow.ErrConflict
+		}
+		cfg.Budget.MaxTurns = budget.RootMaxTurns
+		cfg.Budget.MaxToolCalls = budget.RootMaxToolCalls
+	}
 	wall, e := cfg.WallTime()
 	if e != nil || wall < time.Second {
 		return config.Config{}, workflow.ErrConflict
@@ -195,14 +212,17 @@ func builderParallelAdmissionV1(s builderParallelScopeV1, worker config.Config) 
 }
 func (service Service) prepareBuilderParallelRootsV1(ctx context.Context, input WorkflowScope, sel BuilderAgentSelection, prior *workflow.BuilderAgentParallelRootsClaimV1, auto bool) (BuilderAgentParallelRootsReviewV1, builderParallelScopeV1, config.Config, error) {
 	var z BuilderAgentParallelRootsReviewV1
-	if ctx == nil || prior != nil && (prior.AutoJoin != nil) != auto {
+	if ctx == nil || !auto && sel.ParallelBudget != nil || prior != nil && ((prior.AutoJoin != nil) != auto || !reflect.DeepEqual(prior.Budget, sel.ParallelBudget)) {
 		return z, builderParallelScopeV1{}, config.Config{}, workflow.ErrConflict
 	}
 	s, e := resolveBuilderParallelScopeV1(input)
 	if e != nil {
 		return z, s, config.Config{}, e
 	}
-	_, _, _, e = service.prepareBuilderAgent(ctx, s.scope, sel)
+	// 仅专用自动汇合入口解释限额；通用图审阅维持原合同。
+	graphSelection := sel
+	graphSelection.ParallelBudget = nil
+	_, _, _, e = service.prepareBuilderAgent(ctx, s.scope, graphSelection)
 	if e != nil {
 		return z, s, config.Config{}, e
 	}
@@ -214,7 +234,7 @@ func (service Service) prepareBuilderParallelRootsV1(ctx context.Context, input 
 	if e != nil {
 		return z, s, config.Config{}, e
 	}
-	cfg, e := builderParallelConfigV1(s.scope.Config)
+	cfg, e := builderParallelConfigWithBudgetV1(s.scope.Config, sel.ParallelBudget)
 	if e != nil {
 		return z, s, cfg, e
 	}
@@ -225,6 +245,10 @@ func (service Service) prepareBuilderParallelRootsV1(ctx context.Context, input 
 	wall, _ := cfg.WallTime()
 	now := time.Now().UTC()
 	c := workflow.BuilderAgentParallelRootsClaimV1{LaunchID: sel.LaunchID, DraftID: sel.DraftID, DraftRevision: sel.Revision, DraftDigest: version.Review.Digest, IntentDigest: version.Review.IntentDigest, Draft: version.Review.Draft, ScopeDigest: s.digest, ConfigFingerprint: s.scope.Config.Fingerprint(), WorkerConfigFingerprint: cfg.Fingerprint(), AdmissionDigest: ad, ProviderPreset: source.Preset, ReviewedAt: now.Format(time.RFC3339Nano), ValidUntil: now.Add(5 * time.Minute).Format(time.RFC3339Nano), MaxWallSeconds: int(wall / time.Second)}
+	if sel.ParallelBudget != nil {
+		budget := *sel.ParallelBudget
+		c.Budget = &budget
+	}
 	if len(c.Draft.Nodes) != 4 {
 		return z, s, cfg, workflow.ErrConflict
 	}
@@ -274,6 +298,9 @@ func (service Service) prepareBuilderParallelRootsV1(ctx context.Context, input 
 			TotalMaxModelRequests: c.Claims[0].Allowance + c.Claims[1].Allowance + 1, Join: join,
 		}
 		dataScope = "仅原工作区只读文件与两个独立目标可发送；本次明确同意在原截止时间内，把两根实际成功且已核验的有界结果（不可信数据）及原汇合目标自动发送至同一审阅模型一次；总逻辑请求不超过审阅额度，失败、未知或过期即停，不写/执行/委派、不自动接受或创建任务。"
+		if c.Budget != nil {
+			dataScope += fmt.Sprintf("每根最多%d轮、%d次工具调用；总请求上限%d次，本次完整预留%d次（含一次禁止工具执行的汇合）。", c.Budget.RootMaxTurns, c.Budget.RootMaxToolCalls, c.Budget.TotalMaxModelRequests, c.AutoJoin.TotalMaxModelRequests)
+		}
 	}
 	c.ReviewDigest, e = workflow.BuilderAgentParallelReviewDigestV1(s.hash, c)
 	if e != nil {
@@ -328,8 +355,11 @@ func validateBuilderParallelRootV1(s builderParallelScopeV1, r workflow.BuilderA
 	if e != nil || ee != nil || int64(len(raw)) != c.TaskRef.Bytes || !bytes.Equal(raw, expected) || checkFrozenRunContract(events, s.scope.StateDir, s.hash) != nil {
 		return bad()
 	}
+	startedTools, openedTurns := 0, 0
 	for _, ev := range events {
 		switch ev.Type {
+		case domain.EventTurnOpened:
+			openedTurns++
 		case domain.EventModelRequestStarted:
 			out.ModelAttempts++
 		case domain.EventApprovalRequested, domain.EventApprovalGranted, domain.EventOperationReconciled:
@@ -342,12 +372,14 @@ func validateBuilderParallelRootV1(s builderParallelScopeV1, r workflow.BuilderA
 			if json.Unmarshal(ev.Payload, &body) != nil || !builderParallelToolV1(body.ToolName) || (ev.Type == domain.EventOperationStarted && body.SideEffectClass != "none") {
 				return bad()
 			}
-			if ev.Type == domain.EventOperationSucceeded {
+			if ev.Type == domain.EventOperationStarted {
+				startedTools++
+			} else {
 				out.Reads++
 			}
 		}
 	}
-	if uint64(out.ModelAttempts) > root.Allowance {
+	if uint64(out.ModelAttempts) > root.Allowance || r.Claim.Budget != nil && (openedTurns > r.Claim.Budget.RootMaxTurns || startedTools > r.Claim.Budget.RootMaxToolCalls || out.Reads > r.Claim.Budget.RootMaxToolCalls) {
 		return bad()
 	}
 	last := events[len(events)-1]
@@ -586,7 +618,7 @@ func (service Service) startBuilderParallelRootsV1(ctx context.Context, input Wo
 	if expected == "" || expected != c.ReviewDigest {
 		return out, workflow.ErrConflict
 	}
-	sel := BuilderAgentSelection{DraftID: c.DraftID, Revision: c.DraftRevision, Preset: c.ProviderPreset, LaunchID: c.LaunchID}
+	sel := BuilderAgentSelection{DraftID: c.DraftID, Revision: c.DraftRevision, Preset: c.ProviderPreset, LaunchID: c.LaunchID, ParallelBudget: c.Budget}
 	review, s, cfg, e := service.prepareBuilderParallelRootsV1(ctx, input, sel, &c, auto)
 	if e != nil || !reflect.DeepEqual(review, requested) {
 		return out, workflow.ErrConflict
@@ -739,7 +771,7 @@ func (service Service) CancelBuilderAgentParallelRootV1(ctx context.Context, inp
 	if e != nil || r.Claim.ScopeDigest != s.digest || r.Claim.ConfigFingerprint != s.scope.Config.Fingerprint() {
 		return out, workflow.ErrConflict
 	}
-	cfg, e := builderParallelConfigV1(s.scope.Config)
+	cfg, e := builderParallelConfigWithBudgetV1(s.scope.Config, r.Claim.Budget)
 	if e != nil || cfg.Fingerprint() != r.Claim.WorkerConfigFingerprint {
 		return out, workflow.ErrConflict
 	}
