@@ -164,3 +164,21 @@ func TestBuilderAutoJoinResidentCredentialScopeIsExactB111(t *testing.T) {
 		}
 	}
 }
+
+func TestB112EvidenceRouteCredentialBoundary(t *testing.T) {
+	if !credentialFreeCommand([]string{"workflow", "builder-agent-parallel-evidence"}) {
+		t.Fatal("original team evidence cold-read must not preload credentials")
+	}
+	for _, args := range [][]string{
+		{"workflow", "builder-agent-parallel-evidence-other"},
+		{"workflow", "builder-agent-parallel-evidences"},
+		{"workflow", "builder-agent-parallel-evidenc"},
+		{"task", "builder-agent-parallel-evidence"},
+		{"runtime-host", "service", "builder-agent-parallel-evidence"},
+		{"workflow", "builder-agent-parallel-auto-join-start"},
+	} {
+		if credentialFreeCommand(args) {
+			t.Fatalf("unexpected credential-free route: %v", args)
+		}
+	}
+}

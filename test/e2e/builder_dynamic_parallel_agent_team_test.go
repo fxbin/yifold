@@ -117,9 +117,10 @@ func TestB95DynamicParallelBuilderAutoJoinDeadlineE2E(t *testing.T) {
 }
 func b90DynamicParallelBuilderTeamMode(t *testing.T, interrupted bool, joinMode, autoMode string, rootFault func(b95RootFaultFixture), follow ...func(b90TeamDecisionFixture)) {
 	t.Helper()
-	correctionNote := autoMode == "task-bound-progress-note"
-	adoptProgress := autoMode == "task-bound-progress" || correctionNote
-	deliverTask := autoMode == "task-bound-delivery" || adoptProgress
+	evidenceMode := autoMode == "task-bound-evidence-note"
+	correctionNote := autoMode == "task-bound-progress-note" || evidenceMode
+	adoptProgress := autoMode == "task-bound-progress" || autoMode == "task-bound-progress-note"
+	deliverTask := autoMode == "task-bound-delivery" || adoptProgress || evidenceMode
 	fromTask := autoMode == "task-bound-success" || deliverTask
 	if fromTask {
 		autoMode = "success"
@@ -1166,11 +1167,26 @@ func b90DynamicParallelBuilderTeamMode(t *testing.T, interrupted bool, joinMode,
 				t.Fatal("replay or implicit acceptance")
 			}
 			if deliverTask {
-				if len(follow) != 1 || follow[0] == nil {
+				wantFollow := 1
+				if evidenceMode {
+					wantFollow = 2
+				}
+				if len(follow) != wantFollow || follow[0] == nil || follow[wantFollow-1] == nil {
 					t.Fatal("missing independent target fixture")
 				}
 				checkOriginalTask()
 				checkOriginalSave()
+				if evidenceMode {
+					checkWaiting := func() {
+						checkOriginalTask()
+						checkOriginalSave()
+						if !reflect.DeepEqual(joined, teamStatus()) || !reflect.DeepEqual(before, snapshot()) {
+							t.Fatal("read-only waiting-human evidence changed original source or physical calls")
+						}
+					}
+					follow[0](b90TeamDecisionFixture{Workspace: workspace, State: state, Launch: launch, View: joined, Invoke: invoke, Status: teamStatus, CheckSource: checkWaiting, PrivateSourceSentinels: privateSourceSentinels, OriginalTask: originalTask, OriginalSaveReviewFile: originalSaveReviewFile, OriginalSaveReviewDigest: originalSaveReviewDigest, NewCommand: newCommand})
+					checkWaiting()
+				}
 				// A distinct explicit synthetic human decision; the Join itself
 				// granted no acceptance or target execution.
 				var human app.BuilderAgentParallelHumanReviewV1
@@ -1277,7 +1293,7 @@ func b90DynamicParallelBuilderTeamMode(t *testing.T, interrupted bool, joinMode,
 				}
 				checkSource := func() { checkOriginalTask(); checkSourceHistory() }
 				checkSource()
-				follow[0](b90TeamDecisionFixture{Workspace: workspace, State: state, Launch: launch, View: accepted, Invoke: invoke, Status: teamStatus, CheckSource: checkSource, PrivateSourceSentinels: privateSourceSentinels, OriginalTask: originalTask, OriginalSaveReviewFile: originalSaveReviewFile, OriginalSaveReviewDigest: originalSaveReviewDigest, NewCommand: newCommand, CheckSourceHistory: checkSourceHistory})
+				follow[len(follow)-1](b90TeamDecisionFixture{Workspace: workspace, State: state, Launch: launch, View: accepted, Invoke: invoke, Status: teamStatus, CheckSource: checkSource, PrivateSourceSentinels: privateSourceSentinels, OriginalTask: originalTask, OriginalSaveReviewFile: originalSaveReviewFile, OriginalSaveReviewDigest: originalSaveReviewDigest, NewCommand: newCommand, CheckSourceHistory: checkSourceHistory})
 				if adoptProgress {
 					checkSourceHistory()
 					t.Log("B102 original accepted graph history/other Task unchanged; original Task progress explicitly reviewed separately")
