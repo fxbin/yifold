@@ -1,0 +1,145 @@
+package app
+
+import (
+	"bytes"
+	"encoding/json"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/fxbin/yifold/internal/config"
+	"github.com/fxbin/yifold/internal/domain"
+	"github.com/fxbin/yifold/internal/ports"
+)
+
+func TestTaskBuilderCoordinatorColdStatusB106(t *testing.T) {
+	scope, _, candidate := taskCoordinatorSaveFixtureV1(t)
+	// This fixture is historical and has no current matching provider/config.
+	// The metadata reader must not need either, or the actual Task database.
+	input := TaskScope{Workspace: scope.Workspace, StateDir: scope.StateDir, Config: config.Defaults()}
+	service := Service{}
+	original := candidate.Source
+	v, err := service.ReadTaskBuilderCoordinatorStatusV1(t.Context(), input, original, original.ReviewDigest)
+	if err != nil || v.Status != "candidate_receipt_observed" || !v.ClaimObserved || !v.CandidateReceiptObserved ||
+		v.SendIntentObserved || v.HTTPObserved || v.CandidateDigest != candidate.CandidateDigest || v.FailureObservation != nil {
+		t.Fatal("historical synthetic candidate metadata", v, err)
+	}
+	if _, e := service.ReadTaskBuilderCoordinatorStatusV1(t.Context(), input, original, taskCoordinatorSHA256V1([]byte("different"))); e == nil {
+		t.Fatal("wrong original digest accepted")
+	}
+	wrong := original
+	wrong.Goal = "changed"
+	if _, e := service.ReadTaskBuilderCoordinatorStatusV1(t.Context(), input, wrong, original.ReviewDigest); e == nil {
+		t.Fatal("changed original review accepted")
+	}
+	other := input
+	other.Workspace = t.TempDir()
+	if _, e := service.ReadTaskBuilderCoordinatorStatusV1(t.Context(), other, original, original.ReviewDigest); e == nil {
+		t.Fatal("different physical workspace accepted")
+	}
+
+	fresh := func() TaskBuilderCoordinatorReviewV1 {
+		r := original
+		r.AttemptID = domain.NewAttemptID()
+		at := time.Now().UTC().Add(-time.Second)
+		r.ReviewedAt, r.ValidUntil = at.Format(time.RFC3339Nano), at.Add(5*time.Minute).Format(time.RFC3339Nano)
+		r.ReviewDigest, err = taskCoordinatorReviewDigestV1(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	r := fresh()
+	v, err = service.ReadTaskBuilderCoordinatorStatusV1(t.Context(), input, r, r.ReviewDigest)
+	if err != nil || v.Status != "not_observed" || v.ClaimObserved || v.SendIntentObserved || v.HTTPObserved || v.CandidateReceiptObserved {
+		t.Fatal("absence is only not observed", v, err)
+	}
+	s, _, e := taskCoordinatorScopeV1(input)
+	if e != nil {
+		t.Fatal(e)
+	}
+	h, e := openTaskCoordinatorSendRootModeV1(s, false)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer h.close()
+	if e = h.consume(t.Context(), r); e != nil {
+		t.Fatal(e)
+	}
+	v, err = service.ReadTaskBuilderCoordinatorStatusV1(t.Context(), input, r, r.ReviewDigest)
+	if err != nil || v.Status != "unconfirmed" || !v.ClaimObserved || v.SendIntentObserved {
+		t.Fatal("consumed original not unconfirmed", v, err)
+	}
+
+	sends := 0
+	transport := modelSendTransport{stateDir: scope.StateDir, protocol: r.Protocol, pinnedRoot: h.sends, guard: h.verifyClaim, next: taskCoordinatorTestTransportV1(func(*http.Request) (*http.Response, error) {
+		sends++
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader("neverExposeSyntheticBody"))}, nil
+	})}
+	ctx := ports.WithModelAttempt(t.Context(), ports.ModelAttempt{ID: r.AttemptID, RemainingOutput: r.Budget.MaxOutputTokens})
+	q, e := http.NewRequestWithContext(ctx, http.MethodPost, "https://synthetic.invalid", strings.NewReader(`{"private":"neverExposeSyntheticSentinel"}`))
+	if e != nil {
+		t.Fatal(e)
+	}
+	response, e := transport.RoundTrip(q)
+	if e != nil || response == nil || sends != 1 {
+		t.Fatal("synthetic one actual RoundTrip", e, sends)
+	}
+	response.Body.Close()
+	v, err = service.ReadTaskBuilderCoordinatorStatusV1(t.Context(), input, r, r.ReviewDigest)
+	if err != nil || v.Status != "unconfirmed" || !v.ClaimObserved || !v.SendIntentObserved || !v.HTTPObserved || v.HTTPStatus == nil || *v.HTTPStatus != 200 || v.CandidateReceiptObserved || v.CandidateDigest != "" || v.FailureObservation != nil {
+		t.Fatal("HTTP 200 must remain unconfirmed", v, err)
+	}
+	raw, e := json.Marshal(v)
+	if e != nil || bytes.Contains(raw, []byte("neverExposeSynthetic")) || bytes.Contains(raw, []byte("synthetic.invalid")) || bytes.Contains(raw, []byte("body_sha256")) {
+		t.Fatal("exposed private wire metadata")
+	}
+	for i := 0; i < 2; i++ {
+		again, e := service.ReadTaskBuilderCoordinatorStatusV1(t.Context(), input, r, r.ReviewDigest)
+		otherRaw, _ := json.Marshal(again)
+		if e != nil || !bytes.Equal(otherRaw, raw) || sends != 1 {
+			t.Fatal("cold read changed or sent", e, sends)
+		}
+	}
+
+	// Synthetic locally observed transport failure is a bounded fact, not an
+	// inference from the HTTP header or authorization to retry the attempt.
+	obs := TaskBuilderCoordinatorFailureObservationV1{Stage: "stream", Reason: "transport", StreamEntered: true}
+	if e = h.recordFailure(t.Context(), r, obs); e != nil {
+		t.Fatal(e)
+	}
+	withObs, e := service.ReadTaskBuilderCoordinatorStatusV1(t.Context(), input, r, r.ReviewDigest)
+	if e != nil || withObs.Status != "unconfirmed" || withObs.FailureObservation == nil || *withObs.FailureObservation != obs || !withObs.HTTPObserved || withObs.CandidateReceiptObserved || sends != 1 {
+		t.Fatal("exact durable observation not read as unknown", withObs, e, sends)
+	}
+	// A mismatched header record while the intent is absent does not become an
+	// observed outcome. These are synthetic private fixture records only.
+	orphan := fresh()
+	h2, e := openTaskCoordinatorSendRootModeV1(s, false)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer h2.close()
+	if e = h2.consume(t.Context(), orphan); e != nil {
+		t.Fatal(e)
+	}
+	b, e := json.Marshal(modelHTTPObservation{Attempt: orphan.AttemptID, Status: 200, At: time.Now().UTC()})
+	if e != nil || writeSendRecord(h2.sends, orphan.AttemptID, "http", b) != nil {
+		t.Fatal("synthetic orphan fixture", e)
+	}
+	if _, e = service.ReadTaskBuilderCoordinatorStatusV1(t.Context(), input, orphan, orphan.ReviewDigest); e == nil {
+		t.Fatal("orphan HTTP header accepted")
+	}
+
+	alias := fresh()
+	if e = os.WriteFile(filepath.Join(scope.StateDir, modelSendsDir, strings.ToUpper(taskCoordinatorRecordNameV1(alias.AttemptID, taskCoordinatorClaimSuffixV1))), []byte("{}"), 0600); e != nil {
+		t.Fatal(e)
+	}
+	if _, e = service.ReadTaskBuilderCoordinatorStatusV1(t.Context(), input, alias, alias.ReviewDigest); e == nil {
+		t.Fatal("case alias not rejected")
+	}
+}

@@ -376,26 +376,42 @@ func taskCoordinatorGraphV1(d workflow.BuilderDraft) bool {
 }
 
 type taskCoordinatorProviderV1 struct {
-	next   ports.Provider
-	review TaskBuilderCoordinatorReviewV1
-	guard  func(context.Context) error
-	used   atomic.Bool
-	usage  *ports.Usage
+	next       ports.Provider
+	review     TaskBuilderCoordinatorReviewV1
+	guard      func(context.Context) error
+	used       atomic.Bool
+	usage      *ports.Usage
+	diagnostic *taskCoordinatorDiagnosticV1
 }
 
 func (p *taskCoordinatorProviderV1) Stream(ctx context.Context, req ports.ModelRequest, emit func(ports.ModelEvent) error) error {
 	r := p.review
+	rejectPreflight := func() error {
+		if p.diagnostic != nil {
+			p.diagnostic.reject("guard_rejected")
+			if ctx != nil && ctx.Err() == context.DeadlineExceeded {
+				p.diagnostic.observation.ContextDeadline = true
+			}
+		}
+		return ErrTaskConflict
+	}
 	a, ok := ports.CurrentModelAttempt(ctx)
 	if !ok || a.RunID != "" || a.ID != r.AttemptID || a.RemainingOutput != r.Budget.MaxOutputTokens || !p.used.CompareAndSwap(false, true) || p.next == nil || p.guard(ctx) != nil || req.Model != r.Model || len(req.Tools) != 0 || len(req.Messages) != 2 || req.Messages[0].Role != "system" || req.Messages[0].Content != r.Instructions || req.Messages[1].Role != "user" || req.Messages[1].Content != r.Intent {
-		return ErrTaskConflict
+		return rejectPreflight()
 	}
 	for _, m := range req.Messages {
 		if m.ToolCallID != "" || len(m.ToolCalls) != 0 || len(m.ProtocolBlocks) != 0 {
-			return ErrTaskConflict
+			return rejectPreflight()
 		}
 	}
 	var bad bool
+	if p.diagnostic != nil {
+		p.diagnostic.enter()
+	}
 	e := p.next.Stream(ctx, req, func(ev ports.ModelEvent) error {
+		if p.diagnostic != nil {
+			p.diagnostic.observe(ev)
+		}
 		if bad || len(ev.ProtocolBlocks) != 0 || ev.Kind == ports.ToolCallEvent || ev.ToolCall != nil {
 			bad = true
 			return ErrTaskConflict
@@ -411,6 +427,10 @@ func (p *taskCoordinatorProviderV1) Stream(ctx context.Context, req ports.ModelR
 		}
 		return emit(ev)
 	})
+	if p.diagnostic != nil {
+		// The actual inner stream context and typed error still exist here.
+		p.diagnostic.streamFinished(ctx, e)
+	}
 	if e != nil || bad || p.usage == nil {
 		return ErrTaskConflict
 	}
@@ -461,6 +481,24 @@ func (service Service) GenerateTaskBuilderCoordinatorV1(ctx context.Context, inp
 	if e = h.consume(ctx, requested); e != nil {
 		return out, e
 	}
+	diagnostic := &taskCoordinatorDiagnosticV1{review: requested}
+	fail := func(c context.Context, stage, reason string, beforeCandidatePublication bool) error {
+		failure := diagnostic.failure(c, stage, reason)
+		if beforeCandidatePublication && validTaskCoordinatorFailureObservationV1(failure.Observation, requested) {
+			// Reporting an already-consumed attempt is not permission to send again.
+			// The original physical workspace lease remains held. A canceled model
+			// context must not prevent an otherwise safe bounded local observation.
+			observationCtx, stop := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+			defer stop()
+			lockInfo, lockErr := os.Lstat(lockPath)
+			if lockErr == nil && os.SameFile(info, lockInfo) && s.unchanged() {
+				// Failure to record is still unknown; never retry or turn it into
+				// a confirmed candidate. Cold status only trusts the actual receipt.
+				_ = h.recordFailure(observationCtx, requested, failure.Observation)
+			}
+		}
+		return failure
+	}
 	guard := func(c context.Context) error {
 		if h.verifyClaim(c) != nil || check(c) != nil || h.verifyClaim(c) != nil {
 			return ErrTaskConflict
@@ -468,7 +506,7 @@ func (service Service) GenerateTaskBuilderCoordinatorV1(ctx context.Context, inp
 		return nil
 	}
 	if guard(ctx) != nil {
-		return out, ErrTaskBuilderCoordinatorUnconfirmedV1
+		return out, fail(ctx, "guard", "guard_rejected", true)
 	}
 	// Both the explicit reviewed wall bound and original review expiry limit this call.
 	until, _ := time.Parse(time.RFC3339Nano, requested.ValidUntil)
@@ -487,30 +525,47 @@ func (service Service) GenerateTaskBuilderCoordinatorV1(ctx context.Context, inp
 		provider, e = svc.providerWithSendPolicy(scope.Config, s.scope.Workspace, refuseBuilderRedirect, true)
 	}
 	if e != nil {
-		return out, taskCoordinatorUnconfirmedV1(runCtx)
+		return out, fail(runCtx, "provider_setup", "provider_setup_failed", true)
 	}
-	p := &taskCoordinatorProviderV1{next: provider, review: requested, guard: guard}
+	p := &taskCoordinatorProviderV1{next: provider, review: requested, guard: guard, diagnostic: diagnostic}
 	drafter := providerBuilderDrafter{provider: p, model: requested.Model, instructions: requested.Instructions}
 	timeout := builderDraftTimeout
 	if requested.RequestedMaxWallSeconds != 0 {
 		timeout = time.Duration(requested.Budget.MaxWallSeconds) * time.Second
 	}
 	raw, e := drafter.draftWorkflowWithin(runCtx, requested.Intent, timeout)
-	if e != nil || p.usage == nil || guard(runCtx) != nil {
-		return out, taskCoordinatorUnconfirmedV1(runCtx)
+	if e != nil || p.usage == nil {
+		return out, fail(runCtx, "stream", "", true)
+	}
+	if guard(runCtx) != nil {
+		return out, fail(runCtx, "guard", "guard_rejected", true)
 	}
 	review, e := service.PreviewWorkflowBuilder(runCtx, s.scope, requested.Intent, raw)
-	if e != nil || !taskCoordinatorGraphV1(review.Draft) {
-		return out, taskCoordinatorUnconfirmedV1(runCtx)
+	if e != nil {
+		return out, fail(runCtx, "graph", "candidate_validation_failed", true)
+	}
+	if !taskCoordinatorGraphV1(review.Draft) {
+		return out, fail(runCtx, "graph", "invalid_graph", true)
 	}
 	candidate, e := service.sealBuilderAgentDraft(runCtx, s.scope, requested.Intent, review)
-	if e != nil || !json.Valid(candidate.Proposal) || candidate.Review.IntentDigest != requested.IntentDigest || guard(runCtx) != nil {
-		return out, taskCoordinatorUnconfirmedV1(runCtx)
+	if e != nil || !json.Valid(candidate.Proposal) || candidate.Review.IntentDigest != requested.IntentDigest {
+		return out, fail(runCtx, "seal", "candidate_seal_failed", true)
+	}
+	if guard(runCtx) != nil {
+		return out, fail(runCtx, "guard", "guard_rejected", true)
 	}
 	v := TaskBuilderCoordinatorCandidateV1{Source: requested, Candidate: candidate, Usage: *p.usage}
 	v.CandidateDigest, e = taskCoordinatorCandidateDigestV1(v)
-	if e != nil || h.record(runCtx, v) != nil || guard(runCtx) != nil {
-		return out, taskCoordinatorUnconfirmedV1(runCtx)
+	if e != nil {
+		return out, fail(runCtx, "record", "candidate_record_failed", true)
+	}
+	// Once candidate publication has been attempted, no separate failure
+	// receipt may be written; an uncertain publish can already have succeeded.
+	if h.record(runCtx, v) != nil {
+		return out, fail(runCtx, "record", "candidate_record_failed", false)
+	}
+	if guard(runCtx) != nil {
+		return out, fail(runCtx, "guard", "guard_rejected", false)
 	}
 	return v, nil
 }

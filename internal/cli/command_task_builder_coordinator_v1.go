@@ -106,12 +106,13 @@ func parseTaskCoordinatorArgsV1(action string, args []string) (p taskCoordinator
 	return p, true
 }
 
-// 只根据应用层原尝试的专名截止事实提供诊断，不回显响应或推断远端结果。
+// 只根据应用层原尝试的专名事实提供诊断，不回显响应或推断远端结果。
 func taskCoordinatorGenerateFailureV1(err error) string {
+	message := "original coordinator attempt not confirmed; do not retry this review"
 	if errors.Is(err, app.ErrTaskBuilderCoordinatorDeadlineV1) {
-		return "original coordinator deadline reached; attempt consumed or unconfirmed; do not retry this review"
+		message = "original coordinator deadline reached; attempt consumed or unconfirmed; do not retry this review"
 	}
-	return "original coordinator attempt not confirmed; do not retry this review"
+	return message + taskCoordinatorFailureObservationSuffixV1(err)
 }
 
 func (command Command) taskBuilderCoordinatorV1(ctx context.Context, action string, args []string) int {

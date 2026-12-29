@@ -202,6 +202,8 @@ Usage:
   yifold task builder-coordinator-preview <task-id> --expected-revision <n> --preset <name> --workspace <absolute> --state-dir <absolute> --config <absolute> --json [--max-wall-seconds <20..120>] [--preserve-reviewed-paths]
     Optional wall limit must fit the configured wall and request timeout. Path option permits original reviewed relative-path text only; no new read or execution authority.
   yifold task builder-coordinator-generate <original-review.json> --confirm-digest <sha256> --allow-task-goal-criteria-send --workspace <absolute> --state-dir <absolute> --config <absolute> --json
+  yifold task builder-coordinator-status <original-review.json> --confirm-digest <sha256> --workspace <absolute> --state-dir <absolute> --json
+    Read the original local observation only; no config or model request. A missing record or HTTP header is not a remote outcome or retry permission.
   yifold task builder-coordinator-save-preview <candidate.json> --candidate-digest <sha256> --draft-id <new-id> --workspace <absolute> --state-dir <absolute> --json
   yifold task builder-coordinator-save <save-review.json> --confirm-digest <sha256> --workspace <absolute> --state-dir <absolute> --json
   yifold task builder-coordinator-save-status <save-review.json> --confirm-digest <sha256> --workspace <absolute> --state-dir <absolute> --json
