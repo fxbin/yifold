@@ -163,7 +163,20 @@ func (service Service) assembleBootWithWaveScope(workspacePath, stateDir string,
 	if !service.resourceStageResumeOwner.current(workspace.Root, hash, stateDir) {
 		return nil, errResourceStagingScope
 	}
-	if owner := service.goalDAGProgramBoot; owner != nil {
+	// Exclusive original Journal owners are private to their exact native paths.
+	var originalOwner interface {
+		openBootJournal(string, string, string, config.Config) (*sqlite.Journal, *lock.Lock, error)
+	}
+	if service.goalDAGProgramBoot != nil {
+		originalOwner = service.goalDAGProgramBoot
+	}
+	if service.goalDAGProgramApprovalBoot != nil {
+		if originalOwner != nil {
+			return nil, ErrWorkflowRunControlled
+		}
+		originalOwner = service.goalDAGProgramApprovalBoot
+	}
+	if owner := originalOwner; owner != nil {
 		if allowSharedLock || parallel != nil || service.resourceStageRun || service.resourceStageResumeOwner != nil {
 			return nil, ErrWorkflowRunControlled
 		}

@@ -44,7 +44,8 @@ type EventSink func(domain.Event)
 
 // Service 组合应用层用例所需的可替换 Provider 构造器。
 type Service struct {
-	goalDAGProgramBoot *goalDAGProgramPermitV1
+	goalDAGProgramBoot         *goalDAGProgramPermitV1
+	goalDAGProgramApprovalBoot *goalDAGProgramApprovalOwnerV1
 	// personalRegistry 只由 AskAssistant 在当次 Service 副本中设置。
 	personalRegistry       *tools.Registry
 	modelStateDir          string
@@ -254,6 +255,9 @@ func (service Service) Run(ctx context.Context, options RunOptions) (RunResult, 
 
 // run 复用正常运行入口，在持有工作区锁且全部创建前置校验通过后允许应用能力绑定创建事件。
 func (service Service) run(ctx context.Context, options RunOptions, bind func(*Boot, *domain.EventDraft) error) (outcome RunResult, err error) {
+	if service.goalDAGProgramApprovalBoot != nil {
+		return RunResult{}, ErrWorkflowRunControlled
+	}
 	if options.goalDAGFirstWorker == nil && options.goalDAGProgram == nil && options.workflowLink != nil && workflow.IsGoalDAGClaimWorkflowIDV1(workflow.ID(options.workflowLink.WorkflowID)) {
 		return RunResult{}, ErrWorkflowRunControlled
 	}
