@@ -633,7 +633,7 @@ func verifyLegacyReservationOverlapWithDAGV1(ctx context.Context, tx *sql.Tx, wo
 // rows cannot be interpreted as a negative owner lookup.
 func validateGoalDAGOwnerMarkerV1(ctx context.Context, tx *sql.Tx, events []workflow.Event, id workflow.ID, workspace string) (workflow.GoalDAGClaimIntentV1, error) {
 	var zero workflow.GoalDAGClaimIntentV1
-	if len(events) < 1 || len(events) > 7 || events[0].SchemaVersion != workflow.GoalDAGClaimIntentEventSchemaV1 || events[0].WorkflowID != id || events[0].WorkspaceHash != workspace {
+	if len(events) < 1 || (len(events) > 9 || len(events) == 8) || events[0].SchemaVersion != workflow.GoalDAGClaimIntentEventSchemaV1 || events[0].WorkflowID != id || events[0].WorkspaceHash != workspace {
 		return zero, fmt.Errorf("%w: damaged Goal DAG reservation chain", ErrPersistedContent)
 	}
 	if len(events) >= 2 && (events[1].Type != workflow.EventStepStarted || events[1].SchemaVersion != workflow.SchemaVersion || events[1].Seq != 2 || events[1].WorkflowID != id || events[1].WorkspaceHash != workspace) {
@@ -651,8 +651,12 @@ func validateGoalDAGOwnerMarkerV1(ctx context.Context, tx *sql.Tx, events []work
 	if len(events) >= 6 && (events[5].Type != workflow.EventStepStarted || events[5].SchemaVersion != workflow.SchemaVersion || events[5].Seq != 6 || events[5].WorkflowID != id || events[5].WorkspaceHash != workspace) {
 		return zero, fmt.Errorf("%w: unknown Goal DAG Reviewer bind", ErrPersistedContent)
 	}
-	if len(events) == 7 && (events[6].Type != workflow.EventStepFinished || events[6].SchemaVersion != workflow.SchemaVersion || events[6].Seq != 7 || events[6].WorkflowID != id || events[6].WorkspaceHash != workspace) {
+	if len(events) >= 7 && (events[6].Type != workflow.EventStepFinished || events[6].SchemaVersion != workflow.SchemaVersion || events[6].Seq != 7 || events[6].WorkflowID != id || events[6].WorkspaceHash != workspace) {
 		return zero, fmt.Errorf("%w: unknown Goal DAG Reviewer settlement", ErrPersistedContent)
+	}
+
+	if len(events) == 9 && (events[7].Type != workflow.EventGateDecided || events[7].SchemaVersion != workflow.SchemaVersion || events[7].Seq != 8 || events[7].WorkflowID != id || events[7].WorkspaceHash != workspace || events[8].Type != workflow.EventRunFinished || events[8].SchemaVersion != workflow.SchemaVersion || events[8].Seq != 9 || events[8].WorkflowID != id || events[8].WorkspaceHash != workspace) {
+		return zero, fmt.Errorf("%w: unknown Goal DAG acceptance chain", ErrPersistedContent)
 	}
 
 	snap, e := workflow.Project(events)
@@ -662,21 +666,51 @@ func validateGoalDAGOwnerMarkerV1(ctx context.Context, tx *sql.Tx, events []work
 	if e = verifyTaskParallelDefinitionRefV2(ctx, tx, workspace, *snap.Definition); e != nil {
 		return zero, e
 	}
+	if snap.GoalDAGClaimIntent.HasNativeSelectedClaimV1() && len(events) > 2 {
+		return zero, fmt.Errorf("%w: native selected Goal DAG beyond first binding", ErrPersistedContent)
+	}
 	return *snap.GoalDAGClaimIntent, nil
 }
 
 // RequireColdGoalDAGFirstWorkerReservationV1 proves only the exact original
 // first-Worker reservation and unique ownership of both coordinates. It does
 // not authorize a Run, skip policy, create a Journal or grant a control token.
-func RequireColdGoalDAGFirstWorkerReservationV1(ctx context.Context, path string, expected os.FileInfo, workspace string, id workflow.ID, head ColdWorkflowHeadV1, runID domain.RunID, creationID string) (err error) {
-	if ctx == nil || expected == nil || workspace == "" || !workflow.IsGoalDAGClaimWorkflowIDV1(id) || head.Sequence != 1 || !validColdWorkflowHeadV1(head) || runID == "" || creationID == "" {
+func RequireColdGoalDAGFirstWorkerReservationV1(ctx context.Context, path string, expected os.FileInfo, workspace string, id workflow.ID, head ColdWorkflowHeadV1, runID domain.RunID, creationID string) error {
+	return requireColdGoalDAGFirstWorkerReservationV1(ctx, path, expected, workspace, id, head, head, runID, creationID, false)
+}
+
+// RequireColdGoalDAGNativeSelectedFirstWorkerReservationV1 proves both
+// original selected birth Workflow anchors and unique held coordinates only.
+func RequireColdGoalDAGNativeSelectedFirstWorkerReservationV1(ctx context.Context, path string, expected os.FileInfo, workspace string, id workflow.ID, createdHead, boundHead ColdWorkflowHeadV1, runID domain.RunID, creationID string) error {
+	if boundHead.Sequence != 2 {
+		return workflow.ErrConflict
+	}
+	return requireColdGoalDAGFirstWorkerReservationV1(ctx, path, expected, workspace, id, createdHead, boundHead, runID, creationID, true)
+}
+
+// RequireColdGoalDAGNativeSelectedCreatedReservationV1 additionally proves
+// the complete fresh original selected child DB contains only its seq1.
+func RequireColdGoalDAGNativeSelectedCreatedReservationV1(ctx context.Context, path string, expected os.FileInfo, workspace string, id workflow.ID, createdHead ColdWorkflowHeadV1, runID domain.RunID, creationID string) error {
+	return requireColdGoalDAGFirstWorkerReservationV1(ctx, path, expected, workspace, id, createdHead, createdHead, runID, creationID, true)
+}
+
+func requireNativeSelectedWorkflowHistoryCountV1(ctx context.Context, tx *sql.Tx, want int) error {
+	var count int
+	if e := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM workflow_events`).Scan(&count); e != nil || count != want {
+		return errors.Join(workflow.ErrConflict, e)
+	}
+	return nil
+}
+
+func requireColdGoalDAGFirstWorkerReservationV1(ctx context.Context, path string, expected os.FileInfo, workspace string, id workflow.ID, createdHead, head ColdWorkflowHeadV1, runID domain.RunID, creationID string, nativeSelected bool) (err error) {
+	if ctx == nil || expected == nil || workspace == "" || !workflow.IsGoalDAGClaimWorkflowIDV1(id) || createdHead.Sequence != 1 || !validColdWorkflowHeadV1(createdHead) || (!nativeSelected && head != createdHead) || (nativeSelected && (head.Sequence != 2 && head != createdHead)) || !validColdWorkflowHeadV1(head) || runID == "" || creationID == "" {
 		return workflow.ErrConflict
 	}
 	if e := ctx.Err(); e != nil {
 		return e
 	}
 	before, e := observeColdWorkflowFilesV1(path)
-	if e != nil || !sameColdWorkflowFileV1(before.database, expected) {
+	if e != nil || !sameColdWorkflowFileV1(before.database, expected) || nativeSelected && (before.wal != nil || before.shm != nil) {
 		return errors.Join(workflow.ErrConflict, e)
 	}
 	db, e := sql.Open("sqlite", sqliteDSN(path, "mode=ro&immutable=1"))
@@ -703,11 +737,16 @@ func RequireColdGoalDAGFirstWorkerReservationV1(ctx context.Context, path string
 	if e != nil {
 		return e
 	}
-	if len(events) != 1 {
+	if nativeSelected {
+		if e = requireNativeSelectedWorkflowHistoryCountV1(ctx, tx, int(head.Sequence)); e != nil {
+			return e
+		}
+	}
+	if len(events) != int(head.Sequence) {
 		return workflow.ErrConflict
 	}
 	marker, e := validateGoalDAGOwnerMarkerV1(ctx, tx, events, id, workspace)
-	if e != nil || events[0].EventHash != head.EventHash || marker.WorkerRunID != string(runID) || marker.WorkerCreationEventID != creationID {
+	if e != nil || events[0].EventHash != createdHead.EventHash || events[len(events)-1].EventHash != head.EventHash || nativeSelected && !nativeSelectedFirstWorkerCurrentV1(marker, events[len(events)-1].OccurredAt) || marker.WorkerRunID != string(runID) || marker.WorkerCreationEventID != creationID {
 		return errors.Join(workflow.ErrConflict, e)
 	}
 	for _, pair := range []struct {

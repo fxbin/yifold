@@ -61,9 +61,14 @@ func ordinaryCreationIntentVersion(draft EventDraft, seq uint64, prevHash string
 	if err := json.Unmarshal(draft.Payload, &fields); err != nil {
 		return 0, err
 	}
-	goal, manual, reference, dag, assist := false, false, false, false, false
+	goal, manual, reference, dag, assist, accept := false, false, false, false, false, false
 	for name := range fields {
 		switch {
+		case strings.EqualFold(name, goalDAGAcceptanceGateFieldV1):
+			if name != goalDAGAcceptanceGateFieldV1 {
+				return 0, errors.New("invalid Goal DAG acceptance marker alias")
+			}
+			accept = true
 		case strings.EqualFold(name, verifiedProcedureAssistIntentFieldV1):
 			if name != verifiedProcedureAssistIntentFieldV1 {
 				return 0, errors.New("invalid verified procedure assist creation")
@@ -90,6 +95,12 @@ func ordinaryCreationIntentVersion(draft EventDraft, seq uint64, prevHash string
 			}
 			reference = true
 		}
+	}
+	if accept {
+		if assist || dag || goal || manual || reference {
+			return 0, errors.New("Goal DAG acceptance marker cannot mix with creation intents")
+		}
+		return validateGoalDAGAcceptanceGateEventNamespaceV1(draft, seq, prevHash)
 	}
 	if assist && (dag || goal || manual || reference) || dag && (goal || manual || reference) || goal && (manual || reference) || manual && reference {
 		return 0, errors.New("ordinary workflow creation intents are mutually exclusive")

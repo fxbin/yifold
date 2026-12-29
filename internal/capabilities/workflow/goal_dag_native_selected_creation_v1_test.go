@@ -144,7 +144,7 @@ func TestGoalDAGNativeSelectedCreationB240StrictShape(t *testing.T) {
 }
 
 func fmtValueB240(v any) string { b, _ := json.Marshal(v); return string(b) }
-func TestGoalDAGNativeSelectedCreationB240CreatedOnly(t *testing.T) {
+func TestGoalDAGNativeSelectedCreationB240ExactSelectedFirstBindingB255(t *testing.T) {
 	d, _ := b240SelectedDraft(t)
 	created, e := NewEvent(d, 1, GenesisHash)
 	if e != nil {
@@ -155,23 +155,46 @@ func TestGoalDAGNativeSelectedCreationB240CreatedOnly(t *testing.T) {
 		t.Fatal(e)
 	}
 	m := p.GoalDAGClaimIntent
-	for _, v := range []struct {
+	bind := StepStartedPayload{StepID: "worker", Attempt: 1, RunID: m.WorkerRunID, CreationEventID: m.WorkerCreationEventID, ConfigFingerprint: m.WorkerConfigFingerprint}
+	started, e := NewEvent(EventDraft{WorkflowID: d.WorkflowID, WorkspaceHash: d.WorkspaceHash, Type: EventStepStarted, OccurredAt: d.OccurredAt, Payload: contract.MustEncodeRedactedJSON(bind)}, 2, created.EventHash)
+	if e != nil {
+		t.Fatal(e)
+	}
+	snap, e := Project([]Event{created, started})
+	if e != nil || snap.LastSeq != 2 || len(snap.Attempts["worker"]) != 1 {
+		t.Fatal("exact selected factual first binding", e)
+	}
+	expiry, e := time.Parse(time.RFC3339Nano, m.ExpiresAt)
+	if e != nil {
+		t.Fatal(e)
+	}
+	for _, c := range []struct {
+		name    string
+		at      time.Time
 		typ     EventType
 		payload any
 	}{
-		{EventStepStarted, StepStartedPayload{StepID: "worker", Attempt: 1, RunID: m.WorkerRunID, CreationEventID: m.WorkerCreationEventID, ConfigFingerprint: m.WorkerConfigFingerprint}},
-		{EventWorkflowPaused, ControlPayload{Reason: "synthetic"}},
+		{"pause", d.OccurredAt, EventWorkflowPaused, ControlPayload{Reason: "synthetic"}},
+		{"wrong_run", d.OccurredAt, EventStepStarted, StepStartedPayload{StepID: "worker", Attempt: 1, RunID: "run_wrong", CreationEventID: m.WorkerCreationEventID, ConfigFingerprint: m.WorkerConfigFingerprint}},
+		{"wrong_attempt", d.OccurredAt, EventStepStarted, StepStartedPayload{StepID: "worker", Attempt: 2, RunID: m.WorkerRunID, CreationEventID: m.WorkerCreationEventID, ConfigFingerprint: m.WorkerConfigFingerprint}},
+		{"expired", expiry, EventStepStarted, bind},
 	} {
-		started, e := NewEvent(EventDraft{WorkflowID: d.WorkflowID, WorkspaceHash: d.WorkspaceHash, Type: v.typ, OccurredAt: d.OccurredAt, Payload: contract.MustEncodeRedactedJSON(v.payload)}, 2, created.EventHash)
-		if e != nil {
-			t.Fatal("fixture event", e)
-		}
-		if _, e = Project([]Event{created, started}); e == nil {
-			t.Fatal("selected continuation before birth barrier")
+		t.Run(c.name, func(t *testing.T) {
+			ev, e := NewEvent(EventDraft{WorkflowID: d.WorkflowID, WorkspaceHash: d.WorkspaceHash, Type: c.typ, OccurredAt: c.at, Payload: contract.MustEncodeRedactedJSON(c.payload)}, 2, created.EventHash)
+			if e == nil {
+				if _, e = Project([]Event{created, ev}); e == nil {
+					t.Fatal("bad selected binding")
+				}
+			}
+		})
+	}
+	third, e := NewEvent(EventDraft{WorkflowID: d.WorkflowID, WorkspaceHash: d.WorkspaceHash, Type: EventStepFinished, OccurredAt: d.OccurredAt, Payload: contract.MustEncodeRedactedJSON(StepFinishedPayload{StepID: "worker", Attempt: 1})}, 3, started.EventHash)
+	if e == nil {
+		if _, e = Project([]Event{created, started, third}); e == nil {
+			t.Fatal("selected seq3 not open")
 		}
 	}
 }
-
 func TestGoalDAGNativeSelectedCreationB240LegacyWireUnchanged(t *testing.T) {
 	p := newGoalDAGCreationFixtureV1(t)
 	m := p.GoalDAGClaimIntent

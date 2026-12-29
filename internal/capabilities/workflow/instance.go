@@ -42,29 +42,31 @@ type Dependency struct {
 
 // Attempt 记录一次执行或人工决定。新尝试不会替换历史尝试。
 type Attempt struct {
-	Number            int          `json:"number"`
-	StartedSeq        uint64       `json:"started_seq"`
-	StartedAt         time.Time    `json:"started_at"`
-	FinishedAt        time.Time    `json:"finished_at,omitempty"`
-	RunID             domain.RunID `json:"run_id,omitempty"`
-	ConfigFingerprint string       `json:"config_fingerprint,omitempty"`
-	CreationEventID   string       `json:"creation_event_id,omitempty"`
-	State             StepState    `json:"state"`
-	Dependencies      []Dependency `json:"dependencies,omitempty"`
-	Output            StepIO       `json:"output"`
-	Terminal          *RunAnchor   `json:"terminal,omitempty"`
-	ErrorClass        string       `json:"error_class,omitempty"`
-	Decision          string       `json:"decision,omitempty"`
-	Reason            string       `json:"reason,omitempty"`
+	Number            int                      `json:"number"`
+	StartedSeq        uint64                   `json:"started_seq"`
+	StartedAt         time.Time                `json:"started_at"`
+	FinishedAt        time.Time                `json:"finished_at,omitempty"`
+	RunID             domain.RunID             `json:"run_id,omitempty"`
+	ConfigFingerprint string                   `json:"config_fingerprint,omitempty"`
+	CreationEventID   string                   `json:"creation_event_id,omitempty"`
+	State             StepState                `json:"state"`
+	Dependencies      []Dependency             `json:"dependencies,omitempty"`
+	Output            StepIO                   `json:"output"`
+	Terminal          *RunAnchor               `json:"terminal,omitempty"`
+	ErrorClass        string                   `json:"error_class,omitempty"`
+	Decision          string                   `json:"decision,omitempty"`
+	Reason            string                   `json:"reason,omitempty"`
+	GoalDAGAcceptance *GoalDAGAcceptanceGateV1 `json:"goal_dag_acceptance_gate_v1,omitempty"`
 }
 
 // GateDecidedPayload 将显式人工决定与当前步骤、尝试和依赖绑定。
 type GateDecidedPayload struct {
-	StepID       string       `json:"step_id"`
-	Attempt      int          `json:"attempt"`
-	Decision     string       `json:"decision"`
-	Reason       string       `json:"reason"`
-	Dependencies []Dependency `json:"dependencies,omitempty"`
+	StepID            string                   `json:"step_id"`
+	Attempt           int                      `json:"attempt"`
+	Decision          string                   `json:"decision"`
+	Reason            string                   `json:"reason"`
+	Dependencies      []Dependency             `json:"dependencies,omitempty"`
+	GoalDAGAcceptance *GoalDAGAcceptanceGateV1 `json:"goal_dag_acceptance_gate_v1,omitempty"`
 }
 
 // Dependencies 返回本节点声明的前序产物锚点，顺序与创建事件一致。
@@ -128,8 +130,12 @@ func applyInstanceEvent(snapshot *Snapshot, plan *Plan, indexes map[string]int, 
 	if snapshot.VerifiedProcedureAssistIntent != nil {
 		return errors.New("verified procedure assist requires a dedicated native continuation")
 	}
-	if snapshot.GoalDAGClaimIntent != nil && snapshot.GoalDAGClaimIntent.HasNativeSelectedClaimV1() {
-		return errors.New("native selected Goal DAG creation requires a dedicated complete cohort birth barrier")
+	if m := snapshot.GoalDAGClaimIntent; m != nil && m.HasNativeSelectedClaimV1() {
+		// Only the exact factual first bind may precede the whole-cohort birth
+		// receipt. This Project result is never authority to launch a Run.
+		if event.Seq != 2 || event.Type != EventStepStarted || !m.nativeSelectedAtV1(event.OccurredAt) {
+			return errors.New("native selected Goal DAG requires dedicated complete cohort birth barrier")
+		}
 	}
 	if snapshot.GoalDAGClaimIntent != nil && event.Seq == 2 && event.Type != EventStepStarted {
 		return errors.New("Goal DAG original creation requires exact first Worker binding")
@@ -140,8 +146,8 @@ func applyInstanceEvent(snapshot *Snapshot, plan *Plan, indexes map[string]int, 
 	if snapshot.GoalDAGClaimIntent != nil && event.Seq == 4 && event.Type != EventStepStarted {
 		return errors.New("Goal DAG successful Worker requires exact original Program binding")
 	}
-	if snapshot.GoalDAGClaimIntent != nil && (event.Seq == 5 && event.Type != EventStepFinished || event.Seq == 6 && event.Type != EventStepStarted || event.Seq == 7 && event.Type != EventStepFinished || event.Seq > 7) {
-		return errors.New("Goal DAG exact original Reviewer settlement is the current final supported stage")
+	if snapshot.GoalDAGClaimIntent != nil && (event.Seq == 5 && event.Type != EventStepFinished || event.Seq == 6 && event.Type != EventStepStarted || event.Seq == 7 && event.Type != EventStepFinished || event.Seq == 8 && event.Type != EventGateDecided || event.Seq == 9 && event.Type != EventRunFinished || event.Seq > 9) {
+		return errors.New("Goal DAG exact original human acceptance is the current final supported stage")
 	}
 	if snapshot.Finished {
 		return errors.New("workflow event follows a terminal instance")
@@ -182,6 +188,14 @@ func applyInstanceEvent(snapshot *Snapshot, plan *Plan, indexes map[string]int, 
 		var finished RunFinishedPayload
 		if err := json.Unmarshal(event.Payload, &finished); err != nil {
 			return err
+		}
+		if snapshot.GoalDAGClaimIntent != nil {
+			a := snapshot.Attempts["accept"]
+			normalized, e := canonicaljson.NormalizeObjectMembers(event.Payload)
+			typed, te := canonicaljson.Marshal(finished)
+			if event.Seq != 9 || len(a) != 1 || a[0].State != StepSucceeded || a[0].GoalDAGAcceptance == nil || event.OccurredAt.Before(a[0].FinishedAt) || finished.State != RunStateCompleted || finished.ResumeIndex != -1 || finished.Reason != GoalDAGAcceptanceFinishReasonV1 || e != nil || te != nil || !bytes.Equal(normalized, typed) {
+				return errors.New("Goal DAG requires exact original accepted terminal")
+			}
 		}
 		return finishInstance(snapshot, plan, finished)
 	default:
@@ -342,6 +356,13 @@ func finishInstanceAttempt(snapshot *Snapshot, plan *Plan, event Event, finished
 
 // decideInstanceGate 以单一事件开始并收束人工门尝试，消除两次追加之间的中断。
 func decideInstanceGate(snapshot *Snapshot, plan *Plan, indexes map[string]int, event Event, decided GateDecidedPayload) error {
+	if snapshot.GoalDAGClaimIntent != nil {
+		if e := validateGoalDAGAcceptanceOriginalV1(snapshot, event, decided); e != nil {
+			return e
+		}
+	} else if decided.GoalDAGAcceptance != nil {
+		return errors.New("dedicated Goal DAG gate on ordinary workflow")
+	}
 	index, err := validateNewAttempt(snapshot, plan, indexes, decided.StepID, decided.Attempt, decided.Dependencies)
 	if err != nil {
 		return err
@@ -361,7 +382,7 @@ func decideInstanceGate(snapshot *Snapshot, plan *Plan, indexes map[string]int, 
 	}
 	snapshot.Attempts[decided.StepID] = append(snapshot.Attempts[decided.StepID], Attempt{
 		Number: decided.Attempt, StartedSeq: event.Seq, State: state, StartedAt: event.OccurredAt, FinishedAt: event.OccurredAt,
-		Dependencies: decided.Dependencies, ErrorClass: classification, Decision: decided.Decision, Reason: decided.Reason,
+		Dependencies: decided.Dependencies, ErrorClass: classification, Decision: decided.Decision, Reason: decided.Reason, GoalDAGAcceptance: decided.GoalDAGAcceptance,
 	})
 	return nil
 }
