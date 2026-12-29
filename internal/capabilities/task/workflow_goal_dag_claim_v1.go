@@ -66,25 +66,26 @@ type GoalDAGClaimBindingV1 struct {
 // the prepared Task coordinates. The source event and live claim are verified
 // by App, not inferred from these digests. No Run, recovery or acceptance authority.
 type GoalDAGClaimAttachmentV1 struct {
-	Version                         int                         `json:"version"`
-	PreparedRevision                uint64                      `json:"prepared_revision"`
-	PreparedUpdatedAt               time.Time                   `json:"prepared_updated_at"`
-	PreparedTaskDigest              string                      `json:"prepared_task_digest"`
-	BindingDigest                   string                      `json:"binding_digest"`
-	CreatedSequence                 uint64                      `json:"created_sequence"`
-	CreatedEventID                  string                      `json:"created_event_id"`
-	CreatedAt                       time.Time                   `json:"created_at"`
-	CreatedEventHash                string                      `json:"created_event_hash"`
-	CreatedMarkerDigest             string                      `json:"created_marker_digest"`
-	SessionID                       string                      `json:"session_id"`
-	WorkerRunID                     string                      `json:"worker_run_id"`
-	WorkerCreationEventID           string                      `json:"worker_creation_event_id"`
-	WorkerConfigFingerprint         string                      `json:"worker_config_fingerprint"`
-	NativeSelectedMode              GoalDAGNativeSelectedModeV1 `json:"native_selected_mode,omitempty"`
-	NativeSelectionDigest           string                      `json:"native_selection_digest,omitempty"`
-	NativeWorkerCoordinateDigest    string                      `json:"native_worker_coordinate_digest,omitempty"`
-	NativeScopedPermissionPinDigest string                      `json:"native_scoped_permission_pin_digest,omitempty"`
-	NativeWorkerRole                string                      `json:"native_worker_role,omitempty"`
+	Version                         int                              `json:"version"`
+	PreparedRevision                uint64                           `json:"prepared_revision"`
+	PreparedUpdatedAt               time.Time                        `json:"prepared_updated_at"`
+	PreparedTaskDigest              string                           `json:"prepared_task_digest"`
+	BindingDigest                   string                           `json:"binding_digest"`
+	CreatedSequence                 uint64                           `json:"created_sequence"`
+	CreatedEventID                  string                           `json:"created_event_id"`
+	CreatedAt                       time.Time                        `json:"created_at"`
+	CreatedEventHash                string                           `json:"created_event_hash"`
+	CreatedMarkerDigest             string                           `json:"created_marker_digest"`
+	SessionID                       string                           `json:"session_id"`
+	WorkerRunID                     string                           `json:"worker_run_id"`
+	WorkerCreationEventID           string                           `json:"worker_creation_event_id"`
+	WorkerConfigFingerprint         string                           `json:"worker_config_fingerprint"`
+	NativeSelectedMode              GoalDAGNativeSelectedModeV1      `json:"native_selected_mode,omitempty"`
+	NativeSelectionDigest           string                           `json:"native_selection_digest,omitempty"`
+	NativeWorkerCoordinateDigest    string                           `json:"native_worker_coordinate_digest,omitempty"`
+	NativeScopedPermissionPinDigest string                           `json:"native_scoped_permission_pin_digest,omitempty"`
+	NativeWorkerRole                string                           `json:"native_worker_role,omitempty"`
+	WindowV2                        *GoalDAGNativeWindowAttachmentV2 `json:"window_v2,omitempty"`
 }
 
 var goalDAGAttachWorkflowEventIDV1 = regexp.MustCompile(`^wfe_[0-9]{1,20}_[A-Za-z0-9_-]{22}$`)
@@ -111,6 +112,9 @@ func GoalDAGNativeSharedOutputPinDigestV1(p GoalDAGParentSharedOutputPinV1, pare
 }
 
 func (a GoalDAGClaimAttachmentV1) validNativeSelected(d *GoalDAGClaimBindingV1) bool {
+	if a.WindowV2 != nil || d.NativeParent != nil && (d.NativeParent.WindowV2 != nil || d.NativeParent.SelectedMode == GoalDAGNativeWindowScopedV2) {
+		return a.validWindowV2(d)
+	}
 	if d.NativeParent == nil {
 		return a.NativeSelectedMode == "" && a.NativeSelectionDigest == "" && a.NativeWorkerCoordinateDigest == "" && a.NativeScopedPermissionPinDigest == "" && a.NativeWorkerRole == ""
 	}
@@ -172,7 +176,7 @@ func (b *WorkflowBinding) ValidateGoalDAGClaimV1() error {
 		b.WorkflowID != GoalDAGClaimWorkflowIDV1(d.ClaimDigest) || (d.Attachment != nil && !d.Attachment.valid(d)) {
 		return ErrConflict
 	}
-	if d.NativeParent != nil && (!d.NativeParent.valid(d) || d.NativeParent.WindowV2 != nil && b.Attached) {
+	if d.NativeParent != nil && !d.NativeParent.valid(d) {
 		return ErrConflict
 	}
 	for _, x := range []string{d.ParentScopeDigest, d.ParentTaskDigest, d.ParentAcceptanceDigest, d.GraphDigest, d.GrantDigest, d.NodeDigest, d.ClaimDigest, d.ChildTaskDigest, d.ChildWorkspaceHash, d.ChildStateScopeHash, d.ChildPhysicalScopeDigest, d.ChildAcceptanceDigest, d.DefinitionArtifact.SHA256, d.PlanDigest, d.ConfigFingerprint} {
@@ -426,14 +430,14 @@ func validateGoalDAGClaimAttachmentTransitionV1(previous, current Task, assigned
 }
 
 func validateGoalDAGClaimTransitionV1(previous, current Task, assigned bool, action GoalParallelBatchCASActionV1) error {
-	if action == GoalDAGClaimCASAttachV1 || action == GoalDAGNativeSelectedClaimCASAttachV1 {
+	if action == GoalDAGClaimCASAttachV1 || action == GoalDAGNativeSelectedClaimCASAttachV1 || action == GoalDAGNativeWindowClaimCASAttachV2 {
 		native := func(t Task) bool {
 			return t.WorkflowBinding != nil && t.WorkflowBinding.GoalDAGClaim != nil && t.WorkflowBinding.GoalDAGClaim.NativeParent != nil
 		}
 		selected := func(t Task) bool {
 			return native(t) && t.WorkflowBinding.PlanMode == GoalDAGNativeSelectedClaimBindingModeV1 && t.WorkflowBinding.GoalDAGClaim.NativeParent.SelectedMode == GoalDAGNativeScopedOnlyV1
 		}
-		if action == GoalDAGClaimCASAttachV1 && (native(previous) || native(current)) || action == GoalDAGNativeSelectedClaimCASAttachV1 && (!selected(previous) || !selected(current)) {
+		if action == GoalDAGClaimCASAttachV1 && (native(previous) || native(current)) || action == GoalDAGNativeSelectedClaimCASAttachV1 && (!selected(previous) || !selected(current)) || action == GoalDAGNativeWindowClaimCASAttachV2 && (!goalDAGNativeWindowTaskV2(previous) || !goalDAGNativeWindowTaskV2(current)) {
 			return ErrConflict
 		}
 		return validateGoalDAGClaimAttachmentTransitionV1(previous, current, assigned)
