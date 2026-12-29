@@ -125,23 +125,25 @@ func goalDAGNativeInitialWireExpectedV1(cfg config.Config, r ports.ModelRequest,
 }
 
 type goalDAGNativeInitialWireV1 struct {
-	self              *goalDAGNativeInitialWireV1
-	review            *goalDAGNativeInitialWireReviewV1
-	credentialFixture *goalDAGNativeInitialCredentialedLoopbackV1
-	cfg               config.Config
-	statePath         string
-	statePin, dirPin  os.FileInfo
-	state, dir        *os.Root
-	tls               *http.Transport
-	guard             func(context.Context) error
-	used              atomic.Bool
-	attempt           ports.ModelAttempt
-	started           time.Time
-	expected          []byte
-	bodySHA           string
-	guardCalls        int
-	proof             *goalDAGNativeInitialWireProofV1
-	dualSession       *goalDAGScopedNativeInitialAskSessionV1
+	self                    *goalDAGNativeInitialWireV1
+	review                  *goalDAGNativeInitialWireReviewV1
+	credentialFixture       *goalDAGNativeInitialCredentialedLoopbackV1
+	credentialedReview      *goalDAGNativeInitialRemoteReviewV1
+	credentialedAfterIntent func(context.Context) error
+	cfg                     config.Config
+	statePath               string
+	statePin, dirPin        os.FileInfo
+	state, dir              *os.Root
+	tls                     *http.Transport
+	guard                   func(context.Context) error
+	used                    atomic.Bool
+	attempt                 ports.ModelAttempt
+	started                 time.Time
+	expected                []byte
+	bodySHA                 string
+	guardCalls              int
+	proof                   *goalDAGNativeInitialWireProofV1
+	dualSession             *goalDAGScopedNativeInitialAskSessionV1
 }
 type goalDAGNativeInitialWireProofV1 struct {
 	intent             modelSendIntent
@@ -238,13 +240,16 @@ func (w *goalDAGNativeInitialWireV1) close() error {
 	return e
 }
 func (w *goalDAGNativeInitialWireV1) current() bool {
-	if w == nil || w.self != w || !w.review.valid(w.cfg) || w.credentialFixture != nil && (!w.credentialFixture.valid(w.cfg, w.review) || w.dualSession != nil) || !goalDAGNativeInitialWireRootCurrentV1(w.state, w.statePath, w.statePin) || !goalDAGNativeInitialWireRootCurrentV1(w.dir, filepath.Join(w.statePath, modelSendsDir), w.dirPin) {
+	if w == nil || w.self != w || !w.review.valid(w.cfg) || (w.credentialedReview == nil) != (w.credentialedAfterIntent == nil) || w.credentialedReview != nil && !w.credentialedReviewedV1() || w.credentialFixture != nil && (!w.credentialFixture.valid(w.cfg, w.review) || w.dualSession != nil) || !goalDAGNativeInitialWireRootCurrentV1(w.state, w.statePath, w.statePin) || !goalDAGNativeInitialWireRootCurrentV1(w.dir, filepath.Join(w.statePath, modelSendsDir), w.dirPin) {
 		return false
 	}
 	direct, e := w.state.Lstat(modelSendsDir)
 	return e == nil && goalDAGNativeInitialWireDirV1(direct) && os.SameFile(direct, w.dirPin)
 }
 func (w *goalDAGNativeInitialWireV1) arm(r ports.ModelRequest, a ports.ModelAttempt, started time.Time, system, task string, tools []ports.ToolSpec) error {
+	if w != nil && w.credentialedReview != nil && !w.credentialedReview.matchesInitialRequest(w.cfg, r, a, system, task, tools) {
+		return ErrTaskConflict
+	}
 	if !w.current() || w.expected != nil || w.used.Load() || started.IsZero() {
 		return ErrTaskConflict
 	}
@@ -373,6 +378,12 @@ func (w *goalDAGNativeInitialWireV1) RoundTrip(req *http.Request) (resOut *http.
 			}
 			if _, _, e := w.intent(); e != nil {
 				return e
+			}
+			// Credentialed local mode re-proves current original admission
+			// after the durable intent is observed and before this delegate.
+			// A later revoke cannot undo an already admitted physical send.
+			if w.credentialedReview != nil && (w.credentialedAfterIntent == nil || w.credentialedAfterIntent(ctx) != nil) {
+				return ErrTaskConflict
 			}
 			if w.dualSession != nil {
 				if w.credentialFixture != nil {

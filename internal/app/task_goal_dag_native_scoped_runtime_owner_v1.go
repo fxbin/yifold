@@ -38,14 +38,27 @@ func (r *goalDAGScopedRuntimeOwnerRequestV1) validInitialModeBeforeClaimV1(o *go
 		return false
 	}
 	if q := r.initialAsk; q != nil {
-		return q.self == q && q.original == o && q.out != nil && q.session == nil && q.dual == nil && (q.factory == nil) != (q.wireReview == nil) && (!q.attemptMode || q.factory != nil && q.wireReview == nil)
+		if q.self != q || q.original != o || q.out == nil || q.session != nil || q.dual != nil || (q.factory == nil) == (q.wireReview == nil) || q.attemptMode && (q.factory == nil || q.wireReview != nil) {
+			return false
+		}
+		if c := q.credentialed; c != nil {
+			// Explicitly distinct same-invocation local credentialed mode.
+			// A mixed or unsealed request must not spend original claims
+			// merely to be rejected at the later physical launch boundary.
+			return !q.attemptMode && q.factory == nil && q.wireReview != nil &&
+				c.self == c && c.original == o && c.observed.Load() && c.confirmed.Load() &&
+				c.fixture != nil && c.fixture.self == c.fixture && c.fixture.review == q.wireReview &&
+				c.review.Digest != "" && c.review.Endpoint == q.wireReview.endpoint &&
+				c.review.ConfigFingerprint == q.wireReview.configFingerprint
+		}
+		return true
 	}
 	if d := r.dualAsk; d != nil {
 		if d.self != d || d.original != o || d.owner != nil || d.out == nil || d.failedCh == nil || d.failed || d.requests[0] == nil || d.requests[1] == nil || d.requests[0] == d.requests[1] {
 			return false
 		}
 		for i, q := range d.requests {
-			if q.self != q || q.original != o || q.dual != d || q.out != &d.out.Members[i] || q.session != nil || q.factory != nil || q.wireReview == nil || q.attemptMode || d.readyCh[i] == nil || d.phase[i] != dualAskBirthV1 || d.admitted[i] {
+			if q.self != q || q.original != o || q.dual != d || q.out != &d.out.Members[i] || q.session != nil || q.factory != nil || q.wireReview == nil || q.attemptMode || q.credentialed != nil || d.readyCh[i] == nil || d.phase[i] != dualAskBirthV1 || d.admitted[i] {
 				return false
 			}
 		}

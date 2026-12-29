@@ -40,15 +40,16 @@ type goalDAGScopedNativeInitialAskOutcomeV1 struct {
 }
 
 type goalDAGScopedNativeInitialAskRequestV1 struct {
-	self        *goalDAGScopedNativeInitialAskRequestV1
-	original    *goalDAGParentScopedOwnerV1
-	out         *goalDAGScopedNativeInitialAskOutcomeV1
-	factory     goalDAGScopedNativeInitialAskFactoryV1
-	wireReview  *goalDAGNativeInitialWireReviewV1
-	checkpoint  goalDAGScopedNativeInitialAskCheckpointV1
-	session     *goalDAGScopedNativeInitialAskSessionV1
-	dual        *goalDAGScopedNativeDualInitialAskV1
-	attemptMode bool
+	self         *goalDAGScopedNativeInitialAskRequestV1
+	original     *goalDAGParentScopedOwnerV1
+	out          *goalDAGScopedNativeInitialAskOutcomeV1
+	factory      goalDAGScopedNativeInitialAskFactoryV1
+	wireReview   *goalDAGNativeInitialWireReviewV1
+	checkpoint   goalDAGScopedNativeInitialAskCheckpointV1
+	session      *goalDAGScopedNativeInitialAskSessionV1
+	dual         *goalDAGScopedNativeDualInitialAskV1
+	attemptMode  bool
+	credentialed *goalDAGScopedNativeCredentialedAskReviewV1
 }
 
 type goalDAGScopedNativeInitialAskSessionV1 struct {
@@ -87,7 +88,14 @@ func (s Service) observeOriginalNativeScopedAskPhaseV1(ctx context.Context, o *g
 	if o == nil || (factory == nil) == (review == nil) || attempt && (factory == nil || review != nil) || s.preflightNativeScopedInitialAskConfigV1(ctx, o, review) != nil {
 		return out, ErrTaskConflict
 	}
-	q := &goalDAGScopedNativeInitialAskRequestV1{original: o, out: &out, factory: factory, wireReview: review, checkpoint: checkpoint, attemptMode: attempt}
+	return s.observeOriginalNativeScopedAskRequestV1(ctx, o, factory, review, checkpoint, attempt, nil)
+}
+func (s Service) observeOriginalNativeScopedAskRequestV1(ctx context.Context, o *goalDAGParentScopedOwnerV1, factory goalDAGScopedNativeInitialAskFactoryV1, review *goalDAGNativeInitialWireReviewV1, checkpoint goalDAGScopedNativeInitialAskCheckpointV1, attempt bool, credentialed *goalDAGScopedNativeCredentialedAskReviewV1) (out goalDAGScopedNativeInitialAskOutcomeV1, err error) {
+	out.ReviewOnly = true
+	if o == nil || (factory == nil) == (review == nil) || attempt && (factory == nil || review != nil) || credentialed != nil && (attempt || factory != nil || credentialed.original != o || !credentialed.confirmed.Load() || credentialed.fixture == nil || credentialed.fixture.review != review) {
+		return out, ErrTaskConflict
+	}
+	q := &goalDAGScopedNativeInitialAskRequestV1{original: o, out: &out, factory: factory, wireReview: review, checkpoint: checkpoint, attemptMode: attempt, credentialed: credentialed}
 	q.self = q
 	defer func() {
 		if q.session != nil && q.session.wire != nil {
@@ -117,6 +125,9 @@ func (s Service) preflightNativeScopedInitialAskConfigV1(ctx context.Context, o 
 	return s.preflightNativeScopedInitialAskMemberConfigV1(ctx, o, wire, 0)
 }
 func (s Service) preflightNativeScopedInitialAskMemberConfigV1(ctx context.Context, o *goalDAGParentScopedOwnerV1, wire *goalDAGNativeInitialWireReviewV1, index int) error {
+	return s.preflightNativeScopedInitialAskMemberModeV1(ctx, o, wire, index, false)
+}
+func (s Service) preflightNativeScopedInitialAskMemberModeV1(ctx context.Context, o *goalDAGParentScopedOwnerV1, wire *goalDAGNativeInitialWireReviewV1, index int, credentialed bool) error {
 	if ctx == nil || ctx.Err() != nil || o == nil || o.self != o || o.held.Load() || o.claimUsed.Load() || !o.cohortBirthReviewedV1() || o.intent == nil || o.intent.activation == nil {
 		return ErrTaskConflict
 	}
@@ -165,7 +176,7 @@ func (s Service) preflightNativeScopedInitialAskMemberConfigV1(ctx context.Conte
 		if e != nil || cfg.Fingerprint() != fp {
 			return ErrTaskConflict
 		}
-		if wire != nil && !wire.valid(cfg) {
+		if wire != nil && !wire.valid(cfg) || (cfg.Provider.APIKeyEnv == goalDAGNativeInitialFixtureRefV1) != credentialed || credentialed && (wire == nil || index != 0) {
 			return ErrTaskConflict
 		}
 		return nativeScopedInitialAskConfigCompatibleV1(cfg)
@@ -279,7 +290,7 @@ func (x *goalDAGScopedNativeInitialAskSessionV1) check(ctx context.Context) erro
 		return ErrTaskConflict
 	}
 	if x.request.dual != nil {
-		if x.request.attemptMode || x.attempt != nil {
+		if x.request.attemptMode || x.attempt != nil || x.request.credentialed != nil {
 			return ErrTaskConflict
 		}
 		return x.request.dual.check(ctx, x)
@@ -302,6 +313,9 @@ func (x *goalDAGScopedNativeInitialAskSessionV1) check(ctx context.Context) erro
 	}
 	if e = x.service.recheckNativeScopedBirthArtifactsV1(ctx, p, h.req); e != nil {
 		return e
+	}
+	if x.request.credentialed != nil && x.checkCredentialedReviewV1(ctx) != nil {
+		return ErrTaskConflict
 	}
 	return x.service.goalDAGScopedParentBirthCurrentCheckedV1(ctx, p, nil, x, r.prior, r.current, &r.birth)
 }
@@ -493,7 +507,7 @@ func (s Service) runNativeScopedInitialAskV1(ctx context.Context, h *goalDAGNati
 	return s.runNativeScopedInitialAskMemberV1(ctx, h, q, 0)
 }
 func (s Service) runNativeScopedInitialAskMemberV1(ctx context.Context, h *goalDAGNativeScopedRuntimeOwnerV1, q *goalDAGScopedNativeInitialAskRequestV1, index int) (retErr error) {
-	if h == nil || q == nil || q.self != q || q.original != h.original || h.source == nil || (q.dual == nil && (h.source.initialAsk != q || index != 0)) || (q.dual != nil && !q.dual.member(h, q, index)) || q.session != nil || len(h.members) != 2 || q.out == nil || (q.factory == nil) == (q.wireReview == nil) || q.attemptMode && (q.dual != nil || index != 0 || q.factory == nil || q.wireReview != nil) {
+	if h == nil || q == nil || q.self != q || q.original != h.original || h.source == nil || (q.dual == nil && (h.source.initialAsk != q || index != 0)) || (q.dual != nil && !q.dual.member(h, q, index)) || q.session != nil || len(h.members) != 2 || q.out == nil || (q.factory == nil) == (q.wireReview == nil) || q.attemptMode && (q.dual != nil || index != 0 || q.factory == nil || q.wireReview != nil) || q.credentialed != nil && (q.dual != nil || q.attemptMode || index != 0 || q.factory != nil || q.credentialed.fixture == nil || q.credentialed.fixture.review != q.wireReview) {
 		return ErrTaskConflict
 	}
 	m := h.members[index]
@@ -601,7 +615,26 @@ func (s Service) runNativeScopedInitialAskMemberV1(ctx context.Context, h *goalD
 		return e
 	}
 	var next ports.Provider
-	if q.wireReview != nil {
+	if q.credentialed != nil {
+		if q.dual != nil || q.attemptMode || q.factory != nil || index != 0 || q.credentialed.original != h.original || !q.credentialed.confirmed.Load() {
+			return ErrTaskConflict
+		}
+		x.wire, e = newGoalDAGNativeInitialLoopbackWireV1(ac, q.wireReview, q.credentialed.fixture, cfg, c.child.scope.StateDir, c.child.roots.files[1], x.check)
+		if e != nil {
+			return e
+		}
+		r := q.credentialed.review
+		x.wire.credentialedReview = &r
+		x.wire.credentialedAfterIntent = func(ctx context.Context) error {
+			if x.observe("after_native_intent", 4) != nil || x.check(ctx) != nil {
+				return ErrTaskConflict
+			}
+			// Final current admission read under its existing short mutation
+			// lease; no parent/global lease across the actual Stream.
+			return x.checkCredentialedReviewV1(ctx)
+		}
+		next, e = newGoalDAGNativeInitialCredentialedFixtureProviderV1(cfg, x.wire)
+	} else if q.wireReview != nil {
 		x.wire, e = newGoalDAGNativeInitialWireV1(ac, q.wireReview, cfg, c.child.scope.StateDir, c.child.roots.files[1], x.check)
 		if e != nil {
 			return e

@@ -56,12 +56,28 @@ type goalDAGNativeInitialRemoteReviewV1 struct {
 }
 
 func newGoalDAGNativeInitialRemoteReviewV1(cfg config.Config, facts goalDAGNativeInitialRemoteReviewFactsV1, admission admissionCheckSeal, now time.Time) (goalDAGNativeInitialRemoteReviewV1, error) {
+	return newGoalDAGNativeInitialReviewedWireFactsV1(cfg, facts, admission, now, nil)
+}
+
+// Separate literal local synthetic review framing. The direct remote
+// constructor above never accepts this fixture or its distinct digest.
+func newGoalDAGNativeInitialReviewedWireFactsV1(cfg config.Config, facts goalDAGNativeInitialRemoteReviewFactsV1, admission admissionCheckSeal, now time.Time, fixture *goalDAGNativeInitialCredentialedLoopbackV1) (goalDAGNativeInitialRemoteReviewV1, error) {
 	var zero goalDAGNativeInitialRemoteReviewV1
 	p := cfg.Provider
-	if p.BaseURL != goalDAGNativeInitialRemoteBaseV1 || p.Protocol != config.ProtocolOpenAIChatCompletions ||
-		p.APIKeyEnv != goalDAGNativeInitialRemoteCredentialRefV1 || p.ID != contract.ProviderIDCustom ||
+	endpoint, framing := goalDAGNativeInitialRemoteEndpointV1, "yifold.goal-dag.native-initial-remote-review.v1"
+	if fixture == nil {
+		if p.BaseURL != goalDAGNativeInitialRemoteBaseV1 || p.APIKeyEnv != goalDAGNativeInitialRemoteCredentialRefV1 ||
+			(p.Model != "MiniMax-M3.1-Flash" && p.Model != "DeepSeek-Flash") {
+			return zero, ErrTaskConflict
+		}
+	} else {
+		if !fixture.valid(cfg, fixture.review) {
+			return zero, ErrTaskConflict
+		}
+		endpoint, framing = fixture.review.endpoint, "yifold.goal-dag.native-initial-credentialed-fixture-review.v1"
+	}
+	if p.Protocol != config.ProtocolOpenAIChatCompletions || p.ID != contract.ProviderIDCustom ||
 		p.Admission != config.ProviderAdmissionRequired || p.Use != "" || len(p.Presets) != 0 ||
-		(p.Model != "MiniMax-M3.1-Flash" && p.Model != "DeepSeek-Flash") ||
 		cfg.Preset != config.PresetCoding || cfg.Prompt != (config.PromptConfig{}) || cfg.Context.TaskHandoff != nil || cfg.Agent != nil || len(cfg.AssistantAccess) != 0 || !cfg.Tools.FileEditOnly || cfg.Policy.Write != "ask" || cfg.Policy.Exec != "deny" ||
 		cfg.Context.AutoCompact || cfg.Context.AdaptiveProtectedPrefix || cfg.Budget.MaxApprovalWaitSeconds != 0 ||
 		len(cfg.Verification.Commands) != 0 || cfg.Verification.AutoAfterPatch ||
@@ -107,11 +123,18 @@ func newGoalDAGNativeInitialRemoteReviewV1(cfg config.Config, facts goalDAGNativ
 		return zero, ErrTaskConflict
 	}
 	r := goalDAGNativeInitialRemoteReviewV1{
-		Facts: facts, ProviderID: p.ID, Protocol: p.Protocol, Model: p.Model, Endpoint: goalDAGNativeInitialRemoteEndpointV1,
+		Facts: facts, ProviderID: p.ID, Protocol: p.Protocol, Model: p.Model, Endpoint: endpoint,
 		ConfigFingerprint: cfg.Fingerprint(), CredentialRefDigest: fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(p.APIKeyEnv))),
 		ProfileFingerprint: pf, CardFingerprint: profile.CapabilityFingerprint, Admission: admission,
 	}
-	r.Digest, e = canonicaljson.Fingerprint("yifold.goal-dag.native-initial-remote-review.v1", r)
+	if fixture == nil {
+		r.Digest, e = canonicaljson.Fingerprint(framing, r)
+	} else {
+		r.Digest, e = canonicaljson.Fingerprint(framing, struct {
+			Review            goalDAGNativeInitialRemoteReviewV1
+			CertificateSHA256 string
+		}{r, fmt.Sprintf("sha256:%x", sha256.Sum256(fixture.review.certDER))})
+	}
 	if e != nil {
 		return zero, ErrTaskConflict
 	}
@@ -239,4 +262,17 @@ func newGoalDAGNativeInitialCredentialedFixtureProviderV1(cfg config.Config, w *
 		c.Generation = &openaicompat.GenerationOptions{MaxOutputTokens: *g.MaxOutputTokens}
 	}
 	return c, nil
+}
+
+// The live selected fixture binds the approved prospective request to the
+// original native transport. B367 transport-only fixture tests remain
+// explicitly independent and do not create this additional review binding.
+func (w *goalDAGNativeInitialWireV1) credentialedReviewedV1() bool {
+	if w == nil || w.credentialFixture == nil || w.dualSession != nil || w.credentialedReview == nil ||
+		!w.credentialFixture.valid(w.cfg, w.review) {
+		return false
+	}
+	r := *w.credentialedReview
+	got, e := newGoalDAGNativeInitialReviewedWireFactsV1(w.cfg, r.Facts, r.Admission, time.Now().UTC(), w.credentialFixture)
+	return e == nil && reflect.DeepEqual(got, r)
 }
