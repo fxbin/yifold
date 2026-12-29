@@ -32,19 +32,23 @@ type goalDAGScopedNativeInitialAskCheckpointV1 func(string, uint64) error
 
 type goalDAGScopedNativeInitialAskOutcomeV1 struct {
 	ReviewOnly, AskConfirmed bool
+	AttemptConfirmed         bool
 	Birth                    goalDAGScopedBirthPublishResultV1
 	RunID                    domain.RunID
 	AskHead                  journalsqlite.GoalDAGNativeSelectedAskHeadV1
+	AttemptHead              journalsqlite.GoalDAGNativeSelectedAskHeadV1
 }
 
 type goalDAGScopedNativeInitialAskRequestV1 struct {
-	self       *goalDAGScopedNativeInitialAskRequestV1
-	original   *goalDAGParentScopedOwnerV1
-	out        *goalDAGScopedNativeInitialAskOutcomeV1
-	factory    goalDAGScopedNativeInitialAskFactoryV1
-	wireReview *goalDAGNativeInitialWireReviewV1
-	checkpoint goalDAGScopedNativeInitialAskCheckpointV1
-	session    *goalDAGScopedNativeInitialAskSessionV1
+	self        *goalDAGScopedNativeInitialAskRequestV1
+	original    *goalDAGParentScopedOwnerV1
+	out         *goalDAGScopedNativeInitialAskOutcomeV1
+	factory     goalDAGScopedNativeInitialAskFactoryV1
+	wireReview  *goalDAGNativeInitialWireReviewV1
+	checkpoint  goalDAGScopedNativeInitialAskCheckpointV1
+	session     *goalDAGScopedNativeInitialAskSessionV1
+	dual        *goalDAGScopedNativeDualInitialAskV1
+	attemptMode bool
 }
 
 type goalDAGScopedNativeInitialAskSessionV1 struct {
@@ -63,6 +67,7 @@ type goalDAGScopedNativeInitialAskSessionV1 struct {
 	hot           *journalsqlite.GoalDAGNativeSelectedHotJournalV1
 	journal       *goalDAGScopedNativeInitialAskJournalV1
 	wire          *goalDAGNativeInitialWireV1
+	attempt       *goalDAGScopedNativeAttemptPhaseV1
 	closed        bool
 	coldPin       journalsqlite.GoalDAGNativeSelectedBirthPinV1
 	ask           journalsqlite.GoalDAGNativeSelectedAskObservationV1
@@ -74,12 +79,15 @@ func (s Service) observeOriginalNativeScopedInitialAskV1(ctx context.Context, o 
 func (s Service) observeOriginalNativeScopedInitialAskLoopbackV1(ctx context.Context, o *goalDAGParentScopedOwnerV1, review *goalDAGNativeInitialWireReviewV1, checkpoint goalDAGScopedNativeInitialAskCheckpointV1) (goalDAGScopedNativeInitialAskOutcomeV1, error) {
 	return s.observeOriginalNativeScopedInitialAskModeV1(ctx, o, nil, review, checkpoint)
 }
-func (s Service) observeOriginalNativeScopedInitialAskModeV1(ctx context.Context, o *goalDAGParentScopedOwnerV1, factory goalDAGScopedNativeInitialAskFactoryV1, review *goalDAGNativeInitialWireReviewV1, checkpoint goalDAGScopedNativeInitialAskCheckpointV1) (out goalDAGScopedNativeInitialAskOutcomeV1, err error) {
+func (s Service) observeOriginalNativeScopedInitialAskModeV1(ctx context.Context, o *goalDAGParentScopedOwnerV1, factory goalDAGScopedNativeInitialAskFactoryV1, review *goalDAGNativeInitialWireReviewV1, checkpoint goalDAGScopedNativeInitialAskCheckpointV1) (goalDAGScopedNativeInitialAskOutcomeV1, error) {
+	return s.observeOriginalNativeScopedAskPhaseV1(ctx, o, factory, review, checkpoint, false)
+}
+func (s Service) observeOriginalNativeScopedAskPhaseV1(ctx context.Context, o *goalDAGParentScopedOwnerV1, factory goalDAGScopedNativeInitialAskFactoryV1, review *goalDAGNativeInitialWireReviewV1, checkpoint goalDAGScopedNativeInitialAskCheckpointV1, attempt bool) (out goalDAGScopedNativeInitialAskOutcomeV1, err error) {
 	out.ReviewOnly = true
-	if o == nil || (factory == nil) == (review == nil) || s.preflightNativeScopedInitialAskConfigV1(ctx, o, review) != nil {
+	if o == nil || (factory == nil) == (review == nil) || attempt && (factory == nil || review != nil) || s.preflightNativeScopedInitialAskConfigV1(ctx, o, review) != nil {
 		return out, ErrTaskConflict
 	}
-	q := &goalDAGScopedNativeInitialAskRequestV1{original: o, out: &out, factory: factory, wireReview: review, checkpoint: checkpoint}
+	q := &goalDAGScopedNativeInitialAskRequestV1{original: o, out: &out, factory: factory, wireReview: review, checkpoint: checkpoint, attemptMode: attempt}
 	q.self = q
 	defer func() {
 		if q.session != nil && q.session.wire != nil {
@@ -96,6 +104,8 @@ func (s Service) observeOriginalNativeScopedInitialAskModeV1(ctx context.Context
 	out.Birth, err = s.claimPrepareAttachBindBirthPublishNativeScopedCohortInlineV1(ctx, o, nil, r)
 	if err != nil {
 		out.AskConfirmed = false
+		out.AttemptConfirmed = false
+		out.AttemptHead = journalsqlite.GoalDAGNativeSelectedAskHeadV1{}
 	}
 	return out, err
 }
@@ -104,14 +114,17 @@ func (s Service) observeOriginalNativeScopedInitialAskModeV1(ctx context.Context
 // before the existing inline routine spends any native parent claim. No
 // provider or mode is selected here; derive from the original saved plan.
 func (s Service) preflightNativeScopedInitialAskConfigV1(ctx context.Context, o *goalDAGParentScopedOwnerV1, wire *goalDAGNativeInitialWireReviewV1) error {
+	return s.preflightNativeScopedInitialAskMemberConfigV1(ctx, o, wire, 0)
+}
+func (s Service) preflightNativeScopedInitialAskMemberConfigV1(ctx context.Context, o *goalDAGParentScopedOwnerV1, wire *goalDAGNativeInitialWireReviewV1, index int) error {
 	if ctx == nil || ctx.Err() != nil || o == nil || o.self != o || o.held.Load() || o.claimUsed.Load() || !o.cohortBirthReviewedV1() || o.intent == nil || o.intent.activation == nil {
 		return ErrTaskConflict
 	}
 	members := o.intent.review.Roster.Members
-	if len(members) != 2 {
+	if len(members) != 2 || index < 0 || index >= 2 {
 		return ErrTaskConflict
 	}
-	m := members[0]
+	m := members[index]
 	if m.PatchLeaf == nil || m.PatchLeaf.Mode != "create" || m.PatchLeaf.InitialPreimage != "absent" {
 		return ErrTaskConflict
 	}
@@ -173,11 +186,28 @@ func nativeScopedInitialAskConfigCompatibleV1(cfg config.Config) error {
 // Only one exact original sorted member has a new Journal phase. The sibling
 // stays the original cold pair. No other original attachment facts are changed.
 func goalDAGScopedInitialAskJournalCurrentV1(ctx context.Context, p *goalDAGNativeSelectedChildrenV1, c *goalDAGNativeSelectedChildFactsV1, st *goalDAGScopedNativeAttachedChildFactsV1, index int, x *goalDAGScopedNativeInitialAskSessionV1) error {
-	if x == nil || index != 0 {
+	if x == nil {
 		return goalDAGScopedBirthJournalCurrentV1(ctx, c, st)
 	}
-	if x.self != x || x.original != p.scopedOwner || x.owner == nil || len(x.owner.members) == 0 || x.owner.proof != p || x.child != c || x.state != st || x.member != x.owner.members[0] || st.birth == nil || !st.birth.confirmed {
+	if x.request == nil {
 		return ErrTaskConflict
+	}
+	if x.request.dual == nil && index != 0 {
+		return goalDAGScopedBirthJournalCurrentV1(ctx, c, st)
+	}
+	if x.request.dual != nil && (x.request.attemptMode || x.attempt != nil) {
+		return ErrTaskConflict
+	}
+	if x.self != x || x.original != p.scopedOwner || x.owner == nil || index < 0 || index >= len(x.owner.members) || x.owner.proof != p || x.child != c || x.state != st || x.member != x.owner.members[index] || st.birth == nil || !st.birth.confirmed {
+		return ErrTaskConflict
+	}
+	if x.attempt != nil {
+		if x.request.dual != nil || !x.request.attemptMode || index != 0 {
+			return ErrTaskConflict
+		}
+		if x.attempt.transferred {
+			return x.attempt.current(ctx)
+		}
 	}
 	if x.closed {
 		if x.active.Load() || x.hot != nil || x.coldPin.File == nil || x.ask.Ask.Seq != 8 || x.ask.ModelRequests != 1 {
@@ -245,6 +275,15 @@ func (x *goalDAGScopedNativeInitialAskSessionV1) wireCurrent() bool {
 	return true
 }
 func (x *goalDAGScopedNativeInitialAskSessionV1) check(ctx context.Context) error {
+	if x == nil || x.request == nil {
+		return ErrTaskConflict
+	}
+	if x.request.dual != nil {
+		if x.request.attemptMode || x.attempt != nil {
+			return ErrTaskConflict
+		}
+		return x.request.dual.check(ctx, x)
+	}
 	if x.requireLease(ctx) != nil || x.owner == nil || x.owner.source == nil || !x.wireCurrent() {
 		return ErrTaskConflict
 	}
@@ -306,6 +345,9 @@ func (j *goalDAGScopedNativeInitialAskJournalV1) AppendExactHead(ctx context.Con
 		j.mu.Lock()
 		j.held = true
 		j.mu.Unlock()
+		if j.session.request.dual != nil {
+			j.session.request.dual.fail()
+		}
 		return domain.Event{}, e
 	}
 	return ev, nil
@@ -438,6 +480,9 @@ func (h *goalDAGScopedNativeInitialAskHostV1) Stream(ctx context.Context, r port
 	// The original child locks stay held, but no host/parent mutex spans the
 	// synthetic transport. No second send even after unknown or malformed result.
 	e = h.next.Stream(ctx, r, emit)
+	if e != nil && h.session.request.dual != nil {
+		h.session.request.dual.fail()
+	}
 	if e == nil && h.session.wire != nil && !h.session.wire.confirmed() {
 		return ErrTaskConflict
 	}
@@ -445,16 +490,21 @@ func (h *goalDAGScopedNativeInitialAskHostV1) Stream(ctx context.Context, r port
 }
 
 func (s Service) runNativeScopedInitialAskV1(ctx context.Context, h *goalDAGNativeScopedRuntimeOwnerV1, q *goalDAGScopedNativeInitialAskRequestV1) (retErr error) {
-	if h == nil || q == nil || q.self != q || q.original != h.original || h.source == nil || h.source.initialAsk != q || q.session != nil || len(h.members) != 2 || q.out == nil || (q.factory == nil) == (q.wireReview == nil) {
+	return s.runNativeScopedInitialAskMemberV1(ctx, h, q, 0)
+}
+func (s Service) runNativeScopedInitialAskMemberV1(ctx context.Context, h *goalDAGNativeScopedRuntimeOwnerV1, q *goalDAGScopedNativeInitialAskRequestV1, index int) (retErr error) {
+	if h == nil || q == nil || q.self != q || q.original != h.original || h.source == nil || (q.dual == nil && (h.source.initialAsk != q || index != 0)) || (q.dual != nil && !q.dual.member(h, q, index)) || q.session != nil || len(h.members) != 2 || q.out == nil || (q.factory == nil) == (q.wireReview == nil) || q.attemptMode && (q.dual != nil || index != 0 || q.factory == nil || q.wireReview != nil) {
 		return ErrTaskConflict
 	}
-	m := h.members[0]
-	c, st := h.proof.child(0), &h.req.states[0]
+	m := h.members[index]
+	c, st := h.proof.child(index), &h.req.states[index]
 	if c.member.PatchLeaf == nil || c.member.PatchLeaf.Mode != "create" || c.member.PatchLeaf.InitialPreimage != "absent" || st.birth == nil || !st.birth.confirmed {
 		return ErrTaskConflict
 	}
-	if e := h.inspectMemberV1(ctx, s, m); e != nil {
-		return e
+	if q.dual == nil {
+		if e := h.inspectMemberV1(ctx, s, m); e != nil {
+			return e
+		}
 	}
 	deadline, e := h.original.cohortDeadlineV1()
 	if e != nil {
@@ -470,13 +520,26 @@ func (s Service) runNativeScopedInitialAskV1(ctx context.Context, h *goalDAGNati
 		return e
 	}
 	x.workflowLease = wf
-	defer func() { retErr = errors.Join(retErr, wf.Release()) }()
+	defer func() {
+		e := wf.Release()
+		retErr = errors.Join(retErr, e)
+		if e != nil && q.dual != nil {
+			q.dual.fail()
+		}
+	}()
 	lease, e := lock.AcquireExistingPinned(c.lockPath(), c.locker)
 	if e != nil {
 		return e
 	}
 	x.childLease = lease
-	defer func() { x.active.Store(false); retErr = errors.Join(retErr, lease.Release()) }()
+	defer func() {
+		x.active.Store(false)
+		e := lease.Release()
+		retErr = errors.Join(retErr, e)
+		if e != nil && q.dual != nil {
+			q.dual.fail()
+		}
+	}()
 	x.active.Store(true)
 	if e = x.check(ac); e != nil {
 		return e
@@ -520,6 +583,13 @@ func (s Service) runNativeScopedInitialAskV1(ctx context.Context, h *goalDAGNati
 	}
 	x.hot = hot
 	defer func() {
+		if q.dual != nil {
+			if retErr != nil {
+				q.dual.fail()
+			}
+			q.dual.mu.Lock()
+			defer q.dual.mu.Unlock()
+		}
 		if x.hot != nil {
 			_, ce := x.hot.CloseAndObserveV1(ac)
 			x.hot = nil
@@ -535,6 +605,12 @@ func (s Service) runNativeScopedInitialAskV1(ctx context.Context, h *goalDAGNati
 		x.wire, e = newGoalDAGNativeInitialWireV1(ac, q.wireReview, cfg, c.child.scope.StateDir, c.child.roots.files[1], x.check)
 		if e != nil {
 			return e
+		}
+		if q.dual != nil {
+			if q.attemptMode || x.wire.credentialFixture != nil {
+				return ErrTaskConflict
+			}
+			x.wire.dualSession = x
 		}
 		next, e = (Service{}).providerWithReviewedRequestPolicy(cfg, c.child.scope.Workspace, refuseBuilderRedirect, true, true, nil, x.wire, "")
 	} else {
@@ -561,6 +637,11 @@ func (s Service) runNativeScopedInitialAskV1(ctx context.Context, h *goalDAGNati
 	allowance := r.NativeSelectedScope.MaxModelRequests
 	loop.WorkflowModelRequestAllowance = &allowance
 	host.loop = &loop
+	if q.dual != nil {
+		if e = q.dual.ready(ac, x); e != nil {
+			return e
+		}
+	}
 	_, runErr := loop.RunNativeSelectedInitialAskV1(ac, agent.RunInput{RunID: r.WorkerRunID, Task: p.Task, WorkspaceHash: r.WorkspaceHash, SessionID: r.SessionID}, host)
 	var waiting *ports.WaitingApprovalError
 	if !errors.As(runErr, &waiting) || waiting.RunID != r.WorkerRunID || !host.sent {
@@ -569,6 +650,21 @@ func (s Service) runNativeScopedInitialAskV1(ctx context.Context, h *goalDAGNati
 	events, e := journal.Load(ac, r.WorkerRunID)
 	if e != nil || len(events) != 8 || events[7].Type != domain.EventApprovalRequested || events[7].OperationID == nil || *events[7].OperationID != waiting.OperationID {
 		return ErrTaskConflict
+	}
+	if q.attemptMode {
+		if q.dual != nil || index != 0 {
+			return ErrTaskConflict
+		}
+		return x.recordOriginalNativeScopedAttemptV1(ac, host, agent.RunInput{RunID: r.WorkerRunID, Task: p.Task, WorkspaceHash: r.WorkspaceHash, SessionID: r.SessionID}, events)
+	}
+	if q.dual != nil {
+		q.dual.mu.Lock()
+		defer func() {
+			if retErr != nil {
+				q.dual.failLocked()
+			}
+			q.dual.mu.Unlock()
+		}()
 	}
 	pin, e := hot.CloseAndObserveV1(ac)
 	x.hot = nil
@@ -583,6 +679,10 @@ func (s Service) runNativeScopedInitialAskV1(ctx context.Context, h *goalDAGNati
 		return ErrTaskConflict
 	}
 	x.coldPin, x.ask, x.closed = pin, ask, true
+	if q.dual != nil {
+		x.active.Store(false)
+		q.dual.phase[index] = dualAskClosedV1
+	}
 	q.out.AskHead = journalsqlite.GoalDAGNativeSelectedAskHeadV1{Sequence: 8, EventHash: ask.Ask.EventHash}
 	return nil
 }
@@ -590,7 +690,7 @@ func (s Service) runNativeScopedInitialAskV1(ctx context.Context, h *goalDAGNati
 // Parent-only post-close proof is the final local owner barrier. It does not
 // reclassify the selected Ask as a birth pair or admit a new operation.
 func (s Service) recheckNativeScopedInitialAskFinishedV1(ctx context.Context, h *goalDAGNativeScopedRuntimeOwnerV1, q *goalDAGScopedNativeInitialAskRequestV1) (retErr error) {
-	if q == nil || q.self != q || q.session == nil || q.session.owner != h || !q.session.closed || q.session.active.Load() || q.session.hot != nil || q.out == nil {
+	if q == nil || q.self != q || q.dual != nil || q.session == nil || q.session.owner != h || !q.session.closed || q.session.active.Load() || q.session.hot != nil || q.out == nil {
 		return ErrTaskConflict
 	}
 	x := q.session
@@ -609,6 +709,8 @@ func (s Service) recheckNativeScopedInitialAskFinishedV1(ctx context.Context, h 
 	defer func() {
 		if e := lease.Release(); e != nil {
 			q.out.AskConfirmed = false
+			q.out.AttemptConfirmed = false
+			q.out.AttemptHead = journalsqlite.GoalDAGNativeSelectedAskHeadV1{}
 			retErr = errors.Join(retErr, e)
 		}
 	}()
@@ -629,6 +731,17 @@ func (s Service) recheckNativeScopedInitialAskFinishedV1(ctx context.Context, h 
 		return e
 	}
 	if !x.wireCurrent() || x.wire != nil && !x.wire.confirmed() {
+		return ErrTaskConflict
+	}
+	if q.attemptMode {
+		if x.attempt == nil || x.attempt.current(ctx) != nil || !x.attempt.closed || len(x.attempt.cold.Events) != 9 {
+			return ErrTaskConflict
+		}
+		q.out.AttemptHead = journalsqlite.GoalDAGNativeSelectedAskHeadV1{Sequence: 9, EventHash: x.attempt.cold.Attempt.EventHash}
+		q.out.AttemptConfirmed = true
+		return nil
+	}
+	if x.attempt != nil {
 		return ErrTaskConflict
 	}
 	q.out.AskConfirmed = true

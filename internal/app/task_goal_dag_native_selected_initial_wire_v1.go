@@ -125,21 +125,23 @@ func goalDAGNativeInitialWireExpectedV1(cfg config.Config, r ports.ModelRequest,
 }
 
 type goalDAGNativeInitialWireV1 struct {
-	self             *goalDAGNativeInitialWireV1
-	review           *goalDAGNativeInitialWireReviewV1
-	cfg              config.Config
-	statePath        string
-	statePin, dirPin os.FileInfo
-	state, dir       *os.Root
-	tls              *http.Transport
-	guard            func(context.Context) error
-	used             atomic.Bool
-	attempt          ports.ModelAttempt
-	started          time.Time
-	expected         []byte
-	bodySHA          string
-	guardCalls       int
-	proof            *goalDAGNativeInitialWireProofV1
+	self              *goalDAGNativeInitialWireV1
+	review            *goalDAGNativeInitialWireReviewV1
+	credentialFixture *goalDAGNativeInitialCredentialedLoopbackV1
+	cfg               config.Config
+	statePath         string
+	statePin, dirPin  os.FileInfo
+	state, dir        *os.Root
+	tls               *http.Transport
+	guard             func(context.Context) error
+	used              atomic.Bool
+	attempt           ports.ModelAttempt
+	started           time.Time
+	expected          []byte
+	bodySHA           string
+	guardCalls        int
+	proof             *goalDAGNativeInitialWireProofV1
+	dualSession       *goalDAGScopedNativeInitialAskSessionV1
 }
 type goalDAGNativeInitialWireProofV1 struct {
 	intent             modelSendIntent
@@ -174,14 +176,20 @@ func goalDAGNativeInitialWireAbsentV1(state string, pin os.FileInfo) bool {
 	return goalDAGNativeInitialWireDirV1(pin) && goalDAGNativeInitialWireDirV1(info) && os.SameFile(info, pin) && errors.Is(e, os.ErrNotExist) && goalDAGNativeInitialWireRootCurrentV1(root, state, pin)
 }
 func newGoalDAGNativeInitialWireV1(ctx context.Context, r *goalDAGNativeInitialWireReviewV1, cfg config.Config, state string, pin os.FileInfo, guard func(context.Context) error) (*goalDAGNativeInitialWireV1, error) {
-	if ctx == nil || ctx.Err() != nil || !r.valid(cfg) || guard == nil || guard(ctx) != nil || !goalDAGNativeInitialWireAbsentV1(state, pin) {
+	return newGoalDAGNativeInitialLoopbackWireV1(ctx, r, nil, cfg, state, pin, guard)
+}
+
+// Only the explicitly distinct credentialed *synthetic loopback* fixture can
+// select a bearer in this slice. A remote review is not a wire or authority.
+func newGoalDAGNativeInitialLoopbackWireV1(ctx context.Context, r *goalDAGNativeInitialWireReviewV1, fixture *goalDAGNativeInitialCredentialedLoopbackV1, cfg config.Config, state string, pin os.FileInfo, guard func(context.Context) error) (*goalDAGNativeInitialWireV1, error) {
+	if ctx == nil || ctx.Err() != nil || !r.valid(cfg) || fixture != nil && !fixture.valid(cfg, r) || guard == nil || guard(ctx) != nil || !goalDAGNativeInitialWireAbsentV1(state, pin) {
 		return nil, ErrTaskConflict
 	}
 	root, info, e := openAssistantProbeRoot(state)
 	if e != nil {
 		return nil, e
 	}
-	w := &goalDAGNativeInitialWireV1{review: r, cfg: cfg, statePath: state, statePin: info, state: root, guard: guard}
+	w := &goalDAGNativeInitialWireV1{review: r, credentialFixture: fixture, cfg: cfg, statePath: state, statePin: info, state: root, guard: guard}
 	w.self = w
 	fail := func(err error) (*goalDAGNativeInitialWireV1, error) { return nil, errors.Join(err, w.close()) }
 	if !goalDAGNativeInitialWireDirV1(info) || !goalDAGNativeInitialWireDirV1(pin) || !os.SameFile(info, pin) || !goalDAGNativeInitialWireRootCurrentV1(root, state, pin) {
@@ -230,7 +238,7 @@ func (w *goalDAGNativeInitialWireV1) close() error {
 	return e
 }
 func (w *goalDAGNativeInitialWireV1) current() bool {
-	if w == nil || w.self != w || !w.review.valid(w.cfg) || !goalDAGNativeInitialWireRootCurrentV1(w.state, w.statePath, w.statePin) || !goalDAGNativeInitialWireRootCurrentV1(w.dir, filepath.Join(w.statePath, modelSendsDir), w.dirPin) {
+	if w == nil || w.self != w || !w.review.valid(w.cfg) || w.credentialFixture != nil && (!w.credentialFixture.valid(w.cfg, w.review) || w.dualSession != nil) || !goalDAGNativeInitialWireRootCurrentV1(w.state, w.statePath, w.statePin) || !goalDAGNativeInitialWireRootCurrentV1(w.dir, filepath.Join(w.statePath, modelSendsDir), w.dirPin) {
 		return false
 	}
 	direct, e := w.state.Lstat(modelSendsDir)
@@ -305,17 +313,27 @@ func (w *goalDAGNativeInitialWireV1) confirmed() bool {
 func sameGoalDAGNativeInitialWireFileV1(a, b os.FileInfo) bool {
 	return a != nil && b != nil && os.SameFile(a, b) && a.Mode() == b.Mode() && a.Size() == b.Size() && a.ModTime().Equal(b.ModTime())
 }
-func (w *goalDAGNativeInitialWireV1) RoundTrip(req *http.Request) (*http.Response, error) {
+func (w *goalDAGNativeInitialWireV1) failDualWireV1() {
+	if w != nil && w.dualSession != nil {
+		w.dualSession.failInitialWireV1()
+	}
+}
+func (w *goalDAGNativeInitialWireV1) RoundTrip(req *http.Request) (resOut *http.Response, retErr error) {
+	defer func() {
+		if retErr != nil {
+			w.failDualWireV1()
+		}
+	}()
 	reject := func() (*http.Response, error) {
 		if req != nil && req.Body != nil {
 			_ = req.Body.Close()
 		}
 		return nil, ErrTaskConflict
 	}
-	if w == nil || !w.current() || !w.used.CompareAndSwap(false, true) || w.expected == nil || req == nil || req.Method != http.MethodPost || req.URL == nil || req.URL.String() != w.review.endpoint || req.Host != "" && req.Host != req.URL.Host || req.Body == nil || req.GetBody == nil || req.ContentLength <= 0 || req.ContentLength > goalDAGNativeInitialWireMaxV1 || req.Header.Get("Authorization") != "" || req.Header.Get("Cookie") != "" || req.Header.Get("Proxy-Authorization") != "" || req.Header.Get("Content-Type") != "application/json" || req.Header.Get("Accept") != "text/event-stream" {
+	if w == nil || !w.current() || !w.used.CompareAndSwap(false, true) || w.expected == nil || req == nil || req.Method != http.MethodPost || req.URL == nil || req.URL.String() != w.review.endpoint || req.Host != "" && req.Host != req.URL.Host || req.Body == nil || req.GetBody == nil || req.ContentLength <= 0 || req.ContentLength > goalDAGNativeInitialWireMaxV1 || !w.initialHeadersV1(req.Header) || req.Header.Get("Cookie") != "" || req.Header.Get("Proxy-Authorization") != "" || req.Header.Get("Content-Type") != "application/json" || req.Header.Get("Accept") != "text/event-stream" {
 		return reject()
 	}
-	if len(req.Header) != 2 || len(req.Header.Values("Content-Type")) != 1 || len(req.Header.Values("Accept")) != 1 || len(req.TransferEncoding) != 0 || len(req.Trailer) != 0 {
+	if len(req.TransferEncoding) != 0 || len(req.Trailer) != 0 {
 		return reject()
 	}
 	a, ok := ports.CurrentModelAttempt(req.Context())
@@ -356,6 +374,12 @@ func (w *goalDAGNativeInitialWireV1) RoundTrip(req *http.Request) (*http.Respons
 			if _, _, e := w.intent(); e != nil {
 				return e
 			}
+			if w.dualSession != nil {
+				if w.credentialFixture != nil {
+					return ErrTaskConflict
+				}
+				return w.dualSession.admitInitialWireV1(ctx, w)
+			}
 		}
 		return nil
 	}}
@@ -364,6 +388,7 @@ func (w *goalDAGNativeInitialWireV1) RoundTrip(req *http.Request) (*http.Respons
 		return res, e
 	}
 	if res == nil || res.StatusCode != http.StatusOK {
+		w.failDualWireV1()
 		return res, nil
 	}
 	p, e := w.readProof()

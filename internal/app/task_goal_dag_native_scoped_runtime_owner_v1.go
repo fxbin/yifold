@@ -27,6 +27,31 @@ type goalDAGScopedRuntimeOwnerRequestV1 struct {
 	beforeOwner       func() error // synthetic observation only, after parent lease release
 	observe           func(context.Context, *goalDAGNativeScopedRuntimeOwnerV1) error
 	initialAsk        *goalDAGScopedNativeInitialAskRequestV1
+	dualAsk           *goalDAGScopedNativeDualInitialAskV1
+}
+
+// Entry-only mode union. Preserve the existing observational runtime with
+// neither mode and the nil runtime publication path. No malformed mixed
+// private request may spend an original claim merely to be rejected later.
+func (r *goalDAGScopedRuntimeOwnerRequestV1) validInitialModeBeforeClaimV1(o *goalDAGParentScopedOwnerV1) bool {
+	if r == nil || r.self != r || r.original != o || o == nil || r.observe == nil || r.published != nil || r.recorded || r.entered || r.initialAsk != nil && r.dualAsk != nil {
+		return false
+	}
+	if q := r.initialAsk; q != nil {
+		return q.self == q && q.original == o && q.out != nil && q.session == nil && q.dual == nil && (q.factory == nil) != (q.wireReview == nil) && (!q.attemptMode || q.factory != nil && q.wireReview == nil)
+	}
+	if d := r.dualAsk; d != nil {
+		if d.self != d || d.original != o || d.owner != nil || d.out == nil || d.failedCh == nil || d.failed || d.requests[0] == nil || d.requests[1] == nil || d.requests[0] == d.requests[1] {
+			return false
+		}
+		for i, q := range d.requests {
+			if q.self != q || q.original != o || q.dual != d || q.out != &d.out.Members[i] || q.session != nil || q.factory != nil || q.wireReview == nil || q.attemptMode || d.readyCh[i] == nil || d.phase[i] != dualAskBirthV1 || d.admitted[i] {
+				return false
+			}
+		}
+		return d.requests[0].wireReview != d.requests[1].wireReview
+	}
+	return true
 }
 
 type goalDAGNativeScopedRuntimeOwnerV1 struct {
@@ -60,7 +85,7 @@ func (s Service) observeOriginalNativeScopedRuntimeOwnerV1(ctx context.Context, 
 // Called only from the original exact, durable parent CAS and readback path.
 // The subsequent continuation cannot enter before that lease returns cleanly.
 func (r *goalDAGScopedRuntimeOwnerRequestV1) recordConfirmed(x *goalDAGScopedBirthPublishRequestV1, prior, current task.Task, b task.GoalDAGParentNativeCohortBirthV1) error {
-	if r == nil || r.self != r || x == nil || x.runtime != r || x.original != r.original || r.observe == nil || r.recorded || r.entered || r.published != nil || x.out == nil || x.out.ParentConfirmed || current.Revision != prior.Revision+1 || current.Revision != x.out.AttemptedParentRevision || b.Digest != x.out.BirthDigest {
+	if r == nil || r.self != r || (r.initialAsk != nil && r.dualAsk != nil) || x == nil || x.runtime != r || x.original != r.original || r.observe == nil || r.recorded || r.entered || r.published != nil || x.out == nil || x.out.ParentConfirmed || current.Revision != prior.Revision+1 || current.Revision != x.out.AttemptedParentRevision || b.Digest != x.out.BirthDigest {
 		return ErrTaskConflict
 	}
 	r.prior, r.current, r.birth, r.published, r.recorded = prior, current, b, x, true
@@ -85,7 +110,7 @@ func (s Service) observeNativeScopedRuntimeOwnerV1(ctx context.Context, p *goalD
 		return ErrTaskConflict
 	}
 	r := x.runtime
-	if r.self != r || r.original != o || r.published != x || !r.recorded || r.entered || r.observe == nil || r.current.Revision != x.out.AttemptedParentRevision || r.birth.Digest != x.out.BirthDigest {
+	if r.self != r || (r.initialAsk != nil && r.dualAsk != nil) || r.original != o || r.published != x || !r.recorded || r.entered || r.observe == nil || r.current.Revision != x.out.AttemptedParentRevision || r.birth.Digest != x.out.BirthDigest {
 		return ErrTaskConflict
 	}
 	r.entered = true
@@ -108,6 +133,9 @@ func (s Service) observeNativeScopedRuntimeOwnerV1(ctx context.Context, p *goalD
 	// No parent or child lease is held across this synthetic continuation.
 	if e := r.observe(ctx, h); e != nil {
 		return e
+	}
+	if r.dualAsk != nil {
+		return r.dualAsk.finish(ctx, s, h)
 	}
 	if r.initialAsk != nil {
 		return s.recheckNativeScopedInitialAskFinishedV1(ctx, h, r.initialAsk)

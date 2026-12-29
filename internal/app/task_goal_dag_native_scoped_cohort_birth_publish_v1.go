@@ -50,6 +50,10 @@ func (s Service) claimPrepareAttachBindBirthPublishNativeScopedCohortObservedV1(
 }
 func (s Service) claimPrepareAttachBindBirthPublishNativeScopedCohortInlineV1(ctx context.Context, o *goalDAGParentScopedOwnerV1, checkpoint func(string) error, runtime *goalDAGScopedRuntimeOwnerRequestV1) (out goalDAGScopedBirthPublishResultV1, err error) {
 	out.ReviewOnly = true
+	if runtime != nil && !runtime.validInitialModeBeforeClaimV1(o) {
+		return out, ErrTaskConflict
+	}
+
 	pairOut := &out.Pairs
 	pairOut.ReviewOnly = true
 	aout := &pairOut.Artifacts

@@ -215,7 +215,10 @@ func (s Service) recheckNativeScopedAttachmentChildrenAgainstParentV1(ctx contex
 	return s.recheckNativeScopedAttachmentChildrenWithInitialAskV1(ctx, p, states, parent, roster, head, n, nil)
 }
 func (s Service) recheckNativeScopedAttachmentChildrenWithInitialAskV1(ctx context.Context, p *goalDAGNativeSelectedChildrenV1, states []goalDAGScopedNativeAttachedChildFactsV1, parent task.Task, roster task.GoalDAGParentNativeRosterV1, head string, n int, active *goalDAGScopedNativeInitialAskSessionV1) error {
-	if p == nil || len(states) != n || p.validateOrder(roster, n) != nil || goalDAGScopedBirthPrefixV1(states) != nil {
+	return s.recheckNativeScopedAttachmentChildrenWithDualAskV1(ctx, p, states, parent, roster, head, n, active, nil)
+}
+func (s Service) recheckNativeScopedAttachmentChildrenWithDualAskV1(ctx context.Context, p *goalDAGNativeSelectedChildrenV1, states []goalDAGScopedNativeAttachedChildFactsV1, parent task.Task, roster task.GoalDAGParentNativeRosterV1, head string, n int, active *goalDAGScopedNativeInitialAskSessionV1, dual *goalDAGScopedNativeDualInitialAskV1) error {
+	if p == nil || len(states) != n || p.validateOrder(roster, n) != nil || goalDAGScopedBirthPrefixV1(states) != nil || (active != nil && dual != nil) {
 		return ErrTaskConflict
 	}
 	prefix := true
@@ -244,7 +247,13 @@ func (s Service) recheckNativeScopedAttachmentChildrenWithInitialAskV1(ctx conte
 		}
 		fp, cap, e := goalDAGNativeChildWorkerFactsV1(ctx, c.child, c.node, c.original)
 		regFP, manifest, me := goalDAGParentScopedWorkerCoordinatesV1(ctx, c.child, c.node)
-		if e != nil || me != nil || fp != c.member.Subject.ConfigFingerprint || regFP != fp || cap != c.member.MaxModelRequests || manifest != c.member.Subject.ToolManifestDigest || c.leafExact(ctx, p.scopedOwner.intent) != nil || goalDAGScopedInitialAskJournalCurrentV1(ctx, p, c, st, j, active) != nil {
+		var observed error
+		if dual != nil {
+			observed = dual.journalCurrent(ctx, p, c, st, j)
+		} else {
+			observed = goalDAGScopedInitialAskJournalCurrentV1(ctx, p, c, st, j, active)
+		}
+		if e != nil || me != nil || fp != c.member.Subject.ConfigFingerprint || regFP != fp || cap != c.member.MaxModelRequests || manifest != c.member.Subject.ToolManifestDigest || c.leafExact(ctx, p.scopedOwner.intent) != nil || observed != nil {
 			return ErrTaskConflict
 		}
 		current, assign, e := tasksqlite.ReadColdTask(ctx, c.child.scope.databasePath(c.child.hash), c.original.ID)
