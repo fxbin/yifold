@@ -14,13 +14,14 @@ func (command Command) workflowBuilderAgentParallelAcceptedHandoff(ctx context.C
 	if !acceptedHandoffExactArgsV1(args) {
 		return ExitUsage
 	}
-	flags := command.appFlags(label, "<original-launch-id> --decision-head <exact-accepted-head> --workspace <absolute> --state-dir <absolute> --json")
+	flags := command.appFlags(label, "<original-launch-id> --decision-head <exact-accepted-head> --workspace <absolute> --state-dir <absolute> --json [--include-human-review-note]")
 	head := flags.String("decision-head", "", "exact original accepted human decision head hash")
+	include := flags.Bool("include-human-review-note", false, "include original human review note as historical background only")
 	if !flags.parse(args, 1) || *head == "" || !flags.jsonOutput || flags.configPath != "" || !reviewedSkillAbsolutePath(flags.workspace) || !reviewedSkillAbsolutePath(flags.stateDir) {
 		return ExitUsage
 	}
 	scope := app.WorkflowScope{Workspace: flags.workspace, StateDir: flags.stateDir, Config: config.Defaults()}
-	view, e := command.Service.ReadAcceptedBuilderParallelJoinHandoffV1(ctx, scope, flags.Arg(0), *head)
+	view, e := command.Service.ReadAcceptedBuilderParallelJoinHandoffWithOptionsV1(ctx, scope, flags.Arg(0), *head, app.BuilderAgentParallelAcceptedHandoffOptionsV1{IncludeHumanReviewNote: *include})
 	if e != nil {
 		fmt.Fprintln(command.Stderr, label+": original accepted Join data unavailable; no task or authority created")
 		return exitFor(e)
@@ -49,7 +50,7 @@ func acceptedHandoffExactArgsV1(args []string) bool {
 		}
 		seen[name] = true
 		switch name {
-		case "--json":
+		case "--json", "--include-human-review-note":
 			if inline {
 				return false
 			}

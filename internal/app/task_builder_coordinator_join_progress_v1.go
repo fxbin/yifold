@@ -25,23 +25,29 @@ import (
 
 const builderJoinProgressModeV1 = "task_bound_accepted_join_progress_v1"
 
+// TaskBuilderJoinProgressOptionsV1 只选择是否一并审阅原人工备注。
+type TaskBuilderJoinProgressOptionsV1 struct {
+	IncludeHumanReviewNote bool
+}
+
 type TaskBuilderJoinProgressReviewV1 struct {
-	Mode                string                                `json:"mode"`
-	ReviewOnly          bool                                  `json:"review_only"`
-	Authorization       string                                `json:"authorization"`
-	ScopeDigest         string                                `json:"scope_digest"`
-	SaveReviewDigest    string                                `json:"save_review_digest"`
-	CandidateDigest     string                                `json:"candidate_digest"`
-	SourceReceiptDigest string                                `json:"source_receipt_digest"`
-	DraftID             string                                `json:"draft_id"`
-	DraftRevision       uint64                                `json:"draft_revision"`
-	DraftDigest         string                                `json:"draft_digest"`
-	PriorTask           Task                                  `json:"prior_task"`
-	Handoff             BuilderAgentParallelAcceptedHandoffV1 `json:"handoff"`
-	NextSummary         string                                `json:"next_summary"`
-	ReviewedAt          string                                `json:"reviewed_at"`
-	ValidUntil          string                                `json:"valid_until"`
-	ReviewDigest        string                                `json:"review_digest"`
+	Mode                   string                                `json:"mode"`
+	ReviewOnly             bool                                  `json:"review_only"`
+	Authorization          string                                `json:"authorization"`
+	ScopeDigest            string                                `json:"scope_digest"`
+	SaveReviewDigest       string                                `json:"save_review_digest"`
+	CandidateDigest        string                                `json:"candidate_digest"`
+	SourceReceiptDigest    string                                `json:"source_receipt_digest"`
+	DraftID                string                                `json:"draft_id"`
+	DraftRevision          uint64                                `json:"draft_revision"`
+	DraftDigest            string                                `json:"draft_digest"`
+	PriorTask              Task                                  `json:"prior_task"`
+	Handoff                BuilderAgentParallelAcceptedHandoffV1 `json:"handoff"`
+	IncludeHumanReviewNote bool                                  `json:"include_human_review_note,omitempty"`
+	NextSummary            string                                `json:"next_summary"`
+	ReviewedAt             string                                `json:"reviewed_at"`
+	ValidUntil             string                                `json:"valid_until"`
+	ReviewDigest           string                                `json:"review_digest"`
 }
 
 type TaskBuilderJoinProgressViewV1 struct {
@@ -62,7 +68,7 @@ func builderJoinProgressTextV1(s string) bool {
 	return utf8.ValidString(s) && strings.TrimSpace(s) == s && string(contract.Redact([]byte(s))) == s && len(s) <= BuilderAgentParallelAcceptedHandoffMaxBytesV1
 }
 func builderJoinProgressSummaryV1(prior Task, handoff BuilderAgentParallelAcceptedHandoffV1) (string, error) {
-	if prior.State != task.Active || prior.SchemaVersion != task.SchemaVersion || prior.WorkflowBinding != nil || prior.Completion != nil || prior.Definition.IssueSource != nil || prior.GoalAggregateAcceptance != nil || prior.WorkerDecisionThroughReviewAcceptance != nil || prior.ValidateSchema() != nil || prior.Revision < 1 || prior.Revision >= 1<<53-1 || !builderJoinProgressTextV1(prior.Progress.Summary) || !handoff.ReviewOnly || handoff.Authorization != "none" || handoff.Status != "reviewed_input_only" || !strings.HasPrefix(handoff.TaskProgressSummary, builderAcceptedHandoffPrefixV1) || handoff.SummaryBytes != int64(len(handoff.TaskProgressSummary)) || handoff.SummaryDigest != workflow.BuilderAgentParallelGoalDigestV1(handoff.TaskProgressSummary) || !builderJoinProgressTextV1(handoff.TaskProgressSummary) {
+	if prior.State != task.Active || prior.SchemaVersion != task.SchemaVersion || prior.WorkflowBinding != nil || prior.Completion != nil || prior.Definition.IssueSource != nil || prior.GoalAggregateAcceptance != nil || prior.WorkerDecisionThroughReviewAcceptance != nil || prior.ValidateSchema() != nil || prior.Revision < 1 || prior.Revision >= 1<<53-1 || !builderJoinProgressTextV1(prior.Progress.Summary) || !handoff.ReviewOnly || handoff.Authorization != "none" || handoff.Status != "reviewed_input_only" || !strings.HasPrefix(handoff.TaskProgressSummary, builderAcceptedHandoffPrefixForV1(handoff.IncludeHumanReviewNote)) || handoff.SummaryBytes != int64(len(handoff.TaskProgressSummary)) || handoff.SummaryDigest != workflow.BuilderAgentParallelGoalDigestV1(handoff.TaskProgressSummary) || !builderJoinProgressTextV1(handoff.TaskProgressSummary) {
 		return "", ErrTaskConflict
 	}
 	summary := handoff.TaskProgressSummary
@@ -90,7 +96,7 @@ func taskBuilderJoinProgressReviewBoundedV1(v TaskBuilderJoinProgressReviewV1) b
 func taskBuilderJoinProgressReviewValidV1(v TaskBuilderJoinProgressReviewV1, save TaskBuilderCoordinatorSaveReviewV1, expected string, fresh bool) bool {
 	dg, e := taskBuilderJoinProgressDigestV1(v)
 	summary, se := builderJoinProgressSummaryV1(v.PriorTask, v.Handoff)
-	return e == nil && se == nil && taskBuilderJoinProgressReviewBoundedV1(v) && contract.ValidEvidenceDigest(expected) && v.ReviewDigest == expected && dg == expected && v.Mode == builderJoinProgressModeV1 && v.ReviewOnly && v.Authorization == "none" && v.ScopeDigest == save.Original.Source.ScopeDigest && v.SaveReviewDigest == save.SaveReviewDigest && v.CandidateDigest == save.Original.CandidateDigest && v.SourceReceiptDigest == save.SourceReceiptDigest && v.DraftID == save.DraftID && v.DraftRevision == save.Revision && v.DraftDigest == save.Original.Candidate.Review.Digest && taskBuilderJoinProgressPriorV1(v.PriorTask, save.Original.Source) && summary == v.NextSummary && v.Handoff.Source.WorkspaceHash == save.Original.Source.WorkspaceHash && taskCoordinatorSaveTimeV1(v.ReviewedAt, v.ValidUntil, time.Now().UTC(), fresh)
+	return e == nil && se == nil && v.IncludeHumanReviewNote == v.Handoff.IncludeHumanReviewNote && taskBuilderJoinProgressReviewBoundedV1(v) && contract.ValidEvidenceDigest(expected) && v.ReviewDigest == expected && dg == expected && v.Mode == builderJoinProgressModeV1 && v.ReviewOnly && v.Authorization == "none" && v.ScopeDigest == save.Original.Source.ScopeDigest && v.SaveReviewDigest == save.SaveReviewDigest && v.CandidateDigest == save.Original.CandidateDigest && v.SourceReceiptDigest == save.SourceReceiptDigest && v.DraftID == save.DraftID && v.DraftRevision == save.Revision && v.DraftDigest == save.Original.Candidate.Review.Digest && taskBuilderJoinProgressPriorV1(v.PriorTask, save.Original.Source) && summary == v.NextSummary && v.Handoff.Source.WorkspaceHash == save.Original.Source.WorkspaceHash && taskCoordinatorSaveTimeV1(v.ReviewedAt, v.ValidUntil, time.Now().UTC(), fresh)
 }
 
 // ReadTaskBuilderJoinProgressReviewFileV1 只接受严格显式原审阅文件；无当前模型配置。
@@ -203,7 +209,7 @@ func (p *builderJoinProgressProofV1) stable(ctx context.Context) bool {
 	}
 	return true
 }
-func (p *builderJoinProgressProofV1) handoff(ctx context.Context, launch, head string) (BuilderAgentParallelAcceptedHandoffV1, error) {
+func (p *builderJoinProgressProofV1) handoff(ctx context.Context, launch, head string, includeHumanReviewNote bool) (BuilderAgentParallelAcceptedHandoffV1, error) {
 	var zero BuilderAgentParallelAcceptedHandoffV1
 	if len(head) != 64 || !contract.ValidEvidenceDigest("sha256:"+head) || !workflow.DefinitionID(launch).Valid() || !p.stable(ctx) {
 		return zero, fmt.Errorf("historical scope or launch: %w", ErrTaskConflict)
@@ -238,7 +244,7 @@ func (p *builderJoinProgressProofV1) handoff(ctx context.Context, launch, head s
 		return zero, fmt.Errorf("historical observation changed: %w", ErrTaskConflict)
 	}
 	source := BuilderAgentParallelAcceptedHandoffSourceV1{WorkspaceHash: v.WorkspaceHash, WorkflowID: v.WorkflowID, LaunchID: launch, RootClaimHash: r.Event.EventHash, JoinClaimHash: r.JoinEvent.EventHash, DecisionHeadHash: r.DecisionEvent.EventHash, DecisionReviewDigest: r.Decision.ReviewDigest, Join: r.Decision.Join}
-	return buildBuilderParallelAcceptedHandoffV1(source, projection.LastAssistantMessage)
+	return buildBuilderParallelAcceptedHandoffWithOptionsV1(source, projection.LastAssistantMessage, r.Decision, BuilderAgentParallelAcceptedHandoffOptionsV1{IncludeHumanReviewNote: includeHumanReviewNote})
 }
 func (p *builderJoinProgressProofV1) current(ctx context.Context) (Task, bool, error) {
 	if !p.stable(ctx) || !p.h.anchor.noDBSidecars() {
@@ -253,7 +259,12 @@ func (p *builderJoinProgressProofV1) current(ctx context.Context) (Task, bool, e
 
 // ReviewTaskBuilderJoinProgressV1 proves the exact source and shows the whole
 // append on the originally selected current Task, without writing.
-func (Service) ReviewTaskBuilderJoinProgressV1(ctx context.Context, input TaskScope, save TaskBuilderCoordinatorSaveReviewV1, saveDigest, launch, head string) (out TaskBuilderJoinProgressReviewV1, err error) {
+func (service Service) ReviewTaskBuilderJoinProgressV1(ctx context.Context, input TaskScope, save TaskBuilderCoordinatorSaveReviewV1, saveDigest, launch, head string) (TaskBuilderJoinProgressReviewV1, error) {
+	return service.ReviewTaskBuilderJoinProgressWithOptionsV1(ctx, input, save, saveDigest, launch, head, TaskBuilderJoinProgressOptionsV1{})
+}
+
+// ReviewTaskBuilderJoinProgressWithOptionsV1 显式选择原人工备注并冻结在同一进展审阅；不写入或改变验收。
+func (Service) ReviewTaskBuilderJoinProgressWithOptionsV1(ctx context.Context, input TaskScope, save TaskBuilderCoordinatorSaveReviewV1, saveDigest, launch, head string, options TaskBuilderJoinProgressOptionsV1) (out TaskBuilderJoinProgressReviewV1, err error) {
 	p, e := openBuilderJoinProgressProofV1(ctx, input, save, saveDigest)
 	if e != nil {
 		return out, e
@@ -268,7 +279,7 @@ func (Service) ReviewTaskBuilderJoinProgressV1(ctx context.Context, input TaskSc
 	if e != nil || assigned || !taskBuilderJoinProgressPriorV1(prior, p.saved.Original.Source) {
 		return out, fmt.Errorf("original selected Task current proof: %w", ErrTaskConflict)
 	}
-	handoff, e := p.handoff(ctx, launch, head)
+	handoff, e := p.handoff(ctx, launch, head, options.IncludeHumanReviewNote)
 	if e != nil {
 		return out, e
 	}
@@ -281,7 +292,7 @@ func (Service) ReviewTaskBuilderJoinProgressV1(ctx context.Context, input TaskSc
 		return out, fmt.Errorf("original Task changed during preview: %w", ErrTaskConflict)
 	}
 	at := time.Now().UTC()
-	out = TaskBuilderJoinProgressReviewV1{Mode: builderJoinProgressModeV1, ReviewOnly: true, Authorization: "none", ScopeDigest: p.saved.Original.Source.ScopeDigest, SaveReviewDigest: p.saved.SaveReviewDigest, CandidateDigest: p.saved.Original.CandidateDigest, SourceReceiptDigest: p.saved.SourceReceiptDigest, DraftID: p.saved.DraftID, DraftRevision: p.saved.Revision, DraftDigest: p.saved.Original.Candidate.Review.Digest, PriorTask: prior, Handoff: handoff, NextSummary: summary, ReviewedAt: at.Format(time.RFC3339Nano), ValidUntil: at.Add(5 * time.Minute).Format(time.RFC3339Nano)}
+	out = TaskBuilderJoinProgressReviewV1{Mode: builderJoinProgressModeV1, ReviewOnly: true, Authorization: "none", ScopeDigest: p.saved.Original.Source.ScopeDigest, SaveReviewDigest: p.saved.SaveReviewDigest, CandidateDigest: p.saved.Original.CandidateDigest, SourceReceiptDigest: p.saved.SourceReceiptDigest, DraftID: p.saved.DraftID, DraftRevision: p.saved.Revision, DraftDigest: p.saved.Original.Candidate.Review.Digest, PriorTask: prior, Handoff: handoff, IncludeHumanReviewNote: options.IncludeHumanReviewNote, NextSummary: summary, ReviewedAt: at.Format(time.RFC3339Nano), ValidUntil: at.Add(5 * time.Minute).Format(time.RFC3339Nano)}
 	out.ReviewDigest, e = taskBuilderJoinProgressDigestV1(out)
 	if e != nil || !taskBuilderJoinProgressReviewBoundedV1(out) || !p.stable(ctx) {
 		return TaskBuilderJoinProgressReviewV1{}, ErrTaskConflict
@@ -356,7 +367,7 @@ func (Service) ConfirmTaskBuilderJoinProgressV1(ctx context.Context, input TaskS
 			return ErrTaskConflict
 		}
 		last = at
-		h, e := p.handoff(ctx, v.Handoff.Source.LaunchID, v.Handoff.Source.DecisionHeadHash)
+		h, e := p.handoff(ctx, v.Handoff.Source.LaunchID, v.Handoff.Source.DecisionHeadHash, v.IncludeHumanReviewNote)
 		after := time.Now().UTC()
 		if e != nil || !reflect.DeepEqual(h, v.Handoff) || ctx.Err() != nil || after.Before(last) || !taskCoordinatorSaveTimeV1(v.ReviewedAt, v.ValidUntil, after, true) || !p.h.anchor.fileCurrent("run.lock", info) {
 			return ErrTaskConflict
@@ -408,7 +419,7 @@ func (Service) ReadTaskBuilderJoinProgressV1(ctx context.Context, input TaskScop
 			err = errors.Join(err, e)
 		}
 	}()
-	h, e := p.handoff(ctx, v.Handoff.Source.LaunchID, v.Handoff.Source.DecisionHeadHash)
+	h, e := p.handoff(ctx, v.Handoff.Source.LaunchID, v.Handoff.Source.DecisionHeadHash, v.IncludeHumanReviewNote)
 	if e != nil || !reflect.DeepEqual(h, v.Handoff) {
 		return out, nil
 	}
@@ -416,7 +427,7 @@ func (Service) ReadTaskBuilderJoinProgressV1(ctx context.Context, input TaskScop
 	if e != nil {
 		return out, nil
 	}
-	again, e := p.handoff(ctx, v.Handoff.Source.LaunchID, v.Handoff.Source.DecisionHeadHash)
+	again, e := p.handoff(ctx, v.Handoff.Source.LaunchID, v.Handoff.Source.DecisionHeadHash, v.IncludeHumanReviewNote)
 	after, assignedAfter, ae := p.current(ctx)
 	if e != nil || ae != nil || !reflect.DeepEqual(again, h) || !reflect.DeepEqual(t, after) || assigned != assignedAfter {
 		return out, nil

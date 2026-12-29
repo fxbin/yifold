@@ -117,7 +117,8 @@ func TestB95DynamicParallelBuilderAutoJoinDeadlineE2E(t *testing.T) {
 }
 func b90DynamicParallelBuilderTeamMode(t *testing.T, interrupted bool, joinMode, autoMode string, rootFault func(b95RootFaultFixture), follow ...func(b90TeamDecisionFixture)) {
 	t.Helper()
-	adoptProgress := autoMode == "task-bound-progress"
+	correctionNote := autoMode == "task-bound-progress-note"
+	adoptProgress := autoMode == "task-bound-progress" || correctionNote
 	deliverTask := autoMode == "task-bound-delivery" || adoptProgress
 	fromTask := autoMode == "task-bound-success" || deliverTask
 	if fromTask {
@@ -1173,7 +1174,11 @@ func b90DynamicParallelBuilderTeamMode(t *testing.T, interrupted bool, joinMode,
 				// A distinct explicit synthetic human decision; the Join itself
 				// granted no acceptance or target execution.
 				var human app.BuilderAgentParallelHumanReviewV1
-				read(invoke(true, false, "workflow", "builder-agent-parallel-human-preview", launch, "--decision", "accepted", "--note", "Explicit human reviewed the independently checked original comparison"), &human)
+				humanNote := "Explicit human reviewed the independently checked original comparison"
+				if correctionNote {
+					humanNote = b110ResearchCorrectionNote
+				}
+				read(invoke(true, false, "workflow", "builder-agent-parallel-human-preview", launch, "--decision", "accepted", "--note", humanNote), &human)
 				answer := in.Projection.LastAssistantMessage
 				if human.Answer != answer || human.Decision.JoinClaimHash != joined.EventHash || human.Decision.Join.RunID != joined.Join.RunID || human.Decision.Join.EventHash != joined.Join.EventHash || human.Decision.Join.Sequence != joined.Join.Sequence || human.Decision.Join.AnswerDigest != fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(answer))) || human.Decision.Join.AnswerBytes != int64(len(answer)) || human.Decision.HumanStepID != joined.HumanStepID || human.Decision.Decision != "accepted" || human.Decision.Actor != "human" {
 					t.Fatal("wrong original autoJoin human review", human)

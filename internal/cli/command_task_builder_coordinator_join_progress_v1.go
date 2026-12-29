@@ -18,7 +18,7 @@ const taskBuilderJoinProgressReadV1 = "read-builder-join-progress"
 func taskBuilderJoinProgressUsageV1(action string) string {
 	subject := "<progress-review.json> --expect-review-digest <sha256>"
 	if action == taskBuilderJoinProgressReviewV1 {
-		subject = "<original-launch-id> --decision-head <64hex>"
+		subject = "<original-launch-id> --decision-head <64hex> [--include-human-review-note]"
 	}
 	if action == taskBuilderJoinProgressConfirmV1 {
 		subject += " --allow-progress-update"
@@ -26,8 +26,13 @@ func taskBuilderJoinProgressUsageV1(action string) string {
 	return "yifold task " + action + " " + subject + " --save-review <absolute original-save-review.json> --expect-save-review-digest <sha256> --workspace <absolute> --state-dir <absolute> --json"
 }
 
-func parseTaskBuilderJoinProgressV1(action string, args []string) (taskCoordinatorArgsV1, bool) {
-	var p taskCoordinatorArgsV1
+type taskBuilderJoinProgressArgsV1 struct {
+	taskCoordinatorArgsV1
+	includeHumanReviewNote bool
+}
+
+func parseTaskBuilderJoinProgressV1(action string, args []string) (taskBuilderJoinProgressArgsV1, bool) {
+	var p taskBuilderJoinProgressArgsV1
 	preview := action == taskBuilderJoinProgressReviewV1
 	confirm := action == taskBuilderJoinProgressConfirmV1
 	if !preview && !confirm && action != taskBuilderJoinProgressReadV1 || len(args) == 0 || args[0] == "" || strings.HasPrefix(args[0], "-") || strings.TrimSpace(args[0]) != args[0] || !preview && !reviewedSkillAbsolutePath(args[0]) {
@@ -49,6 +54,13 @@ func parseTaskBuilderJoinProgressV1(action string, args []string) (taskCoordinat
 				return p, false
 			}
 			jsonOut = true
+			continue
+		}
+		if a == "--include-human-review-note" {
+			if !preview || p.includeHumanReviewNote {
+				return p, false
+			}
+			p.includeHumanReviewNote = true
 			continue
 		}
 		if a == "--allow-progress-update" {
@@ -95,7 +107,7 @@ func (command Command) taskBuilderJoinProgressV1(ctx context.Context, action str
 	}
 	label := "task " + action
 	if action == taskBuilderJoinProgressReviewV1 {
-		v, e := command.Service.ReviewTaskBuilderJoinProgressV1(ctx, scope, save, saveDigest, p.subject, p.values["--decision-head"])
+		v, e := command.Service.ReviewTaskBuilderJoinProgressWithOptionsV1(ctx, scope, save, saveDigest, p.subject, p.values["--decision-head"], app.TaskBuilderJoinProgressOptionsV1{IncludeHumanReviewNote: p.includeHumanReviewNote})
 		if e != nil {
 			fmt.Fprintln(command.Stderr, label+": original Task and accepted Join not verified; no progress update")
 			return exitFor(e)
