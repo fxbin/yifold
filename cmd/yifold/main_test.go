@@ -201,3 +201,16 @@ func TestB113SingleRouteCredentialBoundary(t *testing.T) {
 		}
 	}
 }
+
+func TestGoalDAGPreviewCredentialFreeB118(t *testing.T) {
+	if !credentialFreeCommand([]string{"task", "goal-dag-preview", "goal", "manifest.json", "--json"}) {
+		t.Fatal("DAG read-only preview would preload credentials")
+	}
+	for _, args := range [][]string{
+		{"task", "goal-dag-preview-other"}, {"task", "goal-dag-execute"}, {"task", "goal-dag-status"}, {"task", "goal-dag-preview-run"}, {"task", "run"}, {"workflow", "goal-dag-preview"}, {"goal-dag-preview"},
+	} {
+		if credentialFreeCommand(args) {
+			t.Fatalf("unrelated route skipped credentials: %v", args)
+		}
+	}
+}
