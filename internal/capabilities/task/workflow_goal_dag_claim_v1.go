@@ -148,7 +148,7 @@ func GoalDAGClaimWorkflowIDV1(digest string) string {
 // HasGoalDAGClaimV1 recognizes reserved mode, prefix or field including malformed
 // declarations. None may be reclassified as an ordinary binding.
 func (b *WorkflowBinding) HasGoalDAGClaimV1() bool {
-	return b != nil && (b.GoalDAGClaim != nil || b.PlanMode == GoalDAGClaimBindingModeV1 || b.PlanMode == GoalDAGNativeClaimBindingModeV1 || b.PlanMode == GoalDAGNativeSelectedClaimBindingModeV1 || strings.HasPrefix(b.WorkflowID, goalDAGClaimWorkflowPrefixV1))
+	return b != nil && (b.GoalDAGClaim != nil || b.PlanMode == GoalDAGClaimBindingModeV1 || b.PlanMode == GoalDAGNativeClaimBindingModeV1 || b.PlanMode == GoalDAGNativeSelectedClaimBindingModeV1 || b.PlanMode == GoalDAGNativeWindowClaimBindingModeV2 || strings.HasPrefix(b.WorkflowID, goalDAGClaimWorkflowPrefixV1))
 }
 
 func (t Task) hasGoalDAGClaimV1() bool {
@@ -172,7 +172,7 @@ func (b *WorkflowBinding) ValidateGoalDAGClaimV1() error {
 		b.WorkflowID != GoalDAGClaimWorkflowIDV1(d.ClaimDigest) || (d.Attachment != nil && !d.Attachment.valid(d)) {
 		return ErrConflict
 	}
-	if d.NativeParent != nil && !d.NativeParent.valid(d) {
+	if d.NativeParent != nil && (!d.NativeParent.valid(d) || d.NativeParent.WindowV2 != nil && b.Attached) {
 		return ErrConflict
 	}
 	for _, x := range []string{d.ParentScopeDigest, d.ParentTaskDigest, d.ParentAcceptanceDigest, d.GraphDigest, d.GrantDigest, d.NodeDigest, d.ClaimDigest, d.ChildTaskDigest, d.ChildWorkspaceHash, d.ChildStateScopeHash, d.ChildPhysicalScopeDigest, d.ChildAcceptanceDigest, d.DefinitionArtifact.SHA256, d.PlanDigest, d.ConfigFingerprint} {
@@ -286,6 +286,10 @@ func (t *Task) prepareGoalDAGClaimCandidateV1(b WorkflowBinding) error {
 	value := *b.GoalDAGClaim
 	if value.NativeParent != nil {
 		native := *value.NativeParent
+		if native.WindowV2 != nil {
+			w := *native.WindowV2
+			native.WindowV2 = &w
+		}
 		value.NativeParent = &native
 	}
 	copyBinding.GoalDAGClaim = &value
@@ -434,7 +438,11 @@ func validateGoalDAGClaimTransitionV1(previous, current Task, assigned bool, act
 		}
 		return validateGoalDAGClaimAttachmentTransitionV1(previous, current, assigned)
 	}
-	if action != GoalDAGClaimCASPrepareV1 || assigned || previous.hasGoalDAGClaimV1() || previous.SchemaVersion != SchemaVersion || current.SchemaVersion != GoalDAGClaimSchemaVersionV1 || current.ValidateSchema() != nil || current.WorkflowBinding.Attached || previous.Revision+1 != current.Revision || previous.ID != current.ID || previous.WorkspaceHash != current.WorkspaceHash {
+	if (action != GoalDAGClaimCASPrepareV1 && action != GoalDAGNativeWindowClaimCASPrepareV2) || assigned || previous.hasGoalDAGClaimV1() || previous.SchemaVersion != SchemaVersion || current.SchemaVersion != GoalDAGClaimSchemaVersionV1 || current.ValidateSchema() != nil || current.WorkflowBinding.Attached || previous.Revision+1 != current.Revision || previous.ID != current.ID || previous.WorkspaceHash != current.WorkspaceHash {
+		return ErrConflict
+	}
+	window := current.WorkflowBinding.GoalDAGClaim.NativeParent != nil && current.WorkflowBinding.GoalDAGClaim.NativeParent.WindowV2 != nil
+	if window != (action == GoalDAGNativeWindowClaimCASPrepareV2) {
 		return ErrConflict
 	}
 	digest, e := GoalDAGChildTaskDigestV1(previous)

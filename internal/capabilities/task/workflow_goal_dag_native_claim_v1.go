@@ -37,6 +37,9 @@ func goalDAGClaimBindingModeV1(a *GoalDAGNativeParentClaimAnchorV1) string {
 	if a == nil {
 		return GoalDAGClaimBindingModeV1
 	}
+	if a.SelectedMode == GoalDAGNativeWindowScopedV2 || a.WindowV2 != nil {
+		return GoalDAGNativeWindowClaimBindingModeV2
+	}
 	if a.SelectedMode != "" {
 		return GoalDAGNativeSelectedClaimBindingModeV1
 	}
@@ -44,25 +47,26 @@ func goalDAGClaimBindingModeV1(a *GoalDAGNativeParentClaimAnchorV1) string {
 }
 
 type GoalDAGNativeParentClaimAnchorV1 struct {
-	Version                   int                              `json:"version"`
-	MandateDigest             string                           `json:"mandate_digest"`
-	ClaimSequence             uint64                           `json:"claim_sequence"`
-	ClaimPreviousHash         string                           `json:"claim_previous_hash"`
-	ClaimEventHash            string                           `json:"claim_event_hash"`
-	ClaimedAt                 time.Time                        `json:"claimed_at"`
-	ObservedParentSequence    uint64                           `json:"observed_parent_sequence"`
-	ObservedParentRevision    uint64                           `json:"observed_parent_revision"`
-	ObservedParentHead        string                           `json:"observed_parent_head"`
-	ObservedParentUpdatedAt   time.Time                        `json:"observed_parent_updated_at"`
-	PreparedAt                time.Time                        `json:"prepared_at"`
-	ExpiresAt                 time.Time                        `json:"expires_at"`
-	Worker                    GoalDAGNativeWorkerCoordinatesV1 `json:"worker"`
-	RosterDigest              string                           `json:"roster_digest,omitempty"`
-	NativeCoordinateDigest    string                           `json:"native_coordinate_digest,omitempty"`
-	SelectedMode              GoalDAGNativeSelectedModeV1      `json:"selected_mode,omitempty"`
-	ScopedGrantDigest         string                           `json:"scoped_grant_digest,omitempty"`
-	SharedOutputMandateDigest string                           `json:"shared_output_mandate_digest,omitempty"`
-	SelectionDigest           string                           `json:"selection_digest,omitempty"`
+	Version                   int                               `json:"version"`
+	MandateDigest             string                            `json:"mandate_digest"`
+	ClaimSequence             uint64                            `json:"claim_sequence"`
+	ClaimPreviousHash         string                            `json:"claim_previous_hash"`
+	ClaimEventHash            string                            `json:"claim_event_hash"`
+	ClaimedAt                 time.Time                         `json:"claimed_at"`
+	ObservedParentSequence    uint64                            `json:"observed_parent_sequence"`
+	ObservedParentRevision    uint64                            `json:"observed_parent_revision"`
+	ObservedParentHead        string                            `json:"observed_parent_head"`
+	ObservedParentUpdatedAt   time.Time                         `json:"observed_parent_updated_at"`
+	PreparedAt                time.Time                         `json:"prepared_at"`
+	ExpiresAt                 time.Time                         `json:"expires_at"`
+	Worker                    GoalDAGNativeWorkerCoordinatesV1  `json:"worker"`
+	RosterDigest              string                            `json:"roster_digest,omitempty"`
+	NativeCoordinateDigest    string                            `json:"native_coordinate_digest,omitempty"`
+	SelectedMode              GoalDAGNativeSelectedModeV1       `json:"selected_mode,omitempty"`
+	ScopedGrantDigest         string                            `json:"scoped_grant_digest,omitempty"`
+	SharedOutputMandateDigest string                            `json:"shared_output_mandate_digest,omitempty"`
+	SelectionDigest           string                            `json:"selection_digest,omitempty"`
+	WindowV2                  *GoalDAGNativeWindowChildAnchorV2 `json:"window_v2,omitempty"`
 }
 
 // Bind the explicit selection to the original current parent/claim and
@@ -111,6 +115,9 @@ func (a GoalDAGNativeParentClaimAnchorV1) valid(d *GoalDAGClaimBindingV1) bool {
 	}
 	if a.ClaimSequence == 1 && a.ClaimPreviousHash != a.MandateDigest {
 		return false
+	}
+	if a.WindowV2 != nil || a.SelectedMode == GoalDAGNativeWindowScopedV2 {
+		return a.validWindowV2(d)
 	}
 	if !a.validSelection(d) {
 		return false
@@ -313,7 +320,7 @@ func NewGoalDAGNativeClaimBindingV1(parent Task, expectedHead string, original T
 // storage must still independently verify the exact original child and App
 // must hold the original live parent claim owner. No Workflow/Run creation.
 func (t *Task) PrepareGoalDAGNativeClaimV1(b WorkflowBinding) error {
-	if b.GoalDAGClaim == nil || b.GoalDAGClaim.NativeParent == nil {
+	if b.GoalDAGClaim == nil || b.GoalDAGClaim.NativeParent == nil || b.GoalDAGClaim.NativeParent.WindowV2 != nil || b.GoalDAGClaim.NativeParent.SelectedMode == GoalDAGNativeWindowScopedV2 {
 		return ErrConflict
 	}
 	return t.prepareGoalDAGClaimCandidateV1(b)
