@@ -33,7 +33,14 @@ func (service Service) SaveProjectedTaskPlan(ctx context.Context, scope TaskScop
 
 // observeTaskPlan 复用默认计划生成器；显式投影额外核对当前工作区并将基线绑定进原审阅域。
 func observeTaskPlan(ctx context.Context, scope TaskScope, view TaskView, expected, maxRequests uint64, base string) (TaskPlan, error) {
-	plan, err := proposeTaskPlanWithLimit(view, expected, maxRequests)
+	return observeTaskPlanWithWorkerProfile(ctx, scope, view, expected, maxRequests, base, "")
+}
+
+func observeTaskPlanWithWorkerProfile(ctx context.Context, scope TaskScope, view TaskView, expected, maxRequests uint64, base, profile string) (TaskPlan, error) {
+	if base != "" && profile != "" {
+		return TaskPlan{}, fmt.Errorf("%w: projected plans cannot select a worker capability profile", ErrTaskTransition)
+	}
+	plan, err := proposeTaskPlanWithWorkerProfile(view, expected, maxRequests, profile)
 	if err != nil || base == "" {
 		return plan, err
 	}

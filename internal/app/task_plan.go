@@ -22,6 +22,9 @@ import (
 	"github.com/fxbin/yifold/internal/capabilities/workflow"
 )
 
+// WorkerCapabilityProfileFileEditOnly 为显式计划入口公开只读文件探查与补丁的受限档位。
+const WorkerCapabilityProfileFileEditOnly = workflow.CapabilityProfileFileEditOnly
+
 // TaskPlan 是供用户审阅的标准化模板。摘要绑定工作区、任务及模板版本。
 type TaskPlan struct {
 	TaskID                     TaskID             `json:"task_id"`
@@ -40,11 +43,19 @@ func (service Service) PreviewTaskPlan(ctx context.Context, scope TaskScope, id 
 
 // PreviewTaskPlanWithLimit 将一次性请求上限纳入用户审阅的确切定义。零值保持旧计划字节不变。
 func (service Service) PreviewTaskPlanWithLimit(ctx context.Context, scope TaskScope, id TaskID, expected, maxRequests uint64) (TaskPlan, error) {
+	return service.PreviewTaskPlanWithWorkerProfile(ctx, scope, id, expected, maxRequests, "")
+}
+
+// PreviewTaskPlanWithWorkerProfile 冻结可选的 Worker 能力档位；空值沿用旧计划的字节合同。
+func (service Service) PreviewTaskPlanWithWorkerProfile(ctx context.Context, scope TaskScope, id TaskID, expected, maxRequests uint64, profile string) (TaskPlan, error) {
 	view, err := service.GetTask(ctx, scope, id)
 	if err != nil {
 		return TaskPlan{}, err
 	}
-	return proposeTaskPlanWithLimit(view, expected, maxRequests)
+	if err := service.requirePreservedWorkerCapabilityProfile(ctx, scope, id, expected, profile); err != nil {
+		return TaskPlan{}, err
+	}
+	return proposeTaskPlanWithWorkerProfile(view, expected, maxRequests, profile)
 }
 
 // SaveTaskPlan 保持旧 Studio 普通草案保存入口，但拒绝隐式覆盖已有本地有限预算。
@@ -64,7 +75,12 @@ type taskPlanReviewSaveGuard struct {
 
 // SaveTaskPlanWithLimit 在工作区锁内重建原计划，缺失或更改上限都会改变摘要并阻止保存。
 func (service Service) SaveTaskPlanWithLimit(ctx context.Context, scope TaskScope, id TaskID, taskRevision, expected uint64, digest string, maxRequests uint64) (WorkflowDefinition, error) {
-	return service.saveTaskPlan(ctx, scope, id, taskRevision, expected, digest, maxRequests, "")
+	return service.SaveTaskPlanWithWorkerProfile(ctx, scope, id, taskRevision, expected, digest, maxRequests, "")
+}
+
+// SaveTaskPlanWithWorkerProfile 要求保存方重述已审阅的 Worker 档位及请求上限。
+func (service Service) SaveTaskPlanWithWorkerProfile(ctx context.Context, scope TaskScope, id TaskID, taskRevision, expected uint64, digest string, maxRequests uint64, profile string) (WorkflowDefinition, error) {
+	return service.saveTaskPlanCheckedWithWorkerProfile(ctx, scope, id, taskRevision, expected, digest, maxRequests, "", profile, nil, nil)
 }
 
 // saveTaskPlan 在同一工作区锁内重建审阅范围和计划，随后精确持久化。
@@ -74,6 +90,13 @@ func (service Service) saveTaskPlan(ctx context.Context, scope TaskScope, id Tas
 
 // saveTaskPlanChecked 在同一锁内应用可选的 Studio 预算护栏，随后复用原摘要与定义追加校验。
 func (service Service) saveTaskPlanChecked(ctx context.Context, scope TaskScope, id TaskID, taskRevision, expected uint64, digest string, maxRequests uint64, base string, guard *taskPlanReviewSaveGuard, check func(TaskScope, string) (TaskView, error)) (WorkflowDefinition, error) {
+	return service.saveTaskPlanCheckedWithWorkerProfile(ctx, scope, id, taskRevision, expected, digest, maxRequests, base, "", guard, check)
+}
+
+func (service Service) saveTaskPlanCheckedWithWorkerProfile(ctx context.Context, scope TaskScope, id TaskID, taskRevision, expected uint64, digest string, maxRequests uint64, base, profile string, guard *taskPlanReviewSaveGuard, check func(TaskScope, string) (TaskView, error)) (WorkflowDefinition, error) {
+	if profile != "" && (base != "" || guard != nil) {
+		return WorkflowDefinition{}, fmt.Errorf("%w: worker capability profile requires the explicit ordinary task plan entry point", ErrTaskTransition)
+	}
 	if err := rejectResidentMiniMaxReservedMutationV1(scope.StateDir); err != nil {
 		return WorkflowDefinition{}, err
 	}
@@ -104,6 +127,10 @@ func (service Service) saveTaskPlanChecked(ctx context.Context, scope TaskScope,
 	if view.Revision != taskRevision {
 		return WorkflowDefinition{}, fmt.Errorf("%w: preview the current task plan before saving", ErrTaskConflict)
 	}
+	// 检查与修订追加共用工作区锁，不允许旧保存入口遗漏已冻结的档位。
+	if err := service.requirePreservedWorkerCapabilityProfile(ctx, scope, id, expected, profile); err != nil {
+		return WorkflowDefinition{}, err
+	}
 	if guard != nil {
 		budget, latest, err := service.taskPlanReviewBudget(ctx, scope, view, guard.selection)
 		if err != nil {
@@ -115,7 +142,7 @@ func (service Service) saveTaskPlanChecked(ctx context.Context, scope TaskScope,
 		// 非本地计划不接新增预算选择，保留原保存入口的合同。
 		maxRequests = budget.ProposedMaxModelRequests
 	}
-	plan, err := observeTaskPlan(ctx, scope, view, expected, maxRequests, base)
+	plan, err := observeTaskPlanWithWorkerProfile(ctx, scope, view, expected, maxRequests, base, profile)
 	if err != nil {
 		return WorkflowDefinition{}, err
 	}
@@ -129,6 +156,25 @@ func (service Service) saveTaskPlanChecked(ctx context.Context, scope TaskScope,
 	return service.saveWorkflowDefinition(ctx, WorkflowScope(scope), WorkflowDefinitionDraft{
 		ID: d.ID, Name: d.Name, Nodes: d.Nodes, Verification: d.Verification,
 	}, expected)
+}
+
+// requirePreservedWorkerCapabilityProfile 既避免展示不可保存的宽权限修订，也在保存锁内阻止降级。
+func (service Service) requirePreservedWorkerCapabilityProfile(ctx context.Context, scope TaskScope, id TaskID, expected uint64, profile string) error {
+	// 首次保存的 expected=0 由存储 CAS 拒绝已存在定义。
+	if expected == 0 {
+		return nil
+	}
+	prior, _, err := service.ReadWorkflowDefinitionSnapshot(ctx, WorkflowScope(scope), taskPlanDefinitionID(id), 0)
+	if errors.Is(err, ErrWorkflowDefinitionNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if priorProfile := workerCapabilityProfile(prior); priorProfile != "" && priorProfile != profile {
+		return fmt.Errorf("%w: explicitly preserve the frozen worker capability profile", ErrTaskConflict)
+	}
+	return nil
 }
 
 // taskPlanDefinitionPrefix 保留显式审阅计划的定义命名空间。
@@ -165,6 +211,21 @@ func proposeTaskPlan(view TaskView, expected uint64) (TaskPlan, error) {
 
 // proposeTaskPlanWithLimit 仅允许带结构化验收的四阶段计划选择 Worker 与审查共用的上限。
 func proposeTaskPlanWithLimit(view TaskView, expected, maxRequests uint64) (TaskPlan, error) {
+	return proposeTaskPlanWithWorkerProfile(view, expected, maxRequests, "")
+}
+
+// workerCapabilityProfile 仅从已核验定义的首节点读取冻结档位。
+func workerCapabilityProfile(definition WorkflowDefinition) string {
+	if len(definition.Nodes) == 0 {
+		return ""
+	}
+	return definition.Nodes[0].CapabilityProfile
+}
+
+func proposeTaskPlanWithWorkerProfile(view TaskView, expected, maxRequests uint64, profile string) (TaskPlan, error) {
+	if profile != "" && (profile != workflow.CapabilityProfileFileEditOnly || maxRequests == 0 || view.Definition.IssueSource != nil) {
+		return TaskPlan{}, fmt.Errorf("%w: worker capability profile requires a bounded ordinary local reviewed plan", ErrTaskTransition)
+	}
 	if view.State != task.Active || view.WorkflowBinding != nil || len(view.Assignments) != 0 {
 		return TaskPlan{}, fmt.Errorf("%w: planning requires an active task without a run or workflow binding", ErrTaskTransition)
 	}
@@ -197,7 +258,9 @@ func proposeTaskPlanWithLimit(view TaskView, expected, maxRequests uint64) (Task
 		return TaskPlan{}, err
 	}
 	if maxRequests != 0 {
+		// 先沿用旧构造器规范化与复制，再绑定档位与上限，一并重验完整定义及任务合同。
 		definition.MaxModelRequests = maxRequests
+		definition.Nodes[0].CapabilityProfile = profile
 		if err := validateReviewedTaskExecutionDefinition(view.Task, definition); err != nil {
 			return TaskPlan{}, err
 		}

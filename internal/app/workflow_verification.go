@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 
 	verifyview "github.com/fxbin/yifold/internal/app/internal/verification"
@@ -42,6 +43,10 @@ type workflowReviewReceipt struct {
 
 // workflowConfiguredNode 从冻结定义决定每个阶段的配置。
 func workflowConfiguredNode(base config.Config, definition *WorkflowDefinition, node WorkflowNode) (config.Config, error) {
+	if node.CapabilityProfile != "" || (definition != nil && len(definition.Nodes) > 0 &&
+		definition.Nodes[0].CapabilityProfile != "" && node.ID == definition.Nodes[0].ID) {
+		return workflowFileEditOnlyWorkerConfig(base, definition, node)
+	}
 	if node.Kind == workflow.StepKindReview {
 		return verifierConfig(base)
 	}
@@ -54,6 +59,42 @@ func workflowConfiguredNode(base config.Config, definition *WorkflowDefinition, 
 		base.Verification.AutoAfterPatch = false
 	}
 	return workflowNodeConfig(base, node)
+}
+
+// 该档位只能来自同一冻结任务计划的原 Worker；不得用参数替换节点或绕过固定 Program 的独立审批。
+func workflowFileEditOnlyWorkerConfig(base config.Config, definition *WorkflowDefinition, node WorkflowNode) (config.Config, error) {
+	if definition == nil || len(definition.Nodes) != 4 || node.CapabilityProfile != workflow.CapabilityProfileFileEditOnly ||
+		!reflect.DeepEqual(node, definition.Nodes[0]) || !isolateOrdinaryMCPProgram(definition, definition.Nodes[1]) {
+		return config.Config{}, fmt.Errorf("%w: file-only Worker requires the exact ordinary reviewed task", ErrTaskTransition)
+	}
+	if err := definition.Validate(); err != nil {
+		return config.Config{}, err
+	}
+	// 不隐式忽略外部扩展或已授权的其它能力；用户应以兼容的基底配置审阅本计划。
+	// 独立 Program 继续沿用基底命令、环境与 Ask，Reviewer 沿用原只读派生。
+	if base.Preset != config.PresetCoding || base.Policy.Write != "ask" || base.Policy.Exec != "ask" ||
+		base.Tools != (config.ToolsConfig{}) || base.MCP != nil || base.Skills != nil ||
+		len(base.Hooks) != 0 || base.Telemetry.Enabled || base.Agent != nil || len(base.AssistantAccess) != 0 {
+		return config.Config{}, fmt.Errorf("%w: file-only Worker requires coding, write and Program Ask, no optional tools or external extensions", ErrTaskTransition)
+	}
+	base.Policy.Exec = "deny"
+	base.Policy.EnvAllow = nil
+	base.Tools = config.ToolsConfig{FileEditOnly: true}
+	base.Verification.Commands = nil
+	base.Verification.AutoAfterPatch = false
+	if err := config.Validate(base); err != nil {
+		return config.Config{}, err
+	}
+	return base, nil
+}
+
+// 恢复与下游验证只接受由原档位派生、且绑定到原尝试及创建事件的配置；无旧宽权限回退。
+func requireFileEditOnlyWorkerAttempt(configuration config.Config, attempt workflow.Attempt, events []domain.Event) error {
+	if !configuration.Tools.FileEditOnly || configuration.Fingerprint() != attempt.ConfigFingerprint ||
+		requireMatchingConfig(events, configuration) != nil {
+		return ErrConfigDrift
+	}
+	return nil
 }
 
 // requireIsolatedVerificationState 拒绝把 Agent 状态和制品存放在审查工具视图内。
@@ -154,7 +195,16 @@ func (execution workflowExecution) workflowVerificationSource(ctx context.Contex
 	if len(attempts) == 0 || attempts[len(attempts)-1].State != workflow.StepSucceeded {
 		return domain.RunProjection{}, nil, fmt.Errorf("%w: verification source %q did not settle successfully", ErrVerifierTarget, node.ID)
 	}
-	return execution.loadVersionedStepRun(ctx, builderAgentAttemptSession(snapshot, node.ID, node.Kind), attempts[len(attempts)-1])
+	attempt := attempts[len(attempts)-1]
+	run, events, err := execution.loadVersionedStepRun(ctx, builderAgentAttemptSession(snapshot, node.ID, node.Kind), attempt)
+	if err == nil && node.CapabilityProfile == workflow.CapabilityProfileFileEditOnly {
+		var configuration config.Config
+		configuration, err = workflowConfiguredNode(execution.configuration, execution.definition, node)
+		if err == nil {
+			err = requireFileEditOnlyWorkerAttempt(configuration, attempt, events)
+		}
+	}
+	return run, events, err
 }
 
 // workflowWorkerHistory 读取截至当前 Worker 的所有尝试。返工仍复核先前保留的变更。
@@ -165,6 +215,15 @@ func (execution workflowExecution) workflowWorkerHistory(ctx context.Context, sn
 		_, events, err := execution.loadVersionedStepRun(ctx, snapshot.SessionID, attempt)
 		if err != nil {
 			return nil, err
+		}
+		if node.CapabilityProfile == workflow.CapabilityProfileFileEditOnly {
+			configuration, err := workflowConfiguredNode(execution.configuration, execution.definition, node)
+			if err != nil {
+				return nil, err
+			}
+			if err := requireFileEditOnlyWorkerAttempt(configuration, attempt, events); err != nil {
+				return nil, err
+			}
 		}
 		history = append(history, events...)
 	}

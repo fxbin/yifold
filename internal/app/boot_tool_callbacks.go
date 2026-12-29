@@ -23,7 +23,7 @@ func (service Service) bootTools(boot *Boot, stateDir string) []tools.Tool {
 	if config.IsolatedPreset(boot.Config.Preset) {
 		return nil
 	}
-	if boot.Config.Preset == config.PresetMinimal {
+	if boot.Config.Preset == config.PresetMinimal || boot.Config.Tools.FileEditOnly {
 		return presetTools(boot.Workspace, boot.ExecTool, boot.Config.Preset, boot.Config.Tools)
 	}
 	explain := memory.MemoryExplainFunc(func(ctx context.Context, request memory.MemoryRecallRequest) (json.RawMessage, error) {

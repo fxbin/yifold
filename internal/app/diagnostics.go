@@ -404,6 +404,9 @@ func presetToolsWithCallbacks(workspace tools.Workspace, execTool tools.ExecComm
 		return minimalTools(workspace, execTool)
 	}
 	patchTool := tools.ApplyPatch{Workspace: workspace}
+	if options.FileEditOnly {
+		return []tools.Tool{tools.ListFiles{Workspace: workspace}, tools.ReadFile{Workspace: workspace}, tools.SearchText{Workspace: workspace}, patchTool}
+	}
 	available := []tools.Tool{
 		tools.ListFiles{Workspace: workspace},
 		tools.ReadFile{Workspace: workspace},

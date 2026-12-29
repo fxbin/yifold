@@ -97,6 +97,9 @@ func validateWorkflowRuntime(definition WorkflowDefinition, configuration config
 
 // workflowNodeConfig 从同一有效配置推导节点配置。只读覆盖走原 preset 规则。
 func workflowNodeConfig(base config.Config, node WorkflowNode) (config.Config, error) {
+	if node.CapabilityProfile != "" {
+		return config.Config{}, fmt.Errorf("%w: stage capability requires its frozen definition", ErrTaskTransition)
+	}
 	if node.Model != "" {
 		base.Provider.Model = strings.TrimSpace(node.Model)
 	}
@@ -445,6 +448,11 @@ func (execution workflowExecution) resumeVersionedStepRun(ctx context.Context, s
 	}
 	if err := verifyManualSkillRecordedAttempt(execution.stateDir, execution.workspaceHash, snapshot, node.ID, attempt, events); err != nil {
 		return err
+	}
+	if node.CapabilityProfile == workflow.CapabilityProfileFileEditOnly {
+		if err := requireFileEditOnlyWorkerAttempt(configuration, attempt, events); err != nil {
+			return err
+		}
 	}
 	if run.Phase() != "running" {
 		return execution.settleVersionedAttempt(ctx, snapshot.WorkflowID, node, attempt, run, events, nil)

@@ -40,8 +40,17 @@ func isolateOrdinaryMCPProgram(def *WorkflowDefinition, node WorkflowNode) bool 
 // fixed Program; a historical Program never gains dynamic MCP permission.
 func (execution workflowExecution) existingWorkflowMCPProgramConfig(ctx context.Context, snapshot *workflow.Snapshot, node WorkflowNode, attempt workflow.Attempt, run domain.RunProjection, events []domain.Event) (config.Config, error) {
 	derived, e := workflowConfiguredNode(execution.configuration, execution.definition, node)
-	if e != nil || !isolateOrdinaryMCPProgram(execution.definition, node) || execution.configuration.MCP == nil || derived.Fingerprint() == attempt.ConfigFingerprint {
+	if e != nil {
 		return derived, e
+	}
+	if node.CapabilityProfile == workflow.CapabilityProfileFileEditOnly {
+		if e := requireFileEditOnlyWorkerAttempt(derived, attempt, events); e != nil {
+			return config.Config{}, e
+		}
+		return derived, nil
+	}
+	if !isolateOrdinaryMCPProgram(execution.definition, node) || execution.configuration.MCP == nil || derived.Fingerprint() == attempt.ConfigFingerprint {
+		return derived, nil
 	}
 	var z config.Config
 	legacy, e := workflowNodeConfig(execution.configuration, node)

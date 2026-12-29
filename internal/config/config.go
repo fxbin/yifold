@@ -392,6 +392,8 @@ type ToolsConfig struct {
 	LspDiagnostics bool `yaml:"lsp_diagnostics"`
 	// VerificationFilesOnly 由 App 派生。独立审查只装配文件读取面。
 	VerificationFilesOnly bool `yaml:"-" json:"verification_files_only,omitempty"`
+	// FileEditOnly 仅由已冻结的正式任务 Worker 阶段派生，不接受 YAML 声明。
+	FileEditOnly bool `yaml:"-" json:"file_edit_only,omitempty"`
 }
 
 // HookConfig 单条工作区钩子（YAML 形状与 hooks.Rule 对齐）。

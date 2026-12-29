@@ -88,6 +88,12 @@ func Validate(config Config) error {
 		}
 		return errors.New("side session requires an isolated tool-free configuration")
 	}
+	if config.Tools.FileEditOnly && (config.Preset != PresetCoding ||
+		config.Tools != (ToolsConfig{FileEditOnly: true}) || config.Policy.Write != "ask" || config.Policy.Exec != "deny" ||
+		len(config.Policy.EnvAllow) != 0 || len(config.Verification.Commands) != 0 || config.Verification.AutoAfterPatch ||
+		config.MCP != nil || config.Skills != nil || len(config.Hooks) != 0 || config.Telemetry.Enabled) {
+		return errors.New("file-edit-only worker requires an isolated file tool surface, write ask and exec deny")
+	}
 	if config.Tools.VerificationFilesOnly && (config.Preset != PresetReadOnly ||
 		config.Tools != (ToolsConfig{VerificationFilesOnly: true}) || config.Skills != nil || config.MCP != nil) {
 		return fmt.Errorf("independent verification requires the isolated file-only tool surface")

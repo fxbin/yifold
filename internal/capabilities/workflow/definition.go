@@ -29,6 +29,8 @@ const (
 	MaxDefinitionArtifactBytes = 512 * 1024
 	// StepKindScript 表示由运行授权链执行固定 argv 的节点。
 	StepKindScript = "script"
+	// CapabilityProfileFileEditOnly 仅收窄普通有限额审阅任务 Worker 的能力面。
+	CapabilityProfileFileEditOnly = "file_edit_only"
 
 	maxDefinitionNodes = 32
 	maxNodeAttempts    = 4
@@ -39,6 +41,9 @@ const (
 )
 
 var definitionIdentifier = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$`)
+
+// Profile 限于当前规范 Task 计划命名空间，不追认旧模板标识。
+var fileEditOnlyPlanIdentifier = regexp.MustCompile(`^wfl_task_plan_task_[0-9]{1,20}_[A-Za-z0-9_-]{22}$`)
 
 // DefinitionID 在单一工作区内标识工作流模板。
 type DefinitionID string
@@ -76,15 +81,16 @@ type DefinitionRef struct {
 
 // Node 声明线性节点及其前序制品依赖。执行权限源于有效配置和显式授权。
 type Node struct {
-	ID          string   `json:"id"`
-	Kind        string   `json:"kind"`
-	Prompt      string   `json:"prompt,omitempty"`
-	Argv        []string `json:"argv,omitempty"`
-	Model       string   `json:"model,omitempty"`
-	ReadOnly    bool     `json:"read_only,omitempty"`
-	MaxAttempts int      `json:"max_attempts"`
-	Inputs      []string `json:"inputs,omitempty"`
-	RetryFrom   string   `json:"retry_from,omitempty"`
+	ID                string   `json:"id"`
+	Kind              string   `json:"kind"`
+	Prompt            string   `json:"prompt,omitempty"`
+	Argv              []string `json:"argv,omitempty"`
+	Model             string   `json:"model,omitempty"`
+	ReadOnly          bool     `json:"read_only,omitempty"`
+	MaxAttempts       int      `json:"max_attempts"`
+	Inputs            []string `json:"inputs,omitempty"`
+	RetryFrom         string   `json:"retry_from,omitempty"`
+	CapabilityProfile string   `json:"capability_profile,omitempty"`
 }
 
 // NewDefinition 固定工作区和修订，复制草案并规范化模板正文。
@@ -192,6 +198,39 @@ func (definition Definition) Validate() error {
 			return fmt.Errorf("workflow node %d: %w", index+1, err)
 		}
 		prior[node.ID] = node.Kind
+	}
+	return definition.validateCapabilityProfiles()
+}
+
+// validateCapabilityProfiles 不允许在通用、Issue、投影、并行或返工定义里暗中附加此档位。
+// 仅存在显式选择时收窄当前四阶段计划，缺省定义的验证和序列化保持不变。
+func (definition Definition) validateCapabilityProfiles() error {
+	selected := false
+	for i, node := range definition.Nodes {
+		if node.CapabilityProfile == "" {
+			continue
+		}
+		if i != 0 || node.CapabilityProfile != CapabilityProfileFileEditOnly {
+			return errors.New("unsupported workflow node capability profile")
+		}
+		selected = true
+	}
+	if !selected {
+		return nil
+	}
+	if definition.SchemaVersion != DefinitionSchemaVersion || definition.PlanMode != "" || definition.ParallelBudgets != nil || definition.IssueSourceDigest != "" || definition.ProjectedBaseline != nil || definition.Verification == nil || definition.MaxModelRequests == 0 || !fileEditOnlyPlanIdentifier.MatchString(string(definition.ID)) || len(definition.Nodes) != 4 {
+		return errors.New("file_edit_only requires a local finite reviewed four-stage task plan")
+	}
+	ids := [...]string{"worker", "program", "review", "accept"}
+	kinds := [...]string{StepKindExecute, StepKindVerify, StepKindReview, StepKindAccept}
+	for i, node := range definition.Nodes {
+		var inputs []string
+		if i == 1 {
+			inputs = []string{"worker"}
+		}
+		if node.ID != ids[i] || node.Kind != kinds[i] || node.ReadOnly || node.MaxAttempts != 1 || node.RetryFrom != "" || node.Model != "" || len(node.Argv) != 0 || !slices.Equal(node.Inputs, inputs) || (i != 0 && node.Prompt != "") {
+			return fmt.Errorf("file_edit_only requires the exact reviewed task stage %q", ids[i])
+		}
 	}
 	return nil
 }

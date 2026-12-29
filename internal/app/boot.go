@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 
 	"github.com/fxbin/yifold/internal/adapters/journal/sqlite"
 	"github.com/fxbin/yifold/internal/adapters/mcpclient"
@@ -114,6 +115,9 @@ func (service Service) assembleBootWithWaveScope(workspacePath, stateDir string,
 	}
 	if err := config.Validate(cfg); err != nil {
 		return nil, err
+	}
+	if cfg.Tools.FileEditOnly && (service.resourceStageRun || allowSharedLock || parallel != nil) {
+		return nil, errors.New("file-edit-only worker requires an ordinary isolated run")
 	}
 	hookRules := hooksFromConfig(cfg.Hooks)
 	hookConstraint, err := hooks.NewConstraint(hookRules)
@@ -285,6 +289,9 @@ func (service Service) assembleBootWithWaveScope(workspacePath, stateDir string,
 		}
 		registry = mcpRegistry
 	}
+	if cfg.Tools.FileEditOnly && (catalog != nil || skillTool != nil || !slices.Equal(registry.Names(), fileEditOnlyToolNames())) {
+		return nil, bootAssemblyFailure(boot, errors.New("file-edit-only worker registry does not match the frozen surface"))
+	}
 	boot.Registry = registry
 	gate, err := policy.New(cfg.Policy.Write, cfg.Policy.Exec, cfg.Policy.ProtectedPaths, patchTool)
 	if err != nil {
@@ -308,6 +315,9 @@ func (service Service) assembleBootWithWaveScope(workspacePath, stateDir string,
 	}
 	if hookConstraint != nil {
 		gate.ToolConstraints = []policy.ToolConstraint{hookConstraint}
+	}
+	if cfg.Tools.FileEditOnly {
+		gate.ToolConstraints = append(gate.ToolConstraints, fileEditOnlyConstraint{})
 	}
 	verification, err := verificationCommands(cfg.Verification)
 	if err != nil {
@@ -336,6 +346,21 @@ func (service Service) assembleBootWithWaveScope(workspacePath, stateDir string,
 	boot.Loop.Hooks = agentHookRules(hookRules)
 	boot.bindProviderLimits()
 	return boot, nil
+}
+
+// fileEditOnlyToolNames 是冻结 Worker 面的精确名称与顺序。
+func fileEditOnlyToolNames() []string {
+	return []string{"list_files", "read_file", "search_text", "apply_patch"}
+}
+
+// 即使模型提交未公布的工具名，门禁也不产生额外审批或调用。
+type fileEditOnlyConstraint struct{}
+
+func (fileEditOnlyConstraint) ConstrainTool(name string, _ contract.AuthorizationEffect) (contract.AuthorizationConstraint, error) {
+	if slices.Contains(fileEditOnlyToolNames(), name) {
+		return contract.AuthorizationConstraint{}, nil
+	}
+	return contract.AuthorizationConstraint{Effect: contract.AuthorizationDeny, RuleID: "file_edit_only", Summary: "worker capability profile forbids this tool"}, nil
 }
 
 // bindProviderLimits 确保无工具和文件环境都遵从相同准入卡。

@@ -21,12 +21,13 @@ type TaskPlanReviewAnchor = taskplan.ReviewAnchor
 
 // TaskPlanReadiness 返回当前可核验的版本和模板制品。
 type TaskPlanReadiness struct {
-	Anchor            TaskPlanReviewAnchor            `json:"anchor"`
-	TaskID            TaskID                          `json:"task_id"`
-	IssueSourceDigest string                          `json:"issue_source_digest,omitempty"`
-	MaxModelRequests  uint64                          `json:"max_model_requests,omitempty"`
-	ProjectedBaseline *workflow.ProjectedPlanBaseline `json:"projected_baseline,omitempty"`
-	Definition        WorkflowDefinitionRef           `json:"definition"`
+	Anchor                  TaskPlanReviewAnchor            `json:"anchor"`
+	TaskID                  TaskID                          `json:"task_id"`
+	IssueSourceDigest       string                          `json:"issue_source_digest,omitempty"`
+	MaxModelRequests        uint64                          `json:"max_model_requests,omitempty"`
+	WorkerCapabilityProfile string                          `json:"worker_capability_profile,omitempty"`
+	ProjectedBaseline       *workflow.ProjectedPlanBaseline `json:"projected_baseline,omitempty"`
+	Definition              WorkflowDefinitionRef           `json:"definition"`
 }
 
 // CheckTaskPlanReadiness 只读核对 Task、最新保存模板与用户给定的审阅版本。
@@ -60,7 +61,8 @@ func compareSavedTaskPlan(ctx context.Context, scope TaskScope, view TaskView, a
 		}
 		base = saved.ProjectedBaseline.Base
 	}
-	expected, err := observeTaskPlan(ctx, scope, view, anchor.DefinitionRevision-1, saved.MaxModelRequests, base)
+	profile := workerCapabilityProfile(saved)
+	expected, err := observeTaskPlanWithWorkerProfile(ctx, scope, view, anchor.DefinitionRevision-1, saved.MaxModelRequests, base, profile)
 	if err != nil {
 		return TaskPlanReadiness{}, err
 	}
@@ -78,5 +80,5 @@ func compareSavedTaskPlan(ctx context.Context, scope TaskScope, view TaskView, a
 	if !bytes.Equal(savedBody, expectedBody) {
 		return TaskPlanReadiness{}, fmt.Errorf("%w: saved definition differs from reviewed plan", ErrTaskConflict)
 	}
-	return TaskPlanReadiness{Anchor: anchor, TaskID: view.ID, Definition: reference, IssueSourceDigest: saved.IssueSourceDigest, MaxModelRequests: saved.MaxModelRequests, ProjectedBaseline: saved.ProjectedBaseline}, nil
+	return TaskPlanReadiness{Anchor: anchor, TaskID: view.ID, Definition: reference, IssueSourceDigest: saved.IssueSourceDigest, MaxModelRequests: saved.MaxModelRequests, WorkerCapabilityProfile: profile, ProjectedBaseline: saved.ProjectedBaseline}, nil
 }

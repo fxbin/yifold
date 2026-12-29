@@ -80,6 +80,9 @@ func (service Service) taskPlanReviewBudget(ctx context.Context, scope TaskScope
 		if err := validateTaskPlanIssueSource(view.Task, saved); err != nil {
 			return TaskPlanBudgetReview{}, 0, err
 		}
+		if workerCapabilityProfile(saved) != "" {
+			return TaskPlanBudgetReview{}, 0, fmt.Errorf("%w: use the explicit worker capability profile review entry point", ErrTaskConflict)
+		}
 	}
 	budget := TaskPlanBudgetReview{
 		Editable:              view.Definition.IssueSource == nil && saved.ProjectedBaseline == nil && saved.MaxModelRequests != 0,

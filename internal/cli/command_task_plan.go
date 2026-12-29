@@ -1,4 +1,4 @@
-// [INPUT]: 接收任务 ID、预期模板修订、可选单次请求上限、明确 Git 基线及审阅摘要。
+// [INPUT]: 接收任务 ID、预期模板修订、可选单次请求上限及 Worker 档位、明确 Git 基线及审阅摘要。
 // [OUTPUT]: 输出离线计划、已保存的模板修订或无路径的投影审阅状态，不启动工作流。
 // [POS]: 将计划行为委托给 App，JSON 输出为 NDJSON。
 
@@ -18,12 +18,20 @@ import (
 func (command Command) taskPlan(ctx context.Context, subcommand string, arguments []string) int {
 	save := subcommand == "save-plan"
 	label := "task " + subcommand
-	signature := "<task-id> [--expected-revision <n>] [--max-model-requests <n>] [--projected-base <sha>]"
+	signature := "<task-id> [--expected-revision <n>] [--max-model-requests <n>] [--worker-profile file-edit-only | --projected-base <sha>]"
 	if save {
 		signature += " --task-revision <n> --plan-digest <sha256:...>"
 	}
 	flags := command.appFlags(label, signature)
 	limit := modelRequestLimit(flags, "max-model-requests", "repeat the same positive decimal limit at plan and save-plan; shared by Worker and Reviewer, not HTTP retries, tokens or fees; disables delegation")
+	var workerProfile string
+	flags.Func("worker-profile", "file-edit-only; repeat once at plan and save-plan, requires max-model-requests, cannot combine with projected-base", func(value string) error {
+		if value != "file-edit-only" || workerProfile != "" {
+			return fmt.Errorf("provide --worker-profile file-edit-only exactly once")
+		}
+		workerProfile = app.WorkerCapabilityProfileFileEditOnly
+		return nil
+	})
 	projectedBase := flags.String("projected-base", "", "exact trusted Git base commit; saves scope only, no execution")
 	expected := flags.Uint64("expected-revision", 0, "expected workflow definition revision (0 creates)")
 	var revision uint64
@@ -41,7 +49,7 @@ func (command Command) taskPlan(ctx context.Context, subcommand string, argument
 			projected = true
 		}
 	})
-	if (projected && *projectedBase == "") || (save && (revision == 0 || digest == "")) {
+	if (projected && *projectedBase == "") || (workerProfile != "" && (projected || *limit == 0)) || (save && (revision == 0 || digest == "")) {
 		flags.Usage()
 		return ExitUsage
 	}
@@ -55,6 +63,8 @@ func (command Command) taskPlan(ctx context.Context, subcommand string, argument
 		var definition app.WorkflowDefinition
 		if projected {
 			definition, err = command.Service.SaveProjectedTaskPlan(ctx, scope, id, revision, *expected, digest, *limit, *projectedBase)
+		} else if workerProfile != "" {
+			definition, err = command.Service.SaveTaskPlanWithWorkerProfile(ctx, scope, id, revision, *expected, digest, *limit, workerProfile)
 		} else {
 			definition, err = command.Service.SaveTaskPlanWithLimit(ctx, scope, id, revision, *expected, digest, *limit)
 		}
@@ -66,6 +76,9 @@ func (command Command) taskPlan(ctx context.Context, subcommand string, argument
 			return command.writeJSONOutput(label, definition)
 		}
 		command.printReviewedTaskLimit(definition.MaxModelRequests)
+		if len(definition.Nodes) != 0 {
+			command.printReviewedTaskWorkerProfile(definition.Nodes[0].CapabilityProfile)
+		}
 		if projected {
 			fmt.Fprintln(command.Stdout, "投影基线仅供审阅，不允许执行。")
 		}
@@ -75,6 +88,8 @@ func (command Command) taskPlan(ctx context.Context, subcommand string, argument
 	var plan app.TaskPlan
 	if projected {
 		plan, err = command.Service.PreviewProjectedTaskPlan(ctx, scope, id, *expected, *limit, *projectedBase)
+	} else if workerProfile != "" {
+		plan, err = command.Service.PreviewTaskPlanWithWorkerProfile(ctx, scope, id, *expected, *limit, workerProfile)
 	} else {
 		plan, err = command.Service.PreviewTaskPlanWithLimit(ctx, scope, id, *expected, *limit)
 	}
@@ -98,6 +113,13 @@ func (command Command) taskPlan(ctx context.Context, subcommand string, argument
 func (command Command) printReviewedTaskLimit(limit uint64) {
 	if limit != 0 {
 		fmt.Fprintf(command.Stdout, "本任务模型请求上限：%d 次（Worker 与独立审查共用，禁用委派）。\n", limit)
+	}
+}
+
+// printReviewedTaskWorkerProfile 只展示已冻结的显式档位，普通计划输出保持不变。
+func (command Command) printReviewedTaskWorkerProfile(profile string) {
+	if profile == app.WorkerCapabilityProfileFileEditOnly {
+		fmt.Fprintln(command.Stdout, "Worker 档位：file-edit-only（文件读取及补丁审批；Program 独立执行验证）。")
 	}
 }
 
@@ -146,6 +168,7 @@ func (command Command) taskPlanReady(ctx context.Context, arguments []string) in
 		return command.writeJSONOutput(label, view)
 	}
 	command.printReviewedTaskLimit(view.MaxModelRequests)
+	command.printReviewedTaskWorkerProfile(view.WorkerCapabilityProfile)
 	if view.ProjectedBaseline != nil {
 		fmt.Fprintln(command.Stdout, "投影基线仅供审阅，不允许执行。")
 	}
