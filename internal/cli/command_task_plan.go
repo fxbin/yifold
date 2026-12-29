@@ -1,4 +1,4 @@
-// [INPUT]: 接收任务 ID、预期模板修订、可选单次请求上限及 Worker 档位、明确 Git 基线及审阅摘要。
+// [INPUT]: 接收任务 ID、预期模板修订、可选单次请求上限、Worker 档位及审批等待上限、明确 Git 基线及审阅摘要。
 // [OUTPUT]: 输出离线计划、已保存的模板修订或无路径的投影审阅状态，不启动工作流。
 // [POS]: 将计划行为委托给 App，JSON 输出为 NDJSON。
 
@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"strconv"
 
 	"github.com/fxbin/yifold/internal/app"
 )
@@ -18,7 +19,7 @@ import (
 func (command Command) taskPlan(ctx context.Context, subcommand string, arguments []string) int {
 	save := subcommand == "save-plan"
 	label := "task " + subcommand
-	signature := "<task-id> [--expected-revision <n>] [--max-model-requests <n>] [--worker-profile file-edit-only | --projected-base <sha>]"
+	signature := "<task-id> [--expected-revision <n>] [--max-model-requests <n>] [--worker-profile file-edit-only [--approval-wait-seconds <1..86400>] | --projected-base <sha>]"
 	if save {
 		signature += " --task-revision <n> --plan-digest <sha256:...>"
 	}
@@ -30,6 +31,15 @@ func (command Command) taskPlan(ctx context.Context, subcommand string, argument
 			return fmt.Errorf("provide --worker-profile file-edit-only exactly once")
 		}
 		workerProfile = app.WorkerCapabilityProfileFileEditOnly
+		return nil
+	})
+	var approvalWaitSeconds uint64
+	flags.Func("approval-wait-seconds", "1..86400 canonical decimal; repeat once at plan and save-plan with file-edit-only and a finite max-model-requests; cumulative approval wait per Worker or Program Run, not active execution time", func(value string) error {
+		n, err := strconv.ParseUint(value, 10, 64)
+		if err != nil || n == 0 || n > app.MaxApprovalWaitSeconds || strconv.FormatUint(n, 10) != value || approvalWaitSeconds != 0 {
+			return fmt.Errorf("provide one canonical decimal approval wait from 1 to 86400")
+		}
+		approvalWaitSeconds = n
 		return nil
 	})
 	projectedBase := flags.String("projected-base", "", "exact trusted Git base commit; saves scope only, no execution")
@@ -49,7 +59,7 @@ func (command Command) taskPlan(ctx context.Context, subcommand string, argument
 			projected = true
 		}
 	})
-	if (projected && *projectedBase == "") || (workerProfile != "" && (projected || *limit == 0)) || (save && (revision == 0 || digest == "")) {
+	if (projected && *projectedBase == "") || (workerProfile != "" && (projected || *limit == 0)) || (approvalWaitSeconds != 0 && (workerProfile != app.WorkerCapabilityProfileFileEditOnly || projected || *limit == 0)) || (save && (revision == 0 || digest == "")) {
 		flags.Usage()
 		return ExitUsage
 	}
@@ -63,6 +73,8 @@ func (command Command) taskPlan(ctx context.Context, subcommand string, argument
 		var definition app.WorkflowDefinition
 		if projected {
 			definition, err = command.Service.SaveProjectedTaskPlan(ctx, scope, id, revision, *expected, digest, *limit, *projectedBase)
+		} else if approvalWaitSeconds != 0 {
+			definition, err = command.Service.SaveTaskPlanWithWorkerProfileAndApprovalWait(ctx, scope, id, revision, *expected, digest, *limit, workerProfile, approvalWaitSeconds)
 		} else if workerProfile != "" {
 			definition, err = command.Service.SaveTaskPlanWithWorkerProfile(ctx, scope, id, revision, *expected, digest, *limit, workerProfile)
 		} else {
@@ -76,6 +88,7 @@ func (command Command) taskPlan(ctx context.Context, subcommand string, argument
 			return command.writeJSONOutput(label, definition)
 		}
 		command.printReviewedTaskLimit(definition.MaxModelRequests)
+		command.printReviewedTaskApprovalWait(definition.ApprovalWaitSeconds)
 		if len(definition.Nodes) != 0 {
 			command.printReviewedTaskWorkerProfile(definition.Nodes[0].CapabilityProfile)
 		}
@@ -88,6 +101,8 @@ func (command Command) taskPlan(ctx context.Context, subcommand string, argument
 	var plan app.TaskPlan
 	if projected {
 		plan, err = command.Service.PreviewProjectedTaskPlan(ctx, scope, id, *expected, *limit, *projectedBase)
+	} else if approvalWaitSeconds != 0 {
+		plan, err = command.Service.PreviewTaskPlanWithWorkerProfileAndApprovalWait(ctx, scope, id, *expected, *limit, workerProfile, approvalWaitSeconds)
 	} else if workerProfile != "" {
 		plan, err = command.Service.PreviewTaskPlanWithWorkerProfile(ctx, scope, id, *expected, *limit, workerProfile)
 	} else {
@@ -120,6 +135,13 @@ func (command Command) printReviewedTaskLimit(limit uint64) {
 func (command Command) printReviewedTaskWorkerProfile(profile string) {
 	if profile == app.WorkerCapabilityProfileFileEditOnly {
 		fmt.Fprintln(command.Stdout, "Worker 档位：file-edit-only（文件读取及补丁审批；Program 独立执行验证）。")
+	}
+}
+
+// printReviewedTaskApprovalWait 仅展示明确审阅的审批等待预算，不修改活跃运行上限。
+func (command Command) printReviewedTaskApprovalWait(seconds uint64) {
+	if seconds != 0 {
+		fmt.Fprintf(command.Stdout, "审批等待上限：%d 秒（每次 Worker / Program Run 的累计审批等待；活跃运行上限不变；绝对总时限为活跃上限加等待上限，且不超过 7 天）。\n", seconds)
 	}
 }
 
@@ -169,6 +191,7 @@ func (command Command) taskPlanReady(ctx context.Context, arguments []string) in
 	}
 	command.printReviewedTaskLimit(view.MaxModelRequests)
 	command.printReviewedTaskWorkerProfile(view.WorkerCapabilityProfile)
+	command.printReviewedTaskApprovalWait(view.ApprovalWaitSeconds)
 	if view.ProjectedBaseline != nil {
 		fmt.Fprintln(command.Stdout, "投影基线仅供审阅，不允许执行。")
 	}

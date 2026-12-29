@@ -29,6 +29,9 @@ type operationRecord struct {
 	boundedProposalV1       boundedApprovalProposalV1
 	boundedAskSequenceV1    uint64
 	boundedAskHashV1        string
+	approvalWaitAskSequence uint64
+	approvalWaitAskHash     string
+	approvalWaitAskAt       time.Time
 	boundedGrantedV1        bool
 	boundedGrantExpiresAtV1 time.Time
 	toolResultAppended      bool

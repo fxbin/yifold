@@ -37,10 +37,17 @@ func observeTaskPlan(ctx context.Context, scope TaskScope, view TaskView, expect
 }
 
 func observeTaskPlanWithWorkerProfile(ctx context.Context, scope TaskScope, view TaskView, expected, maxRequests uint64, base, profile string) (TaskPlan, error) {
+	return observeTaskPlanWithWorkerProfileAndApprovalWait(ctx, scope, view, expected, maxRequests, base, profile, 0)
+}
+
+func observeTaskPlanWithWorkerProfileAndApprovalWait(ctx context.Context, scope TaskScope, view TaskView, expected, maxRequests uint64, base, profile string, approvalWaitSeconds uint64) (TaskPlan, error) {
+	if base != "" && approvalWaitSeconds != 0 {
+		return TaskPlan{}, fmt.Errorf("%w: projected plans cannot select approval wait", ErrTaskTransition)
+	}
 	if base != "" && profile != "" {
 		return TaskPlan{}, fmt.Errorf("%w: projected plans cannot select a worker capability profile", ErrTaskTransition)
 	}
-	plan, err := proposeTaskPlanWithWorkerProfile(view, expected, maxRequests, profile)
+	plan, err := proposeTaskPlanWithWorkerProfileAndApprovalWait(view, expected, maxRequests, profile, approvalWaitSeconds)
 	if err != nil || base == "" {
 		return plan, err
 	}

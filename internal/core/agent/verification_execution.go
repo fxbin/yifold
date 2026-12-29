@@ -80,6 +80,9 @@ func (loop *Loop) executeVerificationCommand(ctx context.Context, projection *do
 	if err := loop.verificationEnvironmentReady(ctx, command.Arguments); err != nil {
 		return err
 	}
+	if input.ApprovalWaitCreditV1 != nil && ctx.Err() != nil {
+		return ctx.Err()
+	}
 	if err := loop.append(ctx, projection, domain.EventDraft{RunID: input.RunID, WorkspaceHash: input.WorkspaceHash, Type: domain.EventOperationStarted, TurnID: &turnID, OperationID: &operationID, Payload: mustJSON(loop.startedOperationPayload("exec_command", contract.SideEffectProcess, false))}); err != nil {
 		return err
 	}
@@ -91,6 +94,9 @@ func (loop *Loop) executeStartedVerificationCommandV1(ctx context.Context, proje
 	commandContext := loop.withProcessStartObserver(ports.WithFixedVerificationCommand(ctx), projection)
 	if !grantExpiresAt.IsZero() && (ctx.Err() != nil || !boundedApprovalDeadlineCurrentV1(time.Now(), grantDeadline, grantExpiresAt)) {
 		return errBoundedApprovalV1
+	}
+	if input.ApprovalWaitCreditV1 != nil && ctx.Err() != nil {
+		return ctx.Err()
 	}
 	result := redactToolResult(loop.Tools.Execute(commandContext, "exec_command", command.Arguments))
 	if result.Code == contract.CodeTerminationUnconfirmed {

@@ -254,12 +254,14 @@ type WorkspaceConfig struct {
 
 // BudgetConfig 定义运行在轮次、工具、token、时间和成本上的硬上限。
 type BudgetConfig struct {
-	MaxTurns        int     `yaml:"max_turns"`
-	MaxToolCalls    int     `yaml:"max_tool_calls"`
-	MaxInputTokens  int     `yaml:"max_input_tokens"`
-	MaxOutputTokens int     `yaml:"max_output_tokens"`
-	MaxWallTime     string  `yaml:"max_wall_time"`
-	MaxCostUSD      float64 `yaml:"max_cost_usd"`
+	MaxTurns        int    `yaml:"max_turns"`
+	MaxToolCalls    int    `yaml:"max_tool_calls"`
+	MaxInputTokens  int    `yaml:"max_input_tokens"`
+	MaxOutputTokens int    `yaml:"max_output_tokens"`
+	MaxWallTime     string `yaml:"max_wall_time"`
+	// MaxApprovalWaitSeconds is derived from a frozen reviewed Task stage only. Zero preserves the historical absolute wall deadline.
+	MaxApprovalWaitSeconds uint64  `yaml:"-" json:"max_approval_wait_seconds,omitempty"`
+	MaxCostUSD             float64 `yaml:"max_cost_usd"`
 }
 
 // ContextConfig 限制单次模型请求的可见历史，并控制自动压缩生成的检查点体积。

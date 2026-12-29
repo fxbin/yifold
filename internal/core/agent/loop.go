@@ -43,6 +43,8 @@ type Loop struct {
 	ExplicitReadOnlyBudgetCue bool
 	// NoReplayOnInterrupt 阻止真实客户端在历史请求结果未知时重新发送。
 	NoReplayOnInterrupt bool
+	// ApprovalWaitCreditEnabledV1 仅由宿主在已启用的正式人工审批恢复入口设置。
+	ApprovalWaitCreditEnabledV1 bool
 	// Guard 阈值：零值回落默认；显式配置经 fingerprintView 进入配置指纹。
 	GuardConsecutiveFailures   int
 	GuardPeriodicWindow        int
@@ -130,6 +132,8 @@ type RunInput struct {
 	ResumeInvocation  string
 	ResumeFromSeq     uint64
 	ResumeObservation string
+	// ApprovalWaitCreditV1 冻结本次明确人工批准的原 Ask 和受信截止时间。
+	ApprovalWaitCreditV1 *domain.ApprovalWaitGrantV1
 	// 会话链关系：调用方显式携带时写入创建事件并作为消息首位
 	// 注入前情；空值时运行行为与无会话场景完全一致。
 	SessionID       string
@@ -147,6 +151,9 @@ type Result struct {
 // Run 从当前事件投影继续执行模型轮次、工具与验证，直至终态或可恢复暂停。
 // 返回错误前统一兜底持久化取消，保证中断信号落在事件追加间隙时也能落盘。
 func (loop *Loop) Run(ctx context.Context, input RunInput) (Result, error) {
+	if loop.ApprovalWaitCreditEnabledV1 || input.ApprovalWaitCreditV1 != nil {
+		return Result{RunID: input.RunID}, errApprovalWaitCreditV1
+	}
 	if loop.steeringInbox == nil {
 		loop.steeringInbox = make(chan SteeringRequest, 64)
 	}

@@ -56,6 +56,9 @@ func (loop *Loop) runScriptedToolPlan(ctx context.Context, input RunInput, appro
 	if err != nil {
 		return Result{}, err
 	}
+	if err := loop.validateApprovalWaitResumeV1(input, approval, events, projection, true, calls); err != nil {
+		return Result{RunID: input.RunID}, err
+	}
 	if projection.Cancelling() {
 		result, _, cancellationErr := loop.repairMissingCancellationTerminal(ctx, &projection, input, events)
 		return result, cancellationErr
@@ -391,9 +394,7 @@ func (loop *Loop) grantScriptedVerification(ctx context.Context, projection *dom
 	if err != nil {
 		return Result{}, err
 	}
-	if err := loop.append(ctx, projection, domain.EventDraft{RunID: input.RunID, WorkspaceHash: input.WorkspaceHash, Type: domain.EventApprovalGranted, TurnID: &turnID, OperationID: &pending.OperationID, Payload: mustJSON(struct {
-		Fingerprint string `json:"fingerprint"`
-	}{Fingerprint: pending.Fingerprint})}); err != nil {
+	if err := loop.appendApprovalWaitGrantV1(ctx, projection, input, turnID, pending.OperationID, ports.Approval{Fingerprint: pending.Fingerprint, Approve: true}, true); err != nil {
 		return Result{}, err
 	}
 	if err := loop.append(ctx, projection, domain.EventDraft{RunID: input.RunID, WorkspaceHash: input.WorkspaceHash, Type: domain.EventPolicyDecided, TurnID: &turnID, OperationID: &pending.OperationID, Payload: mustJSON(struct {

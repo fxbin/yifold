@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/fxbin/yifold/internal/capabilities/workflow"
 	workflowsqlite "github.com/fxbin/yifold/internal/capabilities/workflow/storage/sqlite"
@@ -48,6 +49,8 @@ type WorkflowDecisionOptions struct {
 	OperationID    domain.OperationID
 	Fingerprint    string
 	EvidenceDigest string
+	// 只由公开审批入口采样，不允许外部调用者提供时间。
+	approvalWaitAt time.Time
 }
 
 // CreateWorkflowInstance 保存不可变的实例快照，返回实例 ID 后才允许驱动。
@@ -236,6 +239,10 @@ func (service Service) StartWorkflow(ctx context.Context, options StartWorkflowO
 
 // ApproveStep 保存显式人工门决定并推进后续步骤。
 func (service Service) ApproveStep(ctx context.Context, options WorkflowDecisionOptions) (WorkflowOutcome, error) {
+	if options.OperationID != "" {
+		// 宿主在链头、锁、配置及工作区预检之前采样一次。
+		options.approvalWaitAt = time.Now().UTC()
+	}
 	return service.decideWorkflowGate(ctx, options, workflow.GateApproved)
 }
 

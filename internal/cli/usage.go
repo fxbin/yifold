@@ -180,7 +180,7 @@ Usage:
   yifold task list [--limit <n>] [--cursor <cursor>] [scope flags] [--json]
   yifold task get <task-id> [--memory-status] [scope flags] [--json]
   yifold task context <task-id> [scope flags] [--json]
-  yifold task plan <task-id> [--expected-revision <n>] [--max-model-requests <n>] [--worker-profile file-edit-only | --projected-base <sha>] [scope flags] [--json]
+  yifold task plan <task-id> [--expected-revision <n>] [--max-model-requests <n>] [--worker-profile file-edit-only [--approval-wait-seconds <1..86400>] | --projected-base <sha>] [scope flags] [--json]
   yifold task planner-review <task-id> <proposal.json> --task-revision <n> [scope flags] [--json]
     Proposal: {"suggestions":[{"phase":"analysis","goal":"...","checkpoint":"..."}]}
   yifold task build-goal-sequence <goal-task-id> --task-revision <n> [--handoff] (--item <criterion:task:task-revision:definition-revision> ... | --match-plan <task:task-revision:definition-revision> ...) --workspace <path> --state-dir <path> [--config <path>]
@@ -239,7 +239,7 @@ Usage:
   yifold task next-preview <goal-task-id> <ordered.json> --task-revision <n> --workspace <path> --state-dir <path> [--resume-from <previous.json>] [--json]
     Ordered file: {"candidates":[{"task_id":"...","criterion_id":"...","plan":{"task_revision":1,"definition_revision":1,"digest":"sha256:..."}}]}
     Read-only. Uses your ordering; does not run any task or declare the goal complete.
-  yifold task save-plan <task-id> --task-revision <n> --plan-digest <sha256:...> [--expected-revision <n>] [--max-model-requests <n>] [--worker-profile file-edit-only | --projected-base <sha>] [scope flags] [--json]
+  yifold task save-plan <task-id> --task-revision <n> --plan-digest <sha256:...> [--expected-revision <n>] [--max-model-requests <n>] [--worker-profile file-edit-only [--approval-wait-seconds <1..86400>] | --projected-base <sha>] [scope flags] [--json]
   yifold task plan-ready <task-id> --task-revision <n> --definition-revision <n> --plan-digest <sha256:...> [--projected-status] [scope flags] [--json]
     --projected-status: require a saved projected plan. Success means a local match only;
     no remote identity verification, run view creation or execution. Projected plans are review-only.

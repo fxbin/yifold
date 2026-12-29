@@ -165,8 +165,28 @@ func Validate(config Config) error {
 	if config.Context.ThresholdReservePercent < 1 || config.Context.ThresholdReservePercent > 99 {
 		return fmt.Errorf("context.threshold_reserve_percent must be within 1 and 99")
 	}
-	if _, err := config.WallTime(); err != nil {
+	wall, err := config.WallTime()
+	if err != nil {
 		return fmt.Errorf("budget.max_wall_time: %w", err)
+	}
+	if config.Budget.MaxApprovalWaitSeconds != 0 {
+		if config.Budget.MaxApprovalWaitSeconds > 86400 {
+			return errors.New("derived approval wait must not exceed 86400 seconds")
+		}
+		wait := time.Duration(config.Budget.MaxApprovalWaitSeconds) * time.Second
+		if wall > 7*24*time.Hour-wait {
+			return errors.New("active wall and approval wait budgets must not exceed seven days together")
+		}
+		worker := config.Tools == (ToolsConfig{FileEditOnly: true}) &&
+			config.Policy.Write == "ask" && config.Policy.Exec == "deny" &&
+			len(config.Policy.EnvAllow) == 0 && len(config.Verification.Commands) == 0
+		program := config.Tools == (ToolsConfig{}) && config.Policy.Write == "ask" &&
+			config.Policy.Exec == "ask" && len(config.Verification.Commands) > 0
+		if config.Preset != PresetCoding || (!worker && !program) || config.Verification.AutoAfterPatch ||
+			config.MCP != nil || config.Skills != nil || len(config.Hooks) != 0 || config.Telemetry.Enabled ||
+			config.Agent != nil || len(config.AssistantAccess) != 0 {
+			return errors.New("approval wait requires a derived reviewed file-edit Worker or fixed Program Ask configuration")
+		}
 	}
 	if config.Budget.MaxCostUSD < 0 {
 		return fmt.Errorf("budget.max_cost_usd cannot be negative")

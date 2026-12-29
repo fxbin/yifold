@@ -197,6 +197,9 @@ func (loop *Loop) appendBoundedBeginV1(ctx context.Context, p *boundedPendingV1,
 // beginBoundedApprovalV1 在受信宿主短门里重读原 Ask、Policy ASK、预授来源，
 // 一次写真实 grant/policy/started；短门返回后再执行工具，撤销不能回滚已开始事实。
 func (loop *Loop) beginBoundedApprovalV1(ctx context.Context, input RunInput, script bool, begin ports.BoundedApprovalBeginV1) (boundedPendingV1, []domain.Event, error) {
+	if loop.ApprovalWaitCreditEnabledV1 || input.ApprovalWaitCreditV1 != nil {
+		return boundedPendingV1{}, nil, errApprovalWaitCreditV1
+	}
 	initial, e := loop.loadBoundedPendingV1(ctx, input, script)
 	if e != nil || begin == nil {
 		return boundedPendingV1{}, nil, errors.Join(errBoundedApprovalV1, e)

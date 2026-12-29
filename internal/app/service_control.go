@@ -43,6 +43,14 @@ func rejectPersonalMemoryContextResume(events []domain.Event) error {
 // Resume 按冻结合同恢复既有运行，沿用同一 Boot 装配并合并资源关闭错误。
 // 最小组合先校验能力冲突，不在校验前创建可选观测资源。
 func (service Service) Resume(ctx context.Context, options ResumeOptions) (outcome RunResult, err error) {
+	if options.Config.Budget.MaxApprovalWaitSeconds != 0 && options.approvalWaitAt.IsZero() {
+		// 扩展等待下的人工批准只能来自持有原工作流锁并核对链头的入口。
+		// 直接 Run 恢复即使提交同一公开 operation/fingerprint，也不能产生许可。
+		if options.Approval.Approve {
+			return RunResult{ID: options.RunID}, domain.ErrApprovalWaitInvalid
+		}
+		options.approvalWaitAt = time.Now().UTC()
+	}
 	var stageOriginal []domain.Event
 	if resourceStagingRequested(options.Config) {
 		service.resourceStageResumeOwner, err = captureStageResumeOwner(options)
@@ -175,21 +183,26 @@ func (service Service) Resume(ctx context.Context, options ResumeOptions) (outco
 	if err != nil {
 		return RunResult{ID: options.RunID}, err
 	}
-	runContext, cancelRun, err := runBudgetContext(ctx, events[0].OccurredAt, options.Config)
+	runContext, cancelRun, waitCredit, err := approvalWaitBudgetContext(ctx, events, options.Config, options)
 	if err != nil {
 		return RunResult{ID: options.RunID}, err
 	}
 	defer cancelRun()
-	resumeInput := agent.RunInput{RunID: options.RunID, WorkspaceHash: boot.WorkspaceHash, ResumeInvocation: domain.NewID(rangeCompactInvocationPrefix), ResumeFromSeq: projection.LastSeq, ResumeObservation: observation}
+	resumeInput := agent.RunInput{RunID: options.RunID, WorkspaceHash: boot.WorkspaceHash, ResumeInvocation: domain.NewID(rangeCompactInvocationPrefix), ResumeFromSeq: projection.LastSeq, ResumeObservation: observation, ApprovalWaitCreditV1: waitCredit}
+	boot.Loop.ApprovalWaitCreditEnabledV1 = waitCredit != nil
 	boot.Loop.AdoptSteering(options.Steering)
 	if !service.resourceStageResumeOwner.current(boot.Workspace.Root, boot.WorkspaceHash, options.StateDir) {
 		return RunResult{ID: options.RunID}, errResourceStagingScope
 	}
 	result, err := boot.Loop.Resume(runContext, resumeInput, options.Approval)
-	if wallBudgetExpired(runContext) && !runReachedTerminal(boot.Journal, options.RunID) {
+	if wallBudgetExpired(runContext) && !runReachedTerminal(boot.Journal, options.RunID) &&
+		!approvalWaitParkedBeforeDeadline(runContext, boot, options.RunID, options.Config, err) {
 		expiredContext, cancelExpired := expiredWallBudgetContext(ctx)
 		defer cancelExpired()
 		resumeInput.ResumeInvocation = ""
+		// 到期收尾不重复使用原等待回执或授权，不得重新计算额度。
+		resumeInput.ApprovalWaitCreditV1 = nil
+		boot.Loop.ApprovalWaitCreditEnabledV1 = false
 		result, err = boot.Loop.Resume(expiredContext, resumeInput, options.Approval)
 	}
 	return projectedRunOutcome(boot.Journal, options.StateDir, boot.WorkspaceHash, options.RunID, result.Response, err)
@@ -482,13 +495,21 @@ func (service Service) Reconcile(ctx context.Context, options ReconcileOptions) 
 	if err := rejectResumeWithUnfinishedAsyncChildren(options.Config.Tools.DelegateAsync, events); err != nil {
 		return RunResult{ID: options.RunID}, err
 	}
-	runContext, cancelRun, err := runBudgetContext(ctx, events[0].OccurredAt, options.Config)
+	if options.Config.Budget.MaxApprovalWaitSeconds != 0 {
+		// 对账刚写入的事实必须进入计算；未知副作用期间不增加等待额度。
+		events, err = boot.Journal.Load(ctx, options.RunID)
+		if err != nil {
+			return RunResult{ID: options.RunID}, err
+		}
+	}
+	runContext, cancelRun, _, err := approvalWaitBudgetContext(ctx, events, options.Config, ResumeOptions{})
 	if err != nil {
 		return RunResult{ID: options.RunID}, err
 	}
 	defer cancelRun()
 	result, err := boot.Loop.Run(runContext, agent.RunInput{RunID: options.RunID, Task: projection.Task, WorkspaceHash: boot.WorkspaceHash})
-	if wallBudgetExpired(runContext) && !runReachedTerminal(boot.Journal, options.RunID) {
+	if wallBudgetExpired(runContext) && !runReachedTerminal(boot.Journal, options.RunID) &&
+		!approvalWaitParkedBeforeDeadline(runContext, boot, options.RunID, options.Config, err) {
 		expiredContext, cancelExpired := expiredWallBudgetContext(ctx)
 		defer cancelExpired()
 		result, err = boot.Loop.Run(expiredContext, agent.RunInput{RunID: options.RunID, Task: projection.Task, WorkspaceHash: boot.WorkspaceHash})

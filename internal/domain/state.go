@@ -572,6 +572,9 @@ func (projection *RunProjection) Apply(event Event) error {
 			return fmt.Errorf("decode approval request: %w", err)
 		}
 		projection.PendingApproval = &PendingApproval{OperationID: *event.OperationID, Fingerprint: payload.Fingerprint, Summary: payload.Summary}
+		record.approvalWaitAskSequence = event.Seq
+		record.approvalWaitAskHash = event.EventHash
+		record.approvalWaitAskAt = event.OccurredAt
 		if projection.boundedApprovalMediaV1 != "" {
 			record.boundedAskSequenceV1 = event.Seq
 			record.boundedAskHashV1 = event.EventHash
@@ -609,13 +612,20 @@ func (projection *RunProjection) Apply(event Event) error {
 			return fmt.Errorf("%s requires an operation waiting for approval", event.Type)
 		}
 		var payload struct {
-			Fingerprint string `json:"fingerprint"`
+			Fingerprint        string          `json:"fingerprint"`
+			ApprovalWaitCredit json.RawMessage `json:"approval_wait_credit_v1"`
 		}
 		if err := json.Unmarshal(event.Payload, &payload); err != nil {
 			return fmt.Errorf("decode approval result: %w", err)
 		}
 		if payload.Fingerprint == "" || payload.Fingerprint != projection.PendingApproval.Fingerprint {
 			return fmt.Errorf("approval fingerprint does not match pending operation")
+		}
+		if len(payload.ApprovalWaitCredit) != 0 {
+			credit, err := decodeApprovalWaitGrantV1(payload.ApprovalWaitCredit)
+			if err != nil || event.Type != EventApprovalGranted || projection.boundedApprovalMediaV1 != "" || event.TurnID == nil || projection.CurrentTurn == nil || *event.TurnID != *projection.CurrentTurn || *event.TurnID != record.turnID || payload.Fingerprint != projection.operationFingerprints[*event.OperationID] || credit.AskSequence != record.approvalWaitAskSequence || event.Seq != credit.AskSequence+1 || credit.AskEventHash != record.approvalWaitAskHash || credit.CutoffAt.Before(record.approvalWaitAskAt) || credit.CutoffAt.After(event.OccurredAt) || hasInFlightOperation(projection) {
+				return ErrApprovalWaitInvalid
+			}
 		}
 		projection.PendingApproval = nil
 		if event.Type == EventApprovalGranted {

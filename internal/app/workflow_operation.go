@@ -11,6 +11,7 @@ import (
 	"fmt"
 
 	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	"github.com/fxbin/yifold/internal/domain"
 	"github.com/fxbin/yifold/internal/ports"
 	"github.com/fxbin/yifold/internal/runtime/lock"
 )
@@ -48,11 +49,15 @@ func (execution workflowExecution) decideWorkflowRunApproval(ctx context.Context
 		RunID: run.ID, Workspace: execution.workspacePath, StateDir: execution.stateDir,
 		Config: configuration, OnEvent: execution.onEvent, ExpectedApprovalOperationID: pending.OperationID,
 		verificationSubject: resumeSubject,
+		approvalWaitAt:      options.approvalWaitAt,
 		Approval:            ports.Approval{Fingerprint: pending.Fingerprint, Approve: approve, Reason: reason},
 	})
 	// 版本拒绝发生在审批提交前。保留原审批，同时返回真实阻塞原因。
 	if errors.Is(runErr, ErrWorkflowRunControlled) {
 		return WorkflowOutcome{}, runErr
+	}
+	if errors.Is(runErr, domain.ErrApprovalWaitExpired) || errors.Is(runErr, domain.ErrApprovalWaitInvalid) {
+		return execution.versionedWorkflowOutcome(ctx, snapshot.WorkflowID, "", runErr)
 	}
 	if errors.Is(runErr, ErrVerifierTarget) {
 		return execution.versionedWorkflowOutcome(ctx, snapshot.WorkflowID, "", runErr)
@@ -100,6 +105,9 @@ func (service Service) ReconcileWorkflowStep(ctx context.Context, options Workfl
 			return WorkflowOutcome{}, runErr
 		}
 		// 缺少证据时，保留原对账状态和具体原因；不推进步骤或追加结算事件。
+		if errors.Is(runErr, domain.ErrApprovalWaitExpired) || errors.Is(runErr, domain.ErrApprovalWaitInvalid) {
+			return execution.versionedWorkflowOutcome(ctx, snapshot.WorkflowID, "", runErr)
+		}
 		if errors.Is(runErr, ErrReconcileEvidenceRequired) {
 			return execution.versionedWorkflowOutcome(ctx, snapshot.WorkflowID, "provide external process evidence before reconciliation",
 				fmt.Errorf("%w: %w", ErrWaitingReconcile, runErr))

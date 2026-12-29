@@ -26,6 +26,7 @@ type TaskPlanReadiness struct {
 	IssueSourceDigest       string                          `json:"issue_source_digest,omitempty"`
 	MaxModelRequests        uint64                          `json:"max_model_requests,omitempty"`
 	WorkerCapabilityProfile string                          `json:"worker_capability_profile,omitempty"`
+	ApprovalWaitSeconds     uint64                          `json:"approval_wait_seconds,omitempty"`
 	ProjectedBaseline       *workflow.ProjectedPlanBaseline `json:"projected_baseline,omitempty"`
 	Definition              WorkflowDefinitionRef           `json:"definition"`
 }
@@ -62,7 +63,7 @@ func compareSavedTaskPlan(ctx context.Context, scope TaskScope, view TaskView, a
 		base = saved.ProjectedBaseline.Base
 	}
 	profile := workerCapabilityProfile(saved)
-	expected, err := observeTaskPlanWithWorkerProfile(ctx, scope, view, anchor.DefinitionRevision-1, saved.MaxModelRequests, base, profile)
+	expected, err := observeTaskPlanWithWorkerProfileAndApprovalWait(ctx, scope, view, anchor.DefinitionRevision-1, saved.MaxModelRequests, base, profile, saved.ApprovalWaitSeconds)
 	if err != nil {
 		return TaskPlanReadiness{}, err
 	}
@@ -80,5 +81,5 @@ func compareSavedTaskPlan(ctx context.Context, scope TaskScope, view TaskView, a
 	if !bytes.Equal(savedBody, expectedBody) {
 		return TaskPlanReadiness{}, fmt.Errorf("%w: saved definition differs from reviewed plan", ErrTaskConflict)
 	}
-	return TaskPlanReadiness{Anchor: anchor, TaskID: view.ID, Definition: reference, IssueSourceDigest: saved.IssueSourceDigest, MaxModelRequests: saved.MaxModelRequests, WorkerCapabilityProfile: profile, ProjectedBaseline: saved.ProjectedBaseline}, nil
+	return TaskPlanReadiness{Anchor: anchor, TaskID: view.ID, Definition: reference, IssueSourceDigest: saved.IssueSourceDigest, MaxModelRequests: saved.MaxModelRequests, WorkerCapabilityProfile: profile, ApprovalWaitSeconds: saved.ApprovalWaitSeconds, ProjectedBaseline: saved.ProjectedBaseline}, nil
 }

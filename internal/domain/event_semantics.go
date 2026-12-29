@@ -382,6 +382,11 @@ func validatePayloadSemantics(eventType EventType, raw json.RawMessage, object m
 		if _, err := validateOptionalPayloadString(eventType, object, "actor", false); err != nil {
 			return err
 		}
+		if credit, present := object["approval_wait_credit_v1"]; present {
+			if _, err := decodeApprovalWaitGrantV1(credit); err != nil {
+				return err
+			}
+		}
 	case EventApprovalDenied:
 		if err := validateRequiredPayloadDigest(eventType, object, "fingerprint"); err != nil {
 			return err

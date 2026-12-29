@@ -33,6 +33,7 @@ func residentWorkerRecoveryConfig(cfg config.Config) bool {
 	askOrDeny := func(s string) bool { return s == "ask" || s == "deny" }
 	t := cfg.Tools
 	return cfg.Preset == config.PresetCoding && cfg.Provider.Admission == config.ProviderAdmissionRequired &&
+		cfg.Budget.MaxApprovalWaitSeconds == 0 &&
 		askOrDeny(cfg.Policy.Write) && askOrDeny(cfg.Policy.Exec) && len(cfg.Hooks) == 0 && cfg.MCP == nil && !cfg.Telemetry.Enabled &&
 		!t.Web && !t.Browser && !t.ExecSession && !t.RunTests && !t.LspDiagnostics && !t.DelegateAsync && !t.VerificationFilesOnly
 }

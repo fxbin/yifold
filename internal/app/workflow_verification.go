@@ -43,6 +43,22 @@ type workflowReviewReceipt struct {
 
 // workflowConfiguredNode 从冻结定义决定每个阶段的配置。
 func workflowConfiguredNode(base config.Config, definition *WorkflowDefinition, node WorkflowNode) (config.Config, error) {
+	if base.Budget.MaxApprovalWaitSeconds != 0 {
+		return config.Config{}, fmt.Errorf("%w: approval wait budget must be derived from the frozen plan", ErrTaskTransition)
+	}
+	if definition != nil && definition.ApprovalWaitSeconds != 0 {
+		if err := definition.Validate(); err != nil {
+			return config.Config{}, err
+		}
+		if node.ID == taskProgramStepID {
+			if !isolateOrdinaryMCPProgram(definition, node) {
+				return config.Config{}, fmt.Errorf("%w: approval wait requires the exact fixed Program", ErrTaskTransition)
+			}
+			// The Program receives its own independent wait allowance. The base
+			// configuration and independent Reviewer do not inherit it.
+			base.Budget.MaxApprovalWaitSeconds = definition.ApprovalWaitSeconds
+		}
+	}
 	if node.CapabilityProfile != "" || (definition != nil && len(definition.Nodes) > 0 &&
 		definition.Nodes[0].CapabilityProfile != "" && node.ID == definition.Nodes[0].ID) {
 		return workflowFileEditOnlyWorkerConfig(base, definition, node)
@@ -80,6 +96,7 @@ func workflowFileEditOnlyWorkerConfig(base config.Config, definition *WorkflowDe
 	base.Policy.Exec = "deny"
 	base.Policy.EnvAllow = nil
 	base.Tools = config.ToolsConfig{FileEditOnly: true}
+	base.Budget.MaxApprovalWaitSeconds = definition.ApprovalWaitSeconds
 	base.Verification.Commands = nil
 	base.Verification.AutoAfterPatch = false
 	if err := config.Validate(base); err != nil {

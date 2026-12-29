@@ -31,6 +31,8 @@ const (
 	StepKindScript = "script"
 	// CapabilityProfileFileEditOnly 仅收窄普通有限额审阅任务 Worker 的能力面。
 	CapabilityProfileFileEditOnly = "file_edit_only"
+	// MaxApprovalWaitSeconds 限定单个 Worker 或 Program 的累计人工等待。
+	MaxApprovalWaitSeconds = 86400
 
 	maxDefinitionNodes = 32
 	maxNodeAttempts    = 4
@@ -58,18 +60,19 @@ type DefinitionDraft struct {
 
 // Definition 是不可变模板修订。工作区哈希与版本随正文进入内容摘要。
 type Definition struct {
-	SchemaVersion     int                          `json:"schema_version"`
-	PlanMode          string                       `json:"plan_mode,omitempty"`
-	ParallelBudgets   *TaskParallelBudgetsV2       `json:"parallel_budgets,omitempty"`
-	WorkspaceHash     string                       `json:"workspace_hash"`
-	ID                DefinitionID                 `json:"id"`
-	Revision          uint64                       `json:"revision"`
-	IssueSourceDigest string                       `json:"issue_source_digest,omitempty"`
-	MaxModelRequests  uint64                       `json:"max_model_requests,omitempty"`
-	ProjectedBaseline *ProjectedPlanBaseline       `json:"projected_baseline,omitempty"`
-	Name              string                       `json:"name"`
-	Nodes             []Node                       `json:"nodes"`
-	Verification      *contract.AcceptanceContract `json:"verification,omitempty"`
+	SchemaVersion       int                          `json:"schema_version"`
+	PlanMode            string                       `json:"plan_mode,omitempty"`
+	ParallelBudgets     *TaskParallelBudgetsV2       `json:"parallel_budgets,omitempty"`
+	WorkspaceHash       string                       `json:"workspace_hash"`
+	ID                  DefinitionID                 `json:"id"`
+	Revision            uint64                       `json:"revision"`
+	IssueSourceDigest   string                       `json:"issue_source_digest,omitempty"`
+	MaxModelRequests    uint64                       `json:"max_model_requests,omitempty"`
+	ApprovalWaitSeconds uint64                       `json:"approval_wait_seconds,omitempty"`
+	ProjectedBaseline   *ProjectedPlanBaseline       `json:"projected_baseline,omitempty"`
+	Name                string                       `json:"name"`
+	Nodes               []Node                       `json:"nodes"`
+	Verification        *contract.AcceptanceContract `json:"verification,omitempty"`
 }
 
 // DefinitionRef 锚定工作流运行采用的模板修订及其正文制品。
@@ -214,6 +217,9 @@ func (definition Definition) validateCapabilityProfiles() error {
 			return errors.New("unsupported workflow node capability profile")
 		}
 		selected = true
+	}
+	if definition.ApprovalWaitSeconds > MaxApprovalWaitSeconds || definition.ApprovalWaitSeconds != 0 && !selected {
+		return errors.New("approval wait requires a bounded file_edit_only worker plan and at most 86400 seconds")
 	}
 	if !selected {
 		return nil

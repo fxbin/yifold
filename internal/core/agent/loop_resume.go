@@ -44,6 +44,9 @@ func (loop *Loop) resume(ctx context.Context, input RunInput, approval ports.App
 	if err != nil {
 		return Result{}, err
 	}
+	if err := loop.validateApprovalWaitResumeV1(input, approval, events, projection, false, nil); err != nil {
+		return Result{RunID: input.RunID}, err
+	}
 	if projection.Cancelling() {
 		result, _, cancellationErr := loop.repairMissingCancellationTerminal(ctx, &projection, input, events)
 		return result, cancellationErr
@@ -249,10 +252,7 @@ func (loop *Loop) resume(ctx context.Context, input RunInput, approval ports.App
 		}
 		return Result{}, err
 	}
-	if err := loop.append(ctx, &projection, domain.EventDraft{RunID: input.RunID, WorkspaceHash: input.WorkspaceHash, Type: domain.EventApprovalGranted, TurnID: &turnID, OperationID: &pending.OperationID, Payload: mustJSON(struct {
-		Fingerprint string `json:"fingerprint"`
-		Actor       string `json:"actor"`
-	}{Fingerprint: pending.Fingerprint, Actor: "user"})}); err != nil {
+	if err := loop.appendApprovalWaitGrantV1(ctx, &projection, input, turnID, pending.OperationID, approval, false); err != nil {
 		return Result{}, err
 	}
 	if err := loop.appendResume(ctx, &projection, &input); err != nil {
@@ -342,6 +342,9 @@ func (loop *Loop) resume(ctx context.Context, input RunInput, approval ports.App
 		}
 		return Result{RunID: input.RunID, Response: finalResponse}, nil
 	}
+	if input.ApprovalWaitCreditV1 != nil && ctx.Err() != nil {
+		return Result{RunID: input.RunID}, ctx.Err()
+	}
 	startedPayload, err := loop.plannedOperationPayload(call)
 	if err != nil {
 		return Result{}, err
@@ -356,6 +359,9 @@ func (loop *Loop) resume(ctx context.Context, input RunInput, approval ports.App
 func (loop *Loop) settleResumedApprovedToolV1(ctx context.Context, projection *domain.RunProjection, input RunInput, turnID domain.TurnID, operationID domain.OperationID, call ports.ToolCall, decision AuthorizationDecision, bounded bool, grantExpiresAt, grantDeadline time.Time) (Result, error) {
 	if bounded && (ctx.Err() != nil || !boundedApprovalDeadlineCurrentV1(time.Now(), grantDeadline, grantExpiresAt)) {
 		return Result{RunID: input.RunID}, errBoundedApprovalV1
+	}
+	if input.ApprovalWaitCreditV1 != nil && ctx.Err() != nil {
+		return Result{RunID: input.RunID}, ctx.Err()
 	}
 	result := loop.executeToolWithBinding(loop.withProcessStartObserver(ctx, projection), call.Name, call.Arguments, decision.ExecutionBinding)
 	result = redactToolResult(result)

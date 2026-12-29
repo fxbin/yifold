@@ -225,16 +225,29 @@ func storeWorkflowScriptPlan(boot *Boot, plan workflowScriptPlan) (contract.Ref,
 // driveWorkflowScriptRun 通过已持久化的创建时刻复用原预算、审批和对账规则。
 func (service Service) driveWorkflowScriptRun(ctx context.Context, boot *Boot, first domain.Event, options ResumeOptions, calls []ports.ToolCall) (RunResult, error) {
 	runID := first.RunID
-	runContext, cancelRun, err := runBudgetContext(ctx, first.OccurredAt, options.Config)
+	events := []domain.Event{first}
+	if options.Config.Budget.MaxApprovalWaitSeconds != 0 {
+		// 初次固定验证、审批恢复及对账续接使用相同原 Run 历史。
+		var err error
+		events, err = boot.Journal.Load(ctx, runID)
+		if err != nil {
+			return RunResult{ID: runID}, err
+		}
+	}
+	runContext, cancelRun, waitCredit, err := approvalWaitBudgetContext(ctx, events, options.Config, options)
 	if err != nil {
 		return RunResult{ID: runID}, err
 	}
 	defer cancelRun()
-	input := agent.RunInput{RunID: runID, WorkspaceHash: boot.WorkspaceHash}
+	input := agent.RunInput{RunID: runID, WorkspaceHash: boot.WorkspaceHash, ApprovalWaitCreditV1: waitCredit}
+	boot.Loop.ApprovalWaitCreditEnabledV1 = waitCredit != nil
 	result, err := boot.Loop.RunScriptedToolPlan(runContext, input, options.Approval, calls)
-	if wallBudgetExpired(runContext) && !runReachedTerminal(boot.Journal, runID) {
+	if wallBudgetExpired(runContext) && !runReachedTerminal(boot.Journal, runID) &&
+		!approvalWaitParkedBeforeDeadline(runContext, boot, runID, options.Config, err) {
 		expiredContext, cancelExpired := expiredWallBudgetContext(ctx)
 		defer cancelExpired()
+		input.ApprovalWaitCreditV1 = nil
+		boot.Loop.ApprovalWaitCreditEnabledV1 = false
 		result, err = boot.Loop.RunScriptedToolPlan(expiredContext, input, ports.Approval{}, calls)
 	}
 	return projectedRunOutcome(boot.Journal, options.StateDir, boot.WorkspaceHash, runID, result.Response, err)
@@ -256,6 +269,10 @@ func restoreWorkflowRun(ctx context.Context, stateDir string, first domain.Event
 	if payload.WorkflowMaxModelRequests != 0 && (payload.TaskRef == nil || payload.TaskRef.MediaType != workflowRunLinkMediaType) {
 		return nil, false, fmt.Errorf("%w: limited run requires a workflow link", ErrStateCorrupt)
 	}
+	if boot != nil && boot.Config.Budget.MaxApprovalWaitSeconds != 0 && (payload.TaskRef == nil ||
+		(payload.TaskRef.MediaType != workflowRunLinkMediaType && payload.TaskRef.MediaType != workflowScriptPlanMediaType)) {
+		return nil, false, ErrWorkflowRunControlled
+	}
 	if payload.TaskRef == nil || payload.TaskRef.MediaType == assignedTaskAcceptanceMediaType {
 		return nil, false, nil
 	}
@@ -275,10 +292,18 @@ func restoreWorkflowRun(ctx context.Context, stateDir string, first domain.Event
 		if err := contract.DecodeToolArguments(content, &link); err != nil {
 			return nil, false, fmt.Errorf("%w: decode workflow run link: %w", ErrStateCorrupt, err)
 		}
+		if boot.Config.Budget.MaxApprovalWaitSeconds != 0 && (link.MaxModelRequests == 0 || link.StepID != taskWorkerStepID) {
+			return nil, false, ErrWorkflowRunControlled
+		}
 		if link.MaxModelRequests != payload.WorkflowMaxModelRequests {
 			return nil, false, fmt.Errorf("%w: workflow link request limit mismatch", ErrStateCorrupt)
 		}
 		if link.MaxModelRequests != 0 {
+			if boot.Config.Budget.MaxApprovalWaitSeconds != 0 {
+				if err := requireApprovalWaitRunOwner(ctx, stateDir, boot, first, link.WorkflowID, link.StepID); err != nil {
+					return nil, false, err
+				}
+			}
 			return nil, false, restoreWorkflowRequestLimit(ctx, stateDir, boot, first, link)
 		}
 		if link.ManualSkillStartIntent != nil || link.ManualSkillReferenceStartIntent != nil {
@@ -308,6 +333,14 @@ func restoreWorkflowRun(ctx context.Context, stateDir string, first domain.Event
 	}
 	if checkSubject && plan.SubjectVersion != "" {
 		if err := requireWorkflowVerificationVersion(boot, plan.SubjectVersion); err != nil {
+			return nil, false, err
+		}
+	}
+	if boot.Config.Budget.MaxApprovalWaitSeconds != 0 {
+		if plan.Kind != workflowVerifyPlanKind || plan.StepID != taskProgramStepID {
+			return nil, false, ErrWorkflowRunControlled
+		}
+		if err := requireApprovalWaitRunOwner(ctx, stateDir, boot, first, plan.WorkflowID, plan.StepID); err != nil {
 			return nil, false, err
 		}
 	}

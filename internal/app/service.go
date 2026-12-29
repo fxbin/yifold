@@ -145,6 +145,8 @@ type ResumeOptions struct {
 	verificationSubject   string
 	sideAdmissionStateDir *string
 	residentRecoveryGuard func(context.Context, []domain.Event, domain.RunProjection) error
+	// 服务入口采样的可信宿主时刻。固定 Program 恢复不得在后续预检完成后重新采样扩大等待额度。
+	approvalWaitAt time.Time
 }
 
 // ReconcileOptions 描述人工记录悬而未决副作用判定的输入。
@@ -248,6 +250,9 @@ func (service Service) Run(ctx context.Context, options RunOptions) (RunResult, 
 
 // run 复用正常运行入口，在持有工作区锁且全部创建前置校验通过后允许应用能力绑定创建事件。
 func (service Service) run(ctx context.Context, options RunOptions, bind func(*Boot, *domain.EventDraft) error) (outcome RunResult, err error) {
+	if options.Config.Budget.MaxApprovalWaitSeconds != 0 && !approvalWaitRunStartAllowed(options, bind != nil) {
+		return RunResult{}, fmt.Errorf("%w: approval wait budget requires an exact frozen task stage", ErrTaskTransition)
+	}
 	if resourceStagingRequested(options.Config) {
 		if !service.allowResourceStageStart(options, bind != nil) {
 			return RunResult{}, errResourceStagingScope
@@ -631,7 +636,8 @@ func (service Service) run(ctx context.Context, options RunOptions, bind func(*B
 	if options.taskParallelV2 != nil {
 		result, err = options.taskParallelV2.resumeTaskParallelModelApprovalV2(runContext, boot, result, err)
 	}
-	if wallBudgetExpired(runContext) && !runReachedTerminal(boot.Journal, runID) {
+	if wallBudgetExpired(runContext) && !runReachedTerminal(boot.Journal, runID) &&
+		!approvalWaitParkedBeforeDeadline(runContext, boot, runID, options.Config, err) {
 		expiredContext, cancelExpired := expiredWallBudgetContext(ctx)
 		defer cancelExpired()
 		result, err = boot.Loop.Run(expiredContext, agent.RunInput{RunID: runID, Task: options.Task, WorkspaceHash: boot.WorkspaceHash, SessionID: sessionID, PrevRunID: options.PrevRunID, PriorContext: priorContext, PriorContextRef: priorContextRef})

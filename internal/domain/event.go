@@ -144,7 +144,7 @@ var payloadSchemas = map[EventType]map[string]struct{}{
 	},
 	EventPolicyDecided:            {"payload_version": {}, "effect": {}, "rule": {}, "rule_id": {}, "fingerprint": {}, "summary": {}, "reason": {}, "failure_code": {}, "failure_data": {}},
 	EventApprovalRequested:        {"payload_version": {}, "fingerprint": {}, "summary": {}, "rule": {}, "rule_id": {}, "workspace_observation": {}},
-	EventApprovalGranted:          {"payload_version": {}, "fingerprint": {}, "actor": {}},
+	EventApprovalGranted:          {"payload_version": {}, "fingerprint": {}, "actor": {}, "approval_wait_credit_v1": {}},
 	EventApprovalGrantedBoundedV1: {"payload_version": {}, "authorization_source": {}, "user_decision_id": {}, "user_decision_proof_sha256": {}, "consent_review_digest": {}, "grant_digest": {}, "workflow_id": {}, "execution_digest": {}, "host_launch_sha256": {}, "claim_event_hash": {}, "approval_scope_digest": {}, "workflow_ask_event_hash": {}, "workflow_approval_event_hash": {}, "grant_consume_event_hash": {}, "fingerprint": {}, "arguments_sha256": {}, "config_fingerprint": {}, "workspace_observation": {}, "run_ask_event_hash": {}, "tool_name": {}, "verification_id": {}, "plan_sha256": {}, "slot_index": {}, "workflow_approval_sequence": {}, "grant_consume_sequence": {}, "run_ask_sequence": {}, "arguments_bytes": {}, "command_index": {}, "store_device": {}, "store_inode": {}, "grant_expires_at": {}},
 	EventApprovalDenied:           {"payload_version": {}, "fingerprint": {}, "actor": {}, "reason": {}, "stop_cause": {}},
 	EventOperationStarted: {
