@@ -40,6 +40,7 @@ type TaskBuilderCoordinatorFailureErrorV1 struct {
 	Observation              TaskBuilderCoordinatorFailureObservationV1
 	OuterDeadline            bool
 	strictFourNodeSchema     bool
+	fixedTopologyText        bool
 	requestedMaxOutputTokens int
 	reviewedMaxOutputTokens  int
 }
@@ -66,7 +67,7 @@ func (e *TaskBuilderCoordinatorFailureErrorV1) SafeObservation() (TaskBuilderCoo
 		// 外部构造的旧错误没有原审阅额度，不能借新扩展额度显示计数。
 		output = taskCoordinatorLegacyOutputCapV1
 	}
-	maximum := TaskBuilderCoordinatorReviewV1{StrictFourNodeSchema: e.strictFourNodeSchema, RequestedMaxOutputTokens: e.requestedMaxOutputTokens, Budget: TaskBuilderCoordinatorBudgetV1{
+	maximum := TaskBuilderCoordinatorReviewV1{StrictFourNodeSchema: e.strictFourNodeSchema, FixedTopologyText: e.fixedTopologyText, RequestedMaxOutputTokens: e.requestedMaxOutputTokens, Budget: TaskBuilderCoordinatorBudgetV1{
 		MaxInputTokens: 24000, MaxPromptTokens: 24000, MaxOutputTokens: output,
 	}}
 	v := e.Observation
@@ -102,11 +103,12 @@ func taskCoordinatorDiagnosticUsageValidV1(u *TaskBuilderCoordinatorUsageObserva
 
 // validTaskCoordinatorFailureObservationV1 限制持久化与回读的固定词表及原审阅计数。
 func validTaskCoordinatorFailureObservationV1(v TaskBuilderCoordinatorFailureObservationV1, r TaskBuilderCoordinatorReviewV1) bool {
-	if !taskCoordinatorHistoricalOutputValidV1(r.RequestedMaxOutputTokens, r.Budget.MaxOutputTokens) {
+	if !taskCoordinatorHistoricalOutputValidV1(r.RequestedMaxOutputTokens, r.Budget.MaxOutputTokens) || !taskCoordinatorTopologyModesValidV1(r.StrictFourNodeSchema, r.FixedTopologyText) {
 		return false
 	}
 	if v.ProposalIssue != "" && (v.Stage != "graph" || v.Reason != "candidate_validation_failed" ||
-		!workflow.ValidBuilderProposalIssue(v.ProposalIssue) && !(r.StrictFourNodeSchema && v.ProposalIssue == taskCoordinatorStrictProposalIssueV1)) {
+		!workflow.ValidBuilderProposalIssue(v.ProposalIssue) && !(r.StrictFourNodeSchema && v.ProposalIssue == taskCoordinatorStrictProposalIssueV1) &&
+			!(r.FixedTopologyText && workflow.ValidFixedReadOnlyTeamTextIssue(v.ProposalIssue))) {
 		return false
 	}
 	if v.TextBytes < 0 || v.TextBytes > workflow.BuilderProposalLimit ||
@@ -306,6 +308,6 @@ func (d *taskCoordinatorDiagnosticV1) failure(ctx context.Context, stage, reason
 		// 若内部观察不自洽，不把任意数据发布为可核事实。
 		v = TaskBuilderCoordinatorFailureObservationV1{}
 	}
-	return &TaskBuilderCoordinatorFailureErrorV1{Observation: v, OuterDeadline: deadline, strictFourNodeSchema: d.review.StrictFourNodeSchema,
+	return &TaskBuilderCoordinatorFailureErrorV1{Observation: v, OuterDeadline: deadline, strictFourNodeSchema: d.review.StrictFourNodeSchema, fixedTopologyText: d.review.FixedTopologyText,
 		requestedMaxOutputTokens: d.review.RequestedMaxOutputTokens, reviewedMaxOutputTokens: d.review.Budget.MaxOutputTokens}
 }

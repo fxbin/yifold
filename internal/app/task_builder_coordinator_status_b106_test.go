@@ -303,3 +303,92 @@ func TestTaskBuilderCoordinatorColdStatusOutputCapB108(t *testing.T) {
 		t.Fatal("legacy original lost", old, e)
 	}
 }
+
+func TestTaskBuilderCoordinatorColdStatusFixedTopologyB109(t *testing.T) {
+	scope, _, candidate := taskCoordinatorSaveFixtureV1(t)
+	input := TaskScope{Workspace: scope.Workspace, StateDir: scope.StateDir, Config: config.Defaults()}
+	service := Service{}
+	fresh := func(strict, fixed bool) TaskBuilderCoordinatorReviewV1 {
+		r := candidate.Source
+		r.AttemptID = domain.NewAttemptID()
+		at := time.Now().UTC().Add(-time.Second)
+		r.ReviewedAt, r.ValidUntil = at.Format(time.RFC3339Nano), at.Add(5*time.Minute).Format(time.RFC3339Nano)
+		r.StrictFourNodeSchema, r.FixedTopologyText = strict, fixed
+		r.PreserveReviewedPaths = true
+		r.Instructions = taskCoordinatorInstructionsForModesV1(true, strict, fixed)
+		digest, err := taskCoordinatorReviewDigestV1(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.ReviewDigest = digest
+		return r
+	}
+	s, _, e := taskCoordinatorScopeV1(input)
+	if e != nil {
+		t.Fatal(e)
+	}
+	for _, tc := range []struct {
+		name          string
+		strict, fixed bool
+		issue         string
+		allow         bool
+	}{
+		{"fixed-schema", false, true, "text_plan_schema", true}, {"fixed-root-conflict", false, true, "text_plan_root_conflict", true}, {"fixed-bounds", false, true, "text_plan_bounds", true},
+		{"strict-cannot-claim-fixed", true, false, "text_plan_schema", false}, {"legacy-cannot-claim-fixed", false, false, "text_plan_bounds", false}, {"fixed-cannot-claim-strict", false, true, "strict_contract_mismatch", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			original := fresh(tc.strict, tc.fixed)
+			got, e := service.ReadTaskBuilderCoordinatorStatusV1(t.Context(), input, original, original.ReviewDigest)
+			if e != nil || got.Status != "not_observed" || got.ClaimObserved {
+				t.Fatal("new original", got, e)
+			}
+			h, e := openTaskCoordinatorSendRootModeV1(s, false)
+			if e != nil {
+				t.Fatal(e)
+			}
+			defer h.close()
+			if e = h.consume(t.Context(), original); e != nil {
+				t.Fatal(e)
+			}
+			obs := TaskBuilderCoordinatorFailureObservationV1{Stage: "graph", Reason: "candidate_validation_failed", ProposalIssue: tc.issue, StreamEntered: true, StreamCompleted: true, DoneObserved: true, UsageObserved: true, TextBytes: 32, StopReason: "stop", Usage: &TaskBuilderCoordinatorUsageObservationV1{PromptTokens: 1, CompletionTokens: 1, TotalTokens: 2}}
+			e = h.recordFailure(t.Context(), original, obs)
+			if (e == nil) != tc.allow {
+				t.Fatal("mode-bound issue", e)
+			}
+			got, e = service.ReadTaskBuilderCoordinatorStatusV1(t.Context(), input, original, original.ReviewDigest)
+			if e != nil || got.Status != "unconfirmed" || !got.ClaimObserved || got.SendIntentObserved || got.HTTPObserved || got.CandidateReceiptObserved {
+				t.Fatal("cold original", got, e)
+			}
+			if tc.allow {
+				if !reflect.DeepEqual(got.FailureObservation, &obs) {
+					t.Fatal("fixed-mode exact failure receipt", got)
+				}
+			} else if got.FailureObservation != nil {
+				t.Fatal("invalid mode-specific observation exposed", got)
+			}
+			// Old review or changed flags re-sealed with mismatched instruction is invalid.
+			bad := original
+			bad.FixedTopologyText = !bad.FixedTopologyText
+			bad.ReviewDigest, e = taskCoordinatorReviewDigestV1(bad)
+			if e != nil {
+				t.Fatal(e)
+			}
+			if _, e = service.ReadTaskBuilderCoordinatorStatusV1(t.Context(), input, bad, bad.ReviewDigest); e == nil {
+				t.Fatal("changed mode accepted")
+			}
+		})
+	}
+	conflicting := fresh(true, true)
+	if _, e = service.ReadTaskBuilderCoordinatorStatusV1(t.Context(), input, conflicting, conflicting.ReviewDigest); e == nil {
+		t.Fatal("mutually exclusive topology modes accepted")
+	}
+	old := candidate.Source
+	raw, e := json.Marshal(old)
+	if e != nil || bytes.Contains(raw, []byte("fixed_topology_text")) {
+		t.Fatal("legacy mode marker emitted", e)
+	}
+	got, e := service.ReadTaskBuilderCoordinatorStatusV1(t.Context(), input, old, old.ReviewDigest)
+	if e != nil || !got.CandidateReceiptObserved || got.CandidateDigest != candidate.CandidateDigest {
+		t.Fatal("legacy cold candidate changed", got, e)
+	}
+}

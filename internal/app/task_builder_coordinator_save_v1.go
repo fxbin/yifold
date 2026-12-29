@@ -58,7 +58,7 @@ func normalizeTaskCoordinatorCandidateV1(v TaskBuilderCoordinatorCandidateV1) (T
 	zero := TaskBuilderCoordinatorCandidateV1{}
 	r := v.Source
 	d, e := taskCoordinatorReviewDigestV1(r)
-	if e != nil || !contract.ValidEvidenceDigest(d) || d != r.ReviewDigest || r.Mode != taskCoordinatorModeV1 || !taskCoordinatorAttemptIDV1.MatchString(string(r.AttemptID)) || !acceptedJoinTaskIDV1.MatchString(string(r.TaskID)) || r.TaskRevision < 1 || r.TaskRevision > 1<<53-1 || !taskCoordinatorSaveTimeV1(r.ReviewedAt, r.ValidUntil, time.Time{}, false) || r.Protocol != config.ProtocolOpenAIChatCompletions || r.Instructions != taskCoordinatorInstructionsForModeV1(r.PreserveReviewedPaths, r.StrictFourNodeSchema) || !taskCoordinatorWallOptionValidV1(r.RequestedMaxWallSeconds) || r.RequestedMaxWallSeconds != 0 && r.RequestedMaxWallSeconds != r.Budget.MaxWallSeconds {
+	if e != nil || !contract.ValidEvidenceDigest(d) || d != r.ReviewDigest || r.Mode != taskCoordinatorModeV1 || !taskCoordinatorAttemptIDV1.MatchString(string(r.AttemptID)) || !acceptedJoinTaskIDV1.MatchString(string(r.TaskID)) || r.TaskRevision < 1 || r.TaskRevision > 1<<53-1 || !taskCoordinatorSaveTimeV1(r.ReviewedAt, r.ValidUntil, time.Time{}, false) || r.Protocol != config.ProtocolOpenAIChatCompletions || !taskCoordinatorTopologyModesValidV1(r.StrictFourNodeSchema, r.FixedTopologyText) || r.Instructions != taskCoordinatorInstructionsForModesV1(r.PreserveReviewedPaths, r.StrictFourNodeSchema, r.FixedTopologyText) || !validTaskCoordinatorFixedTopologyTextSourceV1(r.FixedTopologyText, v.FixedTopologyTextSource) || !taskCoordinatorWallOptionValidV1(r.RequestedMaxWallSeconds) || r.RequestedMaxWallSeconds != 0 && r.RequestedMaxWallSeconds != r.Budget.MaxWallSeconds {
 		return zero, ErrTaskConflict
 	}
 	for _, d := range []string{r.WorkspaceHash, r.ScopeDigest, r.TaskDigest, r.AcceptanceDigest, r.IntentDigest, r.ConfigFingerprint, r.AdmissionDigest, v.CandidateDigest} {
@@ -73,6 +73,9 @@ func normalizeTaskCoordinatorCandidateV1(v TaskBuilderCoordinatorCandidateV1) (T
 	}
 	review, e := workflow.ReviewBuilderDraft(r.WorkspaceHash, r.Intent, v.Candidate.Proposal)
 	if e != nil || !review.ReviewOnly || review.IntentDigest != r.IntentDigest || !taskCoordinatorGraphV1(review.Draft) || !reflect.DeepEqual(review, v.Candidate.Review) {
+		return zero, ErrTaskConflict
+	}
+	if r.FixedTopologyText && (!taskCoordinatorStrictProposalV1(v.Candidate.Proposal, review.Draft) || !workflow.ValidFixedReadOnlyTeamGraphV1(review.Draft)) {
 		return zero, ErrTaskConflict
 	}
 	if r.StrictFourNodeSchema && !taskCoordinatorStrictProposalV1(v.Candidate.Proposal, review.Draft) {

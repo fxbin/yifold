@@ -199,9 +199,10 @@ Usage:
   yifold task advance-deferred-goal-continuation <review.json> --expect-review-digest <sha256> --expect-grant-digest <sha256> --workspace <absolute> --state-dir <absolute> [--config <absolute>] [--json]
   yifold task read-deferred-goal-continuation <review.json> --expect-review-digest <sha256> (--expect-grant-digest <sha256> | --accepted-at <UTC> --expires-at <UTC> --reason <text>) --workspace <absolute> --state-dir <absolute> [--config <absolute>] [--json]
   yifold task wait-deferred-goal-continuation <review.json> --expect-review-digest <sha256> --expect-grant-digest <sha256> --workspace <absolute> --state-dir <absolute> [--config <absolute>] [--json]
-  yifold task builder-coordinator-preview <task-id> --expected-revision <n> --preset <name> --workspace <absolute> --state-dir <absolute> --config <absolute> --json [--max-wall-seconds <20..120>] [--max-output-tokens <4000..16384>] [--preserve-reviewed-paths] [--strict-four-node-schema]
+  yifold task builder-coordinator-preview <task-id> --expected-revision <n> --preset <name> --workspace <absolute> --state-dir <absolute> --config <absolute> --json [--max-wall-seconds <20..120>] [--max-output-tokens <4000..16384>] [--preserve-reviewed-paths] [--strict-four-node-schema] [--fixed-topology-text]
     Optional wall limit must fit the configured wall and request timeout. Path option permits original reviewed relative-path text only; no new read or execution authority.
     Strict schema selects a reviewed fixed four-node graph contract; validation remains required, with no additional execution authority.
+    Fixed topology text is mutually exclusive with strict schema: the model returns only two root-goal strings; the host builds the fixed graph. It grants no save or execution approval and does not retry.
     Optional output limit must fit configured budget, declared provider context/output, generation and cost limits; it does not guarantee a candidate or authorize another request.
   yifold task builder-coordinator-generate <original-review.json> --confirm-digest <sha256> --allow-task-goal-criteria-send --workspace <absolute> --state-dir <absolute> --config <absolute> --json
   yifold task builder-coordinator-status <original-review.json> --confirm-digest <sha256> --workspace <absolute> --state-dir <absolute> --json

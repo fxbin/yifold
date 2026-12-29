@@ -62,6 +62,7 @@ type TaskBuilderCoordinatorOptionsV1 struct {
 	MaxOutputTokens       int
 	PreserveReviewedPaths bool
 	StrictFourNodeSchema  bool
+	FixedTopologyText     bool
 }
 
 func taskCoordinatorWallOptionValidV1(seconds int) bool {
@@ -105,6 +106,7 @@ type TaskBuilderCoordinatorReviewV1 struct {
 	RequestedMaxOutputTokens int                            `json:"requested_max_output_tokens,omitempty"`
 	PreserveReviewedPaths    bool                           `json:"preserve_reviewed_paths,omitempty"`
 	StrictFourNodeSchema     bool                           `json:"strict_four_node_schema,omitempty"`
+	FixedTopologyText        bool                           `json:"fixed_topology_text,omitempty"`
 	AttemptID                domain.AttemptID               `json:"attempt_id"`
 	ReviewedAt               string                         `json:"reviewed_at"`
 	ValidUntil               string                         `json:"valid_until"`
@@ -114,10 +116,11 @@ type TaskBuilderCoordinatorReviewV1 struct {
 
 // TaskBuilderCoordinatorCandidateV1 只证明原一次尝试产生的规范候选身份，不是任务进展或接受。
 type TaskBuilderCoordinatorCandidateV1 struct {
-	Source          TaskBuilderCoordinatorReviewV1 `json:"source"`
-	Candidate       BuilderAgentDraftCandidate     `json:"candidate"`
-	Usage           ports.Usage                    `json:"usage"`
-	CandidateDigest string                         `json:"candidate_digest"`
+	Source                  TaskBuilderCoordinatorReviewV1                   `json:"source"`
+	Candidate               BuilderAgentDraftCandidate                       `json:"candidate"`
+	Usage                   ports.Usage                                      `json:"usage"`
+	FixedTopologyTextSource *TaskBuilderCoordinatorFixedTopologyTextSourceV1 `json:"fixed_topology_text_source,omitempty"`
+	CandidateDigest         string                                           `json:"candidate_digest"`
 }
 
 func taskCoordinatorReviewDigestV1(v TaskBuilderCoordinatorReviewV1) (string, error) {
@@ -283,13 +286,13 @@ func taskCoordinatorBudgetWithOptionsV1(cfg config.Config, requested int, reques
 func (service Service) prepareTaskBuilderCoordinatorV1(ctx context.Context, input TaskScope, id TaskID, rev uint64, preset string, prior *TaskBuilderCoordinatorReviewV1) (TaskBuilderCoordinatorReviewV1, builderParallelScopeV1, TaskScope, error) {
 	var options TaskBuilderCoordinatorOptionsV1
 	if prior != nil {
-		options = TaskBuilderCoordinatorOptionsV1{MaxWallSeconds: prior.RequestedMaxWallSeconds, MaxOutputTokens: prior.RequestedMaxOutputTokens, PreserveReviewedPaths: prior.PreserveReviewedPaths, StrictFourNodeSchema: prior.StrictFourNodeSchema}
+		options = TaskBuilderCoordinatorOptionsV1{MaxWallSeconds: prior.RequestedMaxWallSeconds, MaxOutputTokens: prior.RequestedMaxOutputTokens, PreserveReviewedPaths: prior.PreserveReviewedPaths, StrictFourNodeSchema: prior.StrictFourNodeSchema, FixedTopologyText: prior.FixedTopologyText}
 	}
 	return service.prepareTaskBuilderCoordinatorWithOptionsV1(ctx, input, id, rev, preset, options, prior)
 }
 
 func (service Service) prepareTaskBuilderCoordinatorWithOptionsV1(ctx context.Context, input TaskScope, id TaskID, rev uint64, preset string, options TaskBuilderCoordinatorOptionsV1, prior *TaskBuilderCoordinatorReviewV1) (out TaskBuilderCoordinatorReviewV1, s builderParallelScopeV1, scope TaskScope, err error) {
-	if ctx == nil || ctx.Err() != nil || !taskCoordinatorWallOptionValidV1(options.MaxWallSeconds) || !taskCoordinatorOutputOptionValidV1(options.MaxOutputTokens) {
+	if ctx == nil || ctx.Err() != nil || !taskCoordinatorWallOptionValidV1(options.MaxWallSeconds) || !taskCoordinatorOutputOptionValidV1(options.MaxOutputTokens) || !taskCoordinatorTopologyModesValidV1(options.StrictFourNodeSchema, options.FixedTopologyText) {
 		return out, s, scope, ErrTaskConflict
 	}
 	s, scope, err = taskCoordinatorScopeV1(input)
@@ -323,7 +326,7 @@ func (service Service) prepareTaskBuilderCoordinatorWithOptionsV1(ctx context.Co
 	if e != nil {
 		return out, s, scope, e
 	}
-	instructions := taskCoordinatorInstructionsForModeV1(options.PreserveReviewedPaths, options.StrictFourNodeSchema)
+	instructions := taskCoordinatorInstructionsForModesV1(options.PreserveReviewedPaths, options.StrictFourNodeSchema, options.FixedTopologyText)
 	// Deliberately conservative bytes+fixed overhead; actual provider usage is checked independently.
 	if len(intent)+len(instructions)+256 > budget.MaxPromptTokens {
 		return out, s, scope, ErrTaskConflict
@@ -341,7 +344,7 @@ func (service Service) prepareTaskBuilderCoordinatorWithOptionsV1(ctx context.Co
 		return out, s, scope, e
 	}
 	now := time.Now().UTC()
-	out = TaskBuilderCoordinatorReviewV1{Mode: taskCoordinatorModeV1, Workspace: s.scope.Workspace, WorkspaceHash: s.hash, ScopeDigest: s.digest, TaskID: id, TaskRevision: rev, TaskDigest: row, AcceptanceDigest: acceptance.Digest, Goal: current.Definition.Goal, Criteria: acceptance.Criteria, Intent: intent, IntentDigest: taskCoordinatorSHA256V1([]byte(intent)), Instructions: instructions, ConfigFingerprint: cfg.Fingerprint(), AdmissionDigest: admission, Preset: source.Preset, Destination: source.Destination, Model: source.Model, Protocol: cfg.Provider.Protocol, Budget: budget, RequestedMaxWallSeconds: options.MaxWallSeconds, RequestedMaxOutputTokens: options.MaxOutputTokens, PreserveReviewedPaths: options.PreserveReviewedPaths, StrictFourNodeSchema: options.StrictFourNodeSchema, AttemptID: domain.NewAttemptID(), ReviewedAt: now.Format(time.RFC3339Nano), ValidUntil: now.Add(5 * time.Minute).Format(time.RFC3339Nano), DataScope: "只发送明确选中的原目标和完整验收标准（检查名称而非命令内容）、固定无工具草案规则；一次有界模型请求，不发送原任务编号、进度、文件、历史或凭据，不保存、不启动、不验收。"}
+	out = TaskBuilderCoordinatorReviewV1{Mode: taskCoordinatorModeV1, Workspace: s.scope.Workspace, WorkspaceHash: s.hash, ScopeDigest: s.digest, TaskID: id, TaskRevision: rev, TaskDigest: row, AcceptanceDigest: acceptance.Digest, Goal: current.Definition.Goal, Criteria: acceptance.Criteria, Intent: intent, IntentDigest: taskCoordinatorSHA256V1([]byte(intent)), Instructions: instructions, ConfigFingerprint: cfg.Fingerprint(), AdmissionDigest: admission, Preset: source.Preset, Destination: source.Destination, Model: source.Model, Protocol: cfg.Provider.Protocol, Budget: budget, RequestedMaxWallSeconds: options.MaxWallSeconds, RequestedMaxOutputTokens: options.MaxOutputTokens, PreserveReviewedPaths: options.PreserveReviewedPaths, StrictFourNodeSchema: options.StrictFourNodeSchema, FixedTopologyText: options.FixedTopologyText, AttemptID: domain.NewAttemptID(), ReviewedAt: now.Format(time.RFC3339Nano), ValidUntil: now.Add(5 * time.Minute).Format(time.RFC3339Nano), DataScope: "只发送明确选中的原目标和完整验收标准（检查名称而非命令内容）、固定无工具草案规则；一次有界模型请求，不发送原任务编号、进度、文件、历史或凭据，不保存、不启动、不验收。"}
 	if options.MaxOutputTokens != 0 {
 		out.DataScope += "本次显式选择的一次输出 token 上限受原配置、能力和成本预算约束，不增加请求次数或候选文本字节上限。"
 	}
@@ -350,6 +353,9 @@ func (service Service) prepareTaskBuilderCoordinatorWithOptionsV1(ctx context.Co
 	}
 	if options.StrictFourNodeSchema {
 		out.DataScope += "固定四节点结构，仅生成五个有界文本字段；不修复或自动执行模型输出。"
+	}
+	if options.FixedTopologyText {
+		out.DataScope += "模型只拟定两个独立分析目标；宿主按固定拓扑确定性编译只读候选，汇总和人工门由宿主固定设置。不修复不合格文本，不自动保存或执行。"
 	}
 	if prior != nil {
 		out.AttemptID, out.ReviewedAt, out.ValidUntil = prior.AttemptID, prior.ReviewedAt, prior.ValidUntil
@@ -546,9 +552,29 @@ func (service Service) GenerateTaskBuilderCoordinatorV1(ctx context.Context, inp
 	if guard(runCtx) != nil {
 		return out, fail(runCtx, "guard", "guard_rejected", true)
 	}
+	var fixedSource *TaskBuilderCoordinatorFixedTopologyTextSourceV1
+	if requested.FixedTopologyText {
+		// This is the explicitly reviewed text-only mode, not a fallback or
+		// repair of an invalid model-provided graph.
+		compiled, compileErr := workflow.CompileFixedReadOnlyTeamTextV1(raw)
+		if compileErr != nil {
+			diagnostic.proposalIssue = workflow.FixedReadOnlyTeamTextIssue(compileErr)
+			return out, fail(runCtx, "graph", "candidate_validation_failed", true)
+		}
+		fixedSource, e = taskCoordinatorFixedTopologyTextSourceOfV1(raw)
+		if e != nil {
+			return out, fail(runCtx, "graph", "candidate_validation_failed", true)
+		}
+		raw = compiled
+	}
 	review, e := service.PreviewWorkflowBuilder(runCtx, s.scope, requested.Intent, raw)
 	if e != nil {
 		diagnostic.proposalIssue = workflow.BuilderProposalIssue(e)
+		return out, fail(runCtx, "graph", "candidate_validation_failed", true)
+	}
+	if requested.FixedTopologyText && (!taskCoordinatorStrictProposalV1(raw, review.Draft) || !workflow.ValidFixedReadOnlyTeamGraphV1(review.Draft)) {
+		// A host-compiled graph still must pass both original validation
+		// layers. An internal mismatch is not an inferred model text issue.
 		return out, fail(runCtx, "graph", "candidate_validation_failed", true)
 	}
 	if requested.StrictFourNodeSchema && !taskCoordinatorStrictProposalV1(raw, review.Draft) {
@@ -565,7 +591,7 @@ func (service Service) GenerateTaskBuilderCoordinatorV1(ctx context.Context, inp
 	if guard(runCtx) != nil {
 		return out, fail(runCtx, "guard", "guard_rejected", true)
 	}
-	v := TaskBuilderCoordinatorCandidateV1{Source: requested, Candidate: candidate, Usage: *p.usage}
+	v := TaskBuilderCoordinatorCandidateV1{Source: requested, Candidate: candidate, Usage: *p.usage, FixedTopologyTextSource: fixedSource}
 	v.CandidateDigest, e = taskCoordinatorCandidateDigestV1(v)
 	if e != nil {
 		return out, fail(runCtx, "record", "candidate_record_failed", true)

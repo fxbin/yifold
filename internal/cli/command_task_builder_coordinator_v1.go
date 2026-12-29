@@ -16,7 +16,7 @@ import (
 
 const taskCoordinatorPreviewV1 = "builder-coordinator-preview"
 const taskCoordinatorGenerateV1 = "builder-coordinator-generate"
-const taskCoordinatorPreviewUsageV1 = "yifold task " + taskCoordinatorPreviewV1 + " <task-id> --expected-revision <n> --preset <name> --workspace <absolute> --state-dir <absolute> --config <absolute> --json [--max-wall-seconds <20..120>] [--max-output-tokens <4000..16384>] [--preserve-reviewed-paths] [--strict-four-node-schema]"
+const taskCoordinatorPreviewUsageV1 = "yifold task " + taskCoordinatorPreviewV1 + " <task-id> --expected-revision <n> --preset <name> --workspace <absolute> --state-dir <absolute> --config <absolute> --json [--max-wall-seconds <20..120>] [--max-output-tokens <4000..16384>] [--preserve-reviewed-paths] [--strict-four-node-schema] [--fixed-topology-text]"
 const taskCoordinatorGenerateUsageV1 = "yifold task " + taskCoordinatorGenerateV1 + " <original-review.json> --confirm-digest <sha256> --allow-task-goal-criteria-send --workspace <absolute> --state-dir <absolute> --config <absolute> --json"
 
 var taskCoordinatorTaskIDV1 = regexp.MustCompile(`^task_[0-9]{1,20}_[A-Za-z0-9_-]{22}$`)
@@ -59,10 +59,15 @@ func parseTaskCoordinatorArgsV1(action string, args []string) (p taskCoordinator
 			}
 			p.options.PreserveReviewedPaths = true
 		case "--strict-four-node-schema":
-			if !preview || p.options.StrictFourNodeSchema {
+			if !preview || p.options.StrictFourNodeSchema || p.options.FixedTopologyText {
 				return p, false
 			}
 			p.options.StrictFourNodeSchema = true
+		case "--fixed-topology-text":
+			if !preview || p.options.FixedTopologyText || p.options.StrictFourNodeSchema {
+				return p, false
+			}
+			p.options.FixedTopologyText = true
 		case "--allow-task-goal-criteria-send":
 			if preview || consent {
 				return p, false

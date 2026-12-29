@@ -318,6 +318,9 @@ func TestTaskBuilderCoordinatorProposalIssueSuffixB107(t *testing.T) {
 	}{
 		{"arbitrary", observed("private fixture detail")},
 		{"unproven-strict-mode", observed("strict_contract_mismatch")},
+		{"unproven-fixed-text-schema", observed("text_plan_schema")},
+		{"unproven-fixed-text-bounds", observed("text_plan_bounds")},
+		{"unproven-fixed-text-root-conflict", observed("text_plan_root_conflict")},
 		{"wrong-reason", wrongReason},
 		{"wrong-stage", wrongStage},
 	} {

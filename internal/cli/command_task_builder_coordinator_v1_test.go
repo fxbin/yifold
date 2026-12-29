@@ -294,3 +294,77 @@ func TestTaskBuilderCoordinatorV1OutputTokenOptionB108(t *testing.T) {
 		t.Fatal("global help missing explicit cap and no-retry boundary")
 	}
 }
+
+func TestTaskBuilderCoordinatorV1FixedTopologyTextB109(t *testing.T) {
+	root := t.TempDir()
+	base := []string{"--workspace", filepath.Join(root, "workspace"), "--state-dir", filepath.Join(root, "state"), "--config", filepath.Join(root, "config.yaml"), "--json"}
+	preview := append([]string{"task_123_abcdefghijklmnopqrstuv", "--expected-revision", "1", "--preset", "named"}, base...)
+	generate := append([]string{filepath.Join(root, "review.json"), "--confirm-digest", "sha256:" + strings.Repeat("a", 64), "--allow-task-goal-criteria-send"}, base...)
+	for _, tc := range []struct {
+		name                    string
+		extra                   []string
+		fixed, strict, preserve bool
+		wall, output            int
+		ok                      bool
+	}{
+		{"legacy", nil, false, false, false, 0, 0, true},
+		{"strict-only", []string{"--strict-four-node-schema"}, false, true, false, 0, 0, true},
+		{"fixed-only", []string{"--fixed-topology-text"}, true, false, false, 0, 0, true},
+		{"fixed-combined", []string{"--preserve-reviewed-paths", "--fixed-topology-text", "--max-wall-seconds", "60", "--max-output-tokens", "8192"}, true, false, true, 60, 8192, true},
+		{"strict-then-fixed", []string{"--strict-four-node-schema", "--fixed-topology-text"}, false, false, false, 0, 0, false},
+		{"fixed-then-strict", []string{"--fixed-topology-text", "--strict-four-node-schema"}, false, false, false, 0, 0, false},
+		{"duplicate", []string{"--fixed-topology-text", "--fixed-topology-text"}, false, false, false, 0, 0, false},
+		{"equals", []string{"--fixed-topology-text=true"}, false, false, false, 0, 0, false},
+		{"value", []string{"--fixed-topology-text", "false"}, false, false, false, 0, 0, false},
+		{"single-dash", []string{"-fixed-topology-text"}, false, false, false, 0, 0, false},
+		{"alias", []string{"--fixed-topology"}, false, false, false, 0, 0, false},
+		{"bad-output", []string{"--fixed-topology-text", "--max-output-tokens", "3999"}, false, false, false, 0, 0, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			args := append(append([]string{}, preview...), tc.extra...)
+			parsed, ok := parseTaskCoordinatorArgsV1(taskCoordinatorPreviewV1, args)
+			if ok != tc.ok {
+				t.Fatalf("preview accepted=%t want %t", ok, tc.ok)
+			}
+			if ok {
+				o := parsed.options
+				if o.FixedTopologyText != tc.fixed || o.StrictFourNodeSchema != tc.strict || o.PreserveReviewedPaths != tc.preserve || o.MaxWallSeconds != tc.wall || o.MaxOutputTokens != tc.output {
+					t.Fatalf("preview lost exact mode or other options: %+v", o)
+				}
+				return
+			}
+			var out, errOut bytes.Buffer
+			code := Run(context.Background(), append([]string{"task", taskCoordinatorPreviewV1}, args...), &out, &errOut)
+			if code != ExitUsage || out.Len() != 0 || errOut.String() != taskCoordinatorPreviewUsageV1+"\n" {
+				t.Fatalf("wrong mode reached config/service: exit=%d out=%q err=%q", code, out.String(), errOut.String())
+			}
+		})
+	}
+	if p, ok := parseTaskCoordinatorArgsV1(taskCoordinatorGenerateV1, generate); !ok || p.options.FixedTopologyText || p.options.StrictFourNodeSchema {
+		t.Fatal("legacy generate must consume only original reviewed mode")
+	}
+	for _, tc := range []struct {
+		action string
+		args   []string
+		usage  string
+	}{
+		{taskCoordinatorGenerateV1, generate, taskCoordinatorGenerateUsageV1},
+		{taskCoordinatorStatusV1, []string{filepath.Join(root, "review.json"), "--confirm-digest", "sha256:" + strings.Repeat("a", 64), "--workspace", filepath.Join(root, "workspace"), "--state-dir", filepath.Join(root, "state"), "--json"}, taskCoordinatorStatusUsageV1},
+	} {
+		var out, errOut bytes.Buffer
+		args := append(append([]string{"task", tc.action}, tc.args...), "--fixed-topology-text")
+		code := Run(context.Background(), args, &out, &errOut)
+		if code != ExitUsage || out.Len() != 0 || errOut.String() != tc.usage+"\n" {
+			t.Fatalf("original mode override accepted: action=%s exit=%d out=%q err=%q", tc.action, code, out.String(), errOut.String())
+		}
+	}
+	var out, errOut bytes.Buffer
+	if code := Run(context.Background(), []string{"task", taskCoordinatorPreviewV1, "--help"}, &out, &errOut); code != ExitOK || errOut.Len() != 0 || !strings.Contains(out.String(), "[--fixed-topology-text]") {
+		t.Fatal("fixed topology option missing from preview help")
+	}
+	out.Reset()
+	errOut.Reset()
+	if code := Run(context.Background(), []string{"help"}, &out, &errOut); code != ExitOK || out.Len() != 0 || !strings.Contains(errOut.String(), "mutually exclusive with strict schema") || !strings.Contains(errOut.String(), "the host builds the fixed graph") || !strings.Contains(errOut.String(), "no save or execution approval and does not retry") {
+		t.Fatal("global help missing original mode or authority boundary")
+	}
+}
