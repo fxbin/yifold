@@ -122,16 +122,18 @@ func goalDAGParentLaterAskV1(a, b *GoalDAGParentCapacityAskV1) bool {
 }
 
 type GoalDAGParentCapacityEventV1 struct {
-	Sequence        uint64                      `json:"sequence"`
-	PreviousHash    string                      `json:"previous_hash"`
-	Kind            string                      `json:"kind"`
-	TaskID          ID                          `json:"task_id"`
-	NodeDigest      string                      `json:"node_digest"`
-	ClaimDigest     string                      `json:"claim_digest"`
-	Observation     *GoalDAGParentCapacityAskV1 `json:"observation,omitempty"`
-	ParkedEventHash string                      `json:"parked_event_hash,omitempty"`
-	At              time.Time                   `json:"at"`
-	EventHash       string                      `json:"event_hash"`
+	Sequence        uint64                                   `json:"sequence"`
+	PreviousHash    string                                   `json:"previous_hash"`
+	Kind            string                                   `json:"kind"`
+	TaskID          ID                                       `json:"task_id"`
+	NodeDigest      string                                   `json:"node_digest"`
+	ClaimDigest     string                                   `json:"claim_digest"`
+	Observation     *GoalDAGParentCapacityAskV1              `json:"observation,omitempty"`
+	ParkedEventHash string                                   `json:"parked_event_hash,omitempty"`
+	At              time.Time                                `json:"at"`
+	EventHash       string                                   `json:"event_hash"`
+	SharedOutput    *GoalDAGParentSharedOutputEvidenceV1     `json:"shared_output,omitempty"`
+	NativeScope     *GoalDAGParentScopedPermissionEvidenceV1 `json:"native_scope,omitempty"`
 }
 
 func (e GoalDAGParentCapacityEventV1) expectedHash() (string, error) {
@@ -170,6 +172,8 @@ type GoalDAGParentCapacityViewV1 struct {
 	ActiveSlots          int
 	ClaimedModelRequests uint64
 	Claims               []GoalDAGParentCapacityClaimViewV1
+	SharedOutput         *GoalDAGParentSharedOutputViewV1
+	NativeScope          *GoalDAGParentScopedPermissionViewV1 `json:"NativeScope,omitempty"`
 }
 
 func (t Task) HasGoalDAGParentAuthorityV1() bool {
@@ -184,6 +188,8 @@ func cloneGoalDAGParentTaskV1(t Task) Task {
 		b.Mandate.Graph, _ = a.Mandate.Graph.Normalize()
 		b.Events = slices.Clone(a.Events)
 		for i := range b.Events {
+			b.Events[i].SharedOutput = cloneGoalDAGParentSharedOutputEvidenceV1(b.Events[i].SharedOutput)
+			b.Events[i].NativeScope = cloneGoalDAGParentScopedPermissionEvidenceV1(b.Events[i].NativeScope)
 			if p := b.Events[i].Observation; p != nil {
 				q := *p
 				b.Events[i].Observation = &q
@@ -243,11 +249,37 @@ func goalDAGParentReplayV1(t Task) (GoalDAGParentCapacityViewV1, error) {
 	usedEpochs := map[[2]string]bool{}
 	v := GoalDAGParentCapacityViewV1{ReviewOnly: true, HeadDigest: m.MandateDigest}
 	last := a.ActivatedAt
+	var budget goalDAGParentSharedOutputReplayV1
+	var scope goalDAGParentScopedPermissionReplayV1
 	for i, e := range a.Events {
+		eh, he := e.expectedHash()
+		if he != nil || eh != e.EventHash || e.Sequence != uint64(i+1) || e.PreviousHash != v.HeadDigest || !m.active(e.At) || e.At.Before(last) {
+			return zero, ErrConflict
+		}
+		if isGoalDAGParentScopedPermissionKindV1(e.Kind) {
+			if scope.apply(m, e, claims, &budget) != nil || budget.checkSlots(m, e.Sequence, claims) != nil || scope.checkSlots(m, e.Sequence, claims, &budget) != nil {
+				return zero, ErrConflict
+			}
+			v.Sequence = e.Sequence
+			v.HeadDigest = e.EventHash
+			last = e.At
+			continue
+		}
+		if isGoalDAGParentSharedOutputKindV1(e.Kind) {
+			if !scope.permitsBudgetEvent(m, e, &budget, claims) || budget.apply(m, e, claims) != nil || budget.checkSlots(m, e.Sequence, claims) != nil || budget.checkTailEvent(e) != nil || scope.checkSlots(m, e.Sequence, claims, &budget) != nil {
+				return zero, ErrConflict
+			}
+			v.Sequence = e.Sequence
+			v.HeadDigest = e.EventHash
+			last = e.At
+			continue
+		}
+		if e.SharedOutput != nil || !budget.permitsCapacityEvent(e) || !scope.permitsCapacityEvent(e, &budget) {
+			return zero, ErrConflict
+		}
 		n, ok := nodes[e.TaskID]
 		nd, de := n.Digest()
-		eh, he := e.expectedHash()
-		if !ok || de != nil || he != nil || eh != e.EventHash || e.Sequence != uint64(i+1) || e.PreviousHash != v.HeadDigest || e.NodeDigest != nd || !m.active(e.At) || e.At.Before(last) {
+		if !ok || de != nil || e.NodeDigest != nd {
 			return zero, ErrConflict
 		}
 		c, claimed := claims[e.TaskID]
@@ -294,6 +326,21 @@ func goalDAGParentReplayV1(t Task) (GoalDAGParentCapacityViewV1, error) {
 		v.Sequence = e.Sequence
 		v.HeadDigest = e.EventHash
 		last = e.At
+		if budget.checkSlots(m, e.Sequence, claims) != nil || budget.checkTailEvent(e) != nil || scope.checkSlots(m, e.Sequence, claims, &budget) != nil || scope.checkCapacityTailEvent(e) != nil {
+			return zero, ErrConflict
+		}
+	}
+	if budget.view.Issued {
+		if budget.checkRow(t, v.Sequence) != nil {
+			return zero, ErrConflict
+		}
+		v.SharedOutput = &budget.view
+	}
+	if scope.view != nil {
+		if scope.checkRow(t, v.Sequence, &budget) != nil {
+			return zero, ErrConflict
+		}
+		v.NativeScope = scope.view
 	}
 	if !t.UpdatedAt.Equal(last) || t.UpdatedAt.Location() != time.UTC {
 		return zero, ErrConflict
@@ -404,7 +451,19 @@ func ValidateGoalDAGParentCapacityTransitionV1(prior, next Task, assigned bool) 
 			return ErrConflict
 		}
 		tail := next.GoalDAGParentAuthority.Events[len(next.GoalDAGParentAuthority.Events)-1]
-		want, e = AdvanceGoalDAGParentCapacityV1(prior, v.HeadDigest, tail.Kind, tail.TaskID, tail.Observation, tail.At)
+		if isGoalDAGParentScopedPermissionKindV1(tail.Kind) {
+			if tail.NativeScope == nil {
+				return ErrConflict
+			}
+			want, e = AdvanceGoalDAGParentScopedPermissionV1(prior, v.HeadDigest, tail.Kind, *tail.NativeScope, tail.At)
+		} else if isGoalDAGParentSharedOutputKindV1(tail.Kind) {
+			if tail.SharedOutput == nil {
+				return ErrConflict
+			}
+			want, e = AdvanceGoalDAGParentSharedOutputV1(prior, v.HeadDigest, tail.Kind, *tail.SharedOutput, tail.At)
+		} else {
+			want, e = AdvanceGoalDAGParentCapacityV1(prior, v.HeadDigest, tail.Kind, tail.TaskID, tail.Observation, tail.At)
+		}
 	}
 	if e != nil || !reflect.DeepEqual(want, next) {
 		return ErrConflict

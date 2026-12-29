@@ -372,6 +372,44 @@ func RevokeScopedPermissionLedgerV1(ctx context.Context, path string, pin Scoped
 	return appendScopedPermissionLedgerV1(ctx, path, pin, g, head, nil, &r)
 }
 
+// The original parent must first persist this exact deterministic candidate as
+// its mutation intent. This storage function only records facts; it does not
+// authenticate parent source, mint authority, or retry a consumed operation.
+func AppendScopedPermissionLedgerPreparedV1(ctx context.Context, path string, pin ScopedPermissionLedgerPinV1, g contract.ScopedPermissionGrantV1, head contract.ScopedPermissionHeadV1, expected contract.ScopedPermissionLedgerEventV1) (ScopedPermissionLedgerReceiptV1, error) {
+	return appendScopedPermissionLedgerPreparedWithObservationV1(ctx, path, pin, g, head, expected, nil)
+}
+
+const scopedPermissionPreparedMaxAgeV1 = 30 * time.Second
+
+func scopedPermissionPreparedCurrentV1(expected *contract.ScopedPermissionLedgerEventV1, now time.Time) bool {
+	return expected == nil || !expected.OccurredAt.After(now) && now.Sub(expected.OccurredAt) <= scopedPermissionPreparedMaxAgeV1
+}
+func appendScopedPermissionLedgerPreparedWithObservationV1(ctx context.Context, path string, pin ScopedPermissionLedgerPinV1, g contract.ScopedPermissionGrantV1, head contract.ScopedPermissionHeadV1, expected contract.ScopedPermissionLedgerEventV1, afterCommit func() error) (ScopedPermissionLedgerReceiptV1, error) {
+	raw, e := contract.EncodeScopedPermissionLedgerEventV1(expected)
+	if e != nil {
+		return ScopedPermissionLedgerReceiptV1{}, e
+	}
+	frozen, e := contract.DecodeScopedPermissionLedgerEventV1(raw)
+	if e != nil {
+		return ScopedPermissionLedgerReceiptV1{}, e
+	}
+	return appendScopedPermissionLedgerCandidateV1(ctx, path, pin, g, head, frozen.Consumption, frozen.Revocation, &frozen, afterCommit)
+}
+func scopedPermissionMutationCandidateV1(g contract.ScopedPermissionGrantV1, head contract.ScopedPermissionHeadV1, c *contract.ScopedPermissionConsumptionV1, r *contract.ScopedPermissionRevocationV1, prepared *contract.ScopedPermissionLedgerEventV1) (contract.ScopedPermissionLedgerEventV1, error) {
+	now := time.Now().UTC()
+	if prepared == nil {
+		return contract.NewScopedPermissionLedgerEventV1(g, head, now, c, r)
+	}
+	if !scopedPermissionPreparedCurrentV1(prepared, now) || c != nil && !g.Review.ActiveAt(now) {
+		return contract.ScopedPermissionLedgerEventV1{}, contract.ErrScopedPermissionV1
+	}
+	candidate, e := contract.NewScopedPermissionLedgerEventV1(g, head, prepared.OccurredAt, c, r)
+	if e != nil || !reflect.DeepEqual(candidate, *prepared) {
+		return contract.ScopedPermissionLedgerEventV1{}, contract.ErrScopedPermissionV1
+	}
+	return candidate, nil
+}
+
 // Append fact before any effect. There is intentionally no refund or replay
 // API and no approval credential returned. Future trusted App must authenticate
 // exact Ask/owner/human source on every call before using this recorder.
@@ -379,6 +417,9 @@ func appendScopedPermissionLedgerV1(ctx context.Context, path string, pin Scoped
 	return appendScopedPermissionLedgerWithObservationV1(ctx, path, pin, g, head, c, r, nil)
 }
 func appendScopedPermissionLedgerWithObservationV1(ctx context.Context, path string, pin ScopedPermissionLedgerPinV1, g contract.ScopedPermissionGrantV1, head contract.ScopedPermissionHeadV1, c *contract.ScopedPermissionConsumptionV1, r *contract.ScopedPermissionRevocationV1, afterCommit func() error) (out ScopedPermissionLedgerReceiptV1, err error) {
+	return appendScopedPermissionLedgerCandidateV1(ctx, path, pin, g, head, c, r, nil, afterCommit)
+}
+func appendScopedPermissionLedgerCandidateV1(ctx context.Context, path string, pin ScopedPermissionLedgerPinV1, g contract.ScopedPermissionGrantV1, head contract.ScopedPermissionHeadV1, c *contract.ScopedPermissionConsumptionV1, r *contract.ScopedPermissionRevocationV1, prepared *contract.ScopedPermissionLedgerEventV1, afterCommit func() error) (out ScopedPermissionLedgerReceiptV1, err error) {
 	if ctx == nil || ctx.Err() != nil || (c == nil) == (r == nil) {
 		return out, contract.ErrScopedPermissionV1
 	}
@@ -387,7 +428,7 @@ func appendScopedPermissionLedgerWithObservationV1(ctx context.Context, path str
 	if e != nil {
 		return out, e
 	}
-	candidate, e := contract.NewScopedPermissionLedgerEventV1(g, head, time.Now().UTC(), c, r)
+	candidate, e := scopedPermissionMutationCandidateV1(g, head, c, r, prepared)
 	if e != nil {
 		return out, e
 	}
@@ -422,7 +463,7 @@ func appendScopedPermissionLedgerWithObservationV1(ctx context.Context, path str
 	if e = tx.QueryRowContext(ctx, "PRAGMA synchronous").Scan(&sync); e != nil || sync != 2 {
 		return out, errors.Join(ErrPersistedContent, e)
 	}
-	ev, e := contract.NewScopedPermissionLedgerEventV1(g, head, time.Now().UTC(), c, r)
+	ev, e := scopedPermissionMutationCandidateV1(g, head, c, r, prepared)
 	if e != nil {
 		return out, e
 	}
@@ -433,7 +474,7 @@ func appendScopedPermissionLedgerWithObservationV1(ctx context.Context, path str
 	if e != nil {
 		return out, e
 	}
-	if c != nil && !g.Review.ActiveAt(time.Now().UTC()) {
+	if c != nil && !g.Review.ActiveAt(time.Now().UTC()) || prepared != nil && !scopedPermissionPreparedCurrentV1(prepared, time.Now().UTC()) {
 		return out, contract.ErrScopedPermissionV1
 	}
 	if _, e = tx.ExecContext(ctx, "INSERT INTO scoped_permission_event_v1(seq,event_hash,body) VALUES(?,?,?)", ev.Sequence, ev.EventHash, raw); e != nil {
@@ -446,7 +487,7 @@ func appendScopedPermissionLedgerWithObservationV1(ctx context.Context, path str
 	if e != nil || de != nil || !os.SameFile(before.file, file) || !os.SameFile(before.dir, dir) || file.Mode() != before.file.Mode() || dir.Mode() != before.dir.Mode() {
 		return out, errors.Join(contract.ErrScopedPermissionV1, e, de)
 	}
-	if c != nil && !g.Review.ActiveAt(time.Now().UTC()) {
+	if c != nil && !g.Review.ActiveAt(time.Now().UTC()) || prepared != nil && !scopedPermissionPreparedCurrentV1(prepared, time.Now().UTC()) {
 		return out, contract.ErrScopedPermissionV1
 	}
 	out.Attempted = ev
@@ -463,7 +504,7 @@ func appendScopedPermissionLedgerWithObservationV1(ctx context.Context, path str
 	}
 	want := contract.ScopedPermissionHeadV1{Sequence: ev.Sequence, Hash: ev.EventHash}
 	cold, e := ReadScopedPermissionLedgerV1(ctx, path, pin, g, want)
-	if e != nil || len(cold.Events) != int(ev.Sequence) || !reflect.DeepEqual(cold.Events[len(cold.Events)-1], ev) || (c != nil && !g.Review.ActiveAt(time.Now().UTC())) {
+	if e != nil || len(cold.Events) != int(ev.Sequence) || !reflect.DeepEqual(cold.Events[len(cold.Events)-1], ev) || (c != nil && !g.Review.ActiveAt(time.Now().UTC())) || prepared != nil && !scopedPermissionPreparedCurrentV1(prepared, time.Now().UTC()) {
 		return out, errors.Join(ErrScopedPermissionLedgerUnconfirmedV1, e)
 	}
 	out.Confirmed, out.Head = true, want
