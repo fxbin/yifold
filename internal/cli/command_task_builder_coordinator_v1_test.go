@@ -207,3 +207,90 @@ func TestTaskBuilderCoordinatorV1StrictFourNodeSchema(t *testing.T) {
 		}
 	}
 }
+
+func TestTaskBuilderCoordinatorV1OutputTokenOptionB108(t *testing.T) {
+	root := t.TempDir()
+	base := []string{"--workspace", filepath.Join(root, "workspace"), "--state-dir", filepath.Join(root, "state"), "--config", filepath.Join(root, "config.yaml"), "--json"}
+	preview := append([]string{"task_123_abcdefghijklmnopqrstuv", "--expected-revision", "1", "--preset", "named"}, base...)
+	generate := append([]string{filepath.Join(root, "review.json"), "--confirm-digest", "sha256:" + strings.Repeat("a", 64), "--allow-task-goal-criteria-send"}, base...)
+	for _, tc := range []struct {
+		name             string
+		extra            []string
+		output, wall     int
+		preserve, strict bool
+		ok               bool
+	}{
+		{"legacy", nil, 0, 0, false, false, true},
+		{"minimum", []string{"--max-output-tokens", "4000"}, 4000, 0, false, false, true},
+		{"middle", []string{"--max-output-tokens", "8192"}, 8192, 0, false, false, true},
+		{"maximum", []string{"--max-output-tokens", "16384"}, 16384, 0, false, false, true},
+		{"combined", []string{"--strict-four-node-schema", "--max-output-tokens", "10000", "--preserve-reviewed-paths", "--max-wall-seconds", "60"}, 10000, 60, true, true, true},
+		{"below", []string{"--max-output-tokens", "3999"}, 0, 0, false, false, false},
+		{"above", []string{"--max-output-tokens", "16385"}, 0, 0, false, false, false},
+		{"zero", []string{"--max-output-tokens", "0"}, 0, 0, false, false, false},
+		{"negative", []string{"--max-output-tokens", "-4000"}, 0, 0, false, false, false},
+		{"sign", []string{"--max-output-tokens", "+4000"}, 0, 0, false, false, false},
+		{"leading-zero", []string{"--max-output-tokens", "04000"}, 0, 0, false, false, false},
+		{"space", []string{"--max-output-tokens", "4000 "}, 0, 0, false, false, false},
+		{"decimal", []string{"--max-output-tokens", "4000.0"}, 0, 0, false, false, false},
+		{"overflow", []string{"--max-output-tokens", "18446744073709551616"}, 0, 0, false, false, false},
+		{"empty", []string{"--max-output-tokens", ""}, 0, 0, false, false, false},
+		{"missing", []string{"--max-output-tokens"}, 0, 0, false, false, false},
+		{"duplicate", []string{"--max-output-tokens", "4000", "--max-output-tokens", "8192"}, 0, 0, false, false, false},
+		{"equals", []string{"--max-output-tokens=8192"}, 0, 0, false, false, false},
+		{"single-dash", []string{"-max-output-tokens", "8192"}, 0, 0, false, false, false},
+		{"alias", []string{"--max-output", "8192"}, 0, 0, false, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			args := append(append([]string{}, preview...), tc.extra...)
+			parsed, ok := parseTaskCoordinatorArgsV1(taskCoordinatorPreviewV1, args)
+			if ok != tc.ok {
+				t.Fatalf("preview accepted=%t want %t", ok, tc.ok)
+			}
+			if ok {
+				o := parsed.options
+				if o.MaxOutputTokens != tc.output || o.MaxWallSeconds != tc.wall || o.PreserveReviewedPaths != tc.preserve || o.StrictFourNodeSchema != tc.strict {
+					t.Fatalf("preview lost the exact options: %+v", o)
+				}
+				return
+			}
+			var out, errOut bytes.Buffer
+			code := Run(context.Background(), append([]string{"task", taskCoordinatorPreviewV1}, args...), &out, &errOut)
+			if code != ExitUsage || out.Len() != 0 || errOut.String() != taskCoordinatorPreviewUsageV1+"\n" {
+				t.Fatalf("malformed output choice reached config/service: exit=%d out=%q err=%q", code, out.String(), errOut.String())
+			}
+		})
+	}
+	missingPreset := append(append([]string{}, preview[:3]...), preview[5:]...)
+	missingPreset = append(missingPreset, "--max-output-tokens", "8192")
+	if _, ok := parseTaskCoordinatorArgsV1(taskCoordinatorPreviewV1, missingPreset); ok {
+		t.Fatal("output option replaced missing required preset")
+	}
+	if parsed, ok := parseTaskCoordinatorArgsV1(taskCoordinatorGenerateV1, generate); !ok || parsed.options.MaxOutputTokens != 0 {
+		t.Fatal("legacy generate must use the original reviewed output cap")
+	}
+	for _, tc := range []struct {
+		action string
+		args   []string
+		usage  string
+	}{
+		{taskCoordinatorGenerateV1, generate, taskCoordinatorGenerateUsageV1},
+		{taskCoordinatorStatusV1, []string{filepath.Join(root, "review.json"), "--confirm-digest", "sha256:" + strings.Repeat("a", 64), "--workspace", filepath.Join(root, "workspace"), "--state-dir", filepath.Join(root, "state"), "--json"}, taskCoordinatorStatusUsageV1},
+	} {
+		var out, errOut bytes.Buffer
+		args := append(append([]string{"task", tc.action}, tc.args...), "--max-output-tokens", "8192")
+		code := Run(context.Background(), args, &out, &errOut)
+		if code != ExitUsage || out.Len() != 0 || errOut.String() != tc.usage+"\n" {
+			t.Fatalf("original review output cap overridden: action=%s exit=%d out=%q err=%q", tc.action, code, out.String(), errOut.String())
+		}
+	}
+	var out, errOut bytes.Buffer
+	if code := Run(context.Background(), []string{"task", taskCoordinatorPreviewV1, "--help"}, &out, &errOut); code != ExitOK || errOut.Len() != 0 || !strings.Contains(out.String(), "[--max-output-tokens <4000..16384>]") {
+		t.Fatal("reviewed output option missing from preview help")
+	}
+	out.Reset()
+	errOut.Reset()
+	if code := Run(context.Background(), []string{"help"}, &out, &errOut); code != ExitOK || out.Len() != 0 || !strings.Contains(errOut.String(), "declared provider context/output, generation and cost limits") || !strings.Contains(errOut.String(), "does not guarantee a candidate or authorize another request") {
+		t.Fatal("global help missing explicit cap and no-retry boundary")
+	}
+}

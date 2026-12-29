@@ -68,7 +68,7 @@ func normalizeTaskCoordinatorCandidateV1(v TaskBuilderCoordinatorCandidateV1) (T
 	}
 	intent, e := taskCoordinatorIntentV1(r.Goal, r.Criteria)
 	b, u := r.Budget, v.Usage
-	if e != nil || intent != r.Intent || taskCoordinatorSHA256V1([]byte(intent)) != r.IntentDigest || b.MaxRequests != 1 || b.MaxInputTokens < 1 || b.MaxInputTokens > 24000 || b.MaxPromptTokens < 1 || b.MaxPromptTokens > b.MaxInputTokens || b.MaxOutputTokens < 1 || b.MaxOutputTokens > 4000 || b.MaxWallSeconds < 1 || u.PromptTokens < 1 || u.PromptTokens > b.MaxPromptTokens || u.CompletionTokens < 1 || u.CompletionTokens > b.MaxOutputTokens || u.TotalTokens != u.PromptTokens+u.CompletionTokens {
+	if e != nil || intent != r.Intent || taskCoordinatorSHA256V1([]byte(intent)) != r.IntentDigest || b.MaxRequests != 1 || b.MaxInputTokens < 1 || b.MaxInputTokens > 24000 || b.MaxPromptTokens < 1 || b.MaxPromptTokens > b.MaxInputTokens || !taskCoordinatorHistoricalOutputValidV1(r.RequestedMaxOutputTokens, b.MaxOutputTokens) || b.MaxWallSeconds < 1 || u.PromptTokens < 1 || u.PromptTokens > b.MaxPromptTokens || u.CompletionTokens < 1 || u.CompletionTokens > b.MaxOutputTokens || u.TotalTokens != u.PromptTokens+u.CompletionTokens {
 		return zero, ErrTaskConflict
 	}
 	review, e := workflow.ReviewBuilderDraft(r.WorkspaceHash, r.Intent, v.Candidate.Proposal)

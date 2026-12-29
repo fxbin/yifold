@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -223,5 +224,82 @@ func TestTaskBuilderCoordinatorColdStatusStrictModeB107(t *testing.T) {
 				t.Fatal("wrong-mode prompt accepted")
 			}
 		})
+	}
+}
+
+func TestTaskBuilderCoordinatorColdStatusOutputCapB108(t *testing.T) {
+	scope, _, candidate := taskCoordinatorSaveFixtureV1(t)
+	input := TaskScope{Workspace: scope.Workspace, StateDir: scope.StateDir, Config: config.Defaults()}
+	service := Service{}
+	fresh := func(requested, actual int) TaskBuilderCoordinatorReviewV1 {
+		r := candidate.Source
+		r.AttemptID = domain.NewAttemptID()
+		at := time.Now().UTC().Add(-time.Second)
+		r.ReviewedAt, r.ValidUntil = at.Format(time.RFC3339Nano), at.Add(5*time.Minute).Format(time.RFC3339Nano)
+		r.RequestedMaxOutputTokens, r.Budget.MaxOutputTokens = requested, actual
+		digest, err := taskCoordinatorReviewDigestV1(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.ReviewDigest = digest
+		return r
+	}
+	for _, tc := range []struct {
+		name              string
+		requested, actual int
+	}{
+		{"old-no-marker-over4000", 0, 4001}, {"explicit-too-low", 3999, 3999}, {"explicit-too-high", 16385, 16385}, {"changed-down", 16384, 8000}, {"changed-up", 8000, 16384}, {"negative", -1, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			original := fresh(tc.requested, tc.actual)
+			if _, e := service.ReadTaskBuilderCoordinatorStatusV1(t.Context(), input, original, original.ReviewDigest); e == nil {
+				t.Fatal("forged output shape accepted")
+			}
+		})
+	}
+	s, _, e := taskCoordinatorScopeV1(input)
+	if e != nil {
+		t.Fatal(e)
+	}
+	original := fresh(16384, 16384)
+	v, e := service.ReadTaskBuilderCoordinatorStatusV1(t.Context(), input, original, original.ReviewDigest)
+	if e != nil || v.Status != "not_observed" || v.ClaimObserved {
+		t.Fatal("fresh expanded review", v, e)
+	}
+	h, e := openTaskCoordinatorSendRootModeV1(s, false)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer h.close()
+	if e = h.consume(t.Context(), original); e != nil {
+		t.Fatal(e)
+	}
+	expanded := TaskBuilderCoordinatorFailureObservationV1{Stage: "stream", Reason: "stop_length", StreamEntered: true, DoneObserved: true, UsageObserved: true, StopReason: "length", Usage: &TaskBuilderCoordinatorUsageObservationV1{PromptTokens: 1, CompletionTokens: 16384, TotalTokens: 16385}}
+	if e = h.recordFailure(t.Context(), original, expanded); e != nil {
+		t.Fatal("valid expanded failure", e)
+	}
+	got, e := service.ReadTaskBuilderCoordinatorStatusV1(t.Context(), input, original, original.ReviewDigest)
+	if e != nil || got.Status != "unconfirmed" || !got.ClaimObserved || got.CandidateReceiptObserved || got.SendIntentObserved || got.HTTPObserved || !reflect.DeepEqual(got.FailureObservation, &expanded) {
+		t.Fatal("expanded original unknown receipt", got, e)
+	}
+	// Re-sealing another valid requested cap must not locate the old original claim.
+	tampered := original
+	tampered.RequestedMaxOutputTokens, tampered.Budget.MaxOutputTokens = 8192, 8192
+	tampered.ReviewDigest, e = taskCoordinatorReviewDigestV1(tampered)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if _, e = service.ReadTaskBuilderCoordinatorStatusV1(t.Context(), input, tampered, tampered.ReviewDigest); e == nil {
+		t.Fatal("re-sealed lower cap reused original claim")
+	}
+	// Valid legacy unchanged; absence of optional field remains canonical.
+	historical := candidate.Source
+	raw, e := json.Marshal(historical)
+	if e != nil || bytes.Contains(raw, []byte("requested_max_output_tokens")) {
+		t.Fatal("legacy optional field changed")
+	}
+	old, e := service.ReadTaskBuilderCoordinatorStatusV1(t.Context(), input, historical, historical.ReviewDigest)
+	if e != nil || !old.CandidateReceiptObserved || old.CandidateDigest != candidate.CandidateDigest {
+		t.Fatal("legacy original lost", old, e)
 	}
 }

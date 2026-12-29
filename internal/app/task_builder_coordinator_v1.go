@@ -59,6 +59,7 @@ func taskCoordinatorUnconfirmedV1(runCtx context.Context) error {
 // TaskBuilderCoordinatorOptionsV1 仅影响新的一次显式候选审阅，零值保留原合同。
 type TaskBuilderCoordinatorOptionsV1 struct {
 	MaxWallSeconds        int
+	MaxOutputTokens       int
 	PreserveReviewedPaths bool
 	StrictFourNodeSchema  bool
 }
@@ -80,34 +81,35 @@ type TaskBuilderCoordinatorBudgetV1 struct {
 
 // TaskBuilderCoordinatorReviewV1 冻结本机选择和实际可发送的数据，未授权执行任何 Worker。
 type TaskBuilderCoordinatorReviewV1 struct {
-	Mode                    string                         `json:"mode"`
-	Workspace               string                         `json:"workspace"`
-	WorkspaceHash           string                         `json:"workspace_hash"`
-	ScopeDigest             string                         `json:"scope_digest"`
-	TaskID                  TaskID                         `json:"task_id"`
-	TaskRevision            uint64                         `json:"task_revision"`
-	TaskDigest              string                         `json:"task_digest"`
-	AcceptanceDigest        string                         `json:"acceptance_digest"`
-	Goal                    string                         `json:"goal"`
-	Criteria                []contract.AcceptanceCriterion `json:"criteria"`
-	Intent                  string                         `json:"intent"`
-	IntentDigest            string                         `json:"intent_digest"`
-	Instructions            string                         `json:"instructions"`
-	ConfigFingerprint       string                         `json:"config_fingerprint"`
-	AdmissionDigest         string                         `json:"admission_digest"`
-	Preset                  string                         `json:"preset"`
-	Destination             string                         `json:"destination"`
-	Model                   string                         `json:"model"`
-	Protocol                string                         `json:"protocol"`
-	Budget                  TaskBuilderCoordinatorBudgetV1 `json:"budget"`
-	RequestedMaxWallSeconds int                            `json:"requested_max_wall_seconds,omitempty"`
-	PreserveReviewedPaths   bool                           `json:"preserve_reviewed_paths,omitempty"`
-	StrictFourNodeSchema    bool                           `json:"strict_four_node_schema,omitempty"`
-	AttemptID               domain.AttemptID               `json:"attempt_id"`
-	ReviewedAt              string                         `json:"reviewed_at"`
-	ValidUntil              string                         `json:"valid_until"`
-	DataScope               string                         `json:"data_scope"`
-	ReviewDigest            string                         `json:"review_digest"`
+	Mode                     string                         `json:"mode"`
+	Workspace                string                         `json:"workspace"`
+	WorkspaceHash            string                         `json:"workspace_hash"`
+	ScopeDigest              string                         `json:"scope_digest"`
+	TaskID                   TaskID                         `json:"task_id"`
+	TaskRevision             uint64                         `json:"task_revision"`
+	TaskDigest               string                         `json:"task_digest"`
+	AcceptanceDigest         string                         `json:"acceptance_digest"`
+	Goal                     string                         `json:"goal"`
+	Criteria                 []contract.AcceptanceCriterion `json:"criteria"`
+	Intent                   string                         `json:"intent"`
+	IntentDigest             string                         `json:"intent_digest"`
+	Instructions             string                         `json:"instructions"`
+	ConfigFingerprint        string                         `json:"config_fingerprint"`
+	AdmissionDigest          string                         `json:"admission_digest"`
+	Preset                   string                         `json:"preset"`
+	Destination              string                         `json:"destination"`
+	Model                    string                         `json:"model"`
+	Protocol                 string                         `json:"protocol"`
+	Budget                   TaskBuilderCoordinatorBudgetV1 `json:"budget"`
+	RequestedMaxWallSeconds  int                            `json:"requested_max_wall_seconds,omitempty"`
+	RequestedMaxOutputTokens int                            `json:"requested_max_output_tokens,omitempty"`
+	PreserveReviewedPaths    bool                           `json:"preserve_reviewed_paths,omitempty"`
+	StrictFourNodeSchema     bool                           `json:"strict_four_node_schema,omitempty"`
+	AttemptID                domain.AttemptID               `json:"attempt_id"`
+	ReviewedAt               string                         `json:"reviewed_at"`
+	ValidUntil               string                         `json:"valid_until"`
+	DataScope                string                         `json:"data_scope"`
+	ReviewDigest             string                         `json:"review_digest"`
 }
 
 // TaskBuilderCoordinatorCandidateV1 只证明原一次尝试产生的规范候选身份，不是任务进展或接受。
@@ -238,8 +240,12 @@ func taskCoordinatorBudgetV1(cfg config.Config) (TaskBuilderCoordinatorBudgetV1,
 }
 
 func taskCoordinatorBudgetWithWallV1(cfg config.Config, requested int) (TaskBuilderCoordinatorBudgetV1, error) {
+	return taskCoordinatorBudgetWithOptionsV1(cfg, requested, 0)
+}
+
+func taskCoordinatorBudgetWithOptionsV1(cfg config.Config, requested int, requestedOutput int) (TaskBuilderCoordinatorBudgetV1, error) {
 	var z TaskBuilderCoordinatorBudgetV1
-	if !taskCoordinatorWallOptionValidV1(requested) {
+	if !taskCoordinatorWallOptionValidV1(requested) || !taskCoordinatorOutputOptionValidV1(requestedOutput) {
 		return z, ErrTaskConflict
 	}
 	if config.Validate(cfg) != nil || cfg.Budget.MaxTurns < 1 || cfg.Budget.MaxInputTokens < 1 || cfg.Budget.MaxOutputTokens < 1 || cfg.Context.MaxPromptTokens < 1 || !finiteNonnegative(cfg.Budget.MaxCostUSD) || !finiteNonnegative(cfg.Pricing.InputTokenUSD) || !finiteNonnegative(cfg.Pricing.OutputTokenUSD) {
@@ -251,17 +257,9 @@ func taskCoordinatorBudgetWithWallV1(cfg config.Config, requested int) (TaskBuil
 	}
 	input := min(cfg.Budget.MaxInputTokens, 24000)
 	prompt := min(cfg.Context.MaxPromptTokens, input)
-	output := min(cfg.Budget.MaxOutputTokens, 4000)
-	if card.MaxOutputTokens > 0 {
-		output = min(output, card.MaxOutputTokens)
-	}
-	if g := cfg.Provider.Generation; g != nil {
-		if g.ToolChoice != "" && g.ToolChoice != "none" && g.ToolChoice != "auto" {
-			return z, ErrTaskConflict
-		}
-		if g.MaxOutputTokens != nil {
-			output = min(output, *g.MaxOutputTokens)
-		}
+	output, e := taskCoordinatorOutputCapV1(cfg, card, prompt, requestedOutput)
+	if e != nil {
+		return z, ErrTaskConflict
 	}
 	wall, e := cfg.WallTime()
 	timeout, te := cfg.RequestTimeout()
@@ -273,7 +271,7 @@ func taskCoordinatorBudgetWithWallV1(cfg config.Config, requested int) (TaskBuil
 		}
 		seconds = requested
 	}
-	if e != nil || te != nil || seconds < 1 || output < 1 || prompt < 1 || card.ValidateBudget(prompt, output) != nil {
+	if e != nil || te != nil || seconds < 1 {
 		return z, ErrTaskConflict
 	}
 	if cfg.Budget.MaxCostUSD > 0 && (cfg.Pricing.InputTokenUSD <= 0 || cfg.Pricing.OutputTokenUSD <= 0 || !decimalProbeCostFits(input, output, cfg.Pricing.InputTokenUSD, cfg.Pricing.OutputTokenUSD, cfg.Budget.MaxCostUSD)) {
@@ -285,13 +283,13 @@ func taskCoordinatorBudgetWithWallV1(cfg config.Config, requested int) (TaskBuil
 func (service Service) prepareTaskBuilderCoordinatorV1(ctx context.Context, input TaskScope, id TaskID, rev uint64, preset string, prior *TaskBuilderCoordinatorReviewV1) (TaskBuilderCoordinatorReviewV1, builderParallelScopeV1, TaskScope, error) {
 	var options TaskBuilderCoordinatorOptionsV1
 	if prior != nil {
-		options = TaskBuilderCoordinatorOptionsV1{MaxWallSeconds: prior.RequestedMaxWallSeconds, PreserveReviewedPaths: prior.PreserveReviewedPaths, StrictFourNodeSchema: prior.StrictFourNodeSchema}
+		options = TaskBuilderCoordinatorOptionsV1{MaxWallSeconds: prior.RequestedMaxWallSeconds, MaxOutputTokens: prior.RequestedMaxOutputTokens, PreserveReviewedPaths: prior.PreserveReviewedPaths, StrictFourNodeSchema: prior.StrictFourNodeSchema}
 	}
 	return service.prepareTaskBuilderCoordinatorWithOptionsV1(ctx, input, id, rev, preset, options, prior)
 }
 
 func (service Service) prepareTaskBuilderCoordinatorWithOptionsV1(ctx context.Context, input TaskScope, id TaskID, rev uint64, preset string, options TaskBuilderCoordinatorOptionsV1, prior *TaskBuilderCoordinatorReviewV1) (out TaskBuilderCoordinatorReviewV1, s builderParallelScopeV1, scope TaskScope, err error) {
-	if ctx == nil || ctx.Err() != nil || !taskCoordinatorWallOptionValidV1(options.MaxWallSeconds) {
+	if ctx == nil || ctx.Err() != nil || !taskCoordinatorWallOptionValidV1(options.MaxWallSeconds) || !taskCoordinatorOutputOptionValidV1(options.MaxOutputTokens) {
 		return out, s, scope, ErrTaskConflict
 	}
 	s, scope, err = taskCoordinatorScopeV1(input)
@@ -321,7 +319,7 @@ func (service Service) prepareTaskBuilderCoordinatorWithOptionsV1(ctx context.Co
 	if e != nil {
 		return out, s, scope, e
 	}
-	budget, e := taskCoordinatorBudgetWithWallV1(cfg, options.MaxWallSeconds)
+	budget, e := taskCoordinatorBudgetWithOptionsV1(cfg, options.MaxWallSeconds, options.MaxOutputTokens)
 	if e != nil {
 		return out, s, scope, e
 	}
@@ -343,7 +341,10 @@ func (service Service) prepareTaskBuilderCoordinatorWithOptionsV1(ctx context.Co
 		return out, s, scope, e
 	}
 	now := time.Now().UTC()
-	out = TaskBuilderCoordinatorReviewV1{Mode: taskCoordinatorModeV1, Workspace: s.scope.Workspace, WorkspaceHash: s.hash, ScopeDigest: s.digest, TaskID: id, TaskRevision: rev, TaskDigest: row, AcceptanceDigest: acceptance.Digest, Goal: current.Definition.Goal, Criteria: acceptance.Criteria, Intent: intent, IntentDigest: taskCoordinatorSHA256V1([]byte(intent)), Instructions: instructions, ConfigFingerprint: cfg.Fingerprint(), AdmissionDigest: admission, Preset: source.Preset, Destination: source.Destination, Model: source.Model, Protocol: cfg.Provider.Protocol, Budget: budget, RequestedMaxWallSeconds: options.MaxWallSeconds, PreserveReviewedPaths: options.PreserveReviewedPaths, StrictFourNodeSchema: options.StrictFourNodeSchema, AttemptID: domain.NewAttemptID(), ReviewedAt: now.Format(time.RFC3339Nano), ValidUntil: now.Add(5 * time.Minute).Format(time.RFC3339Nano), DataScope: "只发送明确选中的原目标和完整验收标准（检查名称而非命令内容）、固定无工具草案规则；一次有界模型请求，不发送原任务编号、进度、文件、历史或凭据，不保存、不启动、不验收。"}
+	out = TaskBuilderCoordinatorReviewV1{Mode: taskCoordinatorModeV1, Workspace: s.scope.Workspace, WorkspaceHash: s.hash, ScopeDigest: s.digest, TaskID: id, TaskRevision: rev, TaskDigest: row, AcceptanceDigest: acceptance.Digest, Goal: current.Definition.Goal, Criteria: acceptance.Criteria, Intent: intent, IntentDigest: taskCoordinatorSHA256V1([]byte(intent)), Instructions: instructions, ConfigFingerprint: cfg.Fingerprint(), AdmissionDigest: admission, Preset: source.Preset, Destination: source.Destination, Model: source.Model, Protocol: cfg.Provider.Protocol, Budget: budget, RequestedMaxWallSeconds: options.MaxWallSeconds, RequestedMaxOutputTokens: options.MaxOutputTokens, PreserveReviewedPaths: options.PreserveReviewedPaths, StrictFourNodeSchema: options.StrictFourNodeSchema, AttemptID: domain.NewAttemptID(), ReviewedAt: now.Format(time.RFC3339Nano), ValidUntil: now.Add(5 * time.Minute).Format(time.RFC3339Nano), DataScope: "只发送明确选中的原目标和完整验收标准（检查名称而非命令内容）、固定无工具草案规则；一次有界模型请求，不发送原任务编号、进度、文件、历史或凭据，不保存、不启动、不验收。"}
+	if options.MaxOutputTokens != 0 {
+		out.DataScope += "本次显式选择的一次输出 token 上限受原配置、能力和成本预算约束，不增加请求次数或候选文本字节上限。"
+	}
 	if options.PreserveReviewedPaths {
 		out.DataScope += "仅允许原样引用用户已提供的工作区相对路径文字，不增加读取或执行权限。"
 	}

@@ -16,7 +16,7 @@ import (
 
 const taskCoordinatorPreviewV1 = "builder-coordinator-preview"
 const taskCoordinatorGenerateV1 = "builder-coordinator-generate"
-const taskCoordinatorPreviewUsageV1 = "yifold task " + taskCoordinatorPreviewV1 + " <task-id> --expected-revision <n> --preset <name> --workspace <absolute> --state-dir <absolute> --config <absolute> --json [--max-wall-seconds <20..120>] [--preserve-reviewed-paths] [--strict-four-node-schema]"
+const taskCoordinatorPreviewUsageV1 = "yifold task " + taskCoordinatorPreviewV1 + " <task-id> --expected-revision <n> --preset <name> --workspace <absolute> --state-dir <absolute> --config <absolute> --json [--max-wall-seconds <20..120>] [--max-output-tokens <4000..16384>] [--preserve-reviewed-paths] [--strict-four-node-schema]"
 const taskCoordinatorGenerateUsageV1 = "yifold task " + taskCoordinatorGenerateV1 + " <original-review.json> --confirm-digest <sha256> --allow-task-goal-criteria-send --workspace <absolute> --state-dir <absolute> --config <absolute> --json"
 
 var taskCoordinatorTaskIDV1 = regexp.MustCompile(`^task_[0-9]{1,20}_[A-Za-z0-9_-]{22}$`)
@@ -40,6 +40,7 @@ func parseTaskCoordinatorArgsV1(action string, args []string) (p taskCoordinator
 		permitted["--expected-revision"] = true
 		permitted["--preset"] = true
 		permitted["--max-wall-seconds"] = false // 可选，仅预览。
+		permitted["--max-output-tokens"] = false
 	} else {
 		permitted["--confirm-digest"] = true
 	}
@@ -104,6 +105,13 @@ func parseTaskCoordinatorArgsV1(action string, args []string) (p taskCoordinator
 				return p, false
 			}
 			p.options.MaxWallSeconds = int(wall)
+		}
+		if raw := p.values["--max-output-tokens"]; raw != "" {
+			output, e := strconv.ParseUint(raw, 10, 64)
+			if e != nil || output < 4000 || output > 16384 || strconv.FormatUint(output, 10) != raw {
+				return p, false
+			}
+			p.options.MaxOutputTokens = int(output)
 		}
 	} else if !reviewedSkillAbsolutePath(p.subject) || !contract.ValidEvidenceDigest(p.values["--confirm-digest"]) {
 		return p, false

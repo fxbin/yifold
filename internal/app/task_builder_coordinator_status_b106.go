@@ -55,7 +55,7 @@ func validCoordinatorHistoricalReviewForStatusV1(v TaskBuilderCoordinatorReviewV
 	return e == nil && intent == v.Intent && taskCoordinatorSHA256V1([]byte(intent)) == v.IntentDigest &&
 		b.MaxRequests == 1 && b.MaxInputTokens >= 1 && b.MaxInputTokens <= 24000 &&
 		b.MaxPromptTokens >= 1 && b.MaxPromptTokens <= b.MaxInputTokens &&
-		b.MaxOutputTokens >= 1 && b.MaxOutputTokens <= 4000 && b.MaxWallSeconds >= 1 && b.MaxWallSeconds <= 120
+		taskCoordinatorHistoricalOutputValidV1(v.RequestedMaxOutputTokens, b.MaxOutputTokens) && b.MaxWallSeconds >= 1 && b.MaxWallSeconds <= 120
 }
 
 func coordinatorStatusRecordV1(root *os.Root, id domain.AttemptID, suffix string) (taskCoordinatorSavePinnedRecordV1, bool, error) {

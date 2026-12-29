@@ -229,3 +229,143 @@ func TestTaskBuilderCoordinatorFailureStorageB106FailClosed(t *testing.T) {
 		})
 	}
 }
+
+func TestTaskBuilderCoordinatorFailureStorageB108HistoricalOutput(t *testing.T) {
+	for _, tc := range []struct {
+		name                          string
+		requested, actual, completion int
+		valid                         bool
+	}{
+		{"legacy_small", 0, 512, 512, true},
+		{"legacy_at_limit", 0, 4000, 4000, true},
+		{"explicit_4000", 4000, 4000, 4000, true},
+		{"explicit_16384", 16384, 16384, 16384, true},
+		{"legacy_over", 0, 4001, 4000, false},
+		{"negative_marker", -1, 4000, 10, false},
+		{"under_marker", 3999, 3999, 10, false},
+		{"over_marker", 16385, 16385, 10, false},
+		{"downgraded_actual", 16384, 4000, 10, false},
+		{"inflated_actual", 4000, 16384, 10, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			scope, h, c := taskCoordinatorFailureFixtureB106(t)
+			// 单独构造一个完全匹配的合成历史 claim；不通过新预审和发送。
+			v := c.Source
+			v.AttemptID = domain.NewAttemptID()
+			v.RequestedMaxOutputTokens = tc.requested
+			v.Budget.MaxOutputTokens = tc.actual
+			var err error
+			v.ReviewDigest, err = taskCoordinatorReviewDigestV1(v)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err = h.consume(t.Context(), v); err != nil {
+				t.Fatal(err)
+			}
+			obs := TaskBuilderCoordinatorFailureObservationV1{
+				Stage: "stream", Reason: "stop_length", StreamEntered: true, DoneObserved: true,
+				UsageObserved: true, TextBytes: 0, StopReason: "length",
+				Usage: &TaskBuilderCoordinatorUsageObservationV1{PromptTokens: 1, CompletionTokens: tc.completion, TotalTokens: 1 + tc.completion},
+			}
+			name := taskCoordinatorRecordNameV1(v.AttemptID, taskCoordinatorFailureSuffixV1)
+			if _, err := taskCoordinatorFailureClaimV1(t.Context(), h, v); (err == nil) != tc.valid {
+				t.Fatal("historical cap gate mismatch for exact resealed claim", err)
+			}
+			err = h.recordFailure(t.Context(), v, obs)
+			if (err == nil) != tc.valid {
+				t.Fatal("historical publication mismatch", err)
+			}
+			if !tc.valid {
+				if _, err = h.sends.Lstat(name); !os.IsNotExist(err) {
+					t.Fatal("invalid review wrote observation", err)
+				}
+				// 模拟已有原始规范但非法的历史回执，冷读必须再次拒绝。
+				fixture, err := canonicaljson.Marshal(taskCoordinatorFailureReceiptV1{Claim: taskCoordinatorClaimOfV1(v), Observation: obs})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err = writeResidentReceipt(h.sends, name, fixture); err != nil {
+					t.Fatal(err)
+				}
+			}
+			raw, info, err := taskCoordinatorReadRecordV1(h.sends, name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			s, _, err := taskCoordinatorScopeV1(scope)
+			if err != nil {
+				t.Fatal(err)
+			}
+			cold, err := openTaskCoordinatorSendRootModeV1(s, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer cold.close()
+			got, err := readTaskBuilderCoordinatorFailureV1(t.Context(), cold, v)
+			if tc.valid && (err != nil || got == nil || !reflect.DeepEqual(*got, obs)) || !tc.valid && (err == nil || got != nil) {
+				t.Fatal("cold historical proof mismatch", got, err)
+			}
+			after, afterInfo, err := taskCoordinatorReadRecordV1(h.sends, name)
+			if err != nil || !bytes.Equal(raw, after) || !os.SameFile(info, afterInfo) || !info.ModTime().Equal(afterInfo.ModTime()) {
+				t.Fatal("cold changed original receipt", err)
+			}
+			if tc.requested == 0 && tc.valid {
+				legacy, err := canonicaljson.Marshal(taskCoordinatorFailureReceiptV1{Claim: taskCoordinatorClaimOfV1(v), Observation: obs})
+				if err != nil || !bytes.Equal(raw, legacy) || bytes.Contains(raw, []byte("requested_max_output_tokens")) {
+					t.Fatal("legacy receipt shape changed", err)
+				}
+			}
+			if tc.valid {
+				bad := v
+				bad.RequestedMaxOutputTokens = 4000
+				if bad.RequestedMaxOutputTokens == v.RequestedMaxOutputTokens {
+					bad.RequestedMaxOutputTokens = 0
+				}
+				bad.ReviewDigest, err = taskCoordinatorReviewDigestV1(bad)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got, err = readTaskBuilderCoordinatorFailureV1(t.Context(), cold, bad); err == nil || got != nil {
+					t.Fatal("rewritten marker attributed to old claim", got, err)
+				}
+			}
+		})
+	}
+}
+
+func TestTaskBuilderCoordinatorFailureStorageB108UsageOverCap(t *testing.T) {
+	_, h, c := taskCoordinatorFailureFixtureB106(t)
+	v := c.Source
+	v.AttemptID = domain.NewAttemptID()
+	v.RequestedMaxOutputTokens = 16384
+	v.Budget.MaxOutputTokens = 16384
+	var err error
+	v.ReviewDigest, err = taskCoordinatorReviewDigestV1(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = h.consume(t.Context(), v); err != nil {
+		t.Fatal(err)
+	}
+	obs := TaskBuilderCoordinatorFailureObservationV1{
+		Stage: "stream", Reason: "stop_length", StreamEntered: true, DoneObserved: true, UsageObserved: true, StopReason: "length",
+		Usage: &TaskBuilderCoordinatorUsageObservationV1{PromptTokens: 1, CompletionTokens: 16385, TotalTokens: 16386},
+	}
+	if err = h.recordFailure(t.Context(), v, obs); err == nil {
+		t.Fatal("provider usage above exact replayed cap accepted")
+	}
+	name := taskCoordinatorRecordNameV1(v.AttemptID, taskCoordinatorFailureSuffixV1)
+	if _, err = h.sends.Lstat(name); !os.IsNotExist(err) {
+		t.Fatal("overcap published observation", err)
+	}
+	raw, err := canonicaljson.Marshal(taskCoordinatorFailureReceiptV1{Claim: taskCoordinatorClaimOfV1(v), Observation: obs})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = writeResidentReceipt(h.sends, name, raw); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := readTaskBuilderCoordinatorFailureV1(t.Context(), h, v); err == nil || got != nil {
+		t.Fatal("cold trusted overcap provider usage", got, err)
+	}
+}

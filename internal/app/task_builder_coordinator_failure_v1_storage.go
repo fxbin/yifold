@@ -26,7 +26,8 @@ func taskCoordinatorFailureClaimV1(ctx context.Context, h *taskCoordinatorSendRo
 		v.WorkspaceHash != h.scope.hash || v.ScopeDigest != h.scope.digest ||
 		!taskCoordinatorAttemptIDV1.MatchString(string(v.AttemptID)) ||
 		!acceptedJoinTaskIDV1.MatchString(string(v.TaskID)) || v.TaskRevision < 1 || v.TaskRevision > 1<<53-1 ||
-		!contract.ValidEvidenceDigest(v.ReviewDigest) || !contract.ValidEvidenceDigest(v.TaskDigest) {
+		!contract.ValidEvidenceDigest(v.ReviewDigest) || !contract.ValidEvidenceDigest(v.TaskDigest) ||
+		!taskCoordinatorHistoricalOutputValidV1(v.RequestedMaxOutputTokens, v.Budget.MaxOutputTokens) {
 		return zero, ErrTaskConflict
 	}
 	at, err := time.Parse(time.RFC3339Nano, v.ReviewedAt)
