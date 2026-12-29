@@ -163,35 +163,49 @@ func (service Service) assembleBootWithWaveScope(workspacePath, stateDir string,
 	if !service.resourceStageResumeOwner.current(workspace.Root, hash, stateDir) {
 		return nil, errResourceStagingScope
 	}
-	journal, err := openJournal(stateDir, hash)
-	if err != nil {
-		return nil, err
-	}
-	boot.Journal = journal
-	boot.closeJournal = journal.Close
-	if parallel == nil {
-		var workspaceLock *lock.Lock
-		var lockErr error
-		if owner := service.resourceStageResumeOwner; owner != nil {
-			workspaceLock, lockErr = lock.AcquireExistingPinned(workspaceLockPath(stateDir, hash), owner.lockInfo)
-		} else {
-			workspaceLock, lockErr = acquireWorkspaceLock(stateDir, hash)
+	if owner := service.goalDAGProgramBoot; owner != nil {
+		if allowSharedLock || parallel != nil || service.resourceStageRun || service.resourceStageResumeOwner != nil {
+			return nil, ErrWorkflowRunControlled
 		}
-		// 家族共享锁：仅同进程子运行（ParentRunID 且父 Boot 持锁）允许在 ErrHeld
-		// 下不占第二把排他锁，依赖 Journal CAS 与家族单写入约定。ErrHeld 不携带
-		// 持有者身份，本分支的安全性来自调用约定——allowSharedLock 只由委派回调
-		// 内的子 Run 设置，父持锁期间无关进程无法通过同一判定获得豁免；跨进程
-		// 启动子运行必须走严格路径。共享路径不持有自有锁，Boot 关闭时不重复释放。
-		if lockErr == nil {
-			boot.workspaceLock = workspaceLock
-			boot.releaseLock = workspaceLock.Release
-		} else if !allowSharedLock || !errors.Is(lockErr, lock.ErrHeld) {
-			return nil, bootAssemblyFailure(boot, lockErr)
+		journal, workspaceLock, e := owner.openBootJournal(workspace.Root, stateDir, hash, cfg)
+		if e != nil {
+			return nil, e
 		}
-	} else if err := parallel.checkScope(workspace.Root, stateDir, hash, cfg); err != nil {
-		return nil, bootAssemblyFailure(boot, err)
-	}
+		boot.Journal = journal
+		boot.closeJournal = journal.Close
+		boot.workspaceLock = workspaceLock
+		boot.releaseLock = workspaceLock.Release
+	} else {
+		journal, err := openJournal(stateDir, hash)
+		if err != nil {
+			return nil, err
+		}
+		boot.Journal = journal
+		boot.closeJournal = journal.Close
+		if parallel == nil {
+			var workspaceLock *lock.Lock
+			var lockErr error
+			if owner := service.resourceStageResumeOwner; owner != nil {
+				workspaceLock, lockErr = lock.AcquireExistingPinned(workspaceLockPath(stateDir, hash), owner.lockInfo)
+			} else {
+				workspaceLock, lockErr = acquireWorkspaceLock(stateDir, hash)
+			}
+			// 家族共享锁：仅同进程子运行（ParentRunID 且父 Boot 持锁）允许在 ErrHeld
+			// 下不占第二把排他锁，依赖 Journal CAS 与家族单写入约定。ErrHeld 不携带
+			// 持有者身份，本分支的安全性来自调用约定——allowSharedLock 只由委派回调
+			// 内的子 Run 设置，父持锁期间无关进程无法通过同一判定获得豁免；跨进程
+			// 启动子运行必须走严格路径。共享路径不持有自有锁，Boot 关闭时不重复释放。
+			if lockErr == nil {
+				boot.workspaceLock = workspaceLock
+				boot.releaseLock = workspaceLock.Release
+			} else if !allowSharedLock || !errors.Is(lockErr, lock.ErrHeld) {
+				return nil, bootAssemblyFailure(boot, lockErr)
+			}
+		} else if err := parallel.checkScope(workspace.Root, stateDir, hash, cfg); err != nil {
+			return nil, bootAssemblyFailure(boot, err)
+		}
 
+	}
 	if !service.resourceStageResumeOwner.current(workspace.Root, hash, stateDir) {
 		return nil, bootAssemblyFailure(boot, errResourceStagingScope)
 	}
@@ -229,7 +243,7 @@ func (service Service) assembleBootWithWaveScope(workspacePath, stateDir string,
 				return nil, bootAssemblyFailure(boot, err)
 			}
 		}
-		boot.Loop = configuredLoop(journal, provider, boot.Registry, nil, nil, artifacts, cfg, onEvent, tools.Workspace{}, nil)
+		boot.Loop = configuredLoop(boot.Journal, provider, boot.Registry, nil, nil, artifacts, cfg, onEvent, tools.Workspace{}, nil)
 		boot.bindProviderLimits()
 		return boot, nil
 	}
@@ -345,7 +359,7 @@ func (service Service) assembleBootWithWaveScope(workspacePath, stateDir string,
 		}
 		authorizer = scopedAuthorizer
 	}
-	boot.Loop = configuredLoop(journal, provider, registry, authorizer, verification, artifacts, cfg, onEvent, workspace, skillTool)
+	boot.Loop = configuredLoop(boot.Journal, provider, registry, authorizer, verification, artifacts, cfg, onEvent, workspace, skillTool)
 	if boot.ExecTool.Backend != tools.ExecBackendDocker {
 		if scope := processowner.Scope(); scope != "" {
 			boot.Loop.ProcessOwner = domain.OperationProcessOwner{PID: os.Getpid(), Scope: scope}

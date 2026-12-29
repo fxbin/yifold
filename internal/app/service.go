@@ -44,6 +44,7 @@ type EventSink func(domain.Event)
 
 // Service 组合应用层用例所需的可替换 Provider 构造器。
 type Service struct {
+	goalDAGProgramBoot *goalDAGProgramPermitV1
 	// personalRegistry 只由 AskAssistant 在当次 Service 副本中设置。
 	personalRegistry       *tools.Registry
 	modelStateDir          string
@@ -112,6 +113,7 @@ type RunOptions struct {
 	workflowScript     *workflowScriptPlan
 	workflowLink       *workflowRunLink
 	goalDAGFirstWorker *goalDAGFirstWorkerPermitV1
+	goalDAGProgram     *goalDAGProgramPermitV1
 	// taskParallelV2 只由实际 V2 原子领取的私有协调器装配。
 	taskParallelV2 *taskParallelRunV2
 	// Only the explicit confirmed Builder roots coordinator can construct this permit.
@@ -252,7 +254,14 @@ func (service Service) Run(ctx context.Context, options RunOptions) (RunResult, 
 
 // run 复用正常运行入口，在持有工作区锁且全部创建前置校验通过后允许应用能力绑定创建事件。
 func (service Service) run(ctx context.Context, options RunOptions, bind func(*Boot, *domain.EventDraft) error) (outcome RunResult, err error) {
-	if options.goalDAGFirstWorker == nil && options.workflowLink != nil && workflow.IsGoalDAGClaimWorkflowIDV1(workflow.ID(options.workflowLink.WorkflowID)) {
+	if options.goalDAGFirstWorker == nil && options.goalDAGProgram == nil && options.workflowLink != nil && workflow.IsGoalDAGClaimWorkflowIDV1(workflow.ID(options.workflowLink.WorkflowID)) {
+		return RunResult{}, ErrWorkflowRunControlled
+	}
+	if options.goalDAGProgram != nil {
+		if options.goalDAGFirstWorker != nil || service.goalDAGProgramBoot != options.goalDAGProgram || !options.goalDAGProgram.beginRun(options, bind != nil) {
+			return RunResult{}, ErrWorkflowRunControlled
+		}
+	} else if service.goalDAGProgramBoot != nil {
 		return RunResult{}, ErrWorkflowRunControlled
 	}
 	if options.goalDAGFirstWorker != nil && !options.goalDAGFirstWorker.beginRun(options, bind != nil) {
@@ -465,7 +474,11 @@ func (service Service) run(ctx context.Context, options RunOptions, bind func(*B
 			}
 		}
 	}
-	if err := validateSessionLink(ctx, sessionReads, options.StateDir, boot.WorkspaceHash, options); err != nil {
+	if options.goalDAGProgram != nil {
+		if err := options.goalDAGProgram.checkSession(ctx, boot, options); err != nil {
+			return RunResult{}, err
+		}
+	} else if err := validateSessionLink(ctx, sessionReads, options.StateDir, boot.WorkspaceHash, options); err != nil {
 		return RunResult{}, err
 	}
 	if options.PrevRunID != "" && options.workflowLink == nil {
@@ -558,6 +571,9 @@ func (service Service) run(ctx context.Context, options RunOptions, bind func(*B
 		if err != nil {
 			return RunResult{}, err
 		}
+		if options.goalDAGProgram != nil {
+			reference.MediaType = goalDAGProgramPlanMediaTypeV1
+		}
 		taskRef = &reference
 	} else if options.workflowLink != nil {
 		// 封闭的 run_created 载荷让不理解额度的旧读者拒绝直接恢复，不能只依赖制品内部字段。
@@ -636,6 +652,11 @@ func (service Service) run(ctx context.Context, options RunOptions, bind func(*B
 		options.OnEvent(second)
 	}
 	if options.workflowScript != nil {
+		if options.goalDAGProgram != nil {
+			if err := options.goalDAGProgram.beforeAsk(ctx, boot, first); err != nil {
+				return RunResult{ID: runID}, err
+			}
+		}
 		result, err := service.driveWorkflowScriptRun(ctx, boot, first, ResumeOptions{StateDir: options.StateDir, Config: options.Config}, workflowCalls)
 		if options.taskParallelV2 != nil {
 			return options.taskParallelV2.resumeTaskParallelProgramApprovalV2(ctx, service, boot, first, result, err, workflowCalls)

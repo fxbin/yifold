@@ -242,7 +242,11 @@ func (service Service) driveWorkflowScriptRun(ctx context.Context, boot *Boot, f
 	input := agent.RunInput{RunID: runID, WorkspaceHash: boot.WorkspaceHash, ApprovalWaitCreditV1: waitCredit}
 	boot.Loop.ApprovalWaitCreditEnabledV1 = waitCredit != nil
 	result, err := boot.Loop.RunScriptedToolPlan(runContext, input, options.Approval, calls)
-	if wallBudgetExpired(runContext) && !runReachedTerminal(boot.Journal, runID) &&
+	var marker struct {
+		TaskRef *contract.Ref `json:"task_ref"`
+	}
+	goalDAGProgram := json.Unmarshal(first.Payload, &marker) == nil && marker.TaskRef != nil && marker.TaskRef.MediaType == goalDAGProgramPlanMediaTypeV1
+	if !goalDAGProgram && wallBudgetExpired(runContext) && !runReachedTerminal(boot.Journal, runID) &&
 		!approvalWaitParkedBeforeDeadline(runContext, boot, runID, options.Config, err) {
 		expiredContext, cancelExpired := expiredWallBudgetContext(ctx)
 		defer cancelExpired()

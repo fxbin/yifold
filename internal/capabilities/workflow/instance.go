@@ -131,6 +131,9 @@ func applyInstanceEvent(snapshot *Snapshot, plan *Plan, indexes map[string]int, 
 	if snapshot.GoalDAGClaimIntent != nil && event.Seq == 3 && event.Type != EventStepFinished {
 		return errors.New("Goal DAG first Worker must settle successfully before continuation")
 	}
+	if snapshot.GoalDAGClaimIntent != nil && event.Seq == 4 && event.Type != EventStepStarted {
+		return errors.New("Goal DAG successful Worker requires exact original Program binding")
+	}
 	if snapshot.Finished {
 		return errors.New("workflow event follows a terminal instance")
 	}
@@ -210,6 +213,24 @@ func startInstanceAttempt(snapshot *Snapshot, plan *Plan, indexes map[string]int
 		typed, e := canonicaljson.Marshal(started)
 		if err != nil || e != nil || !bytes.Equal(normalized, typed) {
 			return errors.New("invalid canonical Goal DAG Worker binding")
+		}
+	}
+	if m := snapshot.GoalDAGClaimIntent; m != nil && (event.Seq == 4 || started.StepID == "program") {
+		normalized, err := canonicaljson.NormalizeObjectMembers(event.Payload)
+		typed, e := canonicaljson.Marshal(started)
+		prior := snapshot.Attempts["worker"]
+		if event.Seq != 4 || started.StepID != "program" || started.Attempt != 1 ||
+			!goalDAGIntentRunIDV1.MatchString(started.RunID) || !goalDAGIntentCreationIDV1.MatchString(started.CreationEventID) ||
+			started.RunID == m.WorkerRunID || started.CreationEventID == m.WorkerCreationEventID ||
+			!contract.ValidEvidenceDigest(started.ConfigFingerprint) || started.ConfigFingerprint == m.WorkerConfigFingerprint ||
+			!contract.ValidEvidenceDigest(started.Input.Ref) || started.Input.SHA != started.Input.Ref || started.Input.Summary != "goal DAG Program plan" ||
+			started.AuthorizationSource != "" || len(prior) != 1 || prior[0].State != StepSucceeded || prior[0].Terminal == nil ||
+			event.OccurredAt.Before(prior[0].FinishedAt) || err != nil || e != nil || !bytes.Equal(normalized, typed) {
+			return errors.New("invalid canonical Goal DAG Program binding")
+		}
+		deps, e := snapshot.Dependencies(1)
+		if e != nil || len(deps) != 1 || !slices.Equal(deps, started.Dependencies) {
+			return errors.New("Goal DAG Program requires exact successful Worker dependency")
 		}
 	}
 	index, err := validateNewAttempt(snapshot, plan, indexes, started.StepID, started.Attempt, started.Dependencies)

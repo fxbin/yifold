@@ -15,6 +15,7 @@ import (
 // reconstructed from a Task/Run ID, public outcome or serialized event chain.
 const goalDAGLiveSettlingWorkerV1 uint32 = goalDAGLiveWorkerConsumedV1 + 1
 const goalDAGLiveSettlementConsumedV1 uint32 = goalDAGLiveWorkerConsumedV1 + 2
+const goalDAGLiveWorkerSettledV1 uint32 = goalDAGLiveSettlementConsumedV1 + 1
 
 type goalDAGWorkerJournalPinsV1 struct{ db, wal, shm os.FileInfo }
 
@@ -59,8 +60,17 @@ func newGoalDAGWorkerCompletionV1(p *goalDAGFirstWorkerPermitV1, original os.Fil
 	return c
 }
 
+// Private successor authority only from the explicitly selected same invocation
+// after exact successful seq3 readback. No persisted constructor.
+type goalDAGWorkerSettledV1 struct {
+	self       *goalDAGWorkerSettledV1
+	completion *goalDAGWorkerCompletionV1
+	finished   workflow.Event
+}
+
 type goalDAGWorkerSettlementOutcomeV1 struct {
 	Worker   goalDAGFirstWorkerOutcomeV1
 	Settled  bool
 	Finished workflow.Event
+	settled  *goalDAGWorkerSettledV1
 }

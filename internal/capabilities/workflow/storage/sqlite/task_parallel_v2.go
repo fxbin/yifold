@@ -184,6 +184,10 @@ func taskParallelOwnerIDsV2(ctx context.Context, tx *sql.Tx, workspace string, r
 	// schema12 has an immutable first-Worker reservation in its Created envelope.
 	query += ` UNION SELECT DISTINCT workflow_id FROM workflow_events WHERE workspace_hash = ? AND schema_version = ? AND event_type = ? AND ((? != '' AND json_extract(CAST(payload_json AS TEXT), '$.goal_dag_claim_intent_v1.worker_run_id') = ?) OR (? != '' AND json_extract(CAST(payload_json AS TEXT), '$.goal_dag_claim_intent_v1.worker_creation_event_id') = ?))`
 	args = append(args, workspace, workflow.GoalDAGClaimIntentEventSchemaV1, workflow.EventRunCreated, runID, runID, creationID, creationID)
+	// The exact projected seq4 Program is a dedicated reservation, not a legacy
+	// fallback. Full chain verification above validates its role, fields and ancestry.
+	query += ` UNION SELECT DISTINCT workflow_id FROM workflow_events WHERE workspace_hash = ? AND substr(workflow_id,1,?) = ? AND schema_version = ? AND seq = 4 AND event_type = ? AND ((? != '' AND json_extract(CAST(payload_json AS TEXT), '$.run_id') = ?) OR (? != '' AND json_extract(CAST(payload_json AS TEXT), '$.creation_event_id') = ?))`
+	args = append(args, workspace, len(workflow.GoalDAGClaimWorkflowIDPrefixV1), workflow.GoalDAGClaimWorkflowIDPrefixV1, workflow.SchemaVersion, workflow.EventStepStarted, runID, runID, creationID, creationID)
 	if includeLegacy {
 		query += ` UNION SELECT DISTINCT workflow_id FROM workflow_events WHERE workspace_hash = ? AND event_type = ? AND ((? != '' AND json_extract(CAST(payload_json AS TEXT), '$.run_id') = ?) OR (? != '' AND json_extract(CAST(payload_json AS TEXT), '$.creation_event_id') = ?))`
 		args = append(args, workspace, workflow.EventStepStarted, runID, runID, creationID, creationID)
@@ -442,6 +446,15 @@ func taskParallelReservationsWithDeliverySlotsTxV1(ctx context.Context, tx *sql.
 			if len(events) >= 2 {
 				dagBinds[events[1].EventID] = events[1]
 			}
+			if len(events) == 4 {
+				var p workflow.StepStartedPayload
+				if e := json.Unmarshal(events[3].Payload, &p); e != nil || p.RunID == "" || p.CreationEventID == "" || claimed[domain.RunID(p.RunID)] || creationIDs[p.CreationEventID] {
+					return nil, nil, fmt.Errorf("%w: duplicate or invalid Goal DAG Program reservation", ErrPersistedContent)
+				}
+				claimed[domain.RunID(p.RunID)] = true
+				creationIDs[p.CreationEventID] = true
+				dagBinds[events[3].EventID] = events[3]
+			}
 			continue
 		}
 		if events[0].SchemaVersion == workflow.BuilderAgentParallelRootsSchemaV1 || events[0].Type == workflow.BuilderAgentParallelRootsClaimedV1 {
@@ -571,7 +584,7 @@ func verifyLegacyReservationOverlapWithDAGV1(ctx context.Context, tx *sql.Tx, wo
 		}
 		if exact, ok := dagBinds[event.EventID]; ok {
 			if !equalTaskParallelEventV2(exact, event) {
-				return fmt.Errorf("%w: changed original Goal DAG Worker bind", ErrPersistedContent)
+				return fmt.Errorf("%w: changed original Goal DAG step bind", ErrPersistedContent)
 			}
 			continue
 		}
@@ -582,19 +595,22 @@ func verifyLegacyReservationOverlapWithDAGV1(ctx context.Context, tx *sql.Tx, wo
 	return rows.Err()
 }
 
-// validateGoalDAGOwnerMarkerV1 independently checks schema12 and optional exact first Worker bind/settlement in
+// validateGoalDAGOwnerMarkerV1 independently checks schema12 and optional exact Worker bind/settlement and Program bind in
 // the same transaction as all other reservation identities. Unknown or mixed
 // rows cannot be interpreted as a negative owner lookup.
 func validateGoalDAGOwnerMarkerV1(ctx context.Context, tx *sql.Tx, events []workflow.Event, id workflow.ID, workspace string) (workflow.GoalDAGClaimIntentV1, error) {
 	var zero workflow.GoalDAGClaimIntentV1
-	if len(events) < 1 || len(events) > 3 || events[0].SchemaVersion != workflow.GoalDAGClaimIntentEventSchemaV1 || events[0].WorkflowID != id || events[0].WorkspaceHash != workspace {
+	if len(events) < 1 || len(events) > 4 || events[0].SchemaVersion != workflow.GoalDAGClaimIntentEventSchemaV1 || events[0].WorkflowID != id || events[0].WorkspaceHash != workspace {
 		return zero, fmt.Errorf("%w: damaged Goal DAG reservation chain", ErrPersistedContent)
 	}
 	if len(events) >= 2 && (events[1].Type != workflow.EventStepStarted || events[1].SchemaVersion != workflow.SchemaVersion || events[1].Seq != 2 || events[1].WorkflowID != id || events[1].WorkspaceHash != workspace) {
 		return zero, fmt.Errorf("%w: unknown Goal DAG continuation", ErrPersistedContent)
 	}
-	if len(events) == 3 && (events[2].Type != workflow.EventStepFinished || events[2].SchemaVersion != workflow.SchemaVersion || events[2].Seq != 3 || events[2].WorkflowID != id || events[2].WorkspaceHash != workspace) {
+	if len(events) >= 3 && (events[2].Type != workflow.EventStepFinished || events[2].SchemaVersion != workflow.SchemaVersion || events[2].Seq != 3 || events[2].WorkflowID != id || events[2].WorkspaceHash != workspace) {
 		return zero, fmt.Errorf("%w: unknown Goal DAG Worker settlement", ErrPersistedContent)
+	}
+	if len(events) == 4 && (events[3].Type != workflow.EventStepStarted || events[3].SchemaVersion != workflow.SchemaVersion || events[3].Seq != 4 || events[3].WorkflowID != id || events[3].WorkspaceHash != workspace) {
+		return zero, fmt.Errorf("%w: unknown Goal DAG Program bind", ErrPersistedContent)
 	}
 	snap, e := workflow.Project(events)
 	if e != nil || snap == nil || snap.GoalDAGClaimIntent == nil || snap.Definition == nil || snap.LastSeq != uint64(len(events)) {

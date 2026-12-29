@@ -20,7 +20,7 @@ import (
 )
 
 func TestGoalDAGWorkerSettlementV1(t *testing.T) {
-	for _, kind := range []string{"actual_success", "failed_transport", "pending_ask", "legacy_observe", "journal_replaced", "copied_witness", "artifact_missing"} {
+	for _, kind := range []string{"actual_success", "successor_optin", "failed_transport", "pending_ask", "legacy_observe", "journal_replaced", "copied_witness", "artifact_missing"} {
 		t.Run(kind, func(t *testing.T) {
 			x := newDAGWorkerFixtureV1(t)
 			svc := x.f.svc
@@ -44,11 +44,24 @@ func TestGoalDAGWorkerSettlementV1(t *testing.T) {
 				}}, nil
 			}
 			child := x.token.witness.child
-			if kind == "actual_success" || kind == "failed_transport" || kind == "pending_ask" {
-				o, e := svc.dispatchAndSettleGoalDAGWorkerV1(t.Context(), x.plan, x.item, x.token, nil)
-				if kind == "actual_success" {
+			if kind == "actual_success" || kind == "successor_optin" || kind == "failed_transport" || kind == "pending_ask" {
+				var o goalDAGWorkerSettlementOutcomeV1
+				var e error
+				if kind == "successor_optin" {
+					o, e = svc.dispatchAndSettleGoalDAGWorkerForProgramV1(t.Context(), x.plan, x.item, x.token, nil)
+				} else {
+					o, e = svc.dispatchAndSettleGoalDAGWorkerV1(t.Context(), x.plan, x.item, x.token, nil)
+				}
+				if kind == "actual_success" || kind == "successor_optin" {
 					if e != nil || !o.Settled || o.Finished.Seq != 3 || o.Finished.Type != workflow.EventStepFinished || sends.Load() != 1 || o.Worker.completion != nil {
 						t.Fatalf("expected actual success %+v err=%v", o, e)
+					}
+					if kind == "successor_optin" {
+						if o.settled == nil || o.settled.self != o.settled || o.settled.completion.permit.token != x.token || o.settled.finished.EventHash != o.Finished.EventHash || x.token.witness.phase.Load() != goalDAGLiveWorkerSettledV1 {
+							t.Fatal("missing exact successor")
+						}
+					} else if o.settled != nil || x.token.witness.phase.Load() != goalDAGLiveSettlementConsumedV1 {
+						t.Fatal("standard settlement exposed successor")
 					}
 				} else if e == nil || o.Settled || o.Finished.Seq != 0 {
 					t.Fatalf("not successful %+v err=%v", o, e)
@@ -116,7 +129,7 @@ func TestGoalDAGWorkerSettlementV1(t *testing.T) {
 			if e != nil {
 				t.Fatal(e)
 			}
-			if kind == "actual_success" {
+			if kind == "actual_success" || kind == "successor_optin" {
 				if len(chain.Events) != 3 || chain.Snapshot.Finished {
 					t.Fatal("wrong actual seq3")
 				}

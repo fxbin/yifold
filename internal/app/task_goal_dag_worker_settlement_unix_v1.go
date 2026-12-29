@@ -237,12 +237,32 @@ func (service Service) settleGoalDAGWorkerCompletionV1(ctx context.Context, c *g
 }
 
 func (service Service) dispatchAndSettleGoalDAGWorkerV1(ctx context.Context, plan GoalDAGPlanV1, item GoalDAGPreviewItemV1, token *goalDAGAttachTokenV1, onEvent EventSink) (out goalDAGWorkerSettlementOutcomeV1, err error) {
+	return service.dispatchAndSettleGoalDAGWorkerWithSuccessorV1(ctx, plan, item, token, onEvent, false)
+}
+
+func (service Service) dispatchAndSettleGoalDAGWorkerForProgramV1(ctx context.Context, plan GoalDAGPlanV1, item GoalDAGPreviewItemV1, token *goalDAGAttachTokenV1, onEvent EventSink) (goalDAGWorkerSettlementOutcomeV1, error) {
+	return service.dispatchAndSettleGoalDAGWorkerWithSuccessorV1(ctx, plan, item, token, onEvent, true)
+}
+
+func (service Service) dispatchAndSettleGoalDAGWorkerWithSuccessorV1(ctx context.Context, plan GoalDAGPlanV1, item GoalDAGPreviewItemV1, token *goalDAGAttachTokenV1, onEvent EventSink, permitSuccessor bool) (out goalDAGWorkerSettlementOutcomeV1, err error) {
 	out.Worker, err = service.dispatchGoalDAGFirstWorkerWithCompletionV1(ctx, plan, item, token, onEvent, true)
 	if err != nil || !out.Worker.RunObserved || out.Worker.RunPhase != "completed" || out.Worker.completion == nil {
 		return out, errors.Join(ErrTaskConflict, err)
 	}
-	out.Finished, err = service.settleGoalDAGWorkerCompletionV1(ctx, out.Worker.completion)
+	completion := out.Worker.completion
+	out.Finished, err = service.settleGoalDAGWorkerCompletionV1(ctx, completion)
 	out.Settled = err == nil
+	if out.Settled && permitSuccessor {
+		// Never revive a consumed or unconfirmed attempt. The old settlement-only
+		// route deliberately leaves the original token permanently consumed.
+		if ctx.Err() != nil || !token.witness.grant.active(time.Now().UTC()) || out.Finished.Seq != 3 || out.Finished.Type != workflow.EventStepFinished || !token.witness.phase.CompareAndSwap(goalDAGLiveSettlementConsumedV1, goalDAGLiveWorkerSettledV1) {
+			err = ErrTaskConflict
+		} else {
+			next := &goalDAGWorkerSettledV1{completion: completion, finished: out.Finished}
+			next.self = next
+			out.settled = next
+		}
+	}
 	// No witness escapes the same invocation wrapper.
 	out.Worker.completion = nil
 	return out, err

@@ -268,8 +268,10 @@ func isDecisionDeliveryGenericExcludedWorkflowV1(id workflow.ID) bool {
 }
 
 // isDecisionDeliveryGenericExcludedMedia 只识别专属创建标记，既不解引用也不授予权限。
+const goalDAGProgramPlanMediaTypeV1 = "application/vnd.yifold.goal-dag-program-plan-v1+json"
+
 func isDecisionDeliveryGenericExcludedMedia(media string) bool {
-	return media == taskParallelDecisionDeliveryRunMediaTypeV1 || media == taskParallelDecisionThroughReviewRunMediaTypeV2 || media == taskParallelDecisionThroughReviewProgramMediaTypeV2 ||
+	return media == goalDAGProgramPlanMediaTypeV1 || media == taskParallelDecisionDeliveryRunMediaTypeV1 || media == taskParallelDecisionThroughReviewRunMediaTypeV2 || media == taskParallelDecisionThroughReviewProgramMediaTypeV2 ||
 		media == taskParallelDecisionThroughReviewBoundedRunMediaTypeV3 || media == taskParallelDecisionThroughReviewBoundedProgramMediaTypeV3
 }
 
