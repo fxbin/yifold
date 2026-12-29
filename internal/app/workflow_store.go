@@ -20,11 +20,11 @@ import (
 	"github.com/fxbin/yifold/internal/runtime/artifact"
 )
 
-// isGoalDAGGenericExcludedSnapshotV1 excludes a reserved identity or marker even
+// isGoalDAGGenericExcludedSnapshotV1 excludes a dedicated identity or marker even
 // if an in-memory snapshot has been substituted. Dedicated routes must use the
 // original typed claim and must not bypass generic execution via a flag.
 func isGoalDAGGenericExcludedSnapshotV1(s *workflow.Snapshot) bool {
-	return s != nil && (workflow.IsGoalDAGClaimWorkflowIDV1(s.WorkflowID) || s.GoalDAGClaimIntent != nil)
+	return s != nil && (workflow.IsGoalDAGClaimWorkflowIDV1(s.WorkflowID) || s.GoalDAGClaimIntent != nil || s.VerifiedProcedureAssistIntent != nil)
 }
 
 // reload 重放工作流链并返回唯一权威投影；存储缺失与链损坏分别失败关闭。
@@ -48,7 +48,7 @@ func (execution workflowExecution) reloadHistory(ctx context.Context, id workflo
 	if len(events) == 0 {
 		return nil, nil, fmt.Errorf("%w: %s", ErrWorkflowNotFound, id)
 	}
-	if events[0].SchemaVersion == workflow.GoalDAGClaimIntentEventSchemaV1 {
+	if events[0].SchemaVersion == workflow.GoalDAGClaimIntentEventSchemaV1 || events[0].SchemaVersion == workflow.VerifiedProcedureAssistIntentEventSchemaV1 {
 		return nil, nil, ErrWorkflowRunControlled
 	}
 	snapshot, err := workflow.Project(events)
@@ -82,7 +82,7 @@ func (execution workflowExecution) appendDraftAt(ctx context.Context, id workflo
 	if len(events) == 0 {
 		return workflow.Event{}, fmt.Errorf("%w: %s", ErrWorkflowNotFound, id)
 	}
-	if events[0].SchemaVersion == workflow.GoalDAGClaimIntentEventSchemaV1 {
+	if events[0].SchemaVersion == workflow.GoalDAGClaimIntentEventSchemaV1 || events[0].SchemaVersion == workflow.VerifiedProcedureAssistIntentEventSchemaV1 {
 		return workflow.Event{}, ErrWorkflowRunControlled
 	}
 	draft := workflow.EventDraft{

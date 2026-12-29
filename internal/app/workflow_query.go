@@ -118,6 +118,9 @@ func (service Service) WorkflowStatus(ctx context.Context, workspacePath, stateD
 	if err != nil {
 		return WorkflowStatusView{}, err
 	}
+	if err := rejectGenericVerifiedProcedureAssistWorkflowV1(ctx, scope, hash, id); err != nil {
+		return WorkflowStatusView{}, err
+	}
 	store, err := openWorkflowStoreReadOnly(scope.StateDir, hash)
 	if err != nil {
 		return WorkflowStatusView{}, err

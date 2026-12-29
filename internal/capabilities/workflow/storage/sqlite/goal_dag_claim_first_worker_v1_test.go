@@ -15,7 +15,19 @@ import (
 
 func firstWorkerFixtureV1(t *testing.T) (string, workflow.EventDraft, []byte, ColdWorkflowHeadV1) {
 	t.Helper()
-	path, draft, definition := dagMarkerFixtureV1(t)
+	return firstWorkerFixtureV1WithPartition(t, false)
+}
+
+func firstWorkerFixtureV1WithPartition(t *testing.T, partitioned bool) (string, workflow.EventDraft, []byte, ColdWorkflowHeadV1) {
+	t.Helper()
+	var path string
+	var draft workflow.EventDraft
+	var definition []byte
+	if partitioned {
+		path, draft, definition = b173StorageDefinitionFixture(t, "canonical")
+	} else {
+		path, draft, definition = dagMarkerFixtureV1(t)
+	}
 	created, err := AppendGoalDAGClaimCreatedV1(t.Context(), path, coldWorkflowInfoV1(t, path), draft, definition)
 	if err != nil {
 		t.Fatal(err)

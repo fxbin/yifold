@@ -68,13 +68,15 @@ func loadTaskParallelEventsV2(ctx context.Context, tx *sql.Tx, id workflow.ID) (
 		WHEN schema_version IN (?, ?, ?) AND length(payload_json) > ? THEN NULL
 		WHEN schema_version = ? AND (typeof(payload_json) <> 'blob' OR length(payload_json) > ?) THEN NULL
 		WHEN schema_version IN (?, ?) AND (typeof(payload_json) <> 'blob' OR length(payload_json) > ?) THEN NULL
-		WHEN (schema_version = ? OR substr(workflow_id,1,?) = ?) AND (typeof(payload_json) <> 'blob' OR length(payload_json) > ?) THEN NULL
+		WHEN (schema_version = ? OR `+verifiedProcedureAssistMarkerPredicateV1+`) AND (typeof(payload_json) <> 'blob' OR length(payload_json) > ?) THEN NULL
+ WHEN (schema_version = ? OR substr(workflow_id,1,?) = ?) AND (typeof(payload_json) <> 'blob' OR length(payload_json) > ?) THEN NULL
 		WHEN (schema_version = ? OR event_type IN (?, ?, ?)) AND (typeof(payload_json) <> 'blob' OR length(payload_json) > ?) THEN NULL ELSE payload_json END,
 		prev_hash, event_hash FROM workflow_events WHERE workflow_id = ? ORDER BY seq ASC LIMIT ?`,
 		workflow.TaskParallelBatchSecondEventSchemaV2, workflow.TaskParallelDecisionDeliveryEventSchemaV1, workflow.TaskParallelDecisionDeliveryEventSchemaV2, workflow.TaskParallelDecisionDeliveryEventSchemaV3,
 		workflow.TaskParallelDecisionDeliveryEventSchemaV1, workflow.TaskParallelDecisionDeliveryEventSchemaV2, workflow.TaskParallelDecisionDeliveryEventSchemaV3, taskParallelDecisionDeliveryStorePayloadMaxV1,
 		workflow.GoalWorkerMemoryIntentEventSchemaV1, workflow.MaxGoalWorkerMemoryIntentPayloadBytes,
 		workflow.ManualSkillStartIntentEventSchemaV1, workflow.ManualSkillReferenceStartIntentEventSchemaV1, workflow.MaxManualSkillStartIntentPayloadBytes,
+		workflow.VerifiedProcedureAssistIntentEventSchemaV1, workflow.MaxVerifiedProcedureAssistIntentPayloadBytesV1,
 		workflow.GoalDAGClaimIntentEventSchemaV1, len(workflow.GoalDAGClaimWorkflowIDPrefixV1), workflow.GoalDAGClaimWorkflowIDPrefixV1, workflow.MaxGoalDAGClaimIntentPayloadBytesV1,
 		workflow.BuilderAgentParallelRootsSchemaV1, workflow.BuilderAgentParallelRootsClaimedV1, workflow.BuilderAgentParallelJoinClaimedV1, workflow.BuilderAgentParallelHumanDecidedV1, workflow.BuilderAgentParallelRootsMaxPayloadV1, id, maxRead)
 	if err != nil {
@@ -184,9 +186,12 @@ func taskParallelOwnerIDsV2(ctx context.Context, tx *sql.Tx, workspace string, r
 	// schema12 has an immutable first-Worker reservation in its Created envelope.
 	query += ` UNION SELECT DISTINCT workflow_id FROM workflow_events WHERE workspace_hash = ? AND schema_version = ? AND event_type = ? AND ((? != '' AND json_extract(CAST(payload_json AS TEXT), '$.goal_dag_claim_intent_v1.worker_run_id') = ?) OR (? != '' AND json_extract(CAST(payload_json AS TEXT), '$.goal_dag_claim_intent_v1.worker_creation_event_id') = ?))`
 	args = append(args, workspace, workflow.GoalDAGClaimIntentEventSchemaV1, workflow.EventRunCreated, runID, runID, creationID, creationID)
-	// The exact projected seq4 Program is a dedicated reservation, not a legacy
+	// The ordinary assisted schema13 has a dedicated original Worker reservation.
+	query += ` UNION SELECT DISTINCT workflow_id FROM workflow_events WHERE workspace_hash=? AND schema_version=? AND event_type=? AND ((? != '' AND json_extract(CAST(payload_json AS TEXT), '$.verified_procedure_assist_intent_v1.worker_run_id')=?) OR (? != '' AND json_extract(CAST(payload_json AS TEXT), '$.verified_procedure_assist_intent_v1.worker_creation_event_id')=?))`
+	args = append(args, workspace, workflow.VerifiedProcedureAssistIntentEventSchemaV1, workflow.EventRunCreated, runID, runID, creationID, creationID)
+	// The exact projected seq4 Program and seq6 Reviewer are dedicated reservations, not a legacy
 	// fallback. Full chain verification above validates its role, fields and ancestry.
-	query += ` UNION SELECT DISTINCT workflow_id FROM workflow_events WHERE workspace_hash = ? AND substr(workflow_id,1,?) = ? AND schema_version = ? AND seq = 4 AND event_type = ? AND ((? != '' AND json_extract(CAST(payload_json AS TEXT), '$.run_id') = ?) OR (? != '' AND json_extract(CAST(payload_json AS TEXT), '$.creation_event_id') = ?))`
+	query += ` UNION SELECT DISTINCT workflow_id FROM workflow_events WHERE workspace_hash = ? AND substr(workflow_id,1,?) = ? AND schema_version = ? AND seq IN (4,6) AND event_type = ? AND ((? != '' AND json_extract(CAST(payload_json AS TEXT), '$.run_id') = ?) OR (? != '' AND json_extract(CAST(payload_json AS TEXT), '$.creation_event_id') = ?))`
 	args = append(args, workspace, len(workflow.GoalDAGClaimWorkflowIDPrefixV1), workflow.GoalDAGClaimWorkflowIDPrefixV1, workflow.SchemaVersion, workflow.EventStepStarted, runID, runID, creationID, creationID)
 	if includeLegacy {
 		query += ` UNION SELECT DISTINCT workflow_id FROM workflow_events WHERE workspace_hash = ? AND event_type = ? AND ((? != '' AND json_extract(CAST(payload_json AS TEXT), '$.run_id') = ?) OR (? != '' AND json_extract(CAST(payload_json AS TEXT), '$.creation_event_id') = ?))`
@@ -392,11 +397,17 @@ func taskParallelReservationsWithDeliverySlotsTxV1(ctx context.Context, tx *sql.
 	// 不能只按 JSON 中的 run_id 找候选：损坏的原领取可能恰好删掉该字段。
 	// 同一冷读事务内，先核实本工作区全部保留命名或 V2 世代的有界原始链。
 	const maxChains = 4096
-	args := []any{workspace, len(workflow.TaskParallelWorkflowIDPrefixV2), workflow.TaskParallelWorkflowIDPrefixV2, workflow.GoalDAGClaimIntentEventSchemaV1, len(workflow.GoalDAGClaimWorkflowIDPrefixV1), workflow.GoalDAGClaimWorkflowIDPrefixV1}
+	// This selected ordinary route owns only the original physical workspace.
+	var foreign int
+	err := tx.QueryRowContext(ctx, `SELECT 1 FROM workflow_events WHERE workspace_hash<>? AND (schema_version=? OR `+verifiedProcedureAssistMarkerPredicateV1+`) LIMIT 1`, workspace, workflow.VerifiedProcedureAssistIntentEventSchemaV1).Scan(&foreign)
+	if !errors.Is(err, sql.ErrNoRows) {
+		return nil, nil, errors.Join(ErrPersistedContent, err)
+	}
+	args := []any{workspace, len(workflow.TaskParallelWorkflowIDPrefixV2), workflow.TaskParallelWorkflowIDPrefixV2, workflow.GoalDAGClaimIntentEventSchemaV1, len(workflow.GoalDAGClaimWorkflowIDPrefixV1), workflow.GoalDAGClaimWorkflowIDPrefixV1, workflow.VerifiedProcedureAssistIntentEventSchemaV1}
 	args = append(args, taskParallelReservedEventArgsV2()...)
 	args = append(args, maxChains+1)
 	rows, err := tx.QueryContext(ctx, `SELECT DISTINCT workflow_id FROM workflow_events WHERE workspace_hash = ? AND
-		(substr(workflow_id, 1, ?) = ? OR schema_version = ? OR substr(workflow_id, 1, ?) = ? OR `+taskParallelReservedEventPredicateV2+`)
+		(substr(workflow_id, 1, ?) = ? OR schema_version = ? OR substr(workflow_id, 1, ?) = ? OR schema_version=? OR `+verifiedProcedureAssistMarkerPredicateV1+` OR `+taskParallelReservedEventPredicateV2+`)
 		ORDER BY workflow_id LIMIT ?`, args...)
 	if err != nil {
 		return nil, nil, err
@@ -428,6 +439,19 @@ func taskParallelReservationsWithDeliverySlotsTxV1(ctx context.Context, tx *sql.
 		if len(events) == 0 {
 			return nil, nil, fmt.Errorf("%w: missing task parallel v2 reservation chain", ErrPersistedContent)
 		}
+		if events[0].SchemaVersion == workflow.VerifiedProcedureAssistIntentEventSchemaV1 {
+			m, e := validateVerifiedProcedureAssistOwnerMarkerV1(ctx, tx, events, id, workspace)
+			if e != nil {
+				return nil, nil, e
+			}
+			run := domain.RunID(m.WorkerRunID)
+			if claimed[run] || creationIDs[m.WorkerCreationEventID] {
+				return nil, nil, fmt.Errorf("%w: duplicate verified procedure assist reservation", ErrPersistedContent)
+			}
+			claimed[run] = true
+			creationIDs[m.WorkerCreationEventID] = true
+			continue
+		}
 		if workflow.IsGoalDAGClaimWorkflowIDV1(id) || events[0].SchemaVersion == workflow.GoalDAGClaimIntentEventSchemaV1 {
 			if dagSeen {
 				return nil, nil, fmt.Errorf("%w: multiple Goal DAG reservation chains", ErrPersistedContent)
@@ -446,7 +470,7 @@ func taskParallelReservationsWithDeliverySlotsTxV1(ctx context.Context, tx *sql.
 			if len(events) >= 2 {
 				dagBinds[events[1].EventID] = events[1]
 			}
-			if len(events) == 4 {
+			if len(events) >= 4 {
 				var p workflow.StepStartedPayload
 				if e := json.Unmarshal(events[3].Payload, &p); e != nil || p.RunID == "" || p.CreationEventID == "" || claimed[domain.RunID(p.RunID)] || creationIDs[p.CreationEventID] {
 					return nil, nil, fmt.Errorf("%w: duplicate or invalid Goal DAG Program reservation", ErrPersistedContent)
@@ -454,6 +478,15 @@ func taskParallelReservationsWithDeliverySlotsTxV1(ctx context.Context, tx *sql.
 				claimed[domain.RunID(p.RunID)] = true
 				creationIDs[p.CreationEventID] = true
 				dagBinds[events[3].EventID] = events[3]
+			}
+			if len(events) >= 6 {
+				var r workflow.StepStartedPayload
+				if e := json.Unmarshal(events[5].Payload, &r); e != nil || r.RunID == "" || r.CreationEventID == "" || claimed[domain.RunID(r.RunID)] || creationIDs[r.CreationEventID] {
+					return nil, nil, fmt.Errorf("%w: duplicate or invalid Goal DAG Reviewer reservation", ErrPersistedContent)
+				}
+				claimed[domain.RunID(r.RunID)] = true
+				creationIDs[r.CreationEventID] = true
+				dagBinds[events[5].EventID] = events[5]
 			}
 			continue
 		}
@@ -600,7 +633,7 @@ func verifyLegacyReservationOverlapWithDAGV1(ctx context.Context, tx *sql.Tx, wo
 // rows cannot be interpreted as a negative owner lookup.
 func validateGoalDAGOwnerMarkerV1(ctx context.Context, tx *sql.Tx, events []workflow.Event, id workflow.ID, workspace string) (workflow.GoalDAGClaimIntentV1, error) {
 	var zero workflow.GoalDAGClaimIntentV1
-	if len(events) < 1 || len(events) > 4 || events[0].SchemaVersion != workflow.GoalDAGClaimIntentEventSchemaV1 || events[0].WorkflowID != id || events[0].WorkspaceHash != workspace {
+	if len(events) < 1 || len(events) > 7 || events[0].SchemaVersion != workflow.GoalDAGClaimIntentEventSchemaV1 || events[0].WorkflowID != id || events[0].WorkspaceHash != workspace {
 		return zero, fmt.Errorf("%w: damaged Goal DAG reservation chain", ErrPersistedContent)
 	}
 	if len(events) >= 2 && (events[1].Type != workflow.EventStepStarted || events[1].SchemaVersion != workflow.SchemaVersion || events[1].Seq != 2 || events[1].WorkflowID != id || events[1].WorkspaceHash != workspace) {
@@ -609,9 +642,19 @@ func validateGoalDAGOwnerMarkerV1(ctx context.Context, tx *sql.Tx, events []work
 	if len(events) >= 3 && (events[2].Type != workflow.EventStepFinished || events[2].SchemaVersion != workflow.SchemaVersion || events[2].Seq != 3 || events[2].WorkflowID != id || events[2].WorkspaceHash != workspace) {
 		return zero, fmt.Errorf("%w: unknown Goal DAG Worker settlement", ErrPersistedContent)
 	}
-	if len(events) == 4 && (events[3].Type != workflow.EventStepStarted || events[3].SchemaVersion != workflow.SchemaVersion || events[3].Seq != 4 || events[3].WorkflowID != id || events[3].WorkspaceHash != workspace) {
+	if len(events) >= 4 && (events[3].Type != workflow.EventStepStarted || events[3].SchemaVersion != workflow.SchemaVersion || events[3].Seq != 4 || events[3].WorkflowID != id || events[3].WorkspaceHash != workspace) {
 		return zero, fmt.Errorf("%w: unknown Goal DAG Program bind", ErrPersistedContent)
 	}
+	if len(events) >= 5 && (events[4].Type != workflow.EventStepFinished || events[4].SchemaVersion != workflow.SchemaVersion || events[4].Seq != 5 || events[4].WorkflowID != id || events[4].WorkspaceHash != workspace) {
+		return zero, fmt.Errorf("%w: unknown Goal DAG Program settlement", ErrPersistedContent)
+	}
+	if len(events) >= 6 && (events[5].Type != workflow.EventStepStarted || events[5].SchemaVersion != workflow.SchemaVersion || events[5].Seq != 6 || events[5].WorkflowID != id || events[5].WorkspaceHash != workspace) {
+		return zero, fmt.Errorf("%w: unknown Goal DAG Reviewer bind", ErrPersistedContent)
+	}
+	if len(events) == 7 && (events[6].Type != workflow.EventStepFinished || events[6].SchemaVersion != workflow.SchemaVersion || events[6].Seq != 7 || events[6].WorkflowID != id || events[6].WorkspaceHash != workspace) {
+		return zero, fmt.Errorf("%w: unknown Goal DAG Reviewer settlement", ErrPersistedContent)
+	}
+
 	snap, e := workflow.Project(events)
 	if e != nil || snap == nil || snap.GoalDAGClaimIntent == nil || snap.Definition == nil || snap.LastSeq != uint64(len(events)) {
 		return zero, fmt.Errorf("%w: invalid Goal DAG reservation marker", ErrPersistedContent)

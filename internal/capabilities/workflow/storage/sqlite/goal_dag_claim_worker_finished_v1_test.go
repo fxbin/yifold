@@ -88,7 +88,12 @@ func workerFinishedRunFixtureV1(t *testing.T, draft workflow.EventDraft, session
 
 func workerFinishedFixtureV1(t *testing.T) (string, workflow.EventDraft, []byte, ColdWorkflowHeadV1, []domain.Event, []byte) {
 	t.Helper()
-	path, draft, definition, head := firstWorkerFixtureV1(t)
+	return workerFinishedFixtureV1WithPartition(t, false)
+}
+
+func workerFinishedFixtureV1WithPartition(t *testing.T, partitioned bool) (string, workflow.EventDraft, []byte, ColdWorkflowHeadV1, []domain.Event, []byte) {
+	t.Helper()
+	path, draft, definition, head := firstWorkerFixtureV1WithPartition(t, partitioned)
 	started, err := AppendGoalDAGClaimFirstWorkerV1(t.Context(), path, coldWorkflowInfoV1(t, path), head, draft, definition)
 	if err != nil {
 		t.Fatal(err)

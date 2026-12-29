@@ -127,6 +127,18 @@ func verifyGoalDAGWritePathV1(path string, before coldWorkflowFilesV1) error {
 // DB pin under its locks. It never creates/migrates a database, attaches a Task,
 // starts a Run or accepts a historical marker as live authority.
 func AppendGoalDAGClaimCreatedV1(ctx context.Context, path string, expected os.FileInfo, draft workflow.EventDraft, definitionJSON []byte) (workflow.Event, error) {
+	return appendGoalDAGClaimCreatedV1(ctx, path, expected, draft, definitionJSON, false)
+}
+
+// AppendGoalDAGNativeSelectedClaimCreatedV1 is only the factual scoped-only
+// native selected creation CAS. The caller must independently prove live
+// original parent/whole-cohort preparation and hold original child locks.
+// No Run, first bind, recovery or permission is granted by this receipt.
+func AppendGoalDAGNativeSelectedClaimCreatedV1(ctx context.Context, path string, expected os.FileInfo, draft workflow.EventDraft, definitionJSON []byte) (workflow.Event, error) {
+	return appendGoalDAGClaimCreatedV1(ctx, path, expected, draft, definitionJSON, true)
+}
+
+func appendGoalDAGClaimCreatedV1(ctx context.Context, path string, expected os.FileInfo, draft workflow.EventDraft, definitionJSON []byte, nativeSelected bool) (workflow.Event, error) {
 	var zero workflow.Event
 	if ctx == nil || ctx.Err() != nil || expected == nil || draft.Type != workflow.EventRunCreated || draft.OccurredAt.IsZero() || draft.OccurredAt.Location() != time.UTC || !workflow.IsGoalDAGClaimWorkflowIDV1(draft.WorkflowID) {
 		return zero, workflow.ErrConflict
@@ -140,7 +152,7 @@ func AppendGoalDAGClaimCreatedV1(ctx context.Context, path string, expected os.F
 		return zero, errors.Join(workflow.ErrConflict, err)
 	}
 	var created workflow.RunCreatedPayload
-	if json.Unmarshal(event.Payload, &created) != nil || created.GoalDAGClaimIntent == nil {
+	if json.Unmarshal(event.Payload, &created) != nil || created.GoalDAGClaimIntent == nil || created.GoalDAGClaimIntent.HasNativeSelectedClaimV1() != nativeSelected {
 		return zero, workflow.ErrConflict
 	}
 	before, err := observeColdWorkflowFilesV1(path)

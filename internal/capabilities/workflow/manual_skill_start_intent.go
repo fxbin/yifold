@@ -61,9 +61,14 @@ func ordinaryCreationIntentVersion(draft EventDraft, seq uint64, prevHash string
 	if err := json.Unmarshal(draft.Payload, &fields); err != nil {
 		return 0, err
 	}
-	goal, manual, reference, dag := false, false, false, false
+	goal, manual, reference, dag, assist := false, false, false, false, false
 	for name := range fields {
 		switch {
+		case strings.EqualFold(name, verifiedProcedureAssistIntentFieldV1):
+			if name != verifiedProcedureAssistIntentFieldV1 {
+				return 0, errors.New("invalid verified procedure assist creation")
+			}
+			assist = true
 		case strings.EqualFold(name, goalDAGClaimIntentFieldV1):
 			if name != goalDAGClaimIntentFieldV1 {
 				return 0, errors.New("invalid Goal DAG claim creation")
@@ -86,8 +91,11 @@ func ordinaryCreationIntentVersion(draft EventDraft, seq uint64, prevHash string
 			reference = true
 		}
 	}
-	if dag && (goal || manual || reference) || goal && (manual || reference) || manual && reference {
+	if assist && (dag || goal || manual || reference) || dag && (goal || manual || reference) || goal && (manual || reference) || manual && reference {
 		return 0, errors.New("ordinary workflow creation intents are mutually exclusive")
+	}
+	if assist {
+		return verifiedProcedureAssistIntentVersionV1(draft, seq, prevHash)
 	}
 	if dag {
 		return goalDAGClaimIntentVersionV1(draft, seq, prevHash)
@@ -173,5 +181,5 @@ func manualSkillStartIntentVersion(draft EventDraft, seq uint64, prevHash string
 
 // IsOrdinaryCreationIntentSchema 只标识独立普通创建标记世代；专属保留世代不属于此集合。
 func IsOrdinaryCreationIntentSchema(version uint32) bool {
-	return version == GoalWorkerMemoryIntentEventSchemaV1 || version == ManualSkillStartIntentEventSchemaV1 || version == ManualSkillReferenceStartIntentEventSchemaV1 || version == GoalDAGClaimIntentEventSchemaV1
+	return version == GoalWorkerMemoryIntentEventSchemaV1 || version == ManualSkillStartIntentEventSchemaV1 || version == ManualSkillReferenceStartIntentEventSchemaV1 || version == GoalDAGClaimIntentEventSchemaV1 || version == VerifiedProcedureAssistIntentEventSchemaV1
 }

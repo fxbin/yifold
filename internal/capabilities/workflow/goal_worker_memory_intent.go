@@ -113,7 +113,7 @@ func goalWorkerMemoryIntentVersion(draft EventDraft, seq uint64, prevHash string
 // ValidateOrdinaryEventSchema distinguishes the new creation-only schema from
 // ordinary legacy event rows. It does not project state or prove authorization.
 func ValidateOrdinaryEventSchema(event Event) error {
-	draft := EventDraft{WorkflowID: event.WorkflowID, WorkspaceHash: event.WorkspaceHash, Type: event.Type, Payload: event.Payload}
+	draft := EventDraft{WorkflowID: event.WorkflowID, WorkspaceHash: event.WorkspaceHash, Type: event.Type, Payload: event.Payload, OccurredAt: event.OccurredAt}
 	version, err := ordinaryCreationIntentVersion(draft, event.Seq, event.PrevHash)
 	if err != nil {
 		return err
@@ -122,6 +122,9 @@ func ValidateOrdinaryEventSchema(event Event) error {
 		if event.SchemaVersion != version {
 			if version == GoalWorkerMemoryIntentEventSchemaV1 {
 				return errors.New("goal worker memory intent requires its creation event schema")
+			}
+			if version == VerifiedProcedureAssistIntentEventSchemaV1 {
+				return errors.New("verified procedure assist intent requires schema13 creation")
 			}
 			return errors.New("manual skill start intent requires its creation event schema")
 		}

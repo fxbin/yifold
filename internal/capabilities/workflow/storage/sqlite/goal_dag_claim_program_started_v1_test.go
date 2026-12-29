@@ -20,7 +20,17 @@ import (
 
 func programStartedFixtureV1(t *testing.T) (string, workflow.EventDraft, []byte, ColdWorkflowHeadV1, []domain.Event, []byte, []byte) {
 	t.Helper()
-	path, draft, definition, head, legacyEvents, output := workerFinishedFixtureV1(t)
+	return programStartedFixtureV1WithPartition(t, false)
+}
+
+func programStartedFixtureV1WithPartition(t *testing.T, partitioned bool) (string, workflow.EventDraft, []byte, ColdWorkflowHeadV1, []domain.Event, []byte, []byte) {
+	t.Helper()
+	return programStartedFixtureV1WithMutation(t, partitioned, false)
+}
+
+func programStartedFixtureV1WithMutation(t *testing.T, partitioned, patched bool) (string, workflow.EventDraft, []byte, ColdWorkflowHeadV1, []domain.Event, []byte, []byte) {
+	t.Helper()
+	path, draft, definition, head, legacyEvents, output := workerFinishedFixtureV1WithPartition(t, partitioned)
 	// The original successful Worker proof for Program must include its real
 	// observed subject verification start/finish, rather than legacy no-start.
 	subject := dagMarkerDigestV1("d")
@@ -38,9 +48,42 @@ func programStartedFixtureV1(t *testing.T) (string, workflow.EventDraft, []byte,
 	}
 	for _, old := range legacyEvents {
 		d := domain.EventDraft{EventID: old.EventID, RunID: old.RunID, WorkspaceHash: old.WorkspaceHash, Type: old.Type, OccurredAt: old.OccurredAt, TurnID: old.TurnID, OperationID: old.OperationID, AttemptID: old.AttemptID, Payload: old.Payload}
+		if patched && old.Type == domain.EventAssistantMessageAppended {
+			// Opt-in synthetic native-shaped fixture only. The default old Worker remains unchanged.
+			op := domain.OperationID(domain.NewID("op"))
+			fp := dagMarkerDigestV1("b")
+			content := "synthetic reviewed mutation\n"
+			sha := reviewDigestV1([]byte(content))
+			result := contract.ToolSuccess(map[string]string{"path": "answer.txt", "before_hash": "absent", "after_hash": sha}, "updated answer.txt", int64(len(content)), sha, false)
+			raw := contract.MustEncodeRedactedJSON(result)
+			store := artifact.Store{Root: t.TempDir(), MaxBytes: 2 << 20}
+			ref, re := store.Put(raw, "application/json")
+			if re != nil {
+				t.Fatal(re)
+			}
+			add := func(typ domain.EventType, payload any) {
+				appendEvent(domain.EventDraft{RunID: old.RunID, WorkspaceHash: old.WorkspaceHash, Type: typ, OccurredAt: old.OccurredAt, TurnID: old.TurnID, OperationID: &op, Payload: mustPayload(t, payload)})
+			}
+			add(domain.EventToolCallProposed, map[string]any{"call_id": "patch", "tool_name": "apply_patch", "arguments": map[string]string{"path": "answer.txt"}})
+			add(domain.EventPolicyDecided, map[string]string{"effect": "ask", "fingerprint": fp})
+			add(domain.EventApprovalRequested, map[string]string{"fingerprint": fp, "summary": "synthetic explicit patch ask"})
+			add(domain.EventApprovalGranted, map[string]string{"fingerprint": fp, "actor": "user"})
+			add(domain.EventPolicyDecided, map[string]string{"effect": "allow", "rule": "approved_once", "fingerprint": fp})
+			add(domain.EventOperationStarted, map[string]any{"tool_name": "apply_patch", "side_effect_class": "workspace", "planned_path": "answer.txt", "planned_before": "absent", "planned_after": sha})
+			add(domain.EventOperationSucceeded, map[string]any{"tool_name": "apply_patch", "result": result, "result_ref": ref})
+			add(domain.EventToolResultAppended, result)
+		}
 		if old.Type == domain.EventVerificationFinished {
 			id := domain.NewID("verify")
-			appendEvent(domain.EventDraft{RunID: old.RunID, WorkspaceHash: old.WorkspaceHash, Type: domain.EventVerificationStarted, OccurredAt: old.OccurredAt, TurnID: old.TurnID, Payload: mustPayload(t, map[string]any{"verification_id": id, "last_mutation_seq": 0, "workspace_observation": subject})})
+			mutationSeq := uint64(0)
+			if patched {
+				for _, ev := range events {
+					if ev.Type == domain.EventOperationStarted {
+						mutationSeq = ev.Seq
+					}
+				}
+			}
+			appendEvent(domain.EventDraft{RunID: old.RunID, WorkspaceHash: old.WorkspaceHash, Type: domain.EventVerificationStarted, OccurredAt: old.OccurredAt, TurnID: old.TurnID, Payload: mustPayload(t, map[string]any{"verification_id": id, "last_mutation_seq": mutationSeq, "workspace_observation": subject})})
 			d.Payload = mustPayload(t, domain.VerificationFinishedPayload{VerificationID: id, OK: false})
 		}
 		appendEvent(d)

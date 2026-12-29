@@ -125,6 +125,12 @@ func validateInstanceSpecs(created RunCreatedPayload) error {
 
 // applyInstanceEvent 严格推进版本化实例。旧实例使用原事件迁移规则。
 func applyInstanceEvent(snapshot *Snapshot, plan *Plan, indexes map[string]int, event Event) error {
+	if snapshot.VerifiedProcedureAssistIntent != nil {
+		return errors.New("verified procedure assist requires a dedicated native continuation")
+	}
+	if snapshot.GoalDAGClaimIntent != nil && snapshot.GoalDAGClaimIntent.HasNativeSelectedClaimV1() {
+		return errors.New("native selected Goal DAG creation requires a dedicated complete cohort birth barrier")
+	}
 	if snapshot.GoalDAGClaimIntent != nil && event.Seq == 2 && event.Type != EventStepStarted {
 		return errors.New("Goal DAG original creation requires exact first Worker binding")
 	}
@@ -133,6 +139,9 @@ func applyInstanceEvent(snapshot *Snapshot, plan *Plan, indexes map[string]int, 
 	}
 	if snapshot.GoalDAGClaimIntent != nil && event.Seq == 4 && event.Type != EventStepStarted {
 		return errors.New("Goal DAG successful Worker requires exact original Program binding")
+	}
+	if snapshot.GoalDAGClaimIntent != nil && (event.Seq == 5 && event.Type != EventStepFinished || event.Seq == 6 && event.Type != EventStepStarted || event.Seq == 7 && event.Type != EventStepFinished || event.Seq > 7) {
+		return errors.New("Goal DAG exact original Reviewer settlement is the current final supported stage")
 	}
 	if snapshot.Finished {
 		return errors.New("workflow event follows a terminal instance")
@@ -233,6 +242,18 @@ func startInstanceAttempt(snapshot *Snapshot, plan *Plan, indexes map[string]int
 			return errors.New("Goal DAG Program requires exact successful Worker dependency")
 		}
 	}
+	if m := snapshot.GoalDAGClaimIntent; m != nil && (event.Seq == 6 || started.StepID == "review") {
+		normalized, err := canonicaljson.NormalizeObjectMembers(event.Payload)
+		typed, e := canonicaljson.Marshal(started)
+		worker, program := snapshot.Attempts["worker"], snapshot.Attempts["program"]
+		if event.Seq != 6 || started.StepID != "review" || started.Attempt != 1 || !goalDAGIntentRunIDV1.MatchString(started.RunID) || !goalDAGIntentCreationIDV1.MatchString(started.CreationEventID) || len(worker) != 1 || len(program) != 1 || worker[0].State != StepSucceeded || worker[0].Terminal == nil || program[0].State != StepSucceeded || program[0].Terminal == nil || event.OccurredAt.Before(program[0].FinishedAt) || started.RunID == m.WorkerRunID || started.RunID == string(program[0].RunID) || started.CreationEventID == m.WorkerCreationEventID || started.CreationEventID == program[0].CreationEventID || !contract.ValidEvidenceDigest(started.ConfigFingerprint) || started.ConfigFingerprint == m.WorkerConfigFingerprint || started.ConfigFingerprint == program[0].ConfigFingerprint || !contract.ValidEvidenceDigest(started.Input.Ref) || started.Input.SHA != started.Input.Ref || started.Input.Summary != "goal DAG Reviewer plan" || started.AuthorizationSource != "" || len(started.Dependencies) != 0 || err != nil || e != nil || !bytes.Equal(normalized, typed) {
+			return errors.New("invalid canonical Goal DAG Reviewer binding")
+		}
+		deps, e := snapshot.Dependencies(2)
+		if e != nil || len(deps) != 0 {
+			return errors.New("Goal DAG Reviewer requires exact frozen independent stage")
+		}
+	}
 	index, err := validateNewAttempt(snapshot, plan, indexes, started.StepID, started.Attempt, started.Dependencies)
 	if err != nil {
 		return err
@@ -271,6 +292,24 @@ func finishInstanceAttempt(snapshot *Snapshot, plan *Plan, event Event, finished
 		prior := snapshot.Attempts["worker"]
 		if len(prior) != 1 || prior[0].State != StepRunning || event.OccurredAt.Before(prior[0].StartedAt) {
 			return errors.New("Goal DAG Worker settlement must follow original active attempt")
+		}
+	}
+
+	if snapshot.GoalDAGClaimIntent != nil && (event.Seq == 5 || finished.StepID == "program") {
+		normalized, err := canonicaljson.NormalizeObjectMembers(event.Payload)
+		typed, e := canonicaljson.Marshal(finished)
+		prior := snapshot.Attempts["program"]
+		if event.Seq != 5 || finished.StepID != "program" || finished.Attempt != 1 || finished.State != StepSucceeded || finished.ErrorClass != "" || finished.Terminal == nil || finished.Terminal.Sequence == 0 || !contract.ValidEvidenceDigest("sha256:"+finished.Terminal.EventHash) || !contract.ValidEvidenceDigest(finished.Output.Ref) || finished.Output.Ref != finished.Output.SHA || len(prior) != 1 || prior[0].State != StepRunning || prior[0].RunID == "" || finished.Output.Summary != "run "+string(prior[0].RunID) || event.OccurredAt.Before(prior[0].StartedAt) || err != nil || e != nil || !bytes.Equal(normalized, typed) {
+			return errors.New("invalid Goal DAG original Program successful settlement")
+		}
+	}
+
+	if snapshot.GoalDAGClaimIntent != nil && (event.Seq == 7 || finished.StepID == "review") {
+		normalized, err := canonicaljson.NormalizeObjectMembers(event.Payload)
+		typed, e := canonicaljson.Marshal(finished)
+		prior := snapshot.Attempts["review"]
+		if event.Seq != 7 || finished.StepID != "review" || finished.Attempt != 1 || finished.State != StepSucceeded || finished.ErrorClass != "" || finished.Terminal == nil || finished.Terminal.Sequence == 0 || !contract.ValidEvidenceDigest("sha256:"+finished.Terminal.EventHash) || !contract.ValidEvidenceDigest(finished.Output.Ref) || finished.Output.Ref != finished.Output.SHA || len(prior) != 1 || prior[0].State != StepRunning || prior[0].RunID == "" || finished.Output.Summary != "run "+string(prior[0].RunID) || event.OccurredAt.Before(prior[0].StartedAt) || err != nil || e != nil || !bytes.Equal(normalized, typed) {
+			return errors.New("invalid Goal DAG original Reviewer successful settlement")
 		}
 	}
 

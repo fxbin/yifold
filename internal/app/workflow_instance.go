@@ -358,6 +358,9 @@ func (service Service) openWorkflowMutation(ctx context.Context, scope WorkflowS
 	if err := validateHookConfiguration(scope.Config); err != nil {
 		return workflowExecution{}, nil, nil, err
 	}
+	if err := rejectGenericVerifiedProcedureAssistWorkflowV1(ctx, scope, hash, id); err != nil {
+		return workflowExecution{}, nil, nil, err
+	}
 	store, err := openWorkflowStoreExisting(scope.StateDir, hash)
 	if err != nil {
 		return workflowExecution{}, nil, nil, err

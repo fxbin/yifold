@@ -248,6 +248,9 @@ func (service Service) WorkflowResume(ctx context.Context, options WorkflowResum
 	if err != nil {
 		return WorkflowOutcome{}, err
 	}
+	if err := rejectGenericVerifiedProcedureAssistWorkflowV1(ctx, scope, hash, options.WorkflowID); err != nil {
+		return WorkflowOutcome{}, err
+	}
 	options.Workspace, options.StateDir = scope.Workspace, scope.StateDir
 	store, err := openWorkflowStoreExisting(options.StateDir, hash)
 	if err != nil {
@@ -351,6 +354,9 @@ func (service Service) WorkflowAccept(ctx context.Context, options WorkflowAccep
 	}
 	scope, hash, err := (WorkflowScope{Workspace: options.Workspace, StateDir: options.StateDir, Config: options.Config}).resolve()
 	if err != nil {
+		return WorkflowOutcome{}, err
+	}
+	if err := rejectGenericVerifiedProcedureAssistWorkflowV1(ctx, scope, hash, options.WorkflowID); err != nil {
 		return WorkflowOutcome{}, err
 	}
 	options.Workspace, options.StateDir = scope.Workspace, scope.StateDir
