@@ -218,6 +218,26 @@ func commitGoalDAGNativeWindowClaimObservedV2(ctx context.Context, pin GoalDAGPa
 	return commitGoalDAGParentCapacityModeV2(ctx, pin, prior, next, parentCapacityWindowClaimModeV2, afterCommit)
 }
 
+// CommitGoalDAGNativeWindowScopeIssueIntentV2 stores a single factual
+// selected-window issue intent. It authenticates no user, opens no scope
+// ledger and grants no capability.
+func CommitGoalDAGNativeWindowScopeIssueIntentV2(ctx context.Context, pin GoalDAGParentCapacityPinV1, prior, next task.Task) (GoalDAGParentCapacityCommitV1, error) {
+	return commitGoalDAGNativeWindowScopeIssueObservedV2(ctx, pin, prior, next, nil)
+}
+func commitGoalDAGNativeWindowScopeIssueObservedV2(ctx context.Context, pin GoalDAGParentCapacityPinV1, prior, next task.Task, afterCommit func() error) (GoalDAGParentCapacityCommitV1, error) {
+	return commitGoalDAGParentCapacityModeV2(ctx, pin, prior, next, parentCapacityWindowScopeIssueModeV2, afterCommit)
+}
+
+// CommitGoalDAGNativeWindowScopeBindV2 records factual exact original
+// genesis pin/head. The generic Task store never opens a workflow ledger;
+// a future private App owner must independently prove that physical source.
+func CommitGoalDAGNativeWindowScopeBindV2(ctx context.Context, pin GoalDAGParentCapacityPinV1, prior, next task.Task) (GoalDAGParentCapacityCommitV1, error) {
+	return commitGoalDAGNativeWindowScopeBindObservedV2(ctx, pin, prior, next, nil)
+}
+func commitGoalDAGNativeWindowScopeBindObservedV2(ctx context.Context, pin GoalDAGParentCapacityPinV1, prior, next task.Task, afterCommit func() error) (GoalDAGParentCapacityCommitV1, error) {
+	return commitGoalDAGParentCapacityModeV2(ctx, pin, prior, next, parentCapacityWindowScopeBindModeV2, afterCommit)
+}
+
 type parentCapacityCASModeV2 uint8
 
 const (
@@ -225,6 +245,8 @@ const (
 	parentCapacityWindowDeclarationModeV2
 	parentCapacityWindowInitialSelectionModeV2
 	parentCapacityWindowClaimModeV2
+	parentCapacityWindowScopeIssueModeV2
+	parentCapacityWindowScopeBindModeV2
 )
 
 // Explicit storage modes share the same pinned transaction and readback;
@@ -239,6 +261,10 @@ func commitGoalDAGParentCapacityModeV2(ctx context.Context, pin GoalDAGParentCap
 		validate = task.ValidateGoalDAGNativeWindowInitialSelectionTransitionV2
 	case parentCapacityWindowClaimModeV2:
 		validate = task.ValidateGoalDAGNativeWindowClaimTransitionV2
+	case parentCapacityWindowScopeIssueModeV2:
+		validate = task.ValidateGoalDAGNativeWindowScopeIssueTransitionV2
+	case parentCapacityWindowScopeBindModeV2:
+		validate = task.ValidateGoalDAGNativeWindowScopeBindTransitionV2
 	default:
 		return out, task.ErrConflict
 	}
@@ -269,6 +295,15 @@ func commitGoalDAGParentCapacityModeV2(ctx context.Context, pin GoalDAGParentCap
 			return len(a.Events) == 2 && a.Events[1].Kind == task.GoalDAGParentNativeWindowInitialSelectedV2 && a.Events[1].WindowSelectionV2 != nil
 		case parentCapacityWindowClaimModeV2:
 			return len(a.Events) >= 3 && a.Events[len(a.Events)-1].Kind == task.GoalDAGParentNativeWindowClaimedV2 && a.Events[len(a.Events)-1].WindowClaimV2 != nil
+		case parentCapacityWindowScopeIssueModeV2:
+			tail := a.Events[len(a.Events)-1]
+			return tail.Kind == task.GoalDAGParentNativeWindowScopeIssueIntentV2 && tail.WindowScopeIssueV2 != nil && task.GoalDAGNativeWindowScopeIssueCurrentV2(*tail.WindowScopeIssueV2, now)
+		case parentCapacityWindowScopeBindModeV2:
+			if len(a.Events) < 5 {
+				return false
+			}
+			tail, issue := a.Events[len(a.Events)-1], a.Events[len(a.Events)-2]
+			return tail.Kind == task.GoalDAGParentNativeWindowScopeBoundV2 && tail.WindowScopeBindV2 != nil && issue.Kind == task.GoalDAGParentNativeWindowScopeIssueIntentV2 && issue.WindowScopeIssueV2 != nil && task.GoalDAGNativeWindowScopeIssueCurrentV2(*issue.WindowScopeIssueV2, now)
 		default:
 			return false
 		}

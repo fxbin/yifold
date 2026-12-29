@@ -122,21 +122,23 @@ func goalDAGParentLaterAskV1(a, b *GoalDAGParentCapacityAskV1) bool {
 }
 
 type GoalDAGParentCapacityEventV1 struct {
-	Sequence          uint64                                   `json:"sequence"`
-	PreviousHash      string                                   `json:"previous_hash"`
-	Kind              string                                   `json:"kind"`
-	TaskID            ID                                       `json:"task_id"`
-	NodeDigest        string                                   `json:"node_digest"`
-	ClaimDigest       string                                   `json:"claim_digest"`
-	Observation       *GoalDAGParentCapacityAskV1              `json:"observation,omitempty"`
-	ParkedEventHash   string                                   `json:"parked_event_hash,omitempty"`
-	At                time.Time                                `json:"at"`
-	EventHash         string                                   `json:"event_hash"`
-	SharedOutput      *GoalDAGParentSharedOutputEvidenceV1     `json:"shared_output,omitempty"`
-	NativeScope       *GoalDAGParentScopedPermissionEvidenceV1 `json:"native_scope,omitempty"`
-	WindowV2          *GoalDAGNativeWindowPolicyV2             `json:"window_v2,omitempty"`
-	WindowSelectionV2 *GoalDAGNativeWindowInitialSelectionV2   `json:"window_selection_v2,omitempty"`
-	WindowClaimV2     *GoalDAGNativeWindowMemberClaimV2        `json:"window_claim_v2,omitempty"`
+	Sequence           uint64                                   `json:"sequence"`
+	PreviousHash       string                                   `json:"previous_hash"`
+	Kind               string                                   `json:"kind"`
+	TaskID             ID                                       `json:"task_id"`
+	NodeDigest         string                                   `json:"node_digest"`
+	ClaimDigest        string                                   `json:"claim_digest"`
+	Observation        *GoalDAGParentCapacityAskV1              `json:"observation,omitempty"`
+	ParkedEventHash    string                                   `json:"parked_event_hash,omitempty"`
+	At                 time.Time                                `json:"at"`
+	EventHash          string                                   `json:"event_hash"`
+	SharedOutput       *GoalDAGParentSharedOutputEvidenceV1     `json:"shared_output,omitempty"`
+	NativeScope        *GoalDAGParentScopedPermissionEvidenceV1 `json:"native_scope,omitempty"`
+	WindowV2           *GoalDAGNativeWindowPolicyV2             `json:"window_v2,omitempty"`
+	WindowSelectionV2  *GoalDAGNativeWindowInitialSelectionV2   `json:"window_selection_v2,omitempty"`
+	WindowClaimV2      *GoalDAGNativeWindowMemberClaimV2        `json:"window_claim_v2,omitempty"`
+	WindowScopeIssueV2 *GoalDAGNativeWindowScopeIssueV2         `json:"window_scope_issue_v2,omitempty"`
+	WindowScopeBindV2  *GoalDAGNativeWindowScopeBindV2          `json:"window_scope_bind_v2,omitempty"`
 }
 
 func (e GoalDAGParentCapacityEventV1) expectedHash() (string, error) {
@@ -176,10 +178,12 @@ type GoalDAGParentCapacityViewV1 struct {
 	ClaimedModelRequests uint64
 	Claims               []GoalDAGParentCapacityClaimViewV1
 	SharedOutput         *GoalDAGParentSharedOutputViewV1
-	NativeScope          *GoalDAGParentScopedPermissionViewV1    `json:"NativeScope,omitempty"`
-	WindowV2             *GoalDAGNativeWindowPolicyV2            `json:"WindowV2,omitempty"`
-	WindowSelectionV2    *GoalDAGNativeWindowInitialSelectionV2  `json:"WindowSelectionV2,omitempty"`
-	WindowClaimsV2       []GoalDAGNativeWindowClaimObservationV2 `json:"WindowClaimsV2,omitempty"`
+	NativeScope          *GoalDAGParentScopedPermissionViewV1        `json:"NativeScope,omitempty"`
+	WindowV2             *GoalDAGNativeWindowPolicyV2                `json:"WindowV2,omitempty"`
+	WindowSelectionV2    *GoalDAGNativeWindowInitialSelectionV2      `json:"WindowSelectionV2,omitempty"`
+	WindowClaimsV2       []GoalDAGNativeWindowClaimObservationV2     `json:"WindowClaimsV2,omitempty"`
+	WindowScopeIssueV2   *GoalDAGNativeWindowScopeIssueObservationV2 `json:"WindowScopeIssueV2,omitempty"`
+	WindowScopeBindV2    *GoalDAGNativeWindowScopeBindObservationV2  `json:"WindowScopeBindV2,omitempty"`
 }
 
 func (t Task) HasGoalDAGParentAuthorityV1() bool {
@@ -198,6 +202,11 @@ func cloneGoalDAGParentTaskV1(t Task) Task {
 			b.Events[i].NativeScope = cloneGoalDAGParentScopedPermissionEvidenceV1(b.Events[i].NativeScope)
 			b.Events[i].WindowV2 = cloneGoalDAGNativeWindowPolicyV2(b.Events[i].WindowV2)
 			b.Events[i].WindowSelectionV2 = cloneGoalDAGNativeWindowInitialSelectionV2(b.Events[i].WindowSelectionV2)
+			b.Events[i].WindowScopeIssueV2 = cloneGoalDAGNativeWindowScopeIssueV2(b.Events[i].WindowScopeIssueV2)
+			if x := b.Events[i].WindowScopeBindV2; x != nil {
+				q := *x
+				b.Events[i].WindowScopeBindV2 = &q
+			}
 			if c := b.Events[i].WindowClaimV2; c != nil {
 				q := *c
 				b.Events[i].WindowClaimV2 = &q
@@ -270,11 +279,33 @@ func goalDAGParentReplayV1(t Task) (GoalDAGParentCapacityViewV1, error) {
 		}
 		// P0 window mode is an exclusive declaration, never an old claim.
 		if v.WindowSelectionV2 != nil {
-			if applyGoalDAGNativeWindowClaimEventV2(t, &v, e) != nil {
+			if v.WindowScopeBindV2 != nil {
+				return zero, ErrConflict
+			}
+			if v.WindowScopeIssueV2 != nil {
+				if applyGoalDAGNativeWindowScopeBindEventV2(t, &v, e) != nil {
+					return zero, ErrConflict
+				}
+				last = e.At
+				continue
+			}
+			if e.WindowScopeBindV2 != nil || e.Kind == GoalDAGParentNativeWindowScopeBoundV2 {
+				return zero, ErrConflict
+			}
+			if e.WindowScopeIssueV2 != nil || e.Kind == GoalDAGParentNativeWindowScopeIssueIntentV2 {
+				if applyGoalDAGNativeWindowScopeIssueEventV2(t, &v, e) != nil {
+					return zero, ErrConflict
+				}
+			} else if applyGoalDAGNativeWindowClaimEventV2(t, &v, e) != nil {
 				return zero, ErrConflict
 			}
 			last = e.At
 			continue
+		}
+		// All existing mode branches reject this new payload, even if the event
+		// discriminator is forged as a legacy, declaration or selection kind.
+		if e.WindowScopeIssueV2 != nil || e.Kind == GoalDAGParentNativeWindowScopeIssueIntentV2 || e.WindowScopeBindV2 != nil || e.Kind == GoalDAGParentNativeWindowScopeBoundV2 {
+			return zero, ErrConflict
 		}
 		if e.WindowClaimV2 != nil || e.Kind == GoalDAGParentNativeWindowClaimedV2 {
 			return zero, ErrConflict
