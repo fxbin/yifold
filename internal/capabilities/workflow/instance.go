@@ -133,7 +133,7 @@ func applyInstanceEvent(snapshot *Snapshot, plan *Plan, indexes map[string]int, 
 	if m := snapshot.GoalDAGClaimIntent; m != nil && m.HasNativeSelectedClaimV1() {
 		// Only the exact factual first bind may precede the whole-cohort birth
 		// receipt. This Project result is never authority to launch a Run.
-		if event.Seq != 2 || event.Type != EventStepStarted || !m.nativeSelectedAtV1(event.OccurredAt) {
+		if (m.SelectedMode != GoalDAGNativeScopedOnlyModeV1 && m.SelectedMode != GoalDAGNativeWindowScopedModeV2) || event.Seq != 2 || event.Type != EventStepStarted || !m.nativeSelectedAtV1(event.OccurredAt) {
 			return errors.New("native selected Goal DAG requires dedicated complete cohort birth barrier")
 		}
 	}

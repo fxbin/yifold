@@ -57,6 +57,7 @@ type GoalDAGNativeSelectedClaimV1 struct {
 	WorkerRole                string `json:"worker_role,omitempty"`
 	WorkerToolManifestDigest  string `json:"worker_tool_manifest_digest,omitempty"`
 	WorkerMaxModelRequests    uint64 `json:"worker_max_model_requests,omitempty"`
+	GoalDAGNativeWindowClaimFactsV2
 }
 
 func (m GoalDAGClaimIntentV1) HasNativeSelectedClaimV1() bool {
@@ -69,6 +70,9 @@ func goalDAGNativeSelectedTimeV1(s string) (time.Time, bool) {
 }
 
 func (m GoalDAGClaimIntentV1) nativeSelectedAtV1(at time.Time) bool {
+	if m.SelectedMode == GoalDAGNativeWindowScopedModeV2 {
+		return m.nativeWindowAtV2(at)
+	}
 	if !m.HasNativeSelectedClaimV1() {
 		return true
 	}
@@ -83,6 +87,12 @@ func (m GoalDAGClaimIntentV1) nativeSelectedAtV1(at time.Time) bool {
 func (m GoalDAGClaimIntentV1) validNativeSelectedV1(workspace, session string) bool {
 	if !m.HasNativeSelectedClaimV1() {
 		return true
+	}
+	if m.SelectedMode == GoalDAGNativeWindowScopedModeV2 {
+		return m.validNativeWindowV2(workspace, session)
+	}
+	if m.GoalDAGNativeWindowClaimFactsV2 != (GoalDAGNativeWindowClaimFactsV2{}) {
+		return false
 	}
 	if m.BindingMode != GoalDAGNativeSelectedBindingModeV1 || m.SelectedMode != GoalDAGNativeScopedOnlyModeV1 || m.ParentMandateDigest != m.GrantDigest ||
 		m.ClaimSequence < 4 || m.ClaimSequence > goalDAGNativeSelectedMaxEventsV1 || m.ObservedParentSequence < m.ClaimSequence || m.ObservedParentSequence > goalDAGNativeSelectedMaxEventsV1 ||
@@ -286,6 +296,12 @@ func ValidateGoalDAGClaimDefinitionV1(event Event, definitionJSON []byte) error 
 		limit, _, e := def.StageModelRequestLimitV1("worker")
 		if e != nil || limit != m.WorkerMaxModelRequests || def.Nodes[0].CapabilityProfile != CapabilityProfileFileEditOnly || def.ApprovalWaitSeconds != 0 {
 			return bad
+		}
+		if m.SelectedMode == GoalDAGNativeWindowScopedModeV2 {
+			review, partitioned, e := def.StageModelRequestLimitV1("review")
+			if e != nil || !partitioned || review != m.ReviewerMaxModelRequests {
+				return bad
+			}
 		}
 	}
 	for i, n := range def.Nodes {
