@@ -34,37 +34,38 @@ var nativeGoalDAGCreationIDV1 = regexp.MustCompile(`^evt_[0-9]{1,20}_[A-Za-z0-9_
 // parent review facts at the original RunCreated. The parent graph receipt is
 // not scope-mode consent. A scoped route additionally needs seq2 grant facts.
 type GoalDAGPermissionRouteV1 struct {
-	Version                     uint32    `json:"version"`
-	Mode                        string    `json:"mode"`
-	Execution                   string    `json:"execution"`
-	GoalID                      string    `json:"goal_id"`
-	GoalRevision                uint64    `json:"goal_revision"`
-	ParentScopeDigest           string    `json:"parent_scope_digest"`
-	ParentTaskDigest            string    `json:"parent_task_digest"`
-	AcceptanceDigest            string    `json:"acceptance_digest"`
-	GraphDigest                 string    `json:"graph_digest"`
-	ParentGrantDigest           string    `json:"parent_grant_digest"`
-	ParentApprovalReceiptDigest string    `json:"parent_approval_receipt_digest"`
-	ParentMandateDigest         string    `json:"parent_mandate_digest,omitempty"`
-	ParentAcceptedAt            time.Time `json:"parent_accepted_at"`
-	ParentExpiresAt             time.Time `json:"parent_expires_at"`
-	NodeDigest                  string    `json:"node_digest"`
-	ClaimDigest                 string    `json:"claim_digest"`
-	AttachedTaskDigest          string    `json:"attached_task_digest"`
-	ReviewedPlanDigest          string    `json:"reviewed_plan_digest"`
-	WorkflowID                  string    `json:"workflow_id"`
-	WorkflowCreatedHash         string    `json:"workflow_created_hash"`
-	WorkerStartedHash           string    `json:"worker_started_hash"`
-	TaskID                      string    `json:"task_id"`
-	TaskRevision                uint64    `json:"task_revision"`
-	WorkerRunID                 RunID     `json:"worker_run_id"`
-	WorkerCreationEventID       string    `json:"worker_creation_event_id"`
-	SessionID                   string    `json:"session_id"`
-	WorkspaceHash               string    `json:"workspace_hash"`
-	ConfigFingerprint           string    `json:"config_fingerprint"`
-	ToolManifestDigest          string    `json:"tool_manifest_digest"`
-	OwnerScopeDigest            string    `json:"owner_scope_digest"`
-	PrincipalDigest             string    `json:"principal_digest"`
+	Version                     uint32                        `json:"version"`
+	Mode                        string                        `json:"mode"`
+	Execution                   string                        `json:"execution"`
+	GoalID                      string                        `json:"goal_id"`
+	GoalRevision                uint64                        `json:"goal_revision"`
+	ParentScopeDigest           string                        `json:"parent_scope_digest"`
+	ParentTaskDigest            string                        `json:"parent_task_digest"`
+	AcceptanceDigest            string                        `json:"acceptance_digest"`
+	GraphDigest                 string                        `json:"graph_digest"`
+	ParentGrantDigest           string                        `json:"parent_grant_digest"`
+	ParentApprovalReceiptDigest string                        `json:"parent_approval_receipt_digest"`
+	ParentMandateDigest         string                        `json:"parent_mandate_digest,omitempty"`
+	ParentAcceptedAt            time.Time                     `json:"parent_accepted_at"`
+	ParentExpiresAt             time.Time                     `json:"parent_expires_at"`
+	NodeDigest                  string                        `json:"node_digest"`
+	ClaimDigest                 string                        `json:"claim_digest"`
+	AttachedTaskDigest          string                        `json:"attached_task_digest"`
+	ReviewedPlanDigest          string                        `json:"reviewed_plan_digest"`
+	WorkflowID                  string                        `json:"workflow_id"`
+	WorkflowCreatedHash         string                        `json:"workflow_created_hash"`
+	WorkerStartedHash           string                        `json:"worker_started_hash"`
+	TaskID                      string                        `json:"task_id"`
+	TaskRevision                uint64                        `json:"task_revision"`
+	WorkerRunID                 RunID                         `json:"worker_run_id"`
+	WorkerCreationEventID       string                        `json:"worker_creation_event_id"`
+	SessionID                   string                        `json:"session_id"`
+	WorkspaceHash               string                        `json:"workspace_hash"`
+	ConfigFingerprint           string                        `json:"config_fingerprint"`
+	ToolManifestDigest          string                        `json:"tool_manifest_digest"`
+	OwnerScopeDigest            string                        `json:"owner_scope_digest"`
+	PrincipalDigest             string                        `json:"principal_digest"`
+	NativeSelectedScope         *GoalDAGNativeSelectedScopeV1 `json:"native_selected_scope,omitempty"`
 }
 
 func nativeGoalDAGTimeV1(t time.Time) bool { return !t.IsZero() && t.Location() == time.UTC }
@@ -82,6 +83,9 @@ func (r GoalDAGPermissionRouteV1) Validate() error {
 	}
 	if (r.ParentMandateDigest != "" && !boundedApprovalDigestV1(r.ParentMandateDigest)) || r.WorkflowID != "wf_goal_dag_claim_v1_"+strings.TrimPrefix(r.ClaimDigest, "sha256:") || r.WorkflowCreatedHash == r.WorkerStartedHash {
 		return ErrGoalDAGPermissionAdmissionV1
+	}
+	if r.NativeSelectedScope != nil {
+		return r.NativeSelectedScope.validateFor(r)
 	}
 	return nil
 }
@@ -133,16 +137,22 @@ func (g GoalDAGPermissionScopedGrantV1) Validate() error {
 }
 
 type GoalDAGPermissionAdmissionV1 struct {
-	Version           uint32                          `json:"version"`
-	RouteDigest       string                          `json:"route_digest"`
-	CreationSequence  uint64                          `json:"creation_sequence"`
-	CreationEventHash string                          `json:"creation_event_hash"`
-	ScopedGrant       *GoalDAGPermissionScopedGrantV1 `json:"scoped_grant,omitempty"`
+	Version             uint32                                 `json:"version"`
+	RouteDigest         string                                 `json:"route_digest"`
+	CreationSequence    uint64                                 `json:"creation_sequence"`
+	CreationEventHash   string                                 `json:"creation_event_hash"`
+	ScopedGrant         *GoalDAGPermissionScopedGrantV1        `json:"scoped_grant,omitempty"`
+	NativeSelectedScope *GoalDAGNativeSelectedScopeAdmissionV1 `json:"native_selected_scope,omitempty"`
 }
 
 func (a GoalDAGPermissionAdmissionV1) Validate() error {
 	if a.Version != 1 || a.CreationSequence != 1 || !boundedApprovalDigestV1(a.RouteDigest) || !boundedApprovalDigestV1(a.CreationEventHash) {
 		return ErrGoalDAGPermissionAdmissionV1
+	}
+	if a.NativeSelectedScope != nil {
+		if a.ScopedGrant == nil || a.NativeSelectedScope.validate() != nil {
+			return ErrGoalDAGPermissionAdmissionV1
+		}
 	}
 	if a.ScopedGrant != nil {
 		return a.ScopedGrant.Validate()
@@ -160,6 +170,12 @@ func (a GoalDAGPermissionAdmissionV1) Matches(r GoalDAGPermissionRouteV1, create
 	if e != nil || a.Validate() != nil || a.RouteDigest != d || a.CreationEventHash != "sha256:"+createdHash || createdAt.Before(r.ParentAcceptedAt) || startedAt.Before(createdAt) || !startedAt.Before(r.ParentExpiresAt) {
 		return false
 	}
+	if r.NativeSelectedScope != nil {
+		return a.NativeSelectedScope != nil && a.NativeSelectedScope.matches(*r.NativeSelectedScope, a.ScopedGrant, createdAt, startedAt)
+	}
+	if a.NativeSelectedScope != nil {
+		return false
+	}
 	if r.IsManualReview() {
 		return a.ScopedGrant == nil
 	}
@@ -168,7 +184,7 @@ func (a GoalDAGPermissionAdmissionV1) Matches(r GoalDAGPermissionRouteV1, create
 }
 func (a GoalDAGPermissionAdmissionV1) permitsAttempt(r GoalDAGPermissionRouteV1, p ScopedApprovalAttemptedPayloadV1) bool {
 	g := a.ScopedGrant
-	return r.Execution == GoalDAGPermissionPatchV1 && g != nil && p.GrantDigest == g.GrantDigest && p.ReviewDigest == g.ReviewDigest && p.OwnerScopeDigest == g.OwnerScopeDigest && p.ConsentProofDigest == g.ConsentProofDigest && p.ScopeKind == "goal" && p.ScopeID == r.GoalID && p.ScopeRevision == r.GoalRevision && p.ScopeAnchorDigest == g.ScopeAnchorDigest && p.TaskID == r.TaskID && p.TaskRevision == r.TaskRevision && p.SessionID == r.SessionID && p.Role == "worker" && p.ToolManifestDigest == r.ToolManifestDigest && p.ConfigFingerprint == r.ConfigFingerprint && p.GrantExpiresAt.Equal(g.ExpiresAt)
+	return (r.NativeSelectedScope == nil || r.NativeSelectedScope.permitsLiteral(p)) && r.Execution == GoalDAGPermissionPatchV1 && g != nil && p.GrantDigest == g.GrantDigest && p.ReviewDigest == g.ReviewDigest && p.OwnerScopeDigest == g.OwnerScopeDigest && p.ConsentProofDigest == g.ConsentProofDigest && p.ScopeKind == "goal" && p.ScopeID == r.GoalID && p.ScopeRevision == r.GoalRevision && p.ScopeAnchorDigest == g.ScopeAnchorDigest && p.TaskID == r.TaskID && p.TaskRevision == r.TaskRevision && p.SessionID == r.SessionID && p.Role == "worker" && p.ToolManifestDigest == r.ToolManifestDigest && p.ConfigFingerprint == r.ConfigFingerprint && p.GrantExpiresAt.Equal(g.ExpiresAt)
 }
 
 // Strict JSON for marked payloads only. Detect decoded duplicate names before
@@ -302,6 +318,14 @@ func validateNativeGoalDAGPermissionPayloadV1(typ EventType, raw json.RawMessage
 // source matching. An unmarked run is never affirmative legacy authority.
 func (p RunProjection) GoalDAGPermissionFactsV1() (GoalDAGPermissionRouteV1, GoalDAGPermissionAdmissionV1, bool) {
 	r, a := p.goalDAGPermissionRouteV1, p.goalDAGPermissionAdmissionV1
+	if r.NativeSelectedScope != nil {
+		n := *r.NativeSelectedScope
+		r.NativeSelectedScope = &n
+	}
+	if a.NativeSelectedScope != nil {
+		n := *a.NativeSelectedScope
+		a.NativeSelectedScope = &n
+	}
 	if a.ScopedGrant != nil {
 		g := *a.ScopedGrant
 		a.ScopedGrant = &g

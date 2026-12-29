@@ -32,6 +32,7 @@ type Loop struct {
 	ScopedApprovalHostV1 ScopedApprovalHostV1
 	// SharedModelOutputHostV1 is explicitly injected for a fresh original model Run only.
 	SharedModelOutputHostV1 SharedModelOutputHostV1
+	nativeSharedOutputV1    *nativeSharedOutputRunV1
 	Model                   string
 	// ProviderKind 是历史 ProviderKind 词表值，写入 model_request_started；
 	// 由配置 effective protocol 经闭合映射派生，不再硬编码。
@@ -174,6 +175,9 @@ func (loop *Loop) persistCancellationIfInterrupted(ctx context.Context, input Ru
 	if loadErr != nil {
 		return errors.Join(err, fmt.Errorf("load run while persisting cancellation: %w", loadErr))
 	}
+	if nativeSelectedScopedMarkedV1(events) {
+		return ErrNativeSelectedScopeHoldV1
+	}
 	projection, replayErr := domain.Replay(events)
 	if replayErr != nil {
 		return errors.Join(err, fmt.Errorf("replay run while persisting cancellation: %w", replayErr))
@@ -236,6 +240,13 @@ func (loop *Loop) run(ctx context.Context, input RunInput) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
+	if nativeSelectedScopedMarkedV1(events) {
+		return nativeSelectedScopeHoldV1(input)
+	}
+	markedSharedOutput := nativeSharedOutputMarkedV1(events)
+	if markedSharedOutput && loop.SharedModelOutputHostV1 == nil {
+		return sharedOutputHoldV1(input)
+	}
 	// Shared-budget opt-in in this slice accepts only a fresh original model
 	// Run. Recovery/continuation requires a separate durable original-mode proof.
 	if loop.SharedModelOutputHostV1 != nil && (loop.MaxOutputTokens <= 0 || len(events) != 2 || events[0].Type != domain.EventRunCreated || events[1].Type != domain.EventRunStarted || loop.boundedContinuationV1) {
@@ -252,7 +263,16 @@ func (loop *Loop) run(ctx context.Context, input RunInput) (Result, error) {
 	}
 	projection, err := domain.Replay(events)
 	if err != nil {
+		if markedSharedOutput {
+			return sharedOutputHoldV1(input)
+		}
 		return Result{}, err
+	}
+	if markedSharedOutput || projection.GoalDAGSharedOutputSelectedV1() {
+		if !markedSharedOutput || loop.bindNativeSharedOutputV1(ctx, input, events, projection) != nil {
+			return sharedOutputHoldV1(input)
+		}
+		defer func() { loop.nativeSharedOutputV1 = nil }()
 	}
 	if held := scopedApprovalCurrentHoldV1(projection); held != nil {
 		return Result{RunID: input.RunID}, held
@@ -298,6 +318,9 @@ func (loop *Loop) run(ctx context.Context, input RunInput) (Result, error) {
 		}
 	}
 	for turn := usedTurns; turn < loop.MaxTurns; turn++ {
+		if loop.nativeSharedOutputCurrentV1(ctx, input.RunID, true) != nil {
+			return sharedOutputHoldV1(input)
+		}
 		if ctx.Err() != nil {
 			return loop.persistCancellation(ctx, &projection, input, nil)
 		}
@@ -360,7 +383,7 @@ func (loop *Loop) run(ctx context.Context, input RunInput) (Result, error) {
 			providerKind = "openai_compatible"
 		}
 		if err := loop.append(ctx, &projection, domain.EventDraft{RunID: input.RunID, WorkspaceHash: input.WorkspaceHash, Type: domain.EventModelRequestStarted, TurnID: &turnID, AttemptID: &attemptID, Payload: mustJSON(modelRequestPayload{Provider: providerKind, Model: loop.Model})}); err != nil {
-			if loop.SharedModelOutputHostV1 != nil {
+			if loop.sharedOutputActiveV1() {
 				return sharedOutputHoldV1(input)
 			}
 			return Result{}, err
@@ -375,9 +398,12 @@ func (loop *Loop) run(ctx context.Context, input RunInput) (Result, error) {
 		if err != nil {
 			return sharedOutputHoldV1(input)
 		}
+		if loop.nativeSharedOutputCurrentV1(requestCtx, input.RunID, true) != nil {
+			return sharedOutputHoldV1(input)
+		}
 		response, err := loop.callModel(requestCtx, requestMessages)
 		if err != nil {
-			if loop.SharedModelOutputHostV1 != nil {
+			if loop.sharedOutputActiveV1() {
 				// No trustworthy final usage. Retain the original reservation and
 				// do not synthesize a close, retry or cancellation terminal.
 				return sharedOutputHoldV1(input)
@@ -444,14 +470,14 @@ func (loop *Loop) run(ctx context.Context, input RunInput) (Result, error) {
 		if len(response.ProtocolBlocks) > 0 && loop.Artifacts != nil {
 			encoded, err := json.Marshal(response.ProtocolBlocks)
 			if err != nil {
-				if loop.SharedModelOutputHostV1 != nil {
+				if loop.sharedOutputActiveV1() {
 					return sharedOutputHoldV1(input)
 				}
 				return Result{}, fmt.Errorf("encode protocol blocks: %w", err)
 			}
 			ref, err := loop.Artifacts.Put(encoded, "application/json")
 			if err != nil {
-				if loop.SharedModelOutputHostV1 != nil {
+				if loop.sharedOutputActiveV1() {
 					return sharedOutputHoldV1(input)
 				}
 				return Result{}, fmt.Errorf("store protocol blocks: %w", err)
@@ -459,7 +485,7 @@ func (loop *Loop) run(ctx context.Context, input RunInput) (Result, error) {
 			protocolBlocksRef = &ref
 		}
 		if err := loop.append(ctx, &projection, domain.EventDraft{RunID: input.RunID, WorkspaceHash: input.WorkspaceHash, Type: domain.EventModelResponseFinished, TurnID: &turnID, AttemptID: &attemptID, Payload: mustJSON(modelResponsePayload{Text: response.Text, ToolCalls: response.ToolCalls, Usage: response.Usage, UsageEstimated: usageEstimated, StopReason: response.StopReason, ProtocolBlocksRef: protocolBlocksRef})}); err != nil {
-			if loop.SharedModelOutputHostV1 != nil {
+			if loop.sharedOutputActiveV1() {
 				return sharedOutputHoldV1(input)
 			}
 			return Result{}, err

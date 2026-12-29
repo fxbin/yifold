@@ -40,6 +40,12 @@ func (loop *Loop) resume(ctx context.Context, input RunInput, approval ports.App
 	if err != nil {
 		return Result{}, err
 	}
+	if nativeSelectedScopedMarkedV1(events) {
+		return nativeSelectedScopeHoldV1(input)
+	}
+	if nativeSharedOutputMarkedV1(events) {
+		return sharedOutputHoldV1(input)
+	}
 	if len(events) > 0 && domain.BoundedApprovalCreatedMediaV1(events[0]) != "" {
 		return Result{RunID: input.RunID}, errBoundedApprovalV1
 	}
@@ -384,7 +390,10 @@ func (loop *Loop) settleResumedApprovedToolV1(ctx context.Context, projection *d
 	resultContext, cancel := loop.commitContext(ctx)
 	defer cancel()
 	payload := loop.resultPayload(call.Name, result)
-	if err := loop.append(resultContext, projection, domain.EventDraft{RunID: input.RunID, WorkspaceHash: input.WorkspaceHash, Type: eventType, TurnID: &turnID, OperationID: &operationID, Payload: mustJSON(payload)}); err != nil {
+	if err := loop.appendRetainedPatchTerminalV1(resultContext, projection, domain.EventDraft{RunID: input.RunID, WorkspaceHash: input.WorkspaceHash, Type: eventType, TurnID: &turnID, OperationID: &operationID}, payload, result); err != nil {
+		if result.RetainedPatchDispositionV1 != nil {
+			return Result{RunID: input.RunID}, err
+		}
 		return Result{}, err
 	}
 	if err := loop.appendToolResult(ctx, projection, input, turnID, operationID, result); err != nil {

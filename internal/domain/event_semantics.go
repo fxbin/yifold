@@ -16,6 +16,9 @@ import (
 // validatePayloadSemantics 对事件执行强类型和业务语义校验；可选证据字段只在
 // 出现时校验，以保持历史事件可回放。不按版本拆分实现。
 func validatePayloadSemantics(eventType EventType, raw json.RawMessage, object map[string]json.RawMessage) error {
+	if err := validateNativeGoalDAGSharedOutputPayloadV1(eventType, raw); err != nil {
+		return err
+	}
 	if err := validateNativeGoalDAGPermissionPayloadV1(eventType, raw); err != nil {
 		return err
 	}
@@ -467,6 +470,9 @@ func validatePayloadSemantics(eventType EventType, raw json.RawMessage, object m
 	case EventOperationSucceeded, EventOperationFailed, EventOperationCancelled:
 		if eventType == EventOperationSucceeded {
 			if err := ValidateContainedMCPLifecycleTerminal(raw, object); err != nil {
+				return err
+			}
+			if err := validateRetainedPatchTerminalV1(raw, object); err != nil {
 				return err
 			}
 		}

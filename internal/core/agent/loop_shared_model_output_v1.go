@@ -45,6 +45,9 @@ func (loop *Loop) sharedOutputExactEventV1(ctx context.Context, a ports.ModelAtt
 
 func (loop *Loop) prepareSharedOutputV1(ctx context.Context, a ports.ModelAttempt, turn domain.TurnID, seq uint64) (context.Context, error) {
 	ctx = ports.WithModelAttempt(ctx, a)
+	if loop.nativeSharedOutputCurrentV1(ctx, a.RunID, true) != nil {
+		return nil, ErrSharedModelOutputHoldV1
+	}
 	if loop.SharedModelOutputHostV1 == nil {
 		return ctx, nil
 	}
@@ -53,7 +56,10 @@ func (loop *Loop) prepareSharedOutputV1(ctx context.Context, a ports.ModelAttemp
 		return nil, ErrSharedModelOutputHoldV1
 	}
 	cap, e := loop.SharedModelOutputHostV1.PrepareOriginalModelAttemptV1(ctx, a, ev)
-	if e != nil || cap <= 0 || cap > a.RemainingOutput {
+	if e != nil || cap <= 0 || cap > a.RemainingOutput || loop.nativeSharedOutputCurrentV1(ctx, a.RunID, true) != nil {
+		return nil, ErrSharedModelOutputHoldV1
+	}
+	if b := loop.nativeSharedOutputV1; b != nil && (uint64(cap) < b.route.MinRequestOutput || uint64(cap) > b.route.MaxRequestOutput) {
 		return nil, ErrSharedModelOutputHoldV1
 	}
 	current, ok := loop.sharedOutputExactEventV1(ctx, a, turn, seq, domain.EventModelRequestStarted)
@@ -65,6 +71,9 @@ func (loop *Loop) prepareSharedOutputV1(ctx context.Context, a ports.ModelAttemp
 }
 
 func (loop *Loop) settleSharedOutputV1(ctx context.Context, original ports.ModelAttempt, turn domain.TurnID, seq uint64) error {
+	if loop.nativeSharedOutputCurrentV1(ctx, original.RunID, false) != nil {
+		return ErrSharedModelOutputHoldV1
+	}
 	if loop.SharedModelOutputHostV1 == nil {
 		return nil
 	}
@@ -76,7 +85,7 @@ func (loop *Loop) settleSharedOutputV1(ctx context.Context, original ports.Model
 	if !ok {
 		return ErrSharedModelOutputHoldV1
 	}
-	if e := loop.SharedModelOutputHostV1.ObserveCommittedModelResponseV1(ctx, current, ev); e != nil {
+	if e := loop.SharedModelOutputHostV1.ObserveCommittedModelResponseV1(ctx, current, ev); e != nil || loop.nativeSharedOutputCurrentV1(ctx, original.RunID, false) != nil {
 		return ErrSharedModelOutputHoldV1
 	}
 	after, ok := loop.sharedOutputExactEventV1(ctx, current, turn, seq, domain.EventModelResponseFinished)

@@ -28,49 +28,52 @@ const (
 
 // RunProjection 是由事件序列重放得到的当前运行状态与恢复依据。
 type RunProjection struct {
-	ID                               RunID
-	Task                             string
-	Workspace                        string
-	WorkspaceHash                    string
-	ConfigFingerprint                string         `json:"config_fingerprint,omitempty"`
-	Build                            *BuildIdentity `json:"build,omitempty"`
-	SessionID                        string
-	PrevRunID                        RunID
-	ParentRunID                      RunID
-	ForkSource                       *SessionForkSource
-	CreatedAt                        time.Time
-	UpdatedAt                        time.Time
-	WorkspaceObservation             string
-	State                            RunState
-	LastSeq                          uint64
-	CurrentTurn                      *TurnID
-	LastAssistantMessage             string
-	VerificationSucceeded            bool
-	LastVerificationSeq              uint64
-	LastMutationSeq                  uint64
-	LastContextCompactSeq            uint64
-	ContextCompactedThrough          uint64
-	PendingManualCompactionSeq       uint64                  `json:"pending_manual_compaction_seq,omitempty"`
-	PendingManualCompactionAnchor    ContextCompactionAnchor `json:"-"`
-	PendingContextCompactionRange    ContextCompactionRange  `json:"-"`
-	ContextRangeCheckpointSeq        uint64                  `json:"context_range_checkpoint_seq,omitempty"`
-	ContextRangeStart                uint64                  `json:"-"`
-	PendingApproval                  *PendingApproval
-	PendingOperation                 *PendingOperation
-	unfinishedVerification           *TurnID
-	unfinishedVerificationID         string
-	goalDAGPermissionRouteV1         GoalDAGPermissionRouteV1
-	goalDAGPermissionAdmissionV1     GoalDAGPermissionAdmissionV1
-	goalDAGPermissionCreationHashV1  string
-	goalDAGPermissionLastLedgerSeqV1 uint64
-	boundedApprovalMediaV1           string
-	boundedApprovalUsedV1            bool
-	boundedApprovalExpiresAtV1       time.Time
-	operationFingerprints            map[OperationID]string
-	reconciledFingerprints           map[string]struct{}
-	operations                       map[OperationID]*operationRecord
-	contextMerges                    map[string]contextMergeState
-	contextPins                      map[string]ContextPinRecord
+	ID                                RunID
+	Task                              string
+	Workspace                         string
+	WorkspaceHash                     string
+	ConfigFingerprint                 string         `json:"config_fingerprint,omitempty"`
+	Build                             *BuildIdentity `json:"build,omitempty"`
+	SessionID                         string
+	PrevRunID                         RunID
+	ParentRunID                       RunID
+	ForkSource                        *SessionForkSource
+	CreatedAt                         time.Time
+	UpdatedAt                         time.Time
+	WorkspaceObservation              string
+	State                             RunState
+	LastSeq                           uint64
+	CurrentTurn                       *TurnID
+	LastAssistantMessage              string
+	VerificationSucceeded             bool
+	LastVerificationSeq               uint64
+	LastMutationSeq                   uint64
+	LastContextCompactSeq             uint64
+	ContextCompactedThrough           uint64
+	PendingManualCompactionSeq        uint64                  `json:"pending_manual_compaction_seq,omitempty"`
+	PendingManualCompactionAnchor     ContextCompactionAnchor `json:"-"`
+	PendingContextCompactionRange     ContextCompactionRange  `json:"-"`
+	ContextRangeCheckpointSeq         uint64                  `json:"context_range_checkpoint_seq,omitempty"`
+	ContextRangeStart                 uint64                  `json:"-"`
+	PendingApproval                   *PendingApproval
+	PendingOperation                  *PendingOperation
+	unfinishedVerification            *TurnID
+	unfinishedVerificationID          string
+	goalDAGPermissionRouteV1          GoalDAGPermissionRouteV1
+	goalDAGPermissionAdmissionV1      GoalDAGPermissionAdmissionV1
+	goalDAGPermissionCreationHashV1   string
+	goalDAGPermissionLastLedgerSeqV1  uint64
+	goalDAGSharedOutputRouteV1        GoalDAGSharedOutputRouteV1
+	goalDAGSharedOutputAdmissionV1    GoalDAGSharedOutputAdmissionV1
+	goalDAGSharedOutputCreationHashV1 string
+	boundedApprovalMediaV1            string
+	boundedApprovalUsedV1             bool
+	boundedApprovalExpiresAtV1        time.Time
+	operationFingerprints             map[OperationID]string
+	reconciledFingerprints            map[string]struct{}
+	operations                        map[OperationID]*operationRecord
+	contextMerges                     map[string]contextMergeState
+	contextPins                       map[string]ContextPinRecord
 	// Children 记录父子运行身份与子任务结果投影；不改变父 run 终态。
 	Children map[string]SubagentRecord
 }
@@ -220,6 +223,9 @@ func (projection *RunProjection) Apply(event Event) error {
 	if err := projection.scopedApprovalTransitionV1(event); err != nil {
 		return err
 	}
+	if err := validateNativeGoalDAGSharedOutputPayloadV1(event.Type, event.Payload); err != nil {
+		return err
+	}
 	if err := validateNativeGoalDAGPermissionPayloadV1(event.Type, event.Payload); err != nil {
 		return err
 	}
@@ -252,8 +258,20 @@ func (projection *RunProjection) Apply(event Event) error {
 			if json.Unmarshal(event.Payload, &envelope) != nil || envelope.TaskRef == nil || envelope.ConfigRef == nil || envelope.TaskRef.MediaType != "application/vnd.yifold.workflow-run+json" || envelope.ConfigRef.MediaType != "application/json" || !boundedApprovalDigestV1(envelope.TaskRef.SHA256) || !boundedApprovalDigestV1(envelope.ConfigRef.SHA256) || envelope.TaskRef.Bytes <= 0 || envelope.ConfigRef.Bytes <= 0 || envelope.WorkflowMaxModelRequests == 0 {
 				return ErrGoalDAGPermissionAdmissionV1
 			}
+			if n := route.NativeSelectedScope; n != nil {
+				if !n.matchesCreatedAt(event.OccurredAt, envelope.WorkflowMaxModelRequests) || (n.SelectedMode == GoalDAGNativeSelectedScopeCombinedV1) != (payload.GoalDAGSharedOutputRouteV1 != nil) {
+					return ErrGoalDAGPermissionAdmissionV1
+				}
+			}
 			projection.goalDAGPermissionRouteV1 = *route
 			projection.goalDAGPermissionCreationHashV1 = event.EventHash
+		}
+		if route := payload.GoalDAGSharedOutputRouteV1; route != nil {
+			if !route.matchesCreatedV1(event, payload) {
+				return ErrGoalDAGSharedOutputAdmissionV1
+			}
+			projection.goalDAGSharedOutputRouteV1 = *route
+			projection.goalDAGSharedOutputCreationHashV1 = event.EventHash
 		}
 		projection.boundedApprovalMediaV1 = BoundedApprovalCreatedMediaV1(event)
 		projection.ID = event.RunID
@@ -279,7 +297,8 @@ func (projection *RunProjection) Apply(event Event) error {
 			return fmt.Errorf("run_started from %s", projection.State)
 		}
 		var body struct {
-			Admission *GoalDAGPermissionAdmissionV1 `json:"goal_dag_permission_admission_v1"`
+			Admission             *GoalDAGPermissionAdmissionV1   `json:"goal_dag_permission_admission_v1"`
+			SharedOutputAdmission *GoalDAGSharedOutputAdmissionV1 `json:"goal_dag_shared_output_admission_v1"`
 		}
 		decodeErr := json.Unmarshal(event.Payload, &body)
 		route := projection.goalDAGPermissionRouteV1
@@ -289,8 +308,31 @@ func (projection *RunProjection) Apply(event Event) error {
 			}
 			projection.goalDAGPermissionAdmissionV1 = *body.Admission
 		}
+		shared := projection.goalDAGSharedOutputRouteV1
+		if shared.Version != 0 || body.SharedOutputAdmission != nil {
+			if decodeErr != nil || shared.Version != 1 || body.SharedOutputAdmission == nil || event.Seq != 2 || event.TurnID != nil || event.OperationID != nil || event.AttemptID != nil || !body.SharedOutputAdmission.Matches(shared, projection.goalDAGSharedOutputCreationHashV1, projection.CreatedAt, event.OccurredAt) {
+				return ErrGoalDAGSharedOutputAdmissionV1
+			}
+			// A pre-existing whole-Goal scope must be explicitly selected and
+			// paired with the same original shared Worker facts. Legacy scoped
+			// admission still cannot stand for the selected original grant.
+			if shared.Role == GoalDAGSharedOutputWorkerRoleV1 {
+				if shared.SelectedMode == GoalDAGSharedOutputCombinedModeV1 {
+					n := route.NativeSelectedScope
+					if n == nil || body.Admission == nil || body.Admission.NativeSelectedScope == nil || !n.matchesShared(shared) || body.SharedOutputAdmission.ParentSequence != n.ObservedParentSequence || body.SharedOutputAdmission.ParentRevision != n.ObservedParentRevision || body.SharedOutputAdmission.ParentHead != n.ObservedParentHead || body.SharedOutputAdmission.BudgetHeadSequence != 0 || body.SharedOutputAdmission.BudgetHeadHash != shared.SharedOutputReviewDigest {
+						return ErrGoalDAGSharedOutputAdmissionV1
+					}
+				} else if route.NativeSelectedScope != nil || !route.IsManualReview() || body.Admission == nil || body.Admission.ScopedGrant != nil {
+					return ErrGoalDAGSharedOutputAdmissionV1
+				}
+			}
+			projection.goalDAGSharedOutputAdmissionV1 = *body.SharedOutputAdmission
+		}
 		projection.State = RunRunning
 	case EventRunResumed:
+		if projection.GoalDAGSharedOutputSelectedV1() {
+			return ErrGoalDAGSharedOutputAdmissionV1
+		}
 		if r := projection.goalDAGPermissionRouteV1; r.Version != 0 && (!r.IsManualReview() || !event.OccurredAt.Before(r.ParentExpiresAt)) {
 			return ErrGoalDAGPermissionAdmissionV1
 		}
@@ -349,6 +391,7 @@ func (projection *RunProjection) Apply(event Event) error {
 		}
 		projection.operations[*event.OperationID] = &operationRecord{state: operationProposed, turnID: *event.TurnID, requiresToolResult: event.Type == EventToolCallProposed}
 		projection.operations[*event.OperationID].scopedProposalV1 = scopedApprovalProposalFromEventV1(event)
+		projection.operations[*event.OperationID].retainedNormalizedProposalDigest = retainedPatchNormalizedProposalDigestV1(event)
 		if projection.boundedApprovalMediaV1 != "" {
 			projection.operations[*event.OperationID].boundedProposalV1 = boundedApprovalProposalFromEventV1(event)
 		}
@@ -458,7 +501,8 @@ func (projection *RunProjection) Apply(event Event) error {
 			MutationBarrier  bool   `json:"mutation_barrier"`
 			PlannedPath      string `json:"planned_path"`
 			PlannedBeforeRef *struct {
-				SHA256 string `json:"sha256"`
+				SHA256 string          `json:"sha256"`
+				Bytes  json.RawMessage `json:"bytes"`
 			} `json:"planned_before_ref"`
 			PlannedBefore string `json:"planned_before"`
 			PlannedAfter  string `json:"planned_after"`
@@ -470,7 +514,7 @@ func (projection *RunProjection) Apply(event Event) error {
 		}
 		sideEffect := payload.SideEffectClass == "workspace" || payload.SideEffectClass == "process"
 		if route := projection.goalDAGPermissionRouteV1; route.Version != 0 {
-			if projection.goalDAGPermissionAdmissionV1.Version != 1 || !event.OccurredAt.Before(route.ParentExpiresAt) || payload.MutationBarrier {
+			if projection.goalDAGPermissionAdmissionV1.Version != 1 || !event.OccurredAt.Before(route.ParentExpiresAt) || !route.nativeSelectedActiveAtV1(event.OccurredAt) || payload.MutationBarrier {
 				return ErrGoalDAGPermissionAdmissionV1
 			}
 			if g := projection.goalDAGPermissionAdmissionV1.ScopedGrant; g != nil && !event.OccurredAt.Before(g.ExpiresAt) {
@@ -543,6 +587,14 @@ func (projection *RunProjection) Apply(event Event) error {
 		}
 		record.toolName = payload.ToolName
 		record.sideEffectClass = payload.SideEffectClass
+		record.retainedStartedAt = event.OccurredAt
+		if payload.PlannedBeforeRef != nil {
+			record.retainedBeforeRefSHA = payload.PlannedBeforeRef.SHA256
+			var size uint64
+			if len(payload.PlannedBeforeRef.Bytes) > 0 && string(payload.PlannedBeforeRef.Bytes) != "null" && json.Unmarshal(payload.PlannedBeforeRef.Bytes, &size) == nil {
+				record.retainedBeforeRefBytes = &size
+			}
+		}
 		record.state = operationStarted
 	case EventPolicyDecided:
 		if event.OperationID == nil {
@@ -589,6 +641,7 @@ func (projection *RunProjection) Apply(event Event) error {
 			if record.state != operationProposed && record.state != operationApprovalGranted {
 				return fmt.Errorf("policy allow requires a proposed or approved operation")
 			}
+			record.retainedPolicyRule = payload.Rule
 			record.state = operationAuthorized
 		case "ask":
 			if record.state != operationProposed {
@@ -615,6 +668,11 @@ func (projection *RunProjection) Apply(event Event) error {
 			(record.state == operationDenied || record.state == operationApprovalGranted || record.state == operationAuthorized)
 		if record.state != operationStarted && !failedBeforeStart {
 			return fmt.Errorf("%s requires a started operation or a pre-start failure decision", event.Type)
+		}
+		if event.Type == EventOperationSucceeded {
+			if err := projection.validateRetainedPatchSuccessV1(event, record); err != nil {
+				return err
+			}
 		}
 		record.state = operationTerminal
 		if projection.PendingOperation != nil && projection.PendingOperation.ID == *event.OperationID {
@@ -671,7 +729,7 @@ func (projection *RunProjection) Apply(event Event) error {
 		if r == nil || r.state != operationAwaitingApprove || r.turnID != *event.TurnID || r.scopedAttemptSequenceV1 != 0 || json.Unmarshal(event.Payload, &p) != nil || p.Validate() != nil || p.Fingerprint != projection.PendingApproval.Fingerprint || p.Fingerprint != projection.operationFingerprints[*event.OperationID] || p.ConfigFingerprint != projection.ConfigFingerprint || p.SessionID != projection.SessionID || p.AskSequence != r.approvalWaitAskSequence || p.AskEventHash != "sha256:"+r.approvalWaitAskHash || event.Seq != p.AskSequence+1 || event.OccurredAt.Before(r.approvalWaitAskAt) || !event.OccurredAt.Before(p.GrantExpiresAt) || !r.scopedProposalV1.matches(p) || projection.RequiresFreshApproval(p.Fingerprint) {
 			return ErrScopedApprovalUnresolvedV1
 		}
-		if route := projection.goalDAGPermissionRouteV1; route.Version != 0 && !projection.goalDAGPermissionAdmissionV1.permitsAttempt(route, p) {
+		if route := projection.goalDAGPermissionRouteV1; route.Version != 0 && (!projection.goalDAGPermissionAdmissionV1.permitsAttempt(route, p) || !route.nativeSelectedActiveAtV1(event.OccurredAt) || route.NativeSelectedScope != nil && projection.goalDAGPermissionLastLedgerSeqV1 != 0) {
 			return ErrGoalDAGPermissionAdmissionV1
 		}
 		r.scopedAttemptV1 = p
@@ -688,12 +746,18 @@ func (projection *RunProjection) Apply(event Event) error {
 			return ErrScopedApprovalUnresolvedV1
 		}
 		if projection.goalDAGPermissionRouteV1.Version != 0 {
-			if p.LedgerConsumeSequence <= projection.goalDAGPermissionLastLedgerSeqV1 {
+			if p.LedgerConsumeSequence <= projection.goalDAGPermissionLastLedgerSeqV1 || !projection.goalDAGPermissionRouteV1.nativeSelectedActiveAtV1(event.OccurredAt) {
 				return ErrGoalDAGPermissionAdmissionV1
 			}
 			projection.goalDAGPermissionLastLedgerSeqV1 = p.LedgerConsumeSequence
 		}
 		projection.PendingApproval = nil
+		r.retainedApprovalSequence = event.Seq
+		r.retainedApprovalHash = event.EventHash
+		r.retainedApprovalSource = ScopedApprovalSourceV1
+		r.retainedApprovalFingerprint = p.Fingerprint
+		r.retainedLedgerSequence = p.LedgerConsumeSequence
+		r.retainedLedgerHash = p.LedgerConsumeEventHash
 		r.state = operationApprovalGranted
 		r.scopedLastAtV1 = event.OccurredAt
 	case EventApprovalGrantedBoundedV1:
@@ -737,6 +801,7 @@ func (projection *RunProjection) Apply(event Event) error {
 		var payload struct {
 			Fingerprint        string          `json:"fingerprint"`
 			ApprovalWaitCredit json.RawMessage `json:"approval_wait_credit_v1"`
+			Actor              json.RawMessage `json:"actor"`
 		}
 		if err := json.Unmarshal(event.Payload, &payload); err != nil {
 			return fmt.Errorf("decode approval result: %w", err)
@@ -752,6 +817,13 @@ func (projection *RunProjection) Apply(event Event) error {
 		}
 		projection.PendingApproval = nil
 		if event.Type == EventApprovalGranted {
+			var actor string
+			if json.Unmarshal(payload.Actor, &actor) == nil && actor == "user" && event.TurnID != nil && projection.CurrentTurn != nil && *event.TurnID == record.turnID && *projection.CurrentTurn == record.turnID {
+				record.retainedApprovalSequence = event.Seq
+				record.retainedApprovalHash = event.EventHash
+				record.retainedApprovalSource = RetainedPatchManualSourceV1
+				record.retainedApprovalFingerprint = payload.Fingerprint
+			}
 			record.state = operationApprovalGranted
 		} else {
 			record.state = operationDenied
@@ -792,8 +864,13 @@ func (projection *RunProjection) Apply(event Event) error {
 		}
 		projection.State = RunCancelled
 	case EventModelRequestStarted, EventModelResponseFinished, EventModelRequestFailed:
+		if route := projection.goalDAGSharedOutputRouteV1; route.Version != 0 && event.Type == EventModelRequestStarted {
+			if projection.goalDAGSharedOutputAdmissionV1.Version != 1 || projection.State != RunRunning || projection.CurrentTurn == nil || event.TurnID == nil || *event.TurnID != *projection.CurrentTurn || event.AttemptID == nil || *event.AttemptID == "" || !event.OccurredAt.Before(route.ExpiresAt) {
+				return ErrGoalDAGSharedOutputAdmissionV1
+			}
+		}
 		if route := projection.goalDAGPermissionRouteV1; route.Version != 0 && event.Type == EventModelRequestStarted {
-			if projection.goalDAGPermissionAdmissionV1.Version != 1 || projection.State != RunRunning || !event.OccurredAt.Before(route.ParentExpiresAt) {
+			if projection.goalDAGPermissionAdmissionV1.Version != 1 || projection.State != RunRunning || !event.OccurredAt.Before(route.ParentExpiresAt) || !route.nativeSelectedActiveAtV1(event.OccurredAt) {
 				return ErrGoalDAGPermissionAdmissionV1
 			}
 			if g := projection.goalDAGPermissionAdmissionV1.ScopedGrant; g != nil && !event.OccurredAt.Before(g.ExpiresAt) {

@@ -123,9 +123,9 @@ var payloadSchemas = map[EventType]map[string]struct{}{
 	EventRunCreated: {
 		"payload_version": {}, "task": {}, "task_ref": {}, "workspace": {}, "workspace_hash": {}, "config_ref": {}, "config_fingerprint": {}, "build": {}, "budget": {},
 		"session_id": {}, "prev_run_id": {}, "prior_context_ref": {}, "project_instructions_ref": {}, "fork_source": {}, "parent_run_id": {},
-		"workflow_max_model_requests": {}, GoalDAGPermissionRouteFieldV1: {},
+		"workflow_max_model_requests": {}, GoalDAGPermissionRouteFieldV1: {}, GoalDAGSharedOutputRouteFieldV1: {},
 	},
-	EventRunStarted: {"payload_version": {}, "invocation": {}, "invocation_id": {}, GoalDAGPermissionAdmissionFieldV1: {}},
+	EventRunStarted: {"payload_version": {}, "invocation": {}, "invocation_id": {}, GoalDAGPermissionAdmissionFieldV1: {}, GoalDAGSharedOutputAdmissionFieldV1: {}},
 	EventRunResumed: {"payload_version": {}, "invocation": {}, "invocation_id": {}, "from_seq": {}, "workspace_observation": {}},
 	EventRunCancelRequested: {
 		"payload_version": {}, "cause": {}, "expected_terminal": {}, "budget_dimension": {},
@@ -154,7 +154,7 @@ var payloadSchemas = map[EventType]map[string]struct{}{
 	EventOperationStarted: {
 		"payload_version": {}, "tool_name": {}, "kind": {}, "side_effect_class": {}, "mutation_barrier": {}, "request_ref": {}, "planned_path": {}, "planned_before": {}, "planned_after": {}, "planned_before_ref": {}, "owner_pid": {}, "owner_scope": {},
 	},
-	EventOperationSucceeded: {"payload_version": {}, "tool_name": {}, "result": {}, "result_ref": {}, "result_storage_error": {}, "duration_ms": {}, "hook_actions": {}, containedMCPLifecycleObservationField: {}},
+	EventOperationSucceeded: {"payload_version": {}, "tool_name": {}, "result": {}, "result_ref": {}, "result_storage_error": {}, "duration_ms": {}, "hook_actions": {}, containedMCPLifecycleObservationField: {}, RetainedPatchDispositionFieldV1: {}},
 	EventOperationFailed:    {"payload_version": {}, "tool_name": {}, "result": {}, "result_ref": {}, "result_storage_error": {}, "error_class": {}, "after_observation": {}, "duration_ms": {}, "hook_actions": {}},
 	EventOperationCancelled: {"payload_version": {}, "tool_name": {}, "result": {}, "result_ref": {}, "result_storage_error": {}, "cause": {}, "confirmed_stopped": {}, "hook_actions": {}},
 	EventOperationReconciled: {
@@ -214,6 +214,9 @@ func NewEvent(draft EventDraft, seq uint64, prevHash string) (Event, error) {
 	}
 	if draft.Type == EventOperationSucceeded {
 		if err := validateContainedMCPDraftAmbiguity(draft.Payload); err != nil {
+			return Event{}, err
+		}
+		if err := validateRetainedPatchDraftAmbiguityV1(draft.Payload); err != nil {
 			return Event{}, err
 		}
 	}

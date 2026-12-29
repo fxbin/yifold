@@ -3,7 +3,14 @@
 // 不执行工具，也不授予权限。
 package contract
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"github.com/fxbin/yifold/internal/domain"
+)
+
+// Single domain-owned native terminal receipt shape. This is host-local
+// metadata, never a tool output field or cleanup permission.
+type RetainedPatchDispositionV1 = domain.RetainedPatchDispositionV1
 
 // ToolResult 是工具调用返回给 Agent 并可写入事件日志的标准结果。
 type ToolResult struct {
@@ -16,6 +23,9 @@ type ToolResult struct {
 	SHA256    string          `json:"sha256,omitempty"`
 	// 仅可信本机 MCP adapter 创建；不能从模型、工具输出 JSON 解码，也不进入模型/ResultRef。
 	ContainedMCPLifecycleObservation *ContainedMCPLifecycleObservation `json:"-"`
+	// Only a trusted native physical host may supply this closed observation.
+	// Ordinary JSON, ResultRef and model ToolResult cannot decode or encode it.
+	RetainedPatchDispositionV1 *RetainedPatchDispositionV1 `json:"-"`
 }
 
 // ToolFailure 创建不含原始数据的结构化工具失败结果。

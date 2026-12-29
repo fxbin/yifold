@@ -39,6 +39,7 @@ type operationPayload struct {
 	ResultStorageError               string                                     `json:"result_storage_error,omitempty"`
 	HookActions                      []HookAction                               `json:"hook_actions,omitempty"`
 	ContainedMCPLifecycleObservation *contract.ContainedMCPLifecycleObservation `json:"contained_mcp_lifecycle_observation,omitempty"`
+	RetainedPatchDispositionV1       *contract.RetainedPatchDispositionV1       `json:"retained_patch_disposition_v1,omitempty"`
 }
 
 // policyDecisionPayload 保存可回放的策略结论及拒绝时的结构化失败信息。
@@ -228,7 +229,10 @@ func (loop *Loop) executeTool(ctx context.Context, projection *domain.RunProject
 	defer cancel()
 	payload := loop.resultPayload(call.Name, result)
 	payload.HookActions = loop.dispatchPostToolHooks(call.Name, result)
-	if err := loop.append(resultContext, projection, domain.EventDraft{RunID: input.RunID, WorkspaceHash: input.WorkspaceHash, Type: eventType, TurnID: &turnID, OperationID: &operationID, Payload: mustJSON(payload)}); err != nil {
+	if err := loop.appendRetainedPatchTerminalV1(resultContext, projection, domain.EventDraft{RunID: input.RunID, WorkspaceHash: input.WorkspaceHash, Type: eventType, TurnID: &turnID, OperationID: &operationID}, payload, result); err != nil {
+		if result.RetainedPatchDispositionV1 != nil {
+			return contract.ToolResult{}, err
+		}
 		if scopedResult != nil {
 			return contract.ToolResult{}, scopedApprovalHoldV1(input, operationID)
 		}

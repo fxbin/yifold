@@ -52,10 +52,22 @@ func boundedApprovalHashV1(raw []byte) string {
 // loadBoundedPendingV1 仅读取活的原 Ask；不进入普通 Resume 的补写、重派或取消修复。
 func (loop *Loop) loadBoundedPendingV1(ctx context.Context, input RunInput, script bool) (boundedPendingV1, error) {
 	var out boundedPendingV1
+	if ctx.Err() != nil && loop.Journal != nil && input.RunID != "" {
+		events, e := loop.Journal.Load(context.WithoutCancel(ctx), input.RunID)
+		if e == nil && nativeSelectedScopedMarkedV1(events) {
+			return out, ErrNativeSelectedScopeHoldV1
+		}
+	}
 	if ctx.Err() != nil || loop.Journal == nil || loop.Gate == nil || loop.Tools == nil || (!script && loop.Provider == nil) || input.RunID == "" || input.WorkspaceHash == "" {
 		return out, errBoundedApprovalV1
 	}
 	events, e := loop.Journal.Load(ctx, input.RunID)
+	if e == nil && nativeSelectedScopedMarkedV1(events) {
+		return out, ErrNativeSelectedScopeHoldV1
+	}
+	if e == nil && nativeSharedOutputMarkedV1(events) {
+		return out, ErrSharedModelOutputHoldV1
+	}
 	if e != nil || len(events) < 5 {
 		return out, errors.Join(errBoundedApprovalV1, e)
 	}
@@ -201,6 +213,12 @@ func (loop *Loop) beginBoundedApprovalV1(ctx context.Context, input RunInput, sc
 		return boundedPendingV1{}, nil, errApprovalWaitCreditV1
 	}
 	initial, e := loop.loadBoundedPendingV1(ctx, input, script)
+	if errors.Is(e, ErrNativeSelectedScopeHoldV1) {
+		return boundedPendingV1{}, nil, ErrNativeSelectedScopeHoldV1
+	}
+	if errors.Is(e, ErrSharedModelOutputHoldV1) {
+		return boundedPendingV1{}, nil, ErrSharedModelOutputHoldV1
+	}
 	if e != nil || begin == nil {
 		return boundedPendingV1{}, nil, errors.Join(errBoundedApprovalV1, e)
 	}

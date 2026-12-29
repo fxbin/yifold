@@ -23,23 +23,32 @@ const (
 
 // operationRecord 记录回放时验证操作合法性所需的最小内部事实。
 type operationRecord struct {
-	turnID                  TurnID
-	state                   operationState
-	requiresToolResult      bool
-	scopedProposalV1        scopedApprovalProposalV1
-	scopedAttemptV1         ScopedApprovalAttemptedPayloadV1
-	scopedAttemptSequenceV1 uint64
-	scopedAttemptHashV1     string
-	scopedLastAtV1          time.Time
-	boundedProposalV1       boundedApprovalProposalV1
-	boundedAskSequenceV1    uint64
-	boundedAskHashV1        string
-	approvalWaitAskSequence uint64
-	approvalWaitAskHash     string
-	approvalWaitAskAt       time.Time
-	boundedGrantedV1        bool
-	boundedGrantExpiresAtV1 time.Time
-	toolResultAppended      bool
+	turnID                                                                    TurnID
+	state                                                                     operationState
+	requiresToolResult                                                        bool
+	scopedProposalV1                                                          scopedApprovalProposalV1
+	retainedApprovalSequence                                                  uint64
+	retainedApprovalHash, retainedApprovalSource, retainedApprovalFingerprint string
+	retainedLedgerSequence                                                    uint64
+	retainedLedgerHash                                                        string
+	retainedPolicyRule                                                        string
+	retainedNormalizedProposalDigest                                          string
+	retainedBeforeRefSHA                                                      string
+	retainedBeforeRefBytes                                                    *uint64
+	retainedStartedAt                                                         time.Time
+	scopedAttemptV1                                                           ScopedApprovalAttemptedPayloadV1
+	scopedAttemptSequenceV1                                                   uint64
+	scopedAttemptHashV1                                                       string
+	scopedLastAtV1                                                            time.Time
+	boundedProposalV1                                                         boundedApprovalProposalV1
+	boundedAskSequenceV1                                                      uint64
+	boundedAskHashV1                                                          string
+	approvalWaitAskSequence                                                   uint64
+	approvalWaitAskHash                                                       string
+	approvalWaitAskAt                                                         time.Time
+	boundedGrantedV1                                                          bool
+	boundedGrantExpiresAtV1                                                   time.Time
+	toolResultAppended                                                        bool
 	// ToolName 与 SideEffectClass 在 operation_started 时记录，供恢复器定位
 	// 只读并行中断窗口；不进入公开投影。
 	toolName        string
