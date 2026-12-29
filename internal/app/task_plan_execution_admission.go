@@ -20,6 +20,9 @@ var errTaskBudgetAsyncDelegation = fmt.Errorf("%w: task model request limit does
 // validateReviewedTaskExecutionDefinition 拒绝缺少结构化验收、人工终审或包含隐式重试的模板。
 // 不接受通用定义或其它任务的快照；调用者还须核对明确审阅锚点。
 func validateReviewedTaskExecutionDefinition(current task.Task, definition WorkflowDefinition) error {
+	if current.HasGoalDAGParentAuthorityV1() {
+		return ErrTaskTransition
+	}
 	if definition.ProjectedBaseline != nil {
 		return fmt.Errorf("%w: projected task plan execution is not enabled", ErrTaskTransition)
 	}
@@ -81,6 +84,9 @@ func (service Service) CheckSingleTaskPlanAdmission(ctx context.Context, scope T
 	if err != nil {
 		return ReviewedTaskExecutionAdmission{}, err
 	}
+	if view.HasGoalDAGParentAuthorityV1() {
+		return ReviewedTaskExecutionAdmission{}, ErrTaskTransition
+	}
 	if view.Revision != anchor.TaskRevision || view.WorkflowBinding != nil || len(view.Assignments) != 0 {
 		return ReviewedTaskExecutionAdmission{}, fmt.Errorf("%w: task changed during reviewed execution admission", ErrTaskConflict)
 	}
@@ -140,6 +146,9 @@ func (service Service) prepareReviewedTaskWorkflowLocked(ctx context.Context, sc
 	view, err := readTaskView(ctx, store, scope.StateDir, hash, id)
 	if err != nil {
 		return TaskView{}, err
+	}
+	if view.HasGoalDAGParentAuthorityV1() {
+		return view, ErrTaskTransition
 	}
 	if prior := view.WorkflowBinding; prior != nil {
 		if prior.RecurringSeriesID != "" || prior.DefinitionID != string(taskPlanDefinitionID(id)) || prior.AuthorizedRevision != anchor.TaskRevision ||

@@ -65,7 +65,7 @@ func (service Service) goalCriteriaFromProgress(ctx context.Context, scope TaskS
 	if err != nil {
 		return GoalCriteriaView{}, err
 	}
-	if goal.Revision != revision || goal.State != task.Active || goal.Definition.IssueSource != nil {
+	if goal.HasGoalDAGParentAuthorityV1() || goal.Revision != revision || goal.State != task.Active || goal.Definition.IssueSource != nil {
 		return GoalCriteriaView{}, ErrTaskConflict
 	}
 	acceptance, structured, err := goal.Definition.Contract()

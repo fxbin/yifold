@@ -9,6 +9,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"time"
 
@@ -58,6 +59,20 @@ func RequireColdGoalDAGParentTaskHistoryClearV1(ctx context.Context, path string
 	if e = verifyExistingTaskSchema(ctx, tx); e != nil {
 		return e
 	}
+	if e = requireGoalDAGParentTaskHistoryTxV1(ctx, tx, workspace, parent, parentRevision, parentDigest, nil); e != nil {
+		return e
+	}
+	if e = tx.Rollback(); e != nil {
+		return e
+	}
+	return ctx.Err()
+}
+
+// Same bounded scan used by the original pristine cold gate and the new
+// dedicated atomic parent CAS. Only its exact selected reserved row may differ;
+// all other Task rows and assignments retain the original conservative boundary.
+func requireGoalDAGParentTaskHistoryTxV1(ctx context.Context, tx *sql.Tx, workspace string, parent task.ID, parentRevision uint64, parentDigest string, expectedReserved *task.Task) error {
+	var e error
 	var assigned bool
 	if e = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM assignments LIMIT 1)`).Scan(&assigned); e != nil || assigned {
 		return errors.Join(task.ErrConflict, e)
@@ -86,7 +101,17 @@ func RequireColdGoalDAGParentTaskHistoryClearV1(ctx context.Context, path string
 		}
 		total += size
 		current, e := canonicalGoalAggregateRowV1(id, rev, size, raw)
-		if e != nil || current.WorkspaceHash != workspace || current.SchemaVersion != task.SchemaVersion || current.Definition.IssueSource != nil || current.WorkflowBinding != nil || current.Completion != nil || current.GoalAggregateAcceptance != nil || current.WorkerDecisionThroughReviewAcceptance != nil ||
+		if e != nil || current.WorkspaceHash != workspace {
+			return errors.Join(task.ErrConflict, e)
+		}
+		if expectedReserved != nil && id == parent {
+			if found || current.SchemaVersion != task.GoalDAGParentCapacitySchemaVersionV1 || !reflect.DeepEqual(current, *expectedReserved) {
+				return task.ErrConflict
+			}
+			found = true
+			continue
+		}
+		if current.SchemaVersion != task.SchemaVersion || current.Definition.IssueSource != nil || current.WorkflowBinding != nil || current.Completion != nil || current.GoalAggregateAcceptance != nil || current.WorkerDecisionThroughReviewAcceptance != nil ||
 			!contract.ValidAcceptanceIdentifier(string(current.ID)) || strings.TrimSpace(current.Definition.Goal) == "" || len(current.Definition.Acceptance) == 0 || current.CreatedAt.IsZero() || current.UpdatedAt.IsZero() || current.CreatedAt.Location() != time.UTC || current.UpdatedAt.Location() != time.UTC || current.UpdatedAt.Before(current.CreatedAt) ||
 			(current.State != task.Active && current.State != task.Paused && current.State != task.Cancelled) {
 			return errors.Join(task.ErrConflict, e)
@@ -107,9 +132,6 @@ func RequireColdGoalDAGParentTaskHistoryClearV1(ctx context.Context, path string
 	}
 	if !found {
 		return task.ErrConflict
-	}
-	if e = tx.Rollback(); e != nil {
-		return e
 	}
 	return ctx.Err()
 }

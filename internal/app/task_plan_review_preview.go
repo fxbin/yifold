@@ -72,6 +72,9 @@ func (service Service) PreviewTaskPlanRevisionReview(ctx context.Context, scope 
 
 // taskPlanReviewBudget 读取实际冻结模板；显式变更仅用于已有有限预算的普通本地计划。
 func (service Service) taskPlanReviewBudget(ctx context.Context, scope TaskScope, view TaskView, selection *TaskPlanBudgetSelection) (TaskPlanBudgetReview, uint64, error) {
+	if view.HasGoalDAGParentAuthorityV1() {
+		return TaskPlanBudgetReview{}, 0, ErrTaskTransition
+	}
 	saved, ref, err := service.ReadWorkflowDefinitionSnapshot(ctx, WorkflowScope(scope), taskPlanDefinitionID(view.ID), 0)
 	if err != nil && !errors.Is(err, ErrWorkflowDefinitionNotFound) {
 		return TaskPlanBudgetReview{}, 0, err

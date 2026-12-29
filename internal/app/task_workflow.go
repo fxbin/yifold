@@ -101,6 +101,9 @@ func (service Service) attachTaskWorkflow(ctx context.Context, scope TaskScope, 
 	if err != nil {
 		return TaskView{}, false, err
 	}
+	if view.HasGoalDAGParentAuthorityV1() {
+		return view, false, ErrTaskTransition
+	}
 	if residentMiniMaxScopeRequiredV1(scope.StateDir) || service.residentMiniMaxPermit != nil {
 		if view.WorkflowBinding == nil || service.requireResidentMiniMaxMutation(scope.StateDir, hash, view.WorkflowBinding.WorkflowID) != nil {
 			return view, false, ErrWorkflowRunControlled
@@ -283,6 +286,9 @@ func freezeTaskWorkflow(scope TaskScope, current task.Task, rework int) (task.Wo
 
 // freezeTaskWorkflowWithLimit 同时冻结 Worker 与独立审查共享的逻辑请求上限。零值沿用原行为。
 func freezeTaskWorkflowWithLimit(scope TaskScope, current task.Task, rework int, maxRequests uint64) (task.WorkflowBinding, error) {
+	if current.HasGoalDAGParentAuthorityV1() {
+		return task.WorkflowBinding{}, ErrTaskTransition
+	}
 	if maxRequests != 0 && scope.Config.Tools.DelegateAsync {
 		return task.WorkflowBinding{}, errors.New("task model request limit does not support asynchronous delegation")
 	}
@@ -318,6 +324,9 @@ func freezeTaskWorkflowWithLimit(scope TaskScope, current task.Task, rework int,
 
 // freezeTaskWorkflowDefinition 保存已验证的任务私有定义，不写入通用模板目录。
 func freezeTaskWorkflowDefinition(scope TaskScope, current task.Task, definition WorkflowDefinition, rework int) (task.WorkflowBinding, error) {
+	if current.HasGoalDAGParentAuthorityV1() {
+		return task.WorkflowBinding{}, ErrTaskTransition
+	}
 	if err := validateWorkflowRuntime(definition, scope.Config); err != nil {
 		return task.WorkflowBinding{}, err
 	}
@@ -361,6 +370,9 @@ func ensureTaskWorkflowInstanceWithStartIntent(ctx context.Context, scope TaskSc
 }
 
 func ensureTaskWorkflowInstanceWithSelectedIntent(ctx context.Context, scope TaskScope, current task.Task, launch *workflow.HostLaunchRecordV1, intent *workflow.GoalWorkerMemoryIntentV1, manual *workflow.ManualSkillStartIntentV1) error {
+	if current.HasGoalDAGParentAuthorityV1() {
+		return ErrTaskTransition
+	}
 	binding := current.WorkflowBinding
 	if binding == nil || binding.Attached || current.State != task.Active {
 		return ErrTaskTransition
@@ -458,6 +470,9 @@ func isDecisionThroughReviewGenericExcludedBindingV2(binding *task.WorkflowBindi
 
 // validateTaskWorkflowBinding 核对已保存的绑定形状与版本推进。
 func validateTaskWorkflowBinding(current task.Task) error {
+	if current.HasGoalDAGParentAuthorityV1() {
+		return ErrTaskTransition
+	}
 	if current.SchemaVersion == task.GoalDAGClaimSchemaVersionV1 || current.WorkflowBinding.HasGoalDAGClaimV1() {
 		return ErrTaskTransition
 	}
@@ -503,6 +518,9 @@ func limitedReviewedWorkflowID(binding task.WorkflowBinding) string {
 
 // validTaskWorkflowDefinitionIdentityForTask 在完整任务坐标下核第二项专属身份；旧模式复用原校验。
 func validTaskWorkflowDefinitionIdentityForTask(current task.Task) bool {
+	if current.HasGoalDAGParentAuthorityV1() {
+		return false
+	}
 	if current.SchemaVersion == task.GoalDAGClaimSchemaVersionV1 || current.WorkflowBinding.HasGoalDAGClaimV1() {
 		return false
 	}
@@ -559,6 +577,9 @@ func validTaskWorkflowDefinitionIdentity(id TaskID, binding task.WorkflowBinding
 
 // validateTaskWorkflowSnapshot 拒绝跨任务、跨实例、跨定义的绑定及未确认推进。
 func validateTaskWorkflowSnapshot(current task.Task, snapshot *workflow.Snapshot) error {
+	if current.HasGoalDAGParentAuthorityV1() {
+		return ErrTaskTransition
+	}
 	if current.SchemaVersion == task.GoalDAGClaimSchemaVersionV1 || current.WorkflowBinding.HasGoalDAGClaimV1() || isGoalDAGGenericExcludedSnapshotV1(snapshot) {
 		return ErrTaskTransition
 	}
@@ -593,6 +614,9 @@ func validateTaskWorkflowSnapshot(current task.Task, snapshot *workflow.Snapshot
 
 // validateTaskWorkflowDefinition 将工作流的验收合同和有界返工与任务授权比较。
 func validateTaskWorkflowDefinition(current task.Task, definition *WorkflowDefinition) error {
+	if current.HasGoalDAGParentAuthorityV1() {
+		return ErrTaskTransition
+	}
 	if current.WorkflowBinding == nil || definition == nil || definition.MaxModelRequests != current.WorkflowBinding.MaxModelRequests {
 		return fmt.Errorf("%w: task workflow model request limit mismatch", ErrStateCorrupt)
 	}
@@ -757,7 +781,7 @@ func (service Service) driveTaskWorkflowAtSequence(ctx context.Context, scope Ta
 
 // driveTaskWorkflowReviewed 复用普通流程结果读取；扇出只停在首个 Worker，无权推进后续步骤。
 func (service Service) driveTaskWorkflowReviewed(ctx context.Context, scope TaskScope, view TaskView, onEvent EventSink, sequence uint64, roots *goalFanoutRoots, guard *goalContinuationGuardV1) (TaskView, error) {
-	if isDecisionThroughReviewGenericExcludedBindingV2(view.WorkflowBinding) || view.Workflow == nil || view.WorkflowBinding == nil || !view.WorkflowBinding.Attached {
+	if view.HasGoalDAGParentAuthorityV1() || isDecisionThroughReviewGenericExcludedBindingV2(view.WorkflowBinding) || view.Workflow == nil || view.WorkflowBinding == nil || !view.WorkflowBinding.Attached {
 		return view, ErrTaskTransition
 	}
 	if view.Workflow.Finished {

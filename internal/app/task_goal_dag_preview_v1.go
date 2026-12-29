@@ -154,7 +154,7 @@ func (service Service) goalDAGUnboundTaskV1(ctx context.Context, observed goalDA
 		return TaskView{}, "", ErrTaskConflict
 	}
 	view := TaskView{Task: current}
-	if view.Revision != revision || view.WorkspaceHash != observed.hash || view.State != task.Active || view.Definition.IssueSource != nil || view.WorkflowBinding != nil || view.Completion != nil || len(view.Assignments) != 0 || view.GoalAggregateAcceptance != nil || view.WorkerDecisionThroughReviewAcceptance != nil {
+	if view.SchemaVersion != task.SchemaVersion || view.Revision != revision || view.WorkspaceHash != observed.hash || view.State != task.Active || view.Definition.IssueSource != nil || view.WorkflowBinding != nil || view.Completion != nil || len(view.Assignments) != 0 || view.GoalAggregateAcceptance != nil || view.WorkerDecisionThroughReviewAcceptance != nil {
 		return TaskView{}, "", ErrTaskConflict
 	}
 	digest, err := canonicaljson.Fingerprint("yifold.goal-dag.task.v1", view.Task)

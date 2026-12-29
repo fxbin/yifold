@@ -109,7 +109,7 @@ func (service Service) scanGoalSequenceMode(ctx context.Context, scope TaskScope
 	if err != nil {
 		return goalSequenceScan{}, err
 	}
-	if goal.Revision != revision || goal.State != task.Active || goal.Definition.IssueSource != nil {
+	if goal.HasGoalDAGParentAuthorityV1() || goal.Revision != revision || goal.State != task.Active || goal.Definition.IssueSource != nil {
 		return goalSequenceScan{}, ErrTaskConflict
 	}
 	acceptance, structured, err := goal.Definition.Contract()
@@ -178,7 +178,7 @@ func (service Service) scanGoalSequenceMode(ctx context.Context, scope TaskScope
 		if err != nil {
 			return goalSequenceScan{}, err
 		}
-		if current.WorkflowBinding != nil && !goalBindingModeMatches(current.WorkflowBinding, parallelV2) {
+		if current.HasGoalDAGParentAuthorityV1() || (current.WorkflowBinding != nil && !goalBindingModeMatches(current.WorkflowBinding, parallelV2)) {
 			return goalSequenceScan{}, ErrTaskConflict
 		}
 		accepted, err := checkAcceptedGoalCandidateMode(current, candidate.Plan, scope.StateDir, hash, parallelV2)
@@ -259,7 +259,7 @@ func (service Service) scanGoalSequenceMode(ctx context.Context, scope TaskScope
 	if err != nil {
 		return goalSequenceScan{}, err
 	}
-	if latest.Revision != revision {
+	if latest.HasGoalDAGParentAuthorityV1() || latest.Revision != revision {
 		return goalSequenceScan{}, ErrTaskConflict
 	}
 	if prior != nil && result.AcceptedPrefix < prior.AcceptedPrefix {

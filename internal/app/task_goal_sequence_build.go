@@ -53,7 +53,7 @@ func (service Service) buildGoalSequenceMode(ctx context.Context, scope TaskScop
 	if err != nil {
 		return GoalSequenceManifest{}, err
 	}
-	if goal.Revision != revision || goal.State != task.Active || goal.Definition.IssueSource != nil {
+	if goal.HasGoalDAGParentAuthorityV1() || goal.Revision != revision || goal.State != task.Active || goal.Definition.IssueSource != nil {
 		return GoalSequenceManifest{}, fmt.Errorf("%w: a current local goal revision is required", ErrTaskConflict)
 	}
 	acceptance, structured, err := goal.Definition.Contract()
@@ -85,7 +85,7 @@ func (service Service) buildGoalSequenceMode(ctx context.Context, scope TaskScop
 	if err != nil {
 		return GoalSequenceManifest{}, err
 	}
-	if current.Revision != revision {
+	if current.HasGoalDAGParentAuthorityV1() || current.Revision != revision {
 		return GoalSequenceManifest{}, fmt.Errorf("%w: goal revision changed during sequence build", ErrTaskConflict)
 	}
 	return result, nil
@@ -102,7 +102,7 @@ func (service Service) observeGoalSequencePlanMode(ctx context.Context, scope Ta
 		return TaskPlanReviewAnchor{}, err
 	}
 	anchor := TaskPlanReviewAnchor{TaskRevision: item.TaskRevision, DefinitionRevision: item.DefinitionRevision}
-	if view.Definition.IssueSource != nil {
+	if view.HasGoalDAGParentAuthorityV1() || view.Definition.IssueSource != nil {
 		return TaskPlanReviewAnchor{}, fmt.Errorf("%w: goal sequences require local plans", ErrTaskConflict)
 	}
 	if bound := view.WorkflowBinding; bound != nil {

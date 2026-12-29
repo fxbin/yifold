@@ -27,6 +27,9 @@ func (service Service) ReadSavedTaskPlanReview(ctx context.Context, scope TaskSc
 	if err != nil {
 		return SavedTaskPlanReview{}, err
 	}
+	if view.HasGoalDAGParentAuthorityV1() {
+		return SavedTaskPlanReview{}, ErrTaskTransition
+	}
 	if view.Revision != taskRevision {
 		return SavedTaskPlanReview{}, ErrTaskConflict
 	}

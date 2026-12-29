@@ -1,0 +1,295 @@
+package sqlite
+
+import (
+	"bytes"
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"time"
+
+	"github.com/fxbin/yifold/internal/capabilities/task"
+	"github.com/fxbin/yifold/internal/contract"
+)
+
+// 旧信封不能隐藏新保留字段（包括 null、大小写变体及被后续键覆盖的原 schema10）。
+func hasGoalDAGParentAuthorityJSONFieldV1(raw []byte) bool {
+	d := json.NewDecoder(bytes.NewReader(raw))
+	if token, e := d.Token(); e != nil || token != json.Delim('{') {
+		return true
+	}
+	for d.More() {
+		k, e := d.Token()
+		if e != nil {
+			return true
+		}
+		key, ok := k.(string)
+		if !ok {
+			return true
+		}
+		var value json.RawMessage
+		if d.Decode(&value) != nil {
+			return true
+		}
+		if strings.EqualFold(key, "goal_dag_parent_authority_v1") {
+			return true
+		}
+		if strings.EqualFold(key, "schema_version") {
+			var v int
+			if json.Unmarshal(value, &v) == nil && v == task.GoalDAGParentCapacitySchemaVersionV1 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// 文件 pin 是既有原路径的物理观察，不是授予或冷恢复执行许可。App 必须
+// 提供已选择的原父作用域与持有的原 workspace 租约。
+type GoalDAGParentCapacityPinV1 struct {
+	path      string
+	file, dir os.FileInfo
+}
+
+func ObserveGoalDAGParentCapacityPinV1(path string, expected os.FileInfo) (GoalDAGParentCapacityPinV1, error) {
+	var zero GoalDAGParentCapacityPinV1
+	if expected == nil || !filepath.IsAbs(path) || filepath.Clean(path) != path {
+		return zero, task.ErrConflict
+	}
+	file, e := coldTaskFile(path)
+	if e != nil || !os.SameFile(expected, file) || expected.Mode() != file.Mode() {
+		return zero, errors.Join(task.ErrConflict, e)
+	}
+	dir, e := os.Lstat(filepath.Dir(path))
+	if e != nil || !goalDAGParentPrivateIdentityV1(file, dir) {
+		return zero, errors.Join(task.ErrConflict, e)
+	}
+	pin := GoalDAGParentCapacityPinV1{path: path, file: file, dir: dir}
+	if e = pin.live(); e != nil {
+		return zero, e
+	}
+	return pin, nil
+}
+func (p GoalDAGParentCapacityPinV1) live() error {
+	if p.file == nil || p.dir == nil || p.path == "" {
+		return task.ErrConflict
+	}
+	real, e := filepath.EvalSymlinks(p.path)
+	if e != nil || real != p.path {
+		return errors.Join(task.ErrConflict, e)
+	}
+	f, e := os.Lstat(p.path)
+	if e != nil || !f.Mode().IsRegular() || !os.SameFile(p.file, f) || f.Mode() != p.file.Mode() {
+		return errors.Join(task.ErrConflict, e)
+	}
+	d, e := os.Lstat(filepath.Dir(p.path))
+	if e != nil || !d.IsDir() || !os.SameFile(p.dir, d) || d.Mode() != p.dir.Mode() || !goalDAGParentPrivateIdentityV1(f, d) {
+		return errors.Join(task.ErrConflict, e)
+	}
+	return nil
+}
+func (p GoalDAGParentCapacityPinV1) cold() (os.FileInfo, error) {
+	if e := p.live(); e != nil {
+		return nil, e
+	}
+	f, e := coldTaskFile(p.path)
+	if e != nil || !os.SameFile(p.file, f) || f.Mode() != p.file.Mode() || !goalDAGParentPrivateIdentityV1(f, p.dir) {
+		return nil, errors.Join(task.ErrConflict, e)
+	}
+	return f, nil
+}
+func readGoalDAGParentCapacityRowV1(ctx context.Context, tx *sql.Tx, id task.ID) (task.Task, []byte, error) {
+	var rev uint64
+	var size int64
+	var raw []byte
+	e := tx.QueryRowContext(ctx, `SELECT revision,length(body),CASE WHEN typeof(body)='blob' AND length(body)<=? THEN body ELSE NULL END FROM tasks WHERE id=?`, goalAggregateMaxRowBytesV1, id).Scan(&rev, &size, &raw)
+	if e != nil {
+		return task.Task{}, nil, errors.Join(task.ErrConflict, e)
+	}
+	row, e := canonicalGoalAggregateRowV1(id, rev, size, raw)
+	return row, raw, e
+}
+
+// ReadColdGoalDAGParentCapacityV1 returns the exact selected current canonical
+// row for review. Optional revision+head must be both absent or both supplied.
+// Even an exact cold match is not a dispatch/reacquire permit.
+func ReadColdGoalDAGParentCapacityV1(ctx context.Context, pin GoalDAGParentCapacityPinV1, id task.ID, revision uint64, head string) (out task.Task, err error) {
+	if ctx == nil || ctx.Err() != nil || id == "" || (revision == 0) != (head == "") || (head != "" && !contract.ValidEvidenceDigest(head)) {
+		return out, task.ErrConflict
+	}
+	before, e := pin.cold()
+	if e != nil {
+		return out, e
+	}
+	db, e := sql.Open("sqlite", sqliteDSN(pin.path, "mode=ro&immutable=1"))
+	if e != nil {
+		return out, e
+	}
+	db.SetMaxOpenConns(1)
+	defer func() {
+		ce := db.Close()
+		after, ae := pin.cold()
+		if ce != nil || ae != nil || ctx.Err() != nil || !os.SameFile(before, after) || before.Size() != after.Size() || before.Mode() != after.Mode() || !before.ModTime().Equal(after.ModTime()) {
+			out = task.Task{}
+			err = errors.Join(err, task.ErrConflict, ce, ae, ctx.Err())
+		}
+	}()
+	tx, e := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if e != nil {
+		return out, e
+	}
+	defer tx.Rollback()
+	if e = verifyExistingTaskSchema(ctx, tx); e != nil {
+		return out, e
+	}
+	current, _, e := readGoalDAGParentCapacityRowV1(ctx, tx, id)
+	if e != nil || current.SchemaVersion != task.GoalDAGParentCapacitySchemaVersionV1 {
+		return out, errors.Join(task.ErrConflict, e)
+	}
+	v, e := task.ReadGoalDAGParentCapacityV1(current)
+	if e != nil || (revision != 0 && (current.Revision != revision || v.HeadDigest != head)) {
+		return out, errors.Join(task.ErrConflict, e)
+	}
+	a := current.GoalDAGParentAuthority
+	if e = requireGoalDAGParentTaskHistoryTxV1(ctx, tx, current.WorkspaceHash, id, a.Mandate.Graph.GoalRevision, a.Mandate.Graph.ParentTaskDigest, &current); e != nil {
+		return out, e
+	}
+	if e = tx.Rollback(); e != nil {
+		return out, e
+	}
+	return current, nil
+}
+
+var ErrGoalDAGParentCapacityCommitUnconfirmedV1 = errors.New("original parent capacity row commit unconfirmed; no retry or live permit")
+
+type GoalDAGParentCapacityCommitV1 struct {
+	AttemptedRevision uint64
+	AttemptedHead     string
+	Confirmed         bool
+	Current           task.Task
+}
+
+func goalDAGParentCapacityFreshV1(t task.Task, now time.Time) bool {
+	if t.GoalDAGParentAuthority == nil {
+		return false
+	}
+	m := t.GoalDAGParentAuthority.Mandate
+	return !now.Before(m.ApprovedAt) && now.Before(m.ExpiresAt) && !now.Before(t.UpdatedAt) && now.Sub(t.UpdatedAt) <= task.GoalDAGParentCapacityMaxActivationDelayV1 &&
+		(len(t.GoalDAGParentAuthority.Events) != 0 || now.Sub(m.ApprovedAt) <= task.GoalDAGParentCapacityMaxActivationDelayV1)
+}
+
+// CommitGoalDAGParentCapacityV1 is the sole reserved parent row CAS. The
+// candidate must be independently authenticated/observed by future App; this
+// storage operation performs no child preparation, effect or acceptance.
+func CommitGoalDAGParentCapacityV1(ctx context.Context, pin GoalDAGParentCapacityPinV1, prior, next task.Task) (GoalDAGParentCapacityCommitV1, error) {
+	return commitGoalDAGParentCapacityObservedV1(ctx, pin, prior, next, nil)
+}
+func commitGoalDAGParentCapacityObservedV1(ctx context.Context, pin GoalDAGParentCapacityPinV1, prior, next task.Task, afterCommit func() error) (out GoalDAGParentCapacityCommitV1, err error) {
+	if ctx == nil || ctx.Err() != nil || task.ValidateGoalDAGParentCapacityTransitionV1(prior, next, false) != nil || !goalDAGParentCapacityFreshV1(next, time.Now().UTC()) {
+		return out, task.ErrConflict
+	}
+	before, e := pin.cold()
+	if e != nil {
+		return out, e
+	}
+	v, e := task.ReadGoalDAGParentCapacityV1(next)
+	if e != nil {
+		return out, e
+	}
+	if prior.HasGoalDAGParentAuthorityV1() {
+		pv, pe := task.ReadGoalDAGParentCapacityV1(prior)
+		if pe != nil {
+			return out, pe
+		}
+		observed, pe := ReadColdGoalDAGParentCapacityV1(ctx, pin, prior.ID, prior.Revision, pv.HeadDigest)
+		if pe != nil || !reflect.DeepEqual(observed, prior) {
+			return out, errors.Join(task.ErrConflict, pe)
+		}
+	} else {
+		d, de := task.GoalDAGChildTaskDigestV1(prior)
+		if de != nil {
+			return out, de
+		}
+		if e = RequireColdGoalDAGParentTaskHistoryClearV1(ctx, pin.path, before, prior.WorkspaceHash, prior.ID, prior.Revision, d); e != nil {
+			return out, e
+		}
+	}
+	want, e := json.Marshal(prior)
+	if e != nil || len(want) > goalAggregateMaxRowBytesV1 {
+		return out, errors.Join(task.ErrConflict, e)
+	}
+	body, e := json.Marshal(next)
+	if e != nil || len(body) > goalAggregateMaxRowBytesV1 {
+		return out, errors.Join(task.ErrConflict, e)
+	}
+	store, e := OpenExistingPinned(ctx, pin.path, before)
+	if e != nil {
+		return out, e
+	}
+	defer store.Close()
+	tx, e := store.db.BeginTx(ctx, nil)
+	if e != nil {
+		return out, e
+	}
+	defer tx.Rollback()
+	if e = verifyExistingTaskSchema(ctx, tx); e != nil {
+		return out, e
+	}
+	var mode string
+	var syncLevel int
+	if e = tx.QueryRowContext(ctx, "PRAGMA journal_mode").Scan(&mode); e != nil || strings.ToLower(mode) != "delete" {
+		return out, errors.Join(task.ErrConflict, e)
+	}
+	if e = tx.QueryRowContext(ctx, "PRAGMA synchronous").Scan(&syncLevel); e != nil || syncLevel != 2 {
+		return out, errors.Join(task.ErrConflict, e)
+	}
+	saved, raw, e := readGoalDAGParentCapacityRowV1(ctx, tx, prior.ID)
+	if e != nil || !reflect.DeepEqual(saved, prior) || !bytes.Equal(raw, want) || task.ValidateGoalDAGParentCapacityTransitionV1(saved, next, false) != nil {
+		return out, errors.Join(task.ErrConflict, e)
+	}
+	a := next.GoalDAGParentAuthority
+	var reserved *task.Task
+	if prior.HasGoalDAGParentAuthorityV1() {
+		reserved = &saved
+	}
+	if e = requireGoalDAGParentTaskHistoryTxV1(ctx, tx, prior.WorkspaceHash, prior.ID, a.Mandate.Graph.GoalRevision, a.Mandate.Graph.ParentTaskDigest, reserved); e != nil {
+		return out, e
+	}
+	if e = pin.live(); e != nil || ctx.Err() != nil || !goalDAGParentCapacityFreshV1(next, time.Now().UTC()) {
+		return out, errors.Join(task.ErrConflict, e, ctx.Err())
+	}
+	result, e := tx.ExecContext(ctx, `UPDATE tasks SET revision=?,body=? WHERE id=? AND revision=? AND body=?`, next.Revision, body, prior.ID, prior.Revision, raw)
+	if e != nil {
+		return out, e
+	}
+	n, e := result.RowsAffected()
+	if e != nil || n != 1 {
+		return out, errors.Join(task.ErrConflict, e)
+	}
+	if e = pin.live(); e != nil || ctx.Err() != nil || !goalDAGParentCapacityFreshV1(next, time.Now().UTC()) {
+		return out, errors.Join(task.ErrConflict, e, ctx.Err())
+	}
+	out.AttemptedRevision, out.AttemptedHead = next.Revision, v.HeadDigest
+	if e = tx.Commit(); e != nil {
+		return out, errors.Join(ErrGoalDAGParentCapacityCommitUnconfirmedV1, e)
+	}
+	if e = store.Close(); e != nil {
+		return out, errors.Join(ErrGoalDAGParentCapacityCommitUnconfirmedV1, e)
+	}
+	if afterCommit != nil {
+		if e = afterCommit(); e != nil {
+			return out, errors.Join(ErrGoalDAGParentCapacityCommitUnconfirmedV1, e)
+		}
+	}
+	cold, e := ReadColdGoalDAGParentCapacityV1(ctx, pin, next.ID, next.Revision, v.HeadDigest)
+	if e != nil || !reflect.DeepEqual(cold, next) || !goalDAGParentCapacityFreshV1(next, time.Now().UTC()) {
+		return out, errors.Join(ErrGoalDAGParentCapacityCommitUnconfirmedV1, e)
+	}
+	out.Confirmed = true
+	out.Current = cold
+	return out, nil
+}

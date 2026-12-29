@@ -177,6 +177,9 @@ func (view TaskView) existingAssignment(options TaskRunOptions, fingerprint stri
 
 // canAssign 拒绝过期、暂停、终态或仍有待处理运行的任务。
 func (view TaskView) canAssign(revision uint64) error {
+	if view.HasGoalDAGParentAuthorityV1() {
+		return ErrTaskTransition
+	}
 	if view.Revision != revision {
 		return ErrTaskConflict
 	}

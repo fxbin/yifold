@@ -188,7 +188,7 @@ func goalParallelBatchCheckpointV1(review GoalParallelBatchReviewV1) GoalNextTas
 }
 
 func goalParallelBatchUnstartedV1(view TaskView) bool {
-	return view.State == task.Active && view.Definition.IssueSource == nil && view.WorkflowBinding == nil && view.Workflow == nil && view.Completion == nil && len(view.Assignments) == 0
+	return !view.HasGoalDAGParentAuthorityV1() && view.State == task.Active && view.Definition.IssueSource == nil && view.WorkflowBinding == nil && view.Workflow == nil && view.Completion == nil && len(view.Assignments) == 0
 }
 
 // PreviewGoalParallelBatchPlanV1 只从两个实际未绑定保存计划生成固定隔离草案。

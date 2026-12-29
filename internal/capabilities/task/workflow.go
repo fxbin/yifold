@@ -100,6 +100,9 @@ func ValidateGoalParallelBatchTransitionV1(previous, current Task, assigned bool
 
 // ValidateGoalParallelBatchTransitionForV1 只允许各专属动作的精确字段变化，不从绑定推导实际执行或验收。
 func ValidateGoalParallelBatchTransitionForV1(previous, current Task, assigned bool, action GoalParallelBatchCASActionV1) error {
+	if previous.HasGoalDAGParentAuthorityV1() || current.HasGoalDAGParentAuthorityV1() {
+		return ErrConflict
+	}
 	if previous.hasGoalDAGClaimV1() || current.hasGoalDAGClaimV1() || action == GoalDAGClaimCASPrepareV1 || action == GoalDAGClaimCASAttachV1 {
 		return validateGoalDAGClaimTransitionV1(previous, current, assigned, action)
 	}
@@ -178,6 +181,9 @@ func ValidateGoalParallelBatchTransitionForV1(previous, current Task, assigned b
 // AttachGoalParallelBatchWorkflowV1 只改变已准备第一项的明确挂接字段。
 // 调用者必须已在原锁内确认实际专属 Created，普通 AttachWorkflow 仍拒绝此模式。
 func (current *Task) AttachGoalParallelBatchWorkflowV1(expectedWorkflowID, expectedBatchDigest string) error {
+	if current.HasGoalDAGParentAuthorityV1() {
+		return ErrTransition
+	}
 	b := current.WorkflowBinding
 	if current.State != Active || b == nil || !b.HasGoalParallelBatchV1() || b.ValidateGoalParallelBatchV1() != nil || b.Attached ||
 		b.WorkflowID != expectedWorkflowID || b.PreparedGoalSequenceDigest != expectedBatchDigest || current.Revision != b.AuthorizedRevision+1 {
@@ -195,6 +201,9 @@ func (current *Task) AttachGoalParallelBatchWorkflowV1(expectedWorkflowID, expec
 
 // PrepareWorkflow 固定实例身份。应用层先持久化此状态再创建工作流。
 func (current *Task) PrepareWorkflow(binding WorkflowBinding) error {
+	if current.HasGoalDAGParentAuthorityV1() {
+		return ErrTransition
+	}
 	if current.hasGoalDAGClaimV1() || binding.HasGoalDAGClaimV1() {
 		return ErrTransition
 	}
@@ -221,6 +230,9 @@ func (current *Task) PrepareWorkflow(binding WorkflowBinding) error {
 
 // AttachWorkflow 结束准备阶段。调用方必须先核验对应的创建事件。
 func (current *Task) AttachWorkflow() error {
+	if current.HasGoalDAGParentAuthorityV1() {
+		return ErrTransition
+	}
 	if current.hasGoalDAGClaimV1() {
 		return ErrTransition
 	}

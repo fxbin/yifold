@@ -147,6 +147,9 @@ func (service Service) matchGoalPlans(ctx context.Context, scope TaskScope, goal
 	if err != nil {
 		return nil, err
 	}
+	if goal.HasGoalDAGParentAuthorityV1() {
+		return nil, ErrTaskConflict
+	}
 	parent, structured, err := goal.Definition.Contract()
 	if err != nil {
 		return nil, err
@@ -241,7 +244,7 @@ func (service Service) checkGoalReplanSuffix(ctx context.Context, scope TaskScop
 
 // goalReplanLocked 不将绑定、分配或已验收记录误当成可删去的规划建议。
 func goalReplanLocked(view TaskView) bool {
-	return view.State == task.Completed || view.Completion != nil || view.WorkflowBinding != nil ||
+	return view.HasGoalDAGParentAuthorityV1() || view.State == task.Completed || view.Completion != nil || view.WorkflowBinding != nil ||
 		view.Workflow != nil || len(view.Assignments) != 0
 }
 

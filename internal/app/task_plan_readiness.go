@@ -41,6 +41,9 @@ func (service Service) CheckTaskPlanReadiness(ctx context.Context, scope TaskSco
 	if err != nil {
 		return TaskPlanReadiness{}, err
 	}
+	if view.HasGoalDAGParentAuthorityV1() {
+		return TaskPlanReadiness{}, ErrTaskTransition
+	}
 	if view.Revision != anchor.TaskRevision {
 		return TaskPlanReadiness{}, fmt.Errorf("%w: task changed since plan review", ErrTaskConflict)
 	}
@@ -53,6 +56,9 @@ func (service Service) CheckTaskPlanReadiness(ctx context.Context, scope TaskSco
 
 // compareSavedTaskPlan 复用已读取的任务、最新定义和制品核验，不参与选择数据库读取模式。
 func compareSavedTaskPlan(ctx context.Context, scope TaskScope, view TaskView, anchor TaskPlanReviewAnchor, saved WorkflowDefinition, reference WorkflowDefinitionRef) (TaskPlanReadiness, error) {
+	if view.HasGoalDAGParentAuthorityV1() {
+		return TaskPlanReadiness{}, ErrTaskTransition
+	}
 	if reference.Revision != anchor.DefinitionRevision {
 		return TaskPlanReadiness{}, fmt.Errorf("%w: saved plan revision changed since review", ErrTaskConflict)
 	}

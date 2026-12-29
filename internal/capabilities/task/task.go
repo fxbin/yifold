@@ -70,6 +70,9 @@ func (source *IssueSource) taskSchemaVersion() int {
 
 // ValidateSchema 严格检查任务版本及来源，拒绝新版本缺锚、旧版本夹带锚和未知版本。
 func (current Task) ValidateSchema() error {
+	if current.HasGoalDAGParentAuthorityV1() {
+		return validateGoalDAGParentAuthorityV1(current)
+	}
 	if current.hasGoalDAGClaimV1() {
 		return validateGoalDAGClaimTaskV1(current)
 	}
@@ -191,6 +194,7 @@ type Task struct {
 	UpdatedAt                             time.Time                                `json:"updated_at"`
 	GoalAggregateAcceptance               *GoalAggregateAcceptanceV1               `json:"goal_aggregate_acceptance_v1,omitempty"`
 	WorkerDecisionThroughReviewAcceptance *WorkerDecisionThroughReviewAcceptanceV1 `json:"worker_decision_through_review_acceptance_v1,omitempty"`
+	GoalDAGParentAuthority                *GoalDAGParentCapacityAuthorityV1        `json:"goal_dag_parent_authority_v1,omitempty"`
 }
 
 // Assignment 冻结一次请求到会话与 Run 创建事件的绑定，早于 Run Journal 提交。
@@ -287,6 +291,9 @@ func (current Definition) Contract() (contract.AcceptanceContract, bool, error) 
 
 // RecordProgress 更新用户确认的进度。终态任务保留已验收的快照。
 func (current *Task) RecordProgress(input Progress) error {
+	if current.HasGoalDAGParentAuthorityV1() {
+		return ErrTransition
+	}
 	if current.hasGoalDAGClaimV1() {
 		return ErrTransition
 	}
@@ -313,6 +320,9 @@ func (current *Task) RecordProgress(input Progress) error {
 
 // Transition 执行显式生命周期迁移。完成需要应用层核验的证据。
 func (current *Task) Transition(next State, evidence *Evidence) error {
+	if current.HasGoalDAGParentAuthorityV1() {
+		return ErrTransition
+	}
 	if current.hasGoalDAGClaimV1() {
 		return ErrTransition
 	}

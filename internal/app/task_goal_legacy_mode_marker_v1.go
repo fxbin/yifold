@@ -64,6 +64,11 @@ func (service Service) reserveLegacyGoalModeV1(ctx context.Context, scope TaskSc
 	if ctx == nil || ctx.Err() != nil {
 		return ErrTaskConflict
 	}
+	// A native reserved parent cannot acquire legacy mode even if its old file slot is empty.
+	goal, e := service.GetTask(ctx, scope, next.GoalTaskID)
+	if e != nil || goal.HasGoalDAGParentAuthorityV1() || goal.Revision != next.GoalRevision || goal.WorkspaceHash != hash {
+		return errors.Join(ErrTaskConflict, e)
+	}
 	if e := rejectLegacyGoalGrantModeV1(scope, hash, next.GoalTaskID, next.GoalRevision); e != nil {
 		return e
 	}
@@ -89,10 +94,6 @@ func (service Service) reserveLegacyGoalModeV1(ctx context.Context, scope TaskSc
 	}
 	physical, e := goalContinuationPhysicalScopeV1(control)
 	if e != nil {
-		return errors.Join(ErrTaskConflict, e)
-	}
-	goal, e := service.GetTask(ctx, scope, next.GoalTaskID)
-	if e != nil || goal.Revision != next.GoalRevision || goal.WorkspaceHash != hash {
 		return errors.Join(ErrTaskConflict, e)
 	}
 	acceptance, structured, e := goal.Definition.Contract()

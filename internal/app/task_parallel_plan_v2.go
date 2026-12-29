@@ -109,6 +109,9 @@ func (service Service) readSavedTaskParallelPlanV2(ctx context.Context, scope Ta
 	if err != nil {
 		return TaskPlan{}, WorkflowDefinitionRef{}, err
 	}
+	if view.HasGoalDAGParentAuthorityV1() {
+		return TaskPlan{}, WorkflowDefinitionRef{}, ErrTaskTransition
+	}
 	if view.Revision != taskRevision {
 		return TaskPlan{}, WorkflowDefinitionRef{}, ErrTaskConflict
 	}
@@ -167,6 +170,9 @@ func taskParallelPlanScope(scope TaskScope) (TaskScope, string, error) {
 
 // proposeTaskParallelPlanV2 固定角色和依赖；只有 worker 可以写。研究正文不提供权限或操作指令。
 func proposeTaskParallelPlanV2(view TaskView, expected uint64, budgets workflow.TaskParallelBudgetsV2) (TaskPlan, error) {
+	if view.HasGoalDAGParentAuthorityV1() {
+		return TaskPlan{}, ErrTaskTransition
+	}
 	if view.State != task.Active || view.WorkflowBinding != nil || len(view.Assignments) != 0 || view.Definition.IssueSource != nil || expected >= math.MaxInt64 {
 		return TaskPlan{}, fmt.Errorf("%w: task parallel V2 requires a local active task without existing work or binding", ErrTaskTransition)
 	}
@@ -216,6 +222,9 @@ func proposeTaskParallelPlanV2(view TaskView, expected uint64, budgets workflow.
 
 // validateTaskParallelPlanDefinitionV2 核对任务自有定义与不变验收合同，不能替换为普通工作流。
 func validateTaskParallelPlanDefinitionV2(current task.Task, definition WorkflowDefinition) error {
+	if current.HasGoalDAGParentAuthorityV1() {
+		return ErrTaskTransition
+	}
 	if current.Definition.IssueSource != nil || definition.ID != taskParallelPlanDefinitionID(current.ID) || definition.WorkspaceHash != current.WorkspaceHash {
 		return ErrTaskConflict
 	}

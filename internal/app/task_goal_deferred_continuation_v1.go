@@ -294,7 +294,7 @@ func (service Service) goalDeferredSequenceSource(ctx context.Context, scope Tas
 func (service Service) goalDeferredParent(ctx context.Context, scope TaskScope, p GoalNextTaskPreview) (TaskView, contract.AcceptanceContract, string, error) {
 	var empty contract.AcceptanceContract
 	goal, err := service.GetTask(ctx, scope, p.GoalTaskID)
-	if err != nil || goal.Revision != p.GoalRevision || goal.State != task.Active || goal.Definition.IssueSource != nil || goal.WorkflowBinding != nil || goal.Completion != nil || len(goal.Assignments) != 0 {
+	if err != nil || goal.HasGoalDAGParentAuthorityV1() || goal.Revision != p.GoalRevision || goal.State != task.Active || goal.Definition.IssueSource != nil || goal.WorkflowBinding != nil || goal.Completion != nil || len(goal.Assignments) != 0 {
 		return TaskView{}, empty, "", errors.Join(ErrTaskConflict, err)
 	}
 	c, structured, err := goal.Definition.Contract()

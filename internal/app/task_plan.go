@@ -72,6 +72,9 @@ func (service Service) previewTaskPlanWithStageModelBudgets(ctx context.Context,
 	if err != nil {
 		return TaskPlan{}, err
 	}
+	if view.HasGoalDAGParentAuthorityV1() {
+		return TaskPlan{}, ErrTaskTransition
+	}
 	if err := service.requirePreservedTaskPlanChoices(ctx, scope, id, expected, profile, approvalWaitSeconds, budgets); err != nil {
 		return TaskPlan{}, err
 	}
@@ -153,6 +156,9 @@ func (service Service) saveTaskPlanCheckedWithStageModelBudgets(ctx context.Cont
 	}
 	if err != nil {
 		return WorkflowDefinition{}, err
+	}
+	if view.HasGoalDAGParentAuthorityV1() {
+		return WorkflowDefinition{}, ErrTaskTransition
 	}
 	if view.Revision != taskRevision {
 		return WorkflowDefinition{}, fmt.Errorf("%w: preview the current task plan before saving", ErrTaskConflict)
@@ -267,6 +273,9 @@ func proposeTaskPlanWithWorkerProfileAndApprovalWait(view TaskView, expected, ma
 }
 
 func proposeTaskPlanWithStageModelBudgets(view TaskView, expected, maxRequests uint64, profile string, approvalWaitSeconds uint64, budgets *TaskStageModelBudgetsV1) (TaskPlan, error) {
+	if view.HasGoalDAGParentAuthorityV1() {
+		return TaskPlan{}, ErrTaskTransition
+	}
 	if budgets != nil {
 		total, err := budgets.TotalModelRequests()
 		if err != nil || total != maxRequests || profile != workflow.CapabilityProfileFileEditOnly {
@@ -342,6 +351,9 @@ func validateTaskPlanIssueSource(current task.Task, definition WorkflowDefinitio
 
 // reviewedTaskPlan 使用冻结定义中的原始提示，不把后续的进度更新算进授权时的摘要。
 func reviewedTaskPlan(current task.Task, revision uint64, definition WorkflowDefinition) (TaskPlan, error) {
+	if current.HasGoalDAGParentAuthorityV1() {
+		return TaskPlan{}, ErrTaskTransition
+	}
 	if err := validateTaskPlanIssueSource(current, definition); err != nil {
 		return TaskPlan{}, err
 	}

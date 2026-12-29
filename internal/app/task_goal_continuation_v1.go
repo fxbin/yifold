@@ -100,7 +100,7 @@ func (service Service) goalContinuationPriorV1(ctx context.Context, scope TaskSc
 	if err != nil {
 		return GoalHandoff{}, GoalDraftSource{}, "", "", err
 	}
-	if goal.Revision != p.GoalRevision || goal.State != task.Active || goal.WorkflowBinding != nil || goal.Completion != nil || len(goal.Assignments) != 0 {
+	if goal.HasGoalDAGParentAuthorityV1() || goal.Revision != p.GoalRevision || goal.State != task.Active || goal.WorkflowBinding != nil || goal.Completion != nil || len(goal.Assignments) != 0 {
 		return GoalHandoff{}, GoalDraftSource{}, "", "", ErrTaskConflict
 	}
 	contract, structured, err := goal.Definition.Contract()
