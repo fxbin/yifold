@@ -188,8 +188,92 @@ func goalDAGParentCapacityFreshV1(t task.Task, now time.Time) bool {
 func CommitGoalDAGParentCapacityV1(ctx context.Context, pin GoalDAGParentCapacityPinV1, prior, next task.Task) (GoalDAGParentCapacityCommitV1, error) {
 	return commitGoalDAGParentCapacityObservedV1(ctx, pin, prior, next, nil)
 }
-func commitGoalDAGParentCapacityObservedV1(ctx context.Context, pin GoalDAGParentCapacityPinV1, prior, next task.Task, afterCommit func() error) (out GoalDAGParentCapacityCommitV1, err error) {
-	if ctx == nil || ctx.Err() != nil || task.ValidateGoalDAGParentCapacityTransitionV1(prior, next, false) != nil || !goalDAGParentCapacityFreshV1(next, time.Now().UTC()) {
+func commitGoalDAGParentCapacityObservedV1(ctx context.Context, pin GoalDAGParentCapacityPinV1, prior, next task.Task, afterCommit func() error) (GoalDAGParentCapacityCommitV1, error) {
+	return commitGoalDAGParentCapacityModeV2(ctx, pin, prior, next, parentCapacityLegacyModeV2, afterCommit)
+}
+
+// CommitGoalDAGNativeWindowDeclarationV2 stores only the exact new parent mode.
+// The structural candidate is not authenticated user consent or any child authority.
+func CommitGoalDAGNativeWindowDeclarationV2(ctx context.Context, pin GoalDAGParentCapacityPinV1, prior, next task.Task) (GoalDAGParentCapacityCommitV1, error) {
+	return commitGoalDAGNativeWindowDeclarationObservedV2(ctx, pin, prior, next, nil)
+}
+func commitGoalDAGNativeWindowDeclarationObservedV2(ctx context.Context, pin GoalDAGParentCapacityPinV1, prior, next task.Task, afterCommit func() error) (GoalDAGParentCapacityCommitV1, error) {
+	return commitGoalDAGParentCapacityModeV2(ctx, pin, prior, next, parentCapacityWindowDeclarationModeV2, afterCommit)
+}
+
+// CommitGoalDAGNativeWindowInitialSelectionV2 stores only the real deterministic
+// selected window fact, not child or execution authority.
+func CommitGoalDAGNativeWindowInitialSelectionV2(ctx context.Context, pin GoalDAGParentCapacityPinV1, prior, next task.Task) (GoalDAGParentCapacityCommitV1, error) {
+	return commitGoalDAGNativeWindowInitialSelectionObservedV2(ctx, pin, prior, next, nil)
+}
+func commitGoalDAGNativeWindowInitialSelectionObservedV2(ctx context.Context, pin GoalDAGParentCapacityPinV1, prior, next task.Task, afterCommit func() error) (GoalDAGParentCapacityCommitV1, error) {
+	return commitGoalDAGParentCapacityModeV2(ctx, pin, prior, next, parentCapacityWindowInitialSelectionModeV2, afterCommit)
+}
+
+// CommitGoalDAGNativeWindowClaimV2 stores a single actual selected member reservation only.
+func CommitGoalDAGNativeWindowClaimV2(ctx context.Context, pin GoalDAGParentCapacityPinV1, prior, next task.Task) (GoalDAGParentCapacityCommitV1, error) {
+	return commitGoalDAGNativeWindowClaimObservedV2(ctx, pin, prior, next, nil)
+}
+func commitGoalDAGNativeWindowClaimObservedV2(ctx context.Context, pin GoalDAGParentCapacityPinV1, prior, next task.Task, afterCommit func() error) (GoalDAGParentCapacityCommitV1, error) {
+	return commitGoalDAGParentCapacityModeV2(ctx, pin, prior, next, parentCapacityWindowClaimModeV2, afterCommit)
+}
+
+type parentCapacityCASModeV2 uint8
+
+const (
+	parentCapacityLegacyModeV2 parentCapacityCASModeV2 = iota
+	parentCapacityWindowDeclarationModeV2
+	parentCapacityWindowInitialSelectionModeV2
+	parentCapacityWindowClaimModeV2
+)
+
+// Explicit storage modes share the same pinned transaction and readback;
+// callers cannot inject an arbitrary validator.
+func commitGoalDAGParentCapacityModeV2(ctx context.Context, pin GoalDAGParentCapacityPinV1, prior, next task.Task, casMode parentCapacityCASModeV2, afterCommit func() error) (out GoalDAGParentCapacityCommitV1, err error) {
+	validate := task.ValidateGoalDAGParentCapacityTransitionV1
+	switch casMode {
+	case parentCapacityLegacyModeV2:
+	case parentCapacityWindowDeclarationModeV2:
+		validate = task.ValidateGoalDAGNativeWindowDeclarationTransitionV2
+	case parentCapacityWindowInitialSelectionModeV2:
+		validate = task.ValidateGoalDAGNativeWindowInitialSelectionTransitionV2
+	case parentCapacityWindowClaimModeV2:
+		validate = task.ValidateGoalDAGNativeWindowClaimTransitionV2
+	default:
+		return out, task.ErrConflict
+	}
+	// The narrower reviewed policy must be live at every native CAS barrier;
+	// the historical event remains readable after expiry, but cannot confirm or
+	// restore a live declaration after an unconfirmed commit.
+	fresh := func(now time.Time) bool {
+		if !goalDAGParentCapacityFreshV1(next, now) {
+			return false
+		}
+		if casMode == parentCapacityLegacyModeV2 {
+			return true
+		}
+		a := next.GoalDAGParentAuthority
+		if a == nil || len(a.Events) == 0 || a.Events[0].Kind != task.GoalDAGParentNativeWindowDeclaredV2 || a.Events[0].WindowV2 == nil {
+			return false
+		}
+		policy := a.Events[0].WindowV2
+		if now.Before(policy.ApprovedAt) || !now.Before(policy.ExpiresAt) {
+			return false
+		}
+		switch casMode {
+		case parentCapacityWindowDeclarationModeV2:
+			return len(a.Events) == 1 && now.Sub(policy.ApprovedAt) <= task.GoalDAGParentCapacityMaxActivationDelayV1
+		case parentCapacityWindowInitialSelectionModeV2:
+			// The policy was already declared at its reviewed age. Deterministic
+			// selection may use its still-active TTL, with a fresh native event.
+			return len(a.Events) == 2 && a.Events[1].Kind == task.GoalDAGParentNativeWindowInitialSelectedV2 && a.Events[1].WindowSelectionV2 != nil
+		case parentCapacityWindowClaimModeV2:
+			return len(a.Events) >= 3 && a.Events[len(a.Events)-1].Kind == task.GoalDAGParentNativeWindowClaimedV2 && a.Events[len(a.Events)-1].WindowClaimV2 != nil
+		default:
+			return false
+		}
+	}
+	if ctx == nil || ctx.Err() != nil || validate(prior, next, false) != nil || !fresh(time.Now().UTC()) {
 		return out, task.ErrConflict
 	}
 	before, e := pin.cold()
@@ -248,7 +332,7 @@ func commitGoalDAGParentCapacityObservedV1(ctx context.Context, pin GoalDAGParen
 		return out, errors.Join(task.ErrConflict, e)
 	}
 	saved, raw, e := readGoalDAGParentCapacityRowV1(ctx, tx, prior.ID)
-	if e != nil || !reflect.DeepEqual(saved, prior) || !bytes.Equal(raw, want) || task.ValidateGoalDAGParentCapacityTransitionV1(saved, next, false) != nil {
+	if e != nil || !reflect.DeepEqual(saved, prior) || !bytes.Equal(raw, want) || validate(saved, next, false) != nil {
 		return out, errors.Join(task.ErrConflict, e)
 	}
 	a := next.GoalDAGParentAuthority
@@ -259,7 +343,7 @@ func commitGoalDAGParentCapacityObservedV1(ctx context.Context, pin GoalDAGParen
 	if e = requireGoalDAGParentTaskHistoryTxV1(ctx, tx, prior.WorkspaceHash, prior.ID, a.Mandate.Graph.GoalRevision, a.Mandate.Graph.ParentTaskDigest, reserved); e != nil {
 		return out, e
 	}
-	if e = pin.live(); e != nil || ctx.Err() != nil || !goalDAGParentCapacityFreshV1(next, time.Now().UTC()) {
+	if e = pin.live(); e != nil || ctx.Err() != nil || !fresh(time.Now().UTC()) {
 		return out, errors.Join(task.ErrConflict, e, ctx.Err())
 	}
 	result, e := tx.ExecContext(ctx, `UPDATE tasks SET revision=?,body=? WHERE id=? AND revision=? AND body=?`, next.Revision, body, prior.ID, prior.Revision, raw)
@@ -270,7 +354,7 @@ func commitGoalDAGParentCapacityObservedV1(ctx context.Context, pin GoalDAGParen
 	if e != nil || n != 1 {
 		return out, errors.Join(task.ErrConflict, e)
 	}
-	if e = pin.live(); e != nil || ctx.Err() != nil || !goalDAGParentCapacityFreshV1(next, time.Now().UTC()) {
+	if e = pin.live(); e != nil || ctx.Err() != nil || !fresh(time.Now().UTC()) {
 		return out, errors.Join(task.ErrConflict, e, ctx.Err())
 	}
 	out.AttemptedRevision, out.AttemptedHead = next.Revision, v.HeadDigest
@@ -286,7 +370,7 @@ func commitGoalDAGParentCapacityObservedV1(ctx context.Context, pin GoalDAGParen
 		}
 	}
 	cold, e := ReadColdGoalDAGParentCapacityV1(ctx, pin, next.ID, next.Revision, v.HeadDigest)
-	if e != nil || !reflect.DeepEqual(cold, next) || !goalDAGParentCapacityFreshV1(next, time.Now().UTC()) {
+	if e != nil || !reflect.DeepEqual(cold, next) || !fresh(time.Now().UTC()) {
 		return out, errors.Join(ErrGoalDAGParentCapacityCommitUnconfirmedV1, e)
 	}
 	out.Confirmed = true

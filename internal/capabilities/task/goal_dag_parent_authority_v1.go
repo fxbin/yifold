@@ -122,18 +122,21 @@ func goalDAGParentLaterAskV1(a, b *GoalDAGParentCapacityAskV1) bool {
 }
 
 type GoalDAGParentCapacityEventV1 struct {
-	Sequence        uint64                                   `json:"sequence"`
-	PreviousHash    string                                   `json:"previous_hash"`
-	Kind            string                                   `json:"kind"`
-	TaskID          ID                                       `json:"task_id"`
-	NodeDigest      string                                   `json:"node_digest"`
-	ClaimDigest     string                                   `json:"claim_digest"`
-	Observation     *GoalDAGParentCapacityAskV1              `json:"observation,omitempty"`
-	ParkedEventHash string                                   `json:"parked_event_hash,omitempty"`
-	At              time.Time                                `json:"at"`
-	EventHash       string                                   `json:"event_hash"`
-	SharedOutput    *GoalDAGParentSharedOutputEvidenceV1     `json:"shared_output,omitempty"`
-	NativeScope     *GoalDAGParentScopedPermissionEvidenceV1 `json:"native_scope,omitempty"`
+	Sequence          uint64                                   `json:"sequence"`
+	PreviousHash      string                                   `json:"previous_hash"`
+	Kind              string                                   `json:"kind"`
+	TaskID            ID                                       `json:"task_id"`
+	NodeDigest        string                                   `json:"node_digest"`
+	ClaimDigest       string                                   `json:"claim_digest"`
+	Observation       *GoalDAGParentCapacityAskV1              `json:"observation,omitempty"`
+	ParkedEventHash   string                                   `json:"parked_event_hash,omitempty"`
+	At                time.Time                                `json:"at"`
+	EventHash         string                                   `json:"event_hash"`
+	SharedOutput      *GoalDAGParentSharedOutputEvidenceV1     `json:"shared_output,omitempty"`
+	NativeScope       *GoalDAGParentScopedPermissionEvidenceV1 `json:"native_scope,omitempty"`
+	WindowV2          *GoalDAGNativeWindowPolicyV2             `json:"window_v2,omitempty"`
+	WindowSelectionV2 *GoalDAGNativeWindowInitialSelectionV2   `json:"window_selection_v2,omitempty"`
+	WindowClaimV2     *GoalDAGNativeWindowMemberClaimV2        `json:"window_claim_v2,omitempty"`
 }
 
 func (e GoalDAGParentCapacityEventV1) expectedHash() (string, error) {
@@ -173,7 +176,10 @@ type GoalDAGParentCapacityViewV1 struct {
 	ClaimedModelRequests uint64
 	Claims               []GoalDAGParentCapacityClaimViewV1
 	SharedOutput         *GoalDAGParentSharedOutputViewV1
-	NativeScope          *GoalDAGParentScopedPermissionViewV1 `json:"NativeScope,omitempty"`
+	NativeScope          *GoalDAGParentScopedPermissionViewV1    `json:"NativeScope,omitempty"`
+	WindowV2             *GoalDAGNativeWindowPolicyV2            `json:"WindowV2,omitempty"`
+	WindowSelectionV2    *GoalDAGNativeWindowInitialSelectionV2  `json:"WindowSelectionV2,omitempty"`
+	WindowClaimsV2       []GoalDAGNativeWindowClaimObservationV2 `json:"WindowClaimsV2,omitempty"`
 }
 
 func (t Task) HasGoalDAGParentAuthorityV1() bool {
@@ -190,6 +196,12 @@ func cloneGoalDAGParentTaskV1(t Task) Task {
 		for i := range b.Events {
 			b.Events[i].SharedOutput = cloneGoalDAGParentSharedOutputEvidenceV1(b.Events[i].SharedOutput)
 			b.Events[i].NativeScope = cloneGoalDAGParentScopedPermissionEvidenceV1(b.Events[i].NativeScope)
+			b.Events[i].WindowV2 = cloneGoalDAGNativeWindowPolicyV2(b.Events[i].WindowV2)
+			b.Events[i].WindowSelectionV2 = cloneGoalDAGNativeWindowInitialSelectionV2(b.Events[i].WindowSelectionV2)
+			if c := b.Events[i].WindowClaimV2; c != nil {
+				q := *c
+				b.Events[i].WindowClaimV2 = &q
+			}
 			if p := b.Events[i].Observation; p != nil {
 				q := *p
 				b.Events[i].Observation = &q
@@ -255,6 +267,40 @@ func goalDAGParentReplayV1(t Task) (GoalDAGParentCapacityViewV1, error) {
 		eh, he := e.expectedHash()
 		if he != nil || eh != e.EventHash || e.Sequence != uint64(i+1) || e.PreviousHash != v.HeadDigest || !m.active(e.At) || e.At.Before(last) {
 			return zero, ErrConflict
+		}
+		// P0 window mode is an exclusive declaration, never an old claim.
+		if v.WindowSelectionV2 != nil {
+			if applyGoalDAGNativeWindowClaimEventV2(t, &v, e) != nil {
+				return zero, ErrConflict
+			}
+			last = e.At
+			continue
+		}
+		if e.WindowClaimV2 != nil || e.Kind == GoalDAGParentNativeWindowClaimedV2 {
+			return zero, ErrConflict
+		}
+		if v.WindowV2 != nil {
+			if i != 1 || validateGoalDAGNativeWindowInitialSelectionEventV2(t, e) != nil {
+				return zero, ErrConflict
+			}
+			v.WindowSelectionV2 = cloneGoalDAGNativeWindowInitialSelectionV2(e.WindowSelectionV2)
+			v.Sequence = e.Sequence
+			v.HeadDigest = e.EventHash
+			last = e.At
+			continue
+		}
+		if e.WindowSelectionV2 != nil || e.Kind == GoalDAGParentNativeWindowInitialSelectedV2 {
+			return zero, ErrConflict
+		}
+		if e.WindowV2 != nil || e.Kind == GoalDAGParentNativeWindowDeclaredV2 {
+			if i != 0 || validateGoalDAGWindowDeclarationEventV2(t, e) != nil {
+				return zero, ErrConflict
+			}
+			v.WindowV2 = cloneGoalDAGNativeWindowPolicyV2(e.WindowV2)
+			v.Sequence = e.Sequence
+			v.HeadDigest = e.EventHash
+			last = e.At
+			continue
 		}
 		if isGoalDAGParentScopedPermissionKindV1(e.Kind) {
 			if scope.apply(m, e, a.Events[:i], claims, &budget) != nil || budget.checkSlots(m, e.Sequence, claims) != nil || scope.checkSlots(m, e.Sequence, claims, &budget) != nil {
@@ -382,7 +428,7 @@ func OriginalGoalDAGParentCapacityTaskV1(t Task) (Task, error) {
 }
 func AdvanceGoalDAGParentCapacityV1(prior Task, expectedHead, kind string, id ID, obs *GoalDAGParentCapacityAskV1, at time.Time) (Task, error) {
 	v, e := goalDAGParentReplayV1(prior)
-	if e != nil || v.HeadDigest != expectedHead || v.Sequence >= GoalDAGParentCapacityMaxEventsV1 || prior.Revision >= GoalDAGMaxRequestsV1 || !prior.GoalDAGParentAuthority.Mandate.active(at) {
+	if e != nil || v.WindowV2 != nil || v.HeadDigest != expectedHead || v.Sequence >= GoalDAGParentCapacityMaxEventsV1 || prior.Revision >= GoalDAGMaxRequestsV1 || !prior.GoalDAGParentAuthority.Mandate.active(at) {
 		return Task{}, ErrConflict
 	}
 	m := prior.GoalDAGParentAuthority.Mandate
@@ -438,7 +484,7 @@ func AdvanceGoalDAGParentCapacityV1(prior Task, expectedHead, kind string, id ID
 // Dedicated storage will rederive the exact candidate against the canonical
 // prior row inside one original Task CAS, including absence of assignments.
 func ValidateGoalDAGParentCapacityTransitionV1(prior, next Task, assigned bool) error {
-	if assigned || !next.HasGoalDAGParentAuthorityV1() || next.ValidateSchema() != nil || prior.ID != next.ID || prior.Revision >= GoalDAGMaxRequestsV1 || prior.Revision+1 != next.Revision {
+	if assigned || hasGoalDAGNativeWindowDeclarationV2(prior) || hasGoalDAGNativeWindowDeclarationV2(next) || !next.HasGoalDAGParentAuthorityV1() || next.ValidateSchema() != nil || prior.ID != next.ID || prior.Revision >= GoalDAGMaxRequestsV1 || prior.Revision+1 != next.Revision {
 		return ErrConflict
 	}
 	var want Task
