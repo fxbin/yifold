@@ -37,7 +37,7 @@ const (
 	EvidenceResolutionFound = "found"
 	// EvidenceResolutionMissing 表示证据在事实源中不存在。
 	EvidenceResolutionMissing = "missing"
-	// EvidenceResolutionFailed 表示解析过程失败，无法判定存在性。
+	// EvidenceResolutionFailed 表示引用无效、解析失败或实体摘要不匹配。
 	EvidenceResolutionFailed = "failed"
 )
 
@@ -109,7 +109,7 @@ func (ref EvidenceRef) Key() string {
 
 // EvidenceResolver 判定一条证据定位能否在既有事实源中解析到实体。实现方
 // 必须基于真实的 Journal、Artifact、Git 或测试结果判定存在性，不得依据
-// 决策记录自身的断言返回存在。
+// 决策记录自身的断言返回存在。解析必须绑定完整引用（例如 Journal 的 RunID 与 EventSeq）。
 type EvidenceResolver interface {
 	Resolve(ctx context.Context, ref EvidenceRef) (EvidenceResolution, error)
 }
@@ -118,7 +118,8 @@ type EvidenceResolver interface {
 type EvidenceResolution struct {
 	// Found 表示证据是否在事实源中定位到。
 	Found bool
-	// Digest 是解析到的实体摘要，用于与引用交叉核对。
+	// Digest 是事实源中实体的精确摘要：Journal 事件哈希、Git 提交标识，
+	// 或 Artifact/TestResult 的带前缀摘要。必须与引用中的值完全一致。
 	Digest string
 }
 
@@ -140,9 +141,9 @@ type EvidenceReport struct {
 	CheckedAt time.Time
 	// Statuses 是每条证据的逐项结论。
 	Statuses []EvidenceStatus
-	// Resolved 是定位成功的证据条数。
+	// Resolved 是精确核实的证据条数。
 	Resolved int
-	// Unresolved 是未能定位到证据的条数。
+	// Unresolved 是未能精确核实的证据条数（含无效引用、缺失、解析失败和摘要不匹配）。
 	Unresolved int
 }
 
@@ -159,22 +160,42 @@ func VerifyEvidence(ctx context.Context, resolver EvidenceResolver, records []De
 	for _, record := range records {
 		for _, ref := range record.Evidence {
 			status := EvidenceStatus{RecordID: record.ID, Ref: ref}
-			resolution, err := resolver.Resolve(ctx, ref)
-			switch {
-			case err != nil:
-				status.Status = EvidenceResolutionFailed
-			case resolution.Found:
-				status.Status = EvidenceResolutionFound
-				status.Digest = resolution.Digest
+			status.Status = EvidenceResolutionFailed
+			if ref.Validate() == nil {
+				resolution, err := resolver.Resolve(ctx, ref)
+				if err == nil {
+					switch {
+					case resolution.Found && resolution.Digest == evidenceRefDigest(ref):
+						status.Status = EvidenceResolutionFound
+						status.Digest = resolution.Digest
+					case !resolution.Found && resolution.Digest == "":
+						status.Status = EvidenceResolutionMissing
+					}
+				}
+			}
+			if status.Status == EvidenceResolutionFound {
 				report.Resolved++
-			default:
-				status.Status = EvidenceResolutionMissing
+			} else {
 				report.Unresolved++
 			}
 			report.Statuses = append(report.Statuses, status)
 		}
 	}
 	return report, nil
+}
+
+// evidenceRefDigest 提取已通过结构校验的引用所绑定的摘要。
+func evidenceRefDigest(ref EvidenceRef) string {
+	switch ref.Kind {
+	case EvidenceKindJournalEvent:
+		return ref.EventHash
+	case EvidenceKindGitCommit:
+		return ref.CommitID
+	case EvidenceKindArtifact, EvidenceKindTestResult:
+		return ref.Digest
+	default:
+		return ""
+	}
 }
 
 // validHexDigest 判断摘要是否为不带算法前缀的完整十六进制 SHA-256。

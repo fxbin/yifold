@@ -165,9 +165,9 @@ func abLedgerStates() map[string]abLedgerState {
 func abResolver(facts map[string]abFact) stubResolver {
 	known := map[string]string{}
 	for _, fact := range facts {
-		known[fact.Support.Key()] = abDigest("resolved:" + fact.Support.Key())
+		known[fact.Support.Key()] = fact.Support.EventHash
 		if fact.HasDecoy {
-			known[fact.Decoy.Key()] = abDigest("resolved:" + fact.Decoy.Key())
+			known[fact.Decoy.Key()] = fact.Decoy.Digest
 		}
 	}
 	return stubResolver{known: known}
