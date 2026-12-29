@@ -96,10 +96,18 @@ func (a GoalDAGNativeParentClaimAnchorV1) validWindowV2(d *GoalDAGClaimBindingV1
 	return err == nil && de == nil && cd == a.NativeCoordinateDigest && digest == a.SelectionDigest
 }
 
-// Derive only from the complete original first native Window bind. No caller
-// supplied roster, coordinate or claim can replace the selected parent facts.
-func NewGoalDAGNativeWindowClaimBindingV2(parent Task, head string, original Task, at time.Time) (WorkflowBinding, error) {
-	var zero WorkflowBinding
+// Shared pure original bound-parent facts, never an attachment or live
+// authority. The B390 child constructor still verifies the actual original
+// Task against the parent graph before forming the complete binding.
+type goalDAGNativeWindowPreparedFactsV2 struct {
+	Node     GoalDAGNodeV1
+	Claim    GoalDAGNativeWindowClaimObservationV2
+	Anchor   GoalDAGNativeParentClaimAnchorV1
+	Reviewer GoalDAGParentNativeMemberV1
+}
+
+func deriveGoalDAGNativeWindowPreparedFactsV2(parent Task, head string, childID ID, at time.Time) (goalDAGNativeWindowPreparedFactsV2, error) {
+	var zero goalDAGNativeWindowPreparedFactsV2
 	v, e := ReadGoalDAGParentCapacityV1(parent)
 	a := parent.GoalDAGParentAuthority
 	if e != nil || a == nil || v.WindowV2 == nil || v.WindowSelectionV2 == nil || v.WindowScopeIssueV2 == nil || v.WindowScopeBindV2 == nil || v.HeadDigest != head || v.NativeScope != nil || v.SharedOutput != nil || len(v.Claims) != 0 || !v.ReviewOnly || at.Location() != time.UTC || at.Before(parent.UpdatedAt) || at.Sub(parent.UpdatedAt) > GoalDAGParentCapacityMaxActivationDelayV1 || !a.Mandate.active(at) || !v.WindowV2.active(at) || !v.WindowScopeIssueV2.Issue.Grant.Review.ActiveAt(at) {
@@ -121,29 +129,28 @@ func NewGoalDAGNativeWindowClaimBindingV2(parent Task, head string, original Tas
 	}
 	var node GoalDAGNodeV1
 	for _, n := range m.Graph.Nodes {
-		if n.TaskID == original.ID {
+		if n.TaskID == childID {
 			node = n
 			break
 		}
 	}
-	if node.TaskID == "" || len(node.DependsOn) != 0 || !goalDAGNativeClaimCriteriaV1(parent, original, node) {
+	if node.TaskID == "" || len(node.DependsOn) != 0 {
 		return zero, ErrConflict
 	}
-	cd, ce := GoalDAGChildTaskDigestV1(original)
 	nd, ne := node.Digest()
-	if ce != nil || ne != nil || cd != node.TaskDigest || original.Revision != node.Plan.TaskRevision || original.WorkspaceHash != node.WorkspaceHash {
+	if ne != nil {
 		return zero, ErrConflict
 	}
 	var claim GoalDAGNativeWindowClaimObservationV2
 	for _, x := range v.WindowClaimsV2 {
-		if x.Claim.TaskID == original.ID {
+		if x.Claim.TaskID == childID {
 			claim = x
 			break
 		}
 	}
 	var worker, reviewer GoalDAGNativeWindowSelectedMemberV2
 	for _, x := range r.Members {
-		if x.Member.Subject.TaskID == string(original.ID) {
+		if x.Member.Subject.TaskID == string(childID) {
 			switch x.Member.Subject.Role {
 			case contract.SharedModelOutputWorkerV1:
 				worker = x
@@ -173,11 +180,36 @@ func NewGoalDAGNativeWindowClaimBindingV2(parent Task, head string, original Tas
 	}
 	w := GoalDAGNativeWindowChildAnchorV2{Version: 2, WorkerLeaf: *worker.Member.PatchLeaf, Claim: claim.Claim, Bind: bind, PolicyExpiresAt: v.WindowV2.ExpiresAt, MandateExpiresAt: m.ExpiresAt, GrantExpiresAt: ge}
 	anchor := GoalDAGNativeParentClaimAnchorV1{Version: 1, MandateDigest: m.MandateDigest, ClaimSequence: claim.Claim.PriorParentSequence + 1, ClaimPreviousHash: claim.Claim.PriorParentHead, ClaimEventHash: claim.EventHash, ClaimedAt: claim.Claim.ClaimedAt, ObservedParentSequence: v.Sequence, ObservedParentRevision: parent.Revision, ObservedParentHead: head, ObservedParentUpdatedAt: parent.UpdatedAt, PreparedAt: at, ExpiresAt: expiry, Worker: coords, RosterDigest: bind.RosterDigest, NativeCoordinateDigest: worker.CoordinateDigest, SelectedMode: GoalDAGNativeWindowScopedV2, ScopedGrantDigest: bind.GrantDigest, WindowV2: &w}
-	d := &GoalDAGClaimBindingV1{Version: 1, GoalID: m.Graph.GoalID, GoalRevision: m.Graph.GoalRevision, ParentScopeDigest: m.Graph.ParentScopeDigest, ParentTaskDigest: m.Graph.ParentTaskDigest, ParentAcceptanceDigest: m.Graph.AcceptanceDigest, GraphDigest: m.GraphDigest, GrantDigest: m.MandateDigest, NodeDigest: nd, ClaimDigest: claim.Claim.Digest, GoalCriterionID: node.GoalCriterionID, ChildCriterionID: node.ChildCriterionID, ChildTaskID: original.ID, ChildTaskRevision: original.Revision, ChildTaskDigest: cd, ChildUpdatedAt: original.UpdatedAt, ChildWorkspaceHash: node.WorkspaceHash, ChildStateScopeHash: node.StateScopeHash, ChildPhysicalScopeDigest: node.PhysicalScopeDigest, ChildAcceptanceDigest: original.Definition.AcceptanceDigest, DefinitionID: node.Definition.ID, DefinitionRevision: node.Definition.Revision, DefinitionArtifact: node.Definition.Artifact, PlanDigest: node.Plan.Digest, ConfigFingerprint: node.ConfigFingerprint, MaxModelRequests: node.MaxModelRequests, NativeParent: &anchor}
+	// The exact B390 digest frames only these six immutable commitment
+	// fields and the complete original anchor. Do not substitute a shadow.
+	d := &GoalDAGClaimBindingV1{ClaimDigest: claim.Claim.Digest, GraphDigest: m.GraphDigest, NodeDigest: nd, ChildTaskDigest: node.TaskDigest, PlanDigest: node.Plan.Digest, ChildPhysicalScopeDigest: node.PhysicalScopeDigest}
 	anchor.SelectionDigest, e = anchor.windowSelectionDigestV2(d)
 	if e != nil {
 		return zero, e
 	}
+	return goalDAGNativeWindowPreparedFactsV2{Node: node, Claim: claim, Anchor: anchor, Reviewer: reviewer.Member.clone()}, nil
+}
+
+// Derive only from the complete original first native Window bind. No caller
+// supplied roster, coordinate or claim can replace the selected parent facts.
+func NewGoalDAGNativeWindowClaimBindingV2(parent Task, head string, original Task, at time.Time) (WorkflowBinding, error) {
+	var zero WorkflowBinding
+	facts, e := deriveGoalDAGNativeWindowPreparedFactsV2(parent, head, original.ID, at)
+	if e != nil {
+		return zero, e
+	}
+	node, claim, anchor := facts.Node, facts.Claim, facts.Anchor
+	m := parent.GoalDAGParentAuthority.Mandate
+	if !goalDAGNativeClaimCriteriaV1(parent, original, node) {
+		return zero, ErrConflict
+	}
+	cd, ce := GoalDAGChildTaskDigestV1(original)
+	nd, ne := node.Digest()
+	if ce != nil || ne != nil || cd != node.TaskDigest || original.Revision != node.Plan.TaskRevision || original.WorkspaceHash != node.WorkspaceHash {
+		return zero, ErrConflict
+	}
+
+	d := &GoalDAGClaimBindingV1{Version: 1, GoalID: m.Graph.GoalID, GoalRevision: m.Graph.GoalRevision, ParentScopeDigest: m.Graph.ParentScopeDigest, ParentTaskDigest: m.Graph.ParentTaskDigest, ParentAcceptanceDigest: m.Graph.AcceptanceDigest, GraphDigest: m.GraphDigest, GrantDigest: m.MandateDigest, NodeDigest: nd, ClaimDigest: claim.Claim.Digest, GoalCriterionID: node.GoalCriterionID, ChildCriterionID: node.ChildCriterionID, ChildTaskID: original.ID, ChildTaskRevision: original.Revision, ChildTaskDigest: cd, ChildUpdatedAt: original.UpdatedAt, ChildWorkspaceHash: node.WorkspaceHash, ChildStateScopeHash: node.StateScopeHash, ChildPhysicalScopeDigest: node.PhysicalScopeDigest, ChildAcceptanceDigest: original.Definition.AcceptanceDigest, DefinitionID: node.Definition.ID, DefinitionRevision: node.Definition.Revision, DefinitionArtifact: node.Definition.Artifact, PlanDigest: node.Plan.Digest, ConfigFingerprint: node.ConfigFingerprint, MaxModelRequests: node.MaxModelRequests, NativeParent: &anchor}
 	b := WorkflowBinding{WorkflowID: GoalDAGClaimWorkflowIDV1(d.ClaimDigest), PlanMode: GoalDAGNativeWindowClaimBindingModeV2, GoalDAGClaim: d, DefinitionID: d.DefinitionID, DefinitionRevision: d.DefinitionRevision, DefinitionArtifact: d.DefinitionArtifact, ConfigFingerprint: d.ConfigFingerprint, AuthorizedRevision: d.ChildTaskRevision, ReviewedPlanDigest: d.PlanDigest, MaxModelRequests: d.MaxModelRequests}
 	if b.ValidateGoalDAGClaimV1() != nil {
 		return zero, ErrConflict

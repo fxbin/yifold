@@ -139,6 +139,7 @@ type GoalDAGParentCapacityEventV1 struct {
 	WindowClaimV2      *GoalDAGNativeWindowMemberClaimV2        `json:"window_claim_v2,omitempty"`
 	WindowScopeIssueV2 *GoalDAGNativeWindowScopeIssueV2         `json:"window_scope_issue_v2,omitempty"`
 	WindowScopeBindV2  *GoalDAGNativeWindowScopeBindV2          `json:"window_scope_bind_v2,omitempty"`
+	WindowBirthV2      *GoalDAGNativeWindowBoundBirthV2         `json:"window_birth_v2,omitempty"`
 }
 
 func (e GoalDAGParentCapacityEventV1) expectedHash() (string, error) {
@@ -184,6 +185,7 @@ type GoalDAGParentCapacityViewV1 struct {
 	WindowClaimsV2       []GoalDAGNativeWindowClaimObservationV2     `json:"WindowClaimsV2,omitempty"`
 	WindowScopeIssueV2   *GoalDAGNativeWindowScopeIssueObservationV2 `json:"WindowScopeIssueV2,omitempty"`
 	WindowScopeBindV2    *GoalDAGNativeWindowScopeBindObservationV2  `json:"WindowScopeBindV2,omitempty"`
+	WindowBirthV2        *GoalDAGNativeWindowBoundBirthObservationV2 `json:"WindowBirthV2,omitempty"`
 }
 
 func (t Task) HasGoalDAGParentAuthorityV1() bool {
@@ -203,6 +205,7 @@ func cloneGoalDAGParentTaskV1(t Task) Task {
 			b.Events[i].WindowV2 = cloneGoalDAGNativeWindowPolicyV2(b.Events[i].WindowV2)
 			b.Events[i].WindowSelectionV2 = cloneGoalDAGNativeWindowInitialSelectionV2(b.Events[i].WindowSelectionV2)
 			b.Events[i].WindowScopeIssueV2 = cloneGoalDAGNativeWindowScopeIssueV2(b.Events[i].WindowScopeIssueV2)
+			b.Events[i].WindowBirthV2 = cloneGoalDAGNativeWindowBoundBirthV2(b.Events[i].WindowBirthV2)
 			if x := b.Events[i].WindowScopeBindV2; x != nil {
 				q := *x
 				b.Events[i].WindowScopeBindV2 = &q
@@ -277,11 +280,20 @@ func goalDAGParentReplayV1(t Task) (GoalDAGParentCapacityViewV1, error) {
 		if he != nil || eh != e.EventHash || e.Sequence != uint64(i+1) || e.PreviousHash != v.HeadDigest || !m.active(e.At) || e.At.Before(last) {
 			return zero, ErrConflict
 		}
-		// P0 window mode is an exclusive declaration, never an old claim.
-		if v.WindowSelectionV2 != nil {
-			if v.WindowScopeBindV2 != nil {
+		// The original bound6 prefix admits exactly one distinct factual
+		// birth7 only. Every older/shadow/legacy mode rejects this marker.
+		if v.WindowScopeBindV2 != nil {
+			if v.WindowBirthV2 != nil || applyGoalDAGNativeWindowBoundBirthEventV2(t, &v, e) != nil {
 				return zero, ErrConflict
 			}
+			last = e.At
+			continue
+		}
+		if e.WindowBirthV2 != nil || e.Kind == GoalDAGParentNativeWindowBoundBirthConfirmedV2 {
+			return zero, ErrConflict
+		}
+		// P0 window mode is an exclusive declaration, never an old claim.
+		if v.WindowSelectionV2 != nil {
 			if v.WindowScopeIssueV2 != nil {
 				if applyGoalDAGNativeWindowScopeBindEventV2(t, &v, e) != nil {
 					return zero, ErrConflict

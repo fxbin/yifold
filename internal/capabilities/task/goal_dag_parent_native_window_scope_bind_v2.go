@@ -74,7 +74,7 @@ func PreviewGoalDAGNativeWindowScopeBindV2(parent Task, head string, pin GoalDAG
 }
 func applyGoalDAGNativeWindowScopeBindEventV2(t Task, v *GoalDAGParentCapacityViewV1, row GoalDAGParentCapacityEventV1) error {
 	a := t.GoalDAGParentAuthority
-	if a == nil || len(a.Events) != int(v.Sequence+1) || v.WindowScopeBindV2 != nil || row.Kind != GoalDAGParentNativeWindowScopeBoundV2 || row.WindowScopeBindV2 == nil || row.WindowScopeIssueV2 != nil || row.WindowClaimV2 != nil || row.WindowSelectionV2 != nil || row.WindowV2 != nil || row.TaskID != "" || row.NodeDigest != "" || row.ClaimDigest != "" || row.Observation != nil || row.ParkedEventHash != "" || row.NativeScope != nil || row.SharedOutput != nil {
+	if a == nil || len(a.Events) < int(v.Sequence+1) || !reflect.DeepEqual(a.Events[v.Sequence], row) || v.WindowScopeBindV2 != nil || row.Kind != GoalDAGParentNativeWindowScopeBoundV2 || row.WindowScopeBindV2 == nil || row.WindowScopeIssueV2 != nil || row.WindowClaimV2 != nil || row.WindowSelectionV2 != nil || row.WindowV2 != nil || row.TaskID != "" || row.NodeDigest != "" || row.ClaimDigest != "" || row.Observation != nil || row.ParkedEventHash != "" || row.NativeScope != nil || row.SharedOutput != nil {
 		return ErrConflict
 	}
 	prior := cloneGoalDAGParentTaskV1(t)
