@@ -64,7 +64,7 @@ type goalDAGParentScopedIntentV1 struct {
 type goalDAGParentScopedOwnerV1 struct {
 	self      *goalDAGParentScopedOwnerV1
 	held      atomic.Bool
-	claimUsed atomic.Bool
+	claimUsed atomic.Bool // Exclusive original initial action: cohort claim or preclaim revoke.
 	intent    *goalDAGParentScopedIntentV1
 	current   task.Task
 	grant     contract.ScopedPermissionGrantV1

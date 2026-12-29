@@ -15,12 +15,14 @@ import (
 
 const (
 	// New clients retain the claim; older clients reject schema9, not discard it.
-	GoalDAGClaimSchemaVersionV1                               = 9
-	GoalDAGClaimBindingModeV1                                 = "goal-dag-claim-v1"
-	goalDAGClaimWorkflowPrefixV1                              = "wf_goal_dag_claim_v1_"
-	GoalDAGClaimCASPrepareV1     GoalParallelBatchCASActionV1 = "prepare_goal_dag_claim_v1"
-	GoalDAGClaimCASAttachV1      GoalParallelBatchCASActionV1 = "attach_goal_dag_claim_v1"
-	goalDAGClaimMaxIntegerV1                                  = 1<<53 - 1
+	GoalDAGClaimSchemaVersionV1                                          = 9
+	GoalDAGClaimBindingModeV1                                            = "goal-dag-claim-v1"
+	GoalDAGNativeClaimBindingModeV1                                      = "goal-dag-native-claim-v1"
+	GoalDAGNativeSelectedClaimBindingModeV1                              = "goal-dag-native-selected-claim-v1"
+	goalDAGClaimWorkflowPrefixV1                                         = "wf_goal_dag_claim_v1_"
+	GoalDAGClaimCASPrepareV1                GoalParallelBatchCASActionV1 = "prepare_goal_dag_claim_v1"
+	GoalDAGClaimCASAttachV1                 GoalParallelBatchCASActionV1 = "attach_goal_dag_claim_v1"
+	goalDAGClaimMaxIntegerV1                                             = 1<<53 - 1
 )
 
 var goalDAGClaimTaskIDV1 = regexp.MustCompile(`^task_[0-9]{1,20}_[A-Za-z0-9_-]{22}$`)
@@ -29,33 +31,34 @@ var goalDAGClaimTaskIDV1 = regexp.MustCompile(`^task_[0-9]{1,20}_[A-Za-z0-9_-]{2
 // claim references. Matching digests do not authenticate a grant, prove an
 // observed predecessor, or authorize preparation/attachment by themselves.
 type GoalDAGClaimBindingV1 struct {
-	Version                  int                       `json:"version"`
-	GoalID                   ID                        `json:"goal_id"`
-	GoalRevision             uint64                    `json:"goal_revision"`
-	ParentScopeDigest        string                    `json:"parent_scope_digest"`
-	ParentTaskDigest         string                    `json:"parent_task_digest"`
-	ParentAcceptanceDigest   string                    `json:"parent_acceptance_digest"`
-	GraphDigest              string                    `json:"graph_digest"`
-	GrantDigest              string                    `json:"grant_digest"`
-	NodeDigest               string                    `json:"node_digest"`
-	ClaimDigest              string                    `json:"claim_digest"`
-	GoalCriterionID          string                    `json:"goal_criterion_id"`
-	ChildCriterionID         string                    `json:"child_criterion_id"`
-	ChildTaskID              ID                        `json:"child_task_id"`
-	ChildTaskRevision        uint64                    `json:"child_task_revision"`
-	ChildTaskDigest          string                    `json:"child_task_digest"`
-	ChildUpdatedAt           time.Time                 `json:"child_updated_at"`
-	ChildWorkspaceHash       string                    `json:"child_workspace_hash"`
-	ChildStateScopeHash      string                    `json:"child_state_scope_hash"`
-	ChildPhysicalScopeDigest string                    `json:"child_physical_scope_digest"`
-	ChildAcceptanceDigest    string                    `json:"child_acceptance_digest"`
-	DefinitionID             string                    `json:"definition_id"`
-	DefinitionRevision       uint64                    `json:"definition_revision"`
-	DefinitionArtifact       contract.Ref              `json:"definition_artifact"`
-	PlanDigest               string                    `json:"plan_digest"`
-	ConfigFingerprint        string                    `json:"config_fingerprint"`
-	MaxModelRequests         uint64                    `json:"max_model_requests"`
-	Attachment               *GoalDAGClaimAttachmentV1 `json:"attachment_v1,omitempty"`
+	Version                  int                               `json:"version"`
+	GoalID                   ID                                `json:"goal_id"`
+	GoalRevision             uint64                            `json:"goal_revision"`
+	ParentScopeDigest        string                            `json:"parent_scope_digest"`
+	ParentTaskDigest         string                            `json:"parent_task_digest"`
+	ParentAcceptanceDigest   string                            `json:"parent_acceptance_digest"`
+	GraphDigest              string                            `json:"graph_digest"`
+	GrantDigest              string                            `json:"grant_digest"`
+	NodeDigest               string                            `json:"node_digest"`
+	ClaimDigest              string                            `json:"claim_digest"`
+	GoalCriterionID          string                            `json:"goal_criterion_id"`
+	ChildCriterionID         string                            `json:"child_criterion_id"`
+	ChildTaskID              ID                                `json:"child_task_id"`
+	ChildTaskRevision        uint64                            `json:"child_task_revision"`
+	ChildTaskDigest          string                            `json:"child_task_digest"`
+	ChildUpdatedAt           time.Time                         `json:"child_updated_at"`
+	ChildWorkspaceHash       string                            `json:"child_workspace_hash"`
+	ChildStateScopeHash      string                            `json:"child_state_scope_hash"`
+	ChildPhysicalScopeDigest string                            `json:"child_physical_scope_digest"`
+	ChildAcceptanceDigest    string                            `json:"child_acceptance_digest"`
+	DefinitionID             string                            `json:"definition_id"`
+	DefinitionRevision       uint64                            `json:"definition_revision"`
+	DefinitionArtifact       contract.Ref                      `json:"definition_artifact"`
+	PlanDigest               string                            `json:"plan_digest"`
+	ConfigFingerprint        string                            `json:"config_fingerprint"`
+	MaxModelRequests         uint64                            `json:"max_model_requests"`
+	NativeParent             *GoalDAGNativeParentClaimAnchorV1 `json:"native_parent_v1,omitempty"`
+	Attachment               *GoalDAGClaimAttachmentV1         `json:"attachment_v1,omitempty"`
 }
 
 // GoalDAGClaimAttachmentV1 freezes exactly the original schema12 creation and
@@ -107,7 +110,7 @@ func GoalDAGClaimWorkflowIDV1(digest string) string {
 // HasGoalDAGClaimV1 recognizes reserved mode, prefix or field including malformed
 // declarations. None may be reclassified as an ordinary binding.
 func (b *WorkflowBinding) HasGoalDAGClaimV1() bool {
-	return b != nil && (b.GoalDAGClaim != nil || b.PlanMode == GoalDAGClaimBindingModeV1 || strings.HasPrefix(b.WorkflowID, goalDAGClaimWorkflowPrefixV1))
+	return b != nil && (b.GoalDAGClaim != nil || b.PlanMode == GoalDAGClaimBindingModeV1 || b.PlanMode == GoalDAGNativeClaimBindingModeV1 || b.PlanMode == GoalDAGNativeSelectedClaimBindingModeV1 || strings.HasPrefix(b.WorkflowID, goalDAGClaimWorkflowPrefixV1))
 }
 
 func (t Task) hasGoalDAGClaimV1() bool {
@@ -119,7 +122,7 @@ func (b *WorkflowBinding) ValidateGoalDAGClaimV1() error {
 		return nil
 	}
 	d := b.GoalDAGClaim
-	if d == nil || d.Version != 1 || b.PlanMode != GoalDAGClaimBindingModeV1 || b.GoalParallelBatch != nil || b.DecisionDelivery != nil || b.DecisionThroughReview != nil || b.DecisionThroughReviewBounded != nil ||
+	if d == nil || d.Version != 1 || b.PlanMode != goalDAGClaimBindingModeV1(d.NativeParent) || b.GoalParallelBatch != nil || b.DecisionDelivery != nil || b.DecisionThroughReview != nil || b.DecisionThroughReviewBounded != nil ||
 		b.PreparedGoalSequenceDigest != "" || b.GoalSequenceDigest != "" || b.RecurringSeriesID != "" || b.RecurringSlotIndex != 0 || b.ReworkAttempts != 0 || b.Attached != (d.Attachment != nil) ||
 		!goalDAGClaimTaskIDV1.MatchString(string(d.GoalID)) || !goalDAGClaimTaskIDV1.MatchString(string(d.ChildTaskID)) || d.GoalID == d.ChildTaskID ||
 		d.GoalRevision == 0 || d.GoalRevision > goalDAGClaimMaxIntegerV1 || d.ChildTaskRevision == 0 || d.ChildTaskRevision >= goalDAGClaimMaxIntegerV1 || d.ChildTaskRevision != b.AuthorizedRevision ||
@@ -129,6 +132,9 @@ func (b *WorkflowBinding) ValidateGoalDAGClaimV1() error {
 		!reflect.DeepEqual(d.DefinitionArtifact, b.DefinitionArtifact) || d.DefinitionArtifact.Bytes <= 0 || d.DefinitionArtifact.Bytes > 512*1024 || d.DefinitionArtifact.MediaType != "application/json" || d.DefinitionArtifact.TruncatedPreview != "" ||
 		d.PlanDigest != b.ReviewedPlanDigest || d.ConfigFingerprint != b.ConfigFingerprint || d.MaxModelRequests == 0 || d.MaxModelRequests > goalDAGClaimMaxIntegerV1 || d.MaxModelRequests != b.MaxModelRequests ||
 		b.WorkflowID != GoalDAGClaimWorkflowIDV1(d.ClaimDigest) || (d.Attachment != nil && !d.Attachment.valid(d)) {
+		return ErrConflict
+	}
+	if d.NativeParent != nil && (!d.NativeParent.valid(d) || b.Attached) {
 		return ErrConflict
 	}
 	for _, x := range []string{d.ParentScopeDigest, d.ParentTaskDigest, d.ParentAcceptanceDigest, d.GraphDigest, d.GrantDigest, d.NodeDigest, d.ClaimDigest, d.ChildTaskDigest, d.ChildWorkspaceHash, d.ChildStateScopeHash, d.ChildPhysicalScopeDigest, d.ChildAcceptanceDigest, d.DefinitionArtifact.SHA256, d.PlanDigest, d.ConfigFingerprint} {
@@ -158,6 +164,9 @@ func validateGoalDAGClaimTaskV1(t Task) error {
 		return ErrConflict
 	}
 	d := b.GoalDAGClaim
+	if d.NativeParent != nil && !t.UpdatedAt.Equal(d.NativeParent.PreparedAt) {
+		return ErrConflict
+	}
 	revision := d.ChildTaskRevision + 1
 	if b.Attached {
 		revision++
@@ -215,6 +224,13 @@ func validateGoalDAGClaimTaskV1(t Task) error {
 // have independently reread the parent receipt, original child and exact plan.
 // A separate dedicated attachment reference is allowed only after App verifies the original creation; no Complete method exists.
 func (t *Task) PrepareGoalDAGClaimV1(b WorkflowBinding) error {
+	if b.GoalDAGClaim != nil && b.GoalDAGClaim.NativeParent != nil {
+		return ErrConflict
+	}
+	return t.prepareGoalDAGClaimCandidateV1(b)
+}
+
+func (t *Task) prepareGoalDAGClaimCandidateV1(b WorkflowBinding) error {
 	if t == nil {
 		return ErrConflict
 	}
@@ -224,10 +240,17 @@ func (t *Task) PrepareGoalDAGClaimV1(b WorkflowBinding) error {
 	}
 	copyBinding := b
 	value := *b.GoalDAGClaim
+	if value.NativeParent != nil {
+		native := *value.NativeParent
+		value.NativeParent = &native
+	}
 	copyBinding.GoalDAGClaim = &value
 	next := *t
 	next.SchemaVersion = GoalDAGClaimSchemaVersionV1
 	next.WorkflowBinding = &copyBinding
+	if value.NativeParent != nil {
+		next.UpdatedAt = value.NativeParent.PreparedAt
+	}
 	validated := next
 	validated.Revision++
 	if validateGoalDAGClaimTaskV1(validated) != nil {
@@ -256,7 +279,7 @@ func GoalDAGPreparedBindingDigestV1(b WorkflowBinding) (string, error) {
 // independently read the actual original WorkflowCreated, marker, definition and
 // live parent/child witness first. This method cannot create or start a Workflow.
 func (t *Task) AttachGoalDAGClaimV1(a GoalDAGClaimAttachmentV1) error {
-	if t == nil {
+	if t == nil || t.WorkflowBinding != nil && t.WorkflowBinding.GoalDAGClaim != nil && t.WorkflowBinding.GoalDAGClaim.NativeParent != nil {
 		return ErrConflict
 	}
 	td, e := GoalDAGPreparedTaskDigestV1(*t)

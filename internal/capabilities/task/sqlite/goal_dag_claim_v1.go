@@ -15,6 +15,9 @@ import (
 // original child and consumes its next revision. No parent row or Workflow is
 // changed. The caller must independently verify the exact parent claim first.
 func (store *Store) CommitGoalDAGClaimPreparationV1(ctx context.Context, current task.Task) error {
+	if current.WorkflowBinding != nil && current.WorkflowBinding.GoalDAGClaim != nil && current.WorkflowBinding.GoalDAGClaim.NativeParent != nil {
+		return task.ErrConflict
+	}
 	return store.commit(ctx, current, nil, task.GoalDAGClaimCASPrepareV1)
 }
 
@@ -22,6 +25,9 @@ func (store *Store) CommitGoalDAGClaimPreparationV1(ctx context.Context, current
 // CAS after the App independently verified its original WorkflowCreated witness.
 // No event, Run, start authority, acceptance or generic attachment is produced.
 func (store *Store) CommitGoalDAGClaimAttachmentV1(ctx context.Context, current task.Task) error {
+	if current.WorkflowBinding != nil && current.WorkflowBinding.GoalDAGClaim != nil && current.WorkflowBinding.GoalDAGClaim.NativeParent != nil {
+		return task.ErrConflict
+	}
 	return store.commit(ctx, current, nil, task.GoalDAGClaimCASAttachV1)
 }
 
@@ -45,7 +51,7 @@ func hasGoalDAGClaimJSONFieldV1(raw []byte) bool {
 		if !ok {
 			continue
 		}
-		if strings.EqualFold(name, "goal_dag_claim_v1") {
+		if strings.EqualFold(name, "goal_dag_claim_v1") || strings.EqualFold(name, "native_parent_v1") {
 			return true
 		}
 		if strings.EqualFold(name, "schema_version") {
@@ -70,7 +76,7 @@ func hasGoalDAGClaimJSONFieldV1(raw []byte) bool {
 			if !ok {
 				break
 			}
-			if strings.EqualFold(field, "goal_dag_claim_v1") {
+			if strings.EqualFold(field, "goal_dag_claim_v1") || strings.EqualFold(field, "native_parent_v1") {
 				return true
 			}
 			var v json.RawMessage
