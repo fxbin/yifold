@@ -75,7 +75,10 @@ func verifyGoalDAGWorkflowSchemaV1(ctx context.Context, tx *sql.Tx) error {
 	return rows.Close()
 }
 
-func verifyGoalDAGCreationCandidateTxV1(ctx context.Context, tx *sql.Tx, event workflow.Event, snapshot *workflow.Snapshot, created workflow.RunCreatedPayload, definitionJSON []byte) error {
+func verifyGoalDAGCreationCandidateTxV1(ctx context.Context, tx *sql.Tx, event workflow.Event, snapshot *workflow.Snapshot, created workflow.RunCreatedPayload, definitionJSON []byte, mode goalDAGCreatedModeV2) error {
+	if !goalDAGCreationModeCurrentV2(mode, *created.GoalDAGClaimIntent, event.OccurredAt) {
+		return workflow.ErrConflict
+	}
 	if err := verifyGoalDAGWorkflowSchemaV1(ctx, tx); err != nil {
 		return err
 	}
@@ -96,6 +99,9 @@ func verifyGoalDAGCreationCandidateTxV1(ctx context.Context, tx *sql.Tx, event w
 	}
 	// The first Worker reservation is immutable metadata. Reject known pre-existing
 	// special/legacy Run and creation IDs using the existing mixed-family exclusion checks.
+	if mode == goalDAGCreatedWindowV2 {
+		return verifyWindowCreatedCoordinateOwnersV2(ctx, tx, event, *created.GoalDAGClaimIntent, false)
+	}
 	owners, e := taskParallelOwnerIDsV2(ctx, tx, event.WorkspaceHash, domain.RunID(created.GoalDAGClaimIntent.WorkerRunID), created.GoalDAGClaimIntent.WorkerCreationEventID, true)
 	if e != nil || len(owners) != 0 {
 		return errors.Join(workflow.ErrConflict, e)
@@ -127,7 +133,7 @@ func verifyGoalDAGWritePathV1(path string, before coldWorkflowFilesV1) error {
 // DB pin under its locks. It never creates/migrates a database, attaches a Task,
 // starts a Run or accepts a historical marker as live authority.
 func AppendGoalDAGClaimCreatedV1(ctx context.Context, path string, expected os.FileInfo, draft workflow.EventDraft, definitionJSON []byte) (workflow.Event, error) {
-	return appendGoalDAGClaimCreatedV1(ctx, path, expected, draft, definitionJSON, false)
+	return appendGoalDAGClaimCreatedV1(ctx, path, expected, draft, definitionJSON, goalDAGCreatedLegacyV2, nil)
 }
 
 // AppendGoalDAGNativeSelectedClaimCreatedV1 is only the factual scoped-only
@@ -135,10 +141,10 @@ func AppendGoalDAGClaimCreatedV1(ctx context.Context, path string, expected os.F
 // original parent/whole-cohort preparation and hold original child locks.
 // No Run, first bind, recovery or permission is granted by this receipt.
 func AppendGoalDAGNativeSelectedClaimCreatedV1(ctx context.Context, path string, expected os.FileInfo, draft workflow.EventDraft, definitionJSON []byte) (workflow.Event, error) {
-	return appendGoalDAGClaimCreatedV1(ctx, path, expected, draft, definitionJSON, true)
+	return appendGoalDAGClaimCreatedV1(ctx, path, expected, draft, definitionJSON, goalDAGCreatedStaticV2, nil)
 }
 
-func appendGoalDAGClaimCreatedV1(ctx context.Context, path string, expected os.FileInfo, draft workflow.EventDraft, definitionJSON []byte, nativeSelected bool) (workflow.Event, error) {
+func appendGoalDAGClaimCreatedV1(ctx context.Context, path string, expected os.FileInfo, draft workflow.EventDraft, definitionJSON []byte, mode goalDAGCreatedModeV2, afterClose func(workflow.Event) error) (workflow.Event, error) {
 	var zero workflow.Event
 	if ctx == nil || ctx.Err() != nil || expected == nil || draft.Type != workflow.EventRunCreated || draft.OccurredAt.IsZero() || draft.OccurredAt.Location() != time.UTC || !workflow.IsGoalDAGClaimWorkflowIDV1(draft.WorkflowID) {
 		return zero, workflow.ErrConflict
@@ -152,12 +158,15 @@ func appendGoalDAGClaimCreatedV1(ctx context.Context, path string, expected os.F
 		return zero, errors.Join(workflow.ErrConflict, err)
 	}
 	var created workflow.RunCreatedPayload
-	if json.Unmarshal(event.Payload, &created) != nil || created.GoalDAGClaimIntent == nil || created.GoalDAGClaimIntent.HasNativeSelectedClaimV1() != nativeSelected {
+	if json.Unmarshal(event.Payload, &created) != nil || created.GoalDAGClaimIntent == nil || !goalDAGCreationModeCurrentV2(mode, *created.GoalDAGClaimIntent, event.OccurredAt) {
 		return zero, workflow.ErrConflict
 	}
 	before, err := observeColdWorkflowFilesV1(path)
 	if err != nil || !sameColdWorkflowFileV1(before.database, expected) || before.wal != nil || before.shm != nil {
 		return zero, errors.Join(workflow.ErrConflict, err)
+	}
+	if mode == goalDAGCreatedWindowV2 && !windowCreatedPrivateIdentityV2(before.database, before.directory) {
+		return zero, workflow.ErrConflict
 	}
 	// Strict schema preflight itself is immutable and cannot initialize sidecars.
 	ro, err := sql.Open("sqlite", sqliteDSN(path, "mode=ro&immutable=1"))
@@ -169,11 +178,17 @@ func appendGoalDAGClaimCreatedV1(ctx context.Context, path string, expected os.F
 	if err != nil {
 		return zero, errors.Join(err, ro.Close())
 	}
-	err = verifyGoalDAGCreationCandidateTxV1(ctx, pre, event, snapshot, created, definitionJSON)
+	err = verifyGoalDAGCreationCandidateTxV1(ctx, pre, event, snapshot, created, definitionJSON, mode)
 	err = errors.Join(err, pre.Rollback(), ro.Close())
 	after, obsErr := observeColdWorkflowFilesV1(path)
 	if err != nil || obsErr != nil || !before.same(after) {
 		return zero, errors.Join(workflow.ErrConflict, err, obsErr)
+	}
+	if mode == goalDAGCreatedWindowV2 {
+		fresh, e := observeColdWorkflowFilesV1(path)
+		if e != nil || !before.same(fresh) || !windowCreatedPrivateIdentityV2(fresh.database, fresh.directory) || fresh.wal != nil || fresh.shm != nil {
+			return zero, errors.Join(workflow.ErrConflict, e)
+		}
 	}
 	// Use the original WAL database in rw (not rwc) and FULL synchronization;
 	// no schema/DDL migration path, only exact append-zero within one write transaction.
@@ -200,8 +215,24 @@ func appendGoalDAGClaimCreatedV1(ctx context.Context, path string, expected os.F
 	if err = verifyTaskParallelDecisionDeliveryDurabilityV1(ctx, tx); err != nil {
 		return zero, err
 	}
-	if err = verifyGoalDAGCreationCandidateTxV1(ctx, tx, event, snapshot, created, definitionJSON); err != nil {
+	var transactionPair coldWorkflowFilesV1
+	if mode == goalDAGCreatedWindowV2 {
+		transactionPair, err = observeWindowCreatedWritePairV2(path, before)
+		if err != nil {
+			return zero, err
+		}
+	}
+	if err = verifyGoalDAGCreationCandidateTxV1(ctx, tx, event, snapshot, created, definitionJSON, mode); err != nil {
 		return zero, err
+	}
+	if mode == goalDAGCreatedWindowV2 {
+		current, e := observeWindowCreatedWritePairV2(path, before)
+		if e != nil || !sameWindowCreatedWritePairV2(transactionPair, current) {
+			return zero, errors.Join(workflow.ErrConflict, e)
+		}
+	}
+	if !goalDAGCreationModeCurrentV2(mode, *created.GoalDAGClaimIntent, event.OccurredAt) {
+		return zero, workflow.ErrConflict
 	}
 	_, err = tx.ExecContext(ctx, `INSERT INTO workflow_events(workflow_id,workspace_hash,seq,event_id,schema_version,occurred_at,event_type,payload_json,prev_hash,event_hash) VALUES(?,?,?,?,?,?,?,?,?,?)`, event.WorkflowID, event.WorkspaceHash, event.Seq, event.EventID, event.SchemaVersion, event.OccurredAt.Format(time.RFC3339Nano), event.Type, []byte(event.Payload), event.PrevHash, event.EventHash)
 	if err != nil {
@@ -210,6 +241,18 @@ func appendGoalDAGClaimCreatedV1(ctx context.Context, path string, expected os.F
 	if err = verifyGoalDAGWritePathV1(path, before); err != nil {
 		return zero, err
 	}
+	if !goalDAGCreationModeCurrentV2(mode, *created.GoalDAGClaimIntent, event.OccurredAt) {
+		return zero, workflow.ErrConflict
+	}
+	if mode == goalDAGCreatedWindowV2 {
+		current, e := observeWindowCreatedWritePairV2(path, before)
+		if e != nil || !sameWindowCreatedWritePairV2(transactionPair, current) {
+			return zero, errors.Join(workflow.ErrConflict, e)
+		}
+	}
+	if mode == goalDAGCreatedWindowV2 && (ctx.Err() != nil || !goalDAGCreationModeCurrentV2(mode, *created.GoalDAGClaimIntent, event.OccurredAt)) {
+		return zero, errors.Join(workflow.ErrConflict, ctx.Err())
+	}
 	if err = tx.Commit(); err != nil {
 		return event, errors.Join(ErrGoalDAGClaimCreatedUnconfirmedV1, err)
 	}
@@ -217,13 +260,33 @@ func appendGoalDAGClaimCreatedV1(ctx context.Context, path string, expected os.F
 		return event, errors.Join(ErrGoalDAGClaimCreatedUnconfirmedV1, err)
 	}
 	closed = true
+	if afterClose != nil {
+		if e := afterClose(event); e != nil {
+			return event, errors.Join(ErrGoalDAGClaimCreatedUnconfirmedV1, e)
+		}
+	}
+	if !goalDAGCreationModeCurrentV2(mode, *created.GoalDAGClaimIntent, event.OccurredAt) {
+		return event, ErrGoalDAGClaimCreatedUnconfirmedV1
+	}
 	final, e := observeColdWorkflowFilesV1(path)
 	if e != nil || !os.SameFile(before.database, final.database) || !os.SameFile(before.directory, final.directory) {
 		return event, errors.Join(ErrGoalDAGClaimCreatedUnconfirmedV1, e)
 	}
+	if mode == goalDAGCreatedWindowV2 && !sameWindowCreatedColdOriginV2(before, final) {
+		return event, ErrGoalDAGClaimCreatedUnconfirmedV1
+	}
 	readback, e := ReadColdWorkflowChainV1(ctx, path, final.database, event.WorkspaceHash, event.WorkflowID, &ColdWorkflowHeadV1{Sequence: 1, EventHash: event.EventHash})
 	if e != nil || len(readback.Events) != 1 || readback.Events[0].EventID != event.EventID || readback.Snapshot.GoalDAGClaimIntent == nil || *readback.Snapshot.GoalDAGClaimIntent != *created.GoalDAGClaimIntent {
 		return event, errors.Join(ErrGoalDAGClaimCreatedUnconfirmedV1, e)
+	}
+	if mode == goalDAGCreatedWindowV2 {
+		if e = RequireColdGoalDAGNativeWindowCreatedReservationV2(ctx, path, final.database, event, definitionJSON); e != nil {
+			return event, errors.Join(ErrGoalDAGClaimCreatedUnconfirmedV1, e)
+		}
+		checked, x := observeColdWorkflowFilesV1(path)
+		if x != nil || !sameWindowCreatedColdOriginV2(before, checked) || !final.same(checked) || !goalDAGCreationModeCurrentV2(mode, *created.GoalDAGClaimIntent, event.OccurredAt) {
+			return event, errors.Join(ErrGoalDAGClaimCreatedUnconfirmedV1, x)
+		}
 	}
 	return event, nil
 }
@@ -289,7 +352,7 @@ func rejectGoalDAGClaimReservationCollisionV1(ctx context.Context, tx *sql.Tx, e
 		return errors.Join(workflow.ErrConflict, err)
 	}
 	m := snap.GoalDAGClaimIntent
-	if started.RunID == m.WorkerRunID || started.CreationEventID == m.WorkerCreationEventID {
+	if started.RunID == m.WorkerRunID || started.CreationEventID == m.WorkerCreationEventID || (m.SelectedMode == workflow.GoalDAGNativeWindowScopedModeV2 && (started.RunID == m.ReviewerRunID || started.CreationEventID == m.ReviewerCreationEventID)) {
 		return workflow.ErrConflict
 	}
 	return nil

@@ -186,6 +186,10 @@ func taskParallelOwnerIDsV2(ctx context.Context, tx *sql.Tx, workspace string, r
 	// schema12 has an immutable first-Worker reservation in its Created envelope.
 	query += ` UNION SELECT DISTINCT workflow_id FROM workflow_events WHERE workspace_hash = ? AND schema_version = ? AND event_type = ? AND ((? != '' AND json_extract(CAST(payload_json AS TEXT), '$.goal_dag_claim_intent_v1.worker_run_id') = ?) OR (? != '' AND json_extract(CAST(payload_json AS TEXT), '$.goal_dag_claim_intent_v1.worker_creation_event_id') = ?))`
 	args = append(args, workspace, workflow.GoalDAGClaimIntentEventSchemaV1, workflow.EventRunCreated, runID, runID, creationID, creationID)
+	// Window schema12 reserves an independent Reviewer coordinate in Created,
+	// not a started Reviewer Run. The complete scanner authenticates the marker shape.
+	query += ` UNION SELECT DISTINCT workflow_id FROM workflow_events WHERE workspace_hash=? AND schema_version=? AND event_type=? AND json_extract(CAST(payload_json AS TEXT), '$.goal_dag_claim_intent_v1.selected_mode')=? AND ((? != '' AND json_extract(CAST(payload_json AS TEXT), '$.goal_dag_claim_intent_v1.reviewer_run_id')=?) OR (? != '' AND json_extract(CAST(payload_json AS TEXT), '$.goal_dag_claim_intent_v1.reviewer_creation_event_id')=?))`
+	args = append(args, workspace, workflow.GoalDAGClaimIntentEventSchemaV1, workflow.EventRunCreated, workflow.GoalDAGNativeWindowScopedModeV2, runID, runID, creationID, creationID)
 	// The ordinary assisted schema13 has a dedicated original Worker reservation.
 	query += ` UNION SELECT DISTINCT workflow_id FROM workflow_events WHERE workspace_hash=? AND schema_version=? AND event_type=? AND ((? != '' AND json_extract(CAST(payload_json AS TEXT), '$.verified_procedure_assist_intent_v1.worker_run_id')=?) OR (? != '' AND json_extract(CAST(payload_json AS TEXT), '$.verified_procedure_assist_intent_v1.worker_creation_event_id')=?))`
 	args = append(args, workspace, workflow.VerifiedProcedureAssistIntentEventSchemaV1, workflow.EventRunCreated, runID, runID, creationID, creationID)
@@ -466,6 +470,14 @@ func taskParallelReservationsWithDeliverySlotsTxV1(ctx context.Context, tx *sql.
 			}
 			claimed[run] = true
 			creationIDs[m.WorkerCreationEventID] = true
+			if m.SelectedMode == workflow.GoalDAGNativeWindowScopedModeV2 {
+				reviewer := domain.RunID(m.ReviewerRunID)
+				if claimed[reviewer] || creationIDs[m.ReviewerCreationEventID] {
+					return nil, nil, fmt.Errorf("%w: duplicate Goal DAG Window Reviewer reservation", ErrPersistedContent)
+				}
+				claimed[reviewer] = true
+				creationIDs[m.ReviewerCreationEventID] = true
+			}
 			dagSeen = true
 			if len(events) >= 2 {
 				dagBinds[events[1].EventID] = events[1]
@@ -746,7 +758,7 @@ func requireColdGoalDAGFirstWorkerReservationV1(ctx context.Context, path string
 		return workflow.ErrConflict
 	}
 	marker, e := validateGoalDAGOwnerMarkerV1(ctx, tx, events, id, workspace)
-	if e != nil || events[0].EventHash != createdHead.EventHash || events[len(events)-1].EventHash != head.EventHash || nativeSelected && !nativeSelectedFirstWorkerCurrentV1(marker, events[len(events)-1].OccurredAt) || marker.WorkerRunID != string(runID) || marker.WorkerCreationEventID != creationID {
+	if e != nil || events[0].EventHash != createdHead.EventHash || events[len(events)-1].EventHash != head.EventHash || (!nativeSelected && marker.SelectedMode == workflow.GoalDAGNativeWindowScopedModeV2) || nativeSelected && !nativeSelectedFirstWorkerCurrentV1(marker, events[len(events)-1].OccurredAt) || marker.WorkerRunID != string(runID) || marker.WorkerCreationEventID != creationID {
 		return errors.Join(workflow.ErrConflict, e)
 	}
 	for _, pair := range []struct {
