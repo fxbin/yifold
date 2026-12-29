@@ -60,6 +60,7 @@ type BuilderAgentParallelBudgetV1 struct {
 	RootMaxTurns          int    `json:"root_max_turns"`
 	RootMaxToolCalls      int    `json:"root_max_tool_calls"`
 	TotalMaxModelRequests uint64 `json:"total_max_model_requests"`
+	CueVersion            int    `json:"cue_version,omitempty"`
 }
 
 // 预留两根节点的全部轮次及一次汇合请求，不将剩余额度转授给节点。
@@ -71,7 +72,7 @@ func builderParallelRootBudgetValidV1(c BuilderAgentParallelRootsClaimV1) bool {
 	b := c.Budget
 	if c.AutoJoin == nil || b.RootMaxTurns < 1 || b.RootMaxTurns > 4 ||
 		b.RootMaxToolCalls < 1 || b.RootMaxToolCalls > 6 ||
-		b.TotalMaxModelRequests > 9 {
+		b.TotalMaxModelRequests > 9 || b.CueVersion < 0 || b.CueVersion > 1 {
 		return false
 	}
 	turns := uint64(b.RootMaxTurns)

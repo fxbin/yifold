@@ -3,6 +3,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"regexp"
 	"strconv"
@@ -15,7 +16,7 @@ import (
 
 const taskCoordinatorPreviewV1 = "builder-coordinator-preview"
 const taskCoordinatorGenerateV1 = "builder-coordinator-generate"
-const taskCoordinatorPreviewUsageV1 = "yifold task " + taskCoordinatorPreviewV1 + " <task-id> --expected-revision <n> --preset <name> --workspace <absolute> --state-dir <absolute> --config <absolute> --json"
+const taskCoordinatorPreviewUsageV1 = "yifold task " + taskCoordinatorPreviewV1 + " <task-id> --expected-revision <n> --preset <name> --workspace <absolute> --state-dir <absolute> --config <absolute> --json [--max-wall-seconds <20..120>] [--preserve-reviewed-paths]"
 const taskCoordinatorGenerateUsageV1 = "yifold task " + taskCoordinatorGenerateV1 + " <original-review.json> --confirm-digest <sha256> --allow-task-goal-criteria-send --workspace <absolute> --state-dir <absolute> --config <absolute> --json"
 
 var taskCoordinatorTaskIDV1 = regexp.MustCompile(`^task_[0-9]{1,20}_[A-Za-z0-9_-]{22}$`)
@@ -24,6 +25,7 @@ type taskCoordinatorArgsV1 struct {
 	subject  string
 	values   map[string]string
 	revision uint64
+	options  app.TaskBuilderCoordinatorOptionsV1
 }
 
 func parseTaskCoordinatorArgsV1(action string, args []string) (p taskCoordinatorArgsV1, ok bool) {
@@ -37,6 +39,7 @@ func parseTaskCoordinatorArgsV1(action string, args []string) (p taskCoordinator
 	if preview {
 		permitted["--expected-revision"] = true
 		permitted["--preset"] = true
+		permitted["--max-wall-seconds"] = false // 可选，仅预览。
 	} else {
 		permitted["--confirm-digest"] = true
 	}
@@ -49,13 +52,18 @@ func parseTaskCoordinatorArgsV1(action string, args []string) (p taskCoordinator
 				return p, false
 			}
 			jsonOut = true
+		case "--preserve-reviewed-paths":
+			if !preview || p.options.PreserveReviewedPaths {
+				return p, false
+			}
+			p.options.PreserveReviewedPaths = true
 		case "--allow-task-goal-criteria-send":
 			if preview || consent {
 				return p, false
 			}
 			consent = true
 		default:
-			if !permitted[a] || p.values[a] != "" || i+1 >= len(args) {
+			if _, known := permitted[a]; !known || p.values[a] != "" || i+1 >= len(args) {
 				return p, false
 			}
 			i++
@@ -66,8 +74,13 @@ func parseTaskCoordinatorArgsV1(action string, args []string) (p taskCoordinator
 			p.values[a] = v
 		}
 	}
-	if !jsonOut || !preview && !consent || len(p.values) != len(permitted) {
+	if !jsonOut || !preview && !consent {
 		return p, false
+	}
+	for key, required := range permitted {
+		if required && p.values[key] == "" {
+			return p, false
+		}
 	}
 	for _, k := range []string{"--workspace", "--state-dir", "--config"} {
 		if !reviewedSkillAbsolutePath(p.values[k]) {
@@ -80,11 +93,27 @@ func parseTaskCoordinatorArgsV1(action string, args []string) (p taskCoordinator
 			return p, false
 		}
 		p.revision = n
+		if raw := p.values["--max-wall-seconds"]; raw != "" {
+			wall, e := strconv.ParseUint(raw, 10, 64)
+			if e != nil || wall < 20 || wall > 120 || strconv.FormatUint(wall, 10) != raw {
+				return p, false
+			}
+			p.options.MaxWallSeconds = int(wall)
+		}
 	} else if !reviewedSkillAbsolutePath(p.subject) || !contract.ValidEvidenceDigest(p.values["--confirm-digest"]) {
 		return p, false
 	}
 	return p, true
 }
+
+// 只根据应用层原尝试的专名截止事实提供诊断，不回显响应或推断远端结果。
+func taskCoordinatorGenerateFailureV1(err error) string {
+	if errors.Is(err, app.ErrTaskBuilderCoordinatorDeadlineV1) {
+		return "original coordinator deadline reached; attempt consumed or unconfirmed; do not retry this review"
+	}
+	return "original coordinator attempt not confirmed; do not retry this review"
+}
+
 func (command Command) taskBuilderCoordinatorV1(ctx context.Context, action string, args []string) int {
 	usage := taskCoordinatorPreviewUsageV1
 	if action == taskCoordinatorGenerateV1 {
@@ -114,7 +143,7 @@ func (command Command) taskBuilderCoordinatorV1(ctx context.Context, action stri
 	}
 	scope := app.TaskScope{Workspace: p.values["--workspace"], StateDir: p.values["--state-dir"], Config: cfg}
 	if action == taskCoordinatorPreviewV1 {
-		v, e := command.Service.PreviewTaskBuilderCoordinatorV1(ctx, scope, app.TaskID(p.subject), p.revision, p.values["--preset"])
+		v, e := command.Service.PreviewTaskBuilderCoordinatorWithOptionsV1(ctx, scope, app.TaskID(p.subject), p.revision, p.values["--preset"], p.options)
 		if e != nil {
 			fmt.Fprintln(command.Stderr, label+": exact original task or admission unavailable; no model requested")
 			return exitFor(e)
@@ -123,7 +152,7 @@ func (command Command) taskBuilderCoordinatorV1(ctx context.Context, action stri
 	}
 	v, e := command.Service.GenerateTaskBuilderCoordinatorV1(ctx, scope, review, p.values["--confirm-digest"])
 	if e != nil {
-		fmt.Fprintln(command.Stderr, label+": original coordinator attempt not confirmed; do not retry this review")
+		fmt.Fprintln(command.Stderr, label+": "+taskCoordinatorGenerateFailureV1(e))
 		return exitFor(e)
 	}
 	return command.writeJSONOutput(label, v)

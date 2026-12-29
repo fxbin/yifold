@@ -58,7 +58,7 @@ func normalizeTaskCoordinatorCandidateV1(v TaskBuilderCoordinatorCandidateV1) (T
 	zero := TaskBuilderCoordinatorCandidateV1{}
 	r := v.Source
 	d, e := taskCoordinatorReviewDigestV1(r)
-	if e != nil || !contract.ValidEvidenceDigest(d) || d != r.ReviewDigest || r.Mode != taskCoordinatorModeV1 || !taskCoordinatorAttemptIDV1.MatchString(string(r.AttemptID)) || !acceptedJoinTaskIDV1.MatchString(string(r.TaskID)) || r.TaskRevision < 1 || r.TaskRevision > 1<<53-1 || !taskCoordinatorSaveTimeV1(r.ReviewedAt, r.ValidUntil, time.Time{}, false) || r.Protocol != config.ProtocolOpenAIChatCompletions || r.Instructions != taskCoordinatorInstructionsV1 {
+	if e != nil || !contract.ValidEvidenceDigest(d) || d != r.ReviewDigest || r.Mode != taskCoordinatorModeV1 || !taskCoordinatorAttemptIDV1.MatchString(string(r.AttemptID)) || !acceptedJoinTaskIDV1.MatchString(string(r.TaskID)) || r.TaskRevision < 1 || r.TaskRevision > 1<<53-1 || !taskCoordinatorSaveTimeV1(r.ReviewedAt, r.ValidUntil, time.Time{}, false) || r.Protocol != config.ProtocolOpenAIChatCompletions || r.Instructions != taskCoordinatorInstructionsForV1(r.PreserveReviewedPaths) || !taskCoordinatorWallOptionValidV1(r.RequestedMaxWallSeconds) || r.RequestedMaxWallSeconds != 0 && r.RequestedMaxWallSeconds != r.Budget.MaxWallSeconds {
 		return zero, ErrTaskConflict
 	}
 	for _, d := range []string{r.WorkspaceHash, r.ScopeDigest, r.TaskDigest, r.AcceptanceDigest, r.IntentDigest, r.ConfigFingerprint, r.AdmissionDigest, v.CandidateDigest} {

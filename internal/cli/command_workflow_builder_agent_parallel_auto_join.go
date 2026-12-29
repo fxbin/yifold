@@ -14,7 +14,7 @@ import (
 
 const builderAutoJoinPreviewV1 = "builder-agent-parallel-auto-join-preview"
 const builderAutoJoinStartV1 = "builder-agent-parallel-auto-join-start"
-const builderAutoJoinBudgetUsageV1 = " [--root-max-turns <1..4> --root-max-tool-calls <1..6> --total-max-model-requests <1..9>]"
+const builderAutoJoinBudgetUsageV1 = " [--root-max-turns <1..4> --root-max-tool-calls <1..6> --total-max-model-requests <1..9> [--budget-aware]]"
 const builderAutoJoinPreviewUsageV1 = "yifold workflow " + builderAutoJoinPreviewV1 + " <draft-id> --revision <n> --preset <name> --launch-id <id> --workspace <absolute> --state-dir <absolute> --config <absolute> --json" + builderAutoJoinBudgetUsageV1
 const builderAutoJoinStartUsageV1 = "yifold workflow " + builderAutoJoinStartV1 + " <original-review.json> --confirm-digest <sha256> --allow-original-root-answers --workspace <absolute> --state-dir <absolute> --config <absolute> --json"
 
@@ -63,7 +63,7 @@ func parseBuilderAutoJoinArgsV1(action string, args []string) (builderAutoJoinAr
 	} else {
 		permitted["--confirm-digest"] = true
 	}
-	jsonOut, consent := false, false
+	jsonOut, consent, budgetAware := false, false, false
 	for i := 1; i < len(args); i++ {
 		a := args[i]
 		switch a {
@@ -72,6 +72,11 @@ func parseBuilderAutoJoinArgsV1(action string, args []string) (builderAutoJoinAr
 				return p, false
 			}
 			jsonOut = true
+		case "--budget-aware":
+			if !preview || budgetAware {
+				return p, false
+			}
+			budgetAware = true
 		case "--allow-original-root-answers":
 			if preview || consent {
 				return p, false
@@ -111,6 +116,12 @@ func parseBuilderAutoJoinArgsV1(action string, args []string) (builderAutoJoinAr
 		p.parallelBudget, ok = parseBuilderAutoJoinBudgetV1(p.values)
 		if !ok {
 			return p, false
+		}
+		if budgetAware {
+			if p.parallelBudget == nil {
+				return p, false
+			}
+			p.parallelBudget.CueVersion = 1
 		}
 	} else if !reviewedSkillAbsolutePath(p.subject) {
 		return p, false

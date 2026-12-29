@@ -106,17 +106,22 @@ func (loop *Loop) ensureToolBudget(ctx context.Context, runID domain.RunID) erro
 		if err != nil {
 			return err
 		}
-		started := 0
-		for _, event := range events {
-			if event.Type == domain.EventOperationStarted && !loop.isLifecyclePayload(event.Payload) {
-				started++
-			}
-		}
-		loop.startedOperations = started
-		loop.startedOperationsKnown = true
+		loop.restoreStartedOperationCount(events)
 	}
 	if loop.startedOperations >= loop.MaxToolCalls {
 		return &ports.BudgetExceededError{Dimension: "tool_calls"}
 	}
 	return nil
+}
+
+// restoreStartedOperationCount 只统计已启动业务操作，失败也占额度。
+func (loop *Loop) restoreStartedOperationCount(events []domain.Event) {
+	started := 0
+	for _, event := range events {
+		if event.Type == domain.EventOperationStarted && !loop.isLifecyclePayload(event.Payload) {
+			started++
+		}
+	}
+	loop.startedOperations = started
+	loop.startedOperationsKnown = true
 }

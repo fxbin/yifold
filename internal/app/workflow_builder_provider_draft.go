@@ -41,6 +41,11 @@ func (service Service) DraftWorkflowBuilderWithProvider(ctx context.Context, sco
 
 // DraftWorkflow 仅提交规则与目标，拒绝工具调用、不完整的文本流和过长响应。
 func (drafter providerBuilderDrafter) DraftWorkflow(ctx context.Context, intent string) ([]byte, error) {
+	return drafter.draftWorkflowWithin(ctx, intent, builderDraftTimeout)
+}
+
+// Only the explicitly reviewed Coordinator calls this with a non-default bound.
+func (drafter providerBuilderDrafter) draftWorkflowWithin(ctx context.Context, intent string, timeout time.Duration) ([]byte, error) {
 	instructions := drafter.instructions
 	if instructions == "" {
 		instructions = builderDraftInstructions
@@ -49,12 +54,19 @@ func (drafter providerBuilderDrafter) DraftWorkflow(ctx context.Context, intent 
 		{Role: "system", Content: instructions},
 		{Role: "user", Content: intent},
 	}}
-	return streamBuilderText(ctx, drafter.provider, request, workflow.BuilderProposalLimit)
+	return streamBuilderTextWithin(ctx, drafter.provider, request, workflow.BuilderProposalLimit, timeout)
 }
 
 // streamBuilderText 复用只接受一段完整文本的无工具响应边界。
 func streamBuilderText(ctx context.Context, provider ports.Provider, request ports.ModelRequest, limit int) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(ctx, builderDraftTimeout)
+	return streamBuilderTextWithin(ctx, provider, request, limit, builderDraftTimeout)
+}
+
+func streamBuilderTextWithin(ctx context.Context, provider ports.Provider, request ports.ModelRequest, limit int, timeout time.Duration) ([]byte, error) {
+	if timeout <= 0 || timeout > 120*time.Second {
+		return nil, workflow.ErrConflict
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	var text strings.Builder
 	var done, rejected bool

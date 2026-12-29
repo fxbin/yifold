@@ -1,9 +1,15 @@
 package cli
 
 import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/fxbin/yifold/internal/app"
 )
 
 func TestTaskBuilderCoordinatorV1ExactArgs(t *testing.T) {
@@ -37,6 +43,99 @@ func TestTaskBuilderCoordinatorV1ExactArgs(t *testing.T) {
 		bad[2] = badRev
 		if _, ok := parseTaskCoordinatorArgsV1(taskCoordinatorPreviewV1, bad); ok {
 			t.Fatal("inexact revision accepted", badRev)
+		}
+	}
+}
+
+func TestTaskBuilderCoordinatorV1ExplicitPreviewOptions(t *testing.T) {
+	root := t.TempDir()
+	base := []string{"--workspace", filepath.Join(root, "workspace"), "--state-dir", filepath.Join(root, "state"), "--config", filepath.Join(root, "config.yaml"), "--json"}
+	preview := append([]string{"task_123_abcdefghijklmnopqrstuv", "--expected-revision", "1", "--preset", "named"}, base...)
+	generate := append([]string{filepath.Join(root, "original-review.json"), "--confirm-digest", "sha256:" + strings.Repeat("a", 64), "--allow-task-goal-criteria-send"}, base...)
+	for _, tc := range []struct {
+		name  string
+		extra []string
+		ok    bool
+	}{
+		{"legacy", nil, true},
+		{"twenty", []string{"--max-wall-seconds", "20"}, true},
+		{"one-hundred-twenty", []string{"--max-wall-seconds", "120"}, true},
+		{"paths-only", []string{"--preserve-reviewed-paths"}, true},
+		{"both", []string{"--preserve-reviewed-paths", "--max-wall-seconds", "45"}, true},
+		{"below", []string{"--max-wall-seconds", "19"}, false},
+		{"above", []string{"--max-wall-seconds", "121"}, false},
+		{"zero", []string{"--max-wall-seconds", "0"}, false},
+		{"negative", []string{"--max-wall-seconds", "-20"}, false},
+		{"sign", []string{"--max-wall-seconds", "+20"}, false},
+		{"leading-zero", []string{"--max-wall-seconds", "020"}, false},
+		{"space", []string{"--max-wall-seconds", "20 "}, false},
+		{"decimal", []string{"--max-wall-seconds", "20.0"}, false},
+		{"overflow", []string{"--max-wall-seconds", "18446744073709551616"}, false},
+		{"missing", []string{"--max-wall-seconds"}, false},
+		{"duplicate-wall", []string{"--max-wall-seconds", "20", "--max-wall-seconds", "45"}, false},
+		{"duplicate-paths", []string{"--preserve-reviewed-paths", "--preserve-reviewed-paths"}, false},
+		{"wall-equals", []string{"--max-wall-seconds=20"}, false},
+		{"paths-equals", []string{"--preserve-reviewed-paths=true"}, false},
+		{"paths-value", []string{"--preserve-reviewed-paths", "false"}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			args := append(append([]string{}, preview...), tc.extra...)
+			parsed, ok := parseTaskCoordinatorArgsV1(taskCoordinatorPreviewV1, args)
+			if ok != tc.ok {
+				t.Fatalf("preview accepted=%t want %t", ok, tc.ok)
+			}
+			if ok {
+				wall := map[string]int{"twenty": 20, "one-hundred-twenty": 120, "both": 45}[tc.name]
+				preserve := tc.name == "paths-only" || tc.name == "both"
+				if parsed.options.MaxWallSeconds != wall || parsed.options.PreserveReviewedPaths != preserve {
+					t.Fatalf("preview lost exact optional values: %+v", parsed.options)
+				}
+			}
+			if !tc.ok {
+				var out, errOut bytes.Buffer
+				code := Run(context.Background(), append([]string{"task", taskCoordinatorPreviewV1}, args...), &out, &errOut)
+				if code != ExitUsage || out.Len() != 0 || errOut.String() != taskCoordinatorPreviewUsageV1+"\n" {
+					t.Fatalf("wrong preview options reached config or service: exit=%d out=%q err=%q", code, out.String(), errOut.String())
+				}
+			}
+		})
+	}
+	// 可选值不能代替任一旧必选项。
+	missingPreset := append(append([]string{}, preview[:3]...), preview[5:]...)
+	missingPreset = append(missingPreset, "--max-wall-seconds", "45", "--preserve-reviewed-paths")
+	if _, ok := parseTaskCoordinatorArgsV1(taskCoordinatorPreviewV1, missingPreset); ok {
+		t.Fatal("optional flags replaced missing required preset")
+	}
+	if parsed, ok := parseTaskCoordinatorArgsV1(taskCoordinatorGenerateV1, generate); !ok || parsed.options.MaxWallSeconds != 0 || parsed.options.PreserveReviewedPaths {
+		t.Fatal("legacy generate must use only original reviewed options")
+	}
+	for _, extra := range [][]string{{"--max-wall-seconds", "45"}, {"--preserve-reviewed-paths"}, {"--preserve-reviewed-paths", "--max-wall-seconds", "45"}} {
+		args := append(append([]string{}, generate...), extra...)
+		if _, ok := parseTaskCoordinatorArgsV1(taskCoordinatorGenerateV1, args); ok {
+			t.Fatal("generate accepted options outside original review", extra)
+		}
+		var out, errOut bytes.Buffer
+		code := Run(context.Background(), append([]string{"task", taskCoordinatorGenerateV1}, args...), &out, &errOut)
+		if code != ExitUsage || out.Len() != 0 || errOut.String() != taskCoordinatorGenerateUsageV1+"\n" {
+			t.Fatalf("generate options reached config/review/service: exit=%d out=%q err=%q", code, out.String(), errOut.String())
+		}
+	}
+}
+
+func TestTaskBuilderCoordinatorV1DeadlineDiagnostic(t *testing.T) {
+	unknown := "original coordinator attempt not confirmed; do not retry this review"
+	deadline := "original coordinator deadline reached; attempt consumed or unconfirmed; do not retry this review"
+	for _, tc := range []struct {
+		err  error
+		want string
+	}{
+		{app.ErrTaskBuilderCoordinatorUnconfirmedV1, unknown},
+		{context.DeadlineExceeded, unknown},
+		{errors.New("deadline reached; private fixture detail"), unknown},
+		{errors.Join(app.ErrTaskBuilderCoordinatorUnconfirmedV1, fmt.Errorf("private fixture detail: %w", app.ErrTaskBuilderCoordinatorDeadlineV1)), deadline},
+	} {
+		if got := taskCoordinatorGenerateFailureV1(tc.err); got != tc.want || exitFor(tc.err) != ExitFailed {
+			t.Fatalf("inexact failure classification: %q, exit=%d", got, exitFor(tc.err))
 		}
 	}
 }

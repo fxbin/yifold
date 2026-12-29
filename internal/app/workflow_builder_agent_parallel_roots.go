@@ -183,7 +183,7 @@ func builderParallelConfigWithBudgetV1(base config.Config, budget *workflow.Buil
 	} else {
 		// 本次完整预留须落在明确总上限内，并且不得抬高原配置的限额。
 		if budget.RootMaxTurns < 1 || budget.RootMaxTurns > 4 || budget.RootMaxToolCalls < 1 || budget.RootMaxToolCalls > 6 ||
-			budget.TotalMaxModelRequests < uint64(2*budget.RootMaxTurns+1) || budget.TotalMaxModelRequests > 9 ||
+			budget.TotalMaxModelRequests < uint64(2*budget.RootMaxTurns+1) || budget.TotalMaxModelRequests > 9 || budget.CueVersion < 0 || budget.CueVersion > 1 ||
 			budget.RootMaxTurns > base.Budget.MaxTurns || budget.RootMaxToolCalls > base.Budget.MaxToolCalls ||
 			budget.RootMaxTurns > cfg.Budget.MaxTurns || budget.RootMaxToolCalls > cfg.Budget.MaxToolCalls {
 			return config.Config{}, workflow.ErrConflict
@@ -300,6 +300,9 @@ func (service Service) prepareBuilderParallelRootsV1(ctx context.Context, input 
 		dataScope = "仅原工作区只读文件与两个独立目标可发送；本次明确同意在原截止时间内，把两根实际成功且已核验的有界结果（不可信数据）及原汇合目标自动发送至同一审阅模型一次；总逻辑请求不超过审阅额度，失败、未知或过期即停，不写/执行/委派、不自动接受或创建任务。"
 		if c.Budget != nil {
 			dataScope += fmt.Sprintf("每根最多%d轮、%d次工具调用；总请求上限%d次，本次完整预留%d次（含一次禁止工具执行的汇合）。", c.Budget.RootMaxTurns, c.Budget.RootMaxToolCalls, c.Budget.TotalMaxModelRequests, c.AutoJoin.TotalMaxModelRequests)
+			if builderParallelBudgetCueEnabledV1(c) {
+				dataScope += "每轮请求附加宿主剩余额度提示，仍以原硬上限和只读权限为准；最后一轮建议直接回答。"
+			}
 		}
 	}
 	c.ReviewDigest, e = workflow.BuilderAgentParallelReviewDigestV1(s.hash, c)
@@ -491,6 +494,16 @@ func (w *builderParallelWaveV1) verify(ctx context.Context) error {
 	}
 	return nil
 }
+
+// 只对原审阅中明确选择版本化宿主剩余额度提示的自动汇合根生效。
+func builderParallelBudgetCueEnabledV1(c workflow.BuilderAgentParallelRootsClaimV1) bool {
+	return c.AutoJoin != nil && c.Budget != nil && c.Budget.CueVersion == 1
+}
+
+func (p *builderParallelMemberV1) budgetCueEnabled() bool {
+	return builderParallelBudgetCueEnabledV1(p.wave.reservation.Claim)
+}
+
 func (p *builderParallelMemberV1) claim() workflow.BuilderAgentParallelRootClaimV1 {
 	return p.wave.reservation.Claim.Claims[p.index]
 }

@@ -199,7 +199,8 @@ Usage:
   yifold task advance-deferred-goal-continuation <review.json> --expect-review-digest <sha256> --expect-grant-digest <sha256> --workspace <absolute> --state-dir <absolute> [--config <absolute>] [--json]
   yifold task read-deferred-goal-continuation <review.json> --expect-review-digest <sha256> (--expect-grant-digest <sha256> | --accepted-at <UTC> --expires-at <UTC> --reason <text>) --workspace <absolute> --state-dir <absolute> [--config <absolute>] [--json]
   yifold task wait-deferred-goal-continuation <review.json> --expect-review-digest <sha256> --expect-grant-digest <sha256> --workspace <absolute> --state-dir <absolute> [--config <absolute>] [--json]
-  yifold task builder-coordinator-preview <task-id> --expected-revision <n> --preset <name> --workspace <absolute> --state-dir <absolute> --config <absolute> --json
+  yifold task builder-coordinator-preview <task-id> --expected-revision <n> --preset <name> --workspace <absolute> --state-dir <absolute> --config <absolute> --json [--max-wall-seconds <20..120>] [--preserve-reviewed-paths]
+    Optional wall limit must fit the configured wall and request timeout. Path option permits original reviewed relative-path text only; no new read or execution authority.
   yifold task builder-coordinator-generate <original-review.json> --confirm-digest <sha256> --allow-task-goal-criteria-send --workspace <absolute> --state-dir <absolute> --config <absolute> --json
   yifold task builder-coordinator-save-preview <candidate.json> --candidate-digest <sha256> --draft-id <new-id> --workspace <absolute> --state-dir <absolute> --json
   yifold task builder-coordinator-save <save-review.json> --confirm-digest <sha256> --workspace <absolute> --state-dir <absolute> --json
@@ -318,8 +319,8 @@ Usage:
   yifold workflow builder-agent-parallel-roots-preview <draft-id> --revision <n> --preset <name> --launch-id <id> --workspace <absolute> --state-dir <absolute> --config <absolute> --json
   yifold workflow builder-agent-parallel-roots-start <original-review.json> --confirm-digest <sha256> --workspace <absolute> --state-dir <absolute> --config <absolute> --json
   yifold workflow builder-agent-parallel-roots-status <launch-id> --workspace <absolute> --state-dir <absolute> --json
-  yifold workflow builder-agent-parallel-auto-join-preview <draft-id> --revision <n> --preset <name> --launch-id <id> --workspace <absolute> --state-dir <absolute> --config <absolute> --json [--root-max-turns <1..4> --root-max-tool-calls <1..6> --total-max-model-requests <1..9>]
-    Optional budget flags are all-or-none; total reserves both root limits plus one Join (>= 2 * root-max-turns + 1). Start takes the original reviewed budget only.
+  yifold workflow builder-agent-parallel-auto-join-preview <draft-id> --revision <n> --preset <name> --launch-id <id> --workspace <absolute> --state-dir <absolute> --config <absolute> --json [--root-max-turns <1..4> --root-max-tool-calls <1..6> --total-max-model-requests <1..9> [--budget-aware]]
+    Optional budget flags are all-or-none; total reserves both root limits plus one Join (>= 2 * root-max-turns + 1). --budget-aware requires the explicit budget and adds a reviewed model cue, not authority. Start takes the original reviewed budget only.
   yifold workflow builder-agent-parallel-auto-join-start <original-review.json> --confirm-digest <sha256> --allow-original-root-answers --workspace <absolute> --state-dir <absolute> --config <absolute> --json
   yifold workflow builder-agent-parallel-roots-settle <launch-id> --run-id <original> --expected-seq <n> --expected-event-hash <hash> --workspace <absolute> --state-dir <absolute> --config <absolute> --json [--from-finished-response]
   yifold workflow builder-agent-parallel-roots-cancel <launch-id> --run-id <original> --expected-seq <n> --expected-event-hash <hash> --reason <text> --workspace <absolute> --state-dir <absolute> --config <absolute> --json

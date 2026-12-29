@@ -364,6 +364,7 @@ func (service Service) run(ctx context.Context, options RunOptions, bind func(*B
 		}
 		allowance := options.builderParallelRoot.claim().Allowance
 		boot.Loop.WorkflowModelRequestAllowance = &allowance
+		boot.Loop.ExplicitReadOnlyBudgetCue = options.builderParallelRoot.budgetCueEnabled()
 		boot.Loop.Delegator = nil
 		boot.Loop.NoReplayOnInterrupt = true
 	}

@@ -33,6 +33,7 @@ const builderParallelJoinMediaV1 = "application/vnd.yifold.builder-parallel-join
 type builderParallelRunPermitV1 interface {
 	parallelBootScope
 	claim() workflow.BuilderAgentParallelRootClaimV1
+	budgetCueEnabled() bool
 	validateOptions(RunOptions) error
 	assembleBoot(Service, RunOptions) (*Boot, error)
 	barrier(context.Context, bool) error
@@ -437,6 +438,10 @@ type builderParallelJoinPermitV1 struct {
 func (p *builderParallelJoinPermitV1) claim() workflow.BuilderAgentParallelRootClaimV1 {
 	return p.r.Join.Claims[0]
 }
+
+// 汇合只消费原已核验结果；预算提示仅属于读取根。
+func (*builderParallelJoinPermitV1) budgetCueEnabled() bool { return false }
+
 func (p *builderParallelJoinPermitV1) verify(ctx context.Context) error {
 	st, e := os.Lstat(workspaceLockPath(p.s.scope.StateDir, p.s.hash))
 	if !p.active.Load() || p.lease == nil || e != nil || !os.SameFile(p.lockInfo, st) || !p.s.unchanged() || ctx.Err() != nil || !builderParallelAutoGrantLiveV1(ctx, p.r.Claim) {

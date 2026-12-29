@@ -58,8 +58,12 @@ func b104BudgetToolResult(messages []ports.Message, id string) (contract.ToolRes
 // 同一真实公开 CLI 子进程入口、只向私有loopback TLS代身发请求。
 // 旧nil预算保留停止；显式扩展仅增加原只读工具的有界轮数，不授予写、执行或验收。
 func TestB104BuilderParallelExplicitReadBudgetActualCLI(t *testing.T) {
-	for _, mode := range []string{"legacy_nil_stops", "insufficient_total_refuses", "expanded_read_only_waiting_human"} {
+	for _, mode := range []string{"legacy_nil_stops", "insufficient_total_refuses", "expanded_read_only_waiting_human", "budget_aware_expanded"} {
 		t.Run(mode, func(t *testing.T) {
+			budgetAware := mode == "budget_aware_expanded"
+			expanded := mode == "expanded_read_only_waiting_human" || budgetAware
+			const cueMarker = "[Host read-only budget]"
+			const cueGuidance = " Model turns and requests include this request. Tool starts count attempted executions, including failed ones. Reserve the final request for your answer, not tools. Use directly named paths first; avoid speculative or repeated reads. Never exceed the remaining tool starts in a batch. If this is your last model request or no tool starts remain, request no tools. Report observed evidence and state any gaps; do not guess. This is guidance only, not additional permission."
 			physical := func() string {
 				t.Helper()
 				p, e := filepath.EvalSymlinks(t.TempDir())
@@ -110,6 +114,8 @@ func TestB104BuilderParallelExplicitReadBudgetActualCLI(t *testing.T) {
 			}
 			var mu sync.Mutex
 			requests := map[string]int{}
+			cueSystems := map[string]string{}
+			cueWires := map[string][]string{}
 			roundReached := [2]int{}
 			roundReady := [2]chan struct{}{make(chan struct{}), make(chan struct{})}
 			order := []string{}
@@ -175,7 +181,45 @@ func TestB104BuilderParallelExplicitReadBudgetActualCLI(t *testing.T) {
 						close(barrier)
 					}
 				}
+				// 仅根节点的本次宿主 system 副本可携带精确动态提示；探测、
+				// Coordinator、Join、旧默认及未选择提示的扩展组都必须没有。
+				validCue := true
+				if budgetAware && (label == "east" || label == "west") {
+					if ordinal < 1 || ordinal > 3 || len(req.Messages) == 0 || req.Messages[0].Role != "system" {
+						validCue = false
+					} else {
+						n := 5 - ordinal
+						want := fmt.Sprintf("\n%s remaining model turns=%d; remaining model requests=%d; remaining tool starts=%d.", cueMarker, n, n, 8-2*ordinal) + cueGuidance
+						m := req.Messages[0].Content
+						if !strings.HasSuffix(m, want) || strings.Count(m, cueMarker) != 1 {
+							validCue = false
+						} else {
+							base := strings.TrimSuffix(m, want)
+							if ordinal == 1 {
+								cueSystems[label] = base
+							} else if cueSystems[label] != base {
+								validCue = false
+							}
+							cueWires[label] = append(cueWires[label], strings.TrimSuffix(want, cueGuidance))
+						}
+						for _, msg := range req.Messages[1:] {
+							if strings.Contains(msg.Content, cueMarker) {
+								validCue = false
+							}
+						}
+					}
+				} else {
+					for _, msg := range req.Messages {
+						if strings.Contains(msg.Content, cueMarker) {
+							validCue = false
+						}
+					}
+				}
 				mu.Unlock()
+				if !validCue {
+					bad("unreviewed, stale, duplicate or misplaced dynamic root budget cue")
+					return
+				}
 				switch label {
 				case "probe":
 					if ordinal == 1 && last.Role == "user" {
@@ -192,7 +236,7 @@ func TestB104BuilderParallelExplicitReadBudgetActualCLI(t *testing.T) {
 						return
 					}
 				case "join":
-					if mode != "expanded_read_only_waiting_human" || ordinal != 1 || len(req.Messages) != 3 || !strings.Contains(req.Messages[1].Content, b87AAnswer) || !strings.Contains(req.Messages[1].Content, b87BAnswer) || last.Content != "Compare both original inventories without deciding acceptance." {
+					if !expanded || ordinal != 1 || len(req.Messages) != 3 || !strings.Contains(req.Messages[1].Content, b87AAnswer) || !strings.Contains(req.Messages[1].Content, b87BAnswer) || last.Content != "Compare both original inventories without deciding acceptance." {
 						bad("unexpected Join before both original answers")
 						return
 					}
@@ -256,7 +300,7 @@ func TestB104BuilderParallelExplicitReadBudgetActualCLI(t *testing.T) {
 						b104BudgetStreamTools(w, tool("read-main", "read_file", map[string]string{"path": path}), tool("read-detail", "read_file", map[string]string{"path": detail}))
 						return
 					case 3:
-						if mode != "expanded_read_only_waiting_human" {
+						if !expanded {
 							bad("legacy attempted extra model request")
 							return
 						}
@@ -395,9 +439,17 @@ func TestB104BuilderParallelExplicitReadBudgetActualCLI(t *testing.T) {
 				t.Log("actual 4/6/6 explicit aggregate refused prior to allocation or model dispatch")
 				return
 			}
-			expanded := mode == "expanded_read_only_waiting_human"
+			if budgetAware {
+				require(cli.ExitUsage, true, append(append([]string{}, preview...), "--budget-aware")...)
+				require(cli.ExitUsage, true, append(append([]string{}, preview...), "--root-max-turns", "4", "--root-max-tool-calls", "6", "--total-max-model-requests", "9", "--budget-aware", "--budget-aware")...)
+				noRuns()
+				assertCalls(before)
+			}
 			if expanded {
 				preview = append(preview, "--root-max-turns", "4", "--root-max-tool-calls", "6", "--total-max-model-requests", "9")
+				if budgetAware {
+					preview = append(preview, "--budget-aware")
+				}
 			}
 			var reviewed app.BuilderAgentParallelRootsReviewV1
 			raw = require(0, true, preview...)
@@ -413,6 +465,9 @@ func TestB104BuilderParallelExplicitReadBudgetActualCLI(t *testing.T) {
 				allowance = 4
 				if reviewed.Claim.Budget == nil || reviewed.Claim.Budget.RootMaxTurns != 4 || reviewed.Claim.Budget.RootMaxToolCalls != 6 || reviewed.Claim.Budget.TotalMaxModelRequests != 9 {
 					t.Fatal("explicit reviewed cap not exact")
+				}
+				if budgetAware && reviewed.Claim.Budget.CueVersion != 1 || !budgetAware && reviewed.Claim.Budget.CueVersion != 0 {
+					t.Fatal("wrong original reviewed budget cue marker")
 				}
 			} else if reviewed.Claim.Budget != nil {
 				t.Fatal("legacy claim gained budget field")
@@ -465,6 +520,9 @@ func TestB104BuilderParallelExplicitReadBudgetActualCLI(t *testing.T) {
 				}
 				models, ops, reads := 0, 0, 0
 				for _, ev := range ins.Events {
+					if bytes.Contains(ev.Payload, []byte(cueMarker)) {
+						t.Fatal("request-only budget cue persisted into original root event")
+					}
 					switch ev.Type {
 					case domain.EventModelRequestStarted:
 						models++
@@ -552,6 +610,13 @@ func TestB104BuilderParallelExplicitReadBudgetActualCLI(t *testing.T) {
 			assertSource()
 			assertCalls(expected)
 			mu.Lock()
+			if budgetAware {
+				if len(cueWires["east"]) != 3 || len(cueWires["west"]) != 3 {
+					mu.Unlock()
+					t.Fatal("actual root cue count differs")
+				}
+				t.Logf("actual immutable cue opt-in: east=%q west=%q; cue only host system wire, no cue on probe/Coordinator/Join, original root journals unchanged", cueWires["east"], cueWires["west"])
+			}
 			t.Logf("actual %s immutable root/Join journal and physical reads, original aggregate=%d actual wire=%v; only explicit human gate, no real model or source writes", mode, permit.TotalMaxModelRequests, order)
 			mu.Unlock()
 		})

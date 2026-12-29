@@ -38,6 +38,9 @@ type Loop struct {
 	// WorkflowModelRequestAllowance 是扣除其它 Run 已准入次数后的本 Run 总额。
 	// nil 表示不限，指向零则只允许结算既有请求及其工具，不再开启下一轮。
 	WorkflowModelRequestAllowance *uint64
+	// ExplicitReadOnlyBudgetCue 仅为宿主明确启用的有界只读运行提供请求级预算提示。
+	// 不改变额度、工具授权、任务正文或持久消息。
+	ExplicitReadOnlyBudgetCue bool
 	// NoReplayOnInterrupt 阻止真实客户端在历史请求结果未知时重新发送。
 	NoReplayOnInterrupt bool
 	// Guard 阈值：零值回落默认；显式配置经 fingerprintView 进入配置指纹。
@@ -261,6 +264,9 @@ func (loop *Loop) run(ctx context.Context, input RunInput) (Result, error) {
 		return Result{}, err
 	}
 	usage := budgetUsageFromEvents(events)
+	if loop.ExplicitReadOnlyBudgetCue {
+		loop.restoreStartedOperationCount(events)
+	}
 	malformedToolArgumentFailures := malformedToolArgumentsFailureCount(events)
 	usedTurns := loop.openedTurnCount(events)
 	// 恢复可能停在已关闭轮次和反馈写入之间；安全边界补齐检查点，不能多等一次模型请求。
@@ -309,9 +315,19 @@ func (loop *Loop) run(ctx context.Context, input RunInput) (Result, error) {
 			return loop.persistRunFailure(ctx, &projection, input, &turnID, runFailurePayload{Error: pinErr.Error(), ErrorClass: "context_pin_invalid"}, pinErr)
 		}
 		requestMessages := withContextPins(messages, pins)
+		if loop.ExplicitReadOnlyBudgetCue {
+			requestMessages, err = loop.readOnlyBudgetCue(requestMessages, turn, usage.ModelRequests)
+			if err != nil {
+				return loop.persistRunFailure(ctx, &projection, input, &turnID, runFailurePayload{Error: err.Error(), ErrorClass: "readonly_budget_cue"}, err)
+			}
+		}
 		if len(pins) > 0 && loop.ContextMaxPromptTokens > 0 && loop.estimatePromptTokens(requestMessages) > loop.ContextMaxPromptTokens {
 			pinErr = &ports.ContextPinBudgetError{Limit: loop.ContextMaxPromptTokens}
 			return loop.persistRunFailure(ctx, &projection, input, &turnID, runFailurePayload{Error: pinErr.Error(), ErrorClass: "context_pin_budget"}, pinErr)
+		}
+		if loop.ExplicitReadOnlyBudgetCue && loop.ContextMaxPromptTokens > 0 && loop.estimatePromptTokens(requestMessages) > loop.ContextMaxPromptTokens {
+			err = errors.New("request with host read-only budget cue exceeds context limit")
+			return loop.persistRunFailure(ctx, &projection, input, &turnID, runFailurePayload{Error: err.Error(), ErrorClass: "context_budget"}, err)
 		}
 		loop.dispatchLifecycleHooks(HookEventTurnStart, "")
 		if ctx.Err() != nil {
