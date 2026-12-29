@@ -220,6 +220,12 @@ func (projection *RunProjection) Apply(event Event) error {
 	if projection.ID != "" && event.WorkspaceHash != projection.WorkspaceHash {
 		return fmt.Errorf("event workspace hash %q does not match projection workspace hash %q", event.WorkspaceHash, projection.WorkspaceHash)
 	}
+	// Native Window V2 is only the exact original atomic birth pair. No
+	// generic or legacy continuation may append a third event (or replace
+	// the original paired RunStarted), until a separate owner is implemented.
+	if selected := projection.goalDAGPermissionRouteV1.NativeSelectedScope; selected != nil && selected.windowBirthMarkedV2() && (event.Seq != 2 || event.Type != EventRunStarted) {
+		return ErrGoalDAGPermissionAdmissionV1
+	}
 	if err := projection.scopedApprovalTransitionV1(event); err != nil {
 		return err
 	}

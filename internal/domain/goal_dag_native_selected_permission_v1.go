@@ -19,6 +19,7 @@ const (
 // coordinates bind the B229 selected child and original B213 parent review;
 // they neither authenticate a live owner nor prove the physical ledger.
 type GoalDAGNativeSelectedScopeV1 struct {
+	WindowV2                  *GoalDAGNativeWindowScopeV2    `json:"window_v2,omitempty"`
 	Version                   uint32                         `json:"version"`
 	SelectedMode              string                         `json:"selected_mode"`
 	SelectionDigest           string                         `json:"selection_digest"`
@@ -101,7 +102,8 @@ type nativeSelectedScopeKeyCommitmentV1 struct{ Owner, Kind, ID string }
 type nativeSelectedCommitmentV1 interface {
 	nativeSelectedClaimCommitmentV1 | nativeSelectedClaimEventCommitmentV1 |
 		nativeSelectedCoordinateCommitmentV1 | nativeSelectedSelectionCommitmentV1 |
-		nativeSelectedScopeAnchorCommitmentV1 | nativeSelectedScopeKeyCommitmentV1
+		nativeSelectedScopeAnchorCommitmentV1 | nativeSelectedScopeKeyCommitmentV1 |
+		nativeWindowClaimCommitmentV2 | nativeWindowClaimEventCommitmentV2 | nativeWindowMemberSelectionCommitmentV2 | nativeWindowScopeAnchorCommitmentV2
 }
 
 // The closed input shapes contain only strings, uint64, UTC timestamps and
@@ -159,6 +161,12 @@ func (n GoalDAGNativeSelectedScopeV1) scopeKey(r GoalDAGPermissionRouteV1) (stri
 	return nativeSelectedCommitmentFingerprintV1("yifold-scoped-permission-owner-scope-v1", nativeSelectedScopeKeyCommitmentV1{r.OwnerScopeDigest, "goal", r.GoalID})
 }
 func (n GoalDAGNativeSelectedScopeV1) validateFor(r GoalDAGPermissionRouteV1) error {
+	if n.windowBirthMarkedV2() {
+		if n.WindowV2 == nil {
+			return ErrGoalDAGPermissionAdmissionV1
+		}
+		return n.WindowV2.validateForV2(r, n)
+	}
 	if n.Version != 1 || r.ParentMandateDigest == "" || r.ParentMandateDigest != r.ParentGrantDigest || !oneOf(r.Mode, GoalDAGPermissionSmartV1, GoalDAGPermissionAutonomousV1) || r.Execution != GoalDAGPermissionPatchV1 || r.TaskRevision < 3 || r.TaskID == r.GoalID || n.MaxModelRequests == 0 || n.MaxModelRequests >= 1<<53 || n.ChildPhysicalScopeDigest == r.ParentScopeDigest || n.Grant.Validate() != nil {
 		return ErrGoalDAGPermissionAdmissionV1
 	}
@@ -234,31 +242,38 @@ func containsNativeScopeControlV1(s string) bool {
 	return false
 }
 func (n GoalDAGNativeSelectedScopeV1) matchesCreatedAt(at time.Time, maxRequests uint64) bool {
+	if n.windowBirthMarkedV2() {
+		return n.WindowV2 != nil && n.WindowV2.matchesCreatedAtV2(n, at, maxRequests)
+	}
 	return !at.Before(n.PreparedAt) && at.Before(n.ExpiresAt) && n.Grant.ApprovedAt.Before(at) && maxRequests == n.MaxModelRequests
 }
 func (r GoalDAGPermissionRouteV1) nativeSelectedActiveAtV1(at time.Time) bool {
 	return r.NativeSelectedScope == nil || at.Before(r.NativeSelectedScope.ExpiresAt)
 }
 func (n GoalDAGNativeSelectedScopeV1) permitsLiteral(p ScopedApprovalAttemptedPayloadV1) bool {
-	return p.PatchPath == n.LiteralPath && p.PatchBefore == n.InitialPreimage && p.PatchBytes > 0 && p.PatchBytes <= n.MaxFootprintBytes
+	return !n.windowBirthMarkedV2() && p.PatchPath == n.LiteralPath && p.PatchBefore == n.InitialPreimage && p.PatchBytes > 0 && p.PatchBytes <= n.MaxFootprintBytes
 }
 
 // The paired original first Worker admission retains the exact pre-existing
 // scope genesis and reviewed current parent head. No rolling/adopted scope is
 // allowed at birth. A later original Reviewer has its own budget-only record.
 type GoalDAGNativeSelectedScopeAdmissionV1 struct {
-	Version             uint32 `json:"version"`
-	SelectionDigest     string `json:"selection_digest"`
-	ParentSequence      uint64 `json:"parent_sequence"`
-	ParentRevision      uint64 `json:"parent_revision"`
-	ParentHead          string `json:"parent_head"`
-	ScopePinDigest      string `json:"scope_pin_digest"`
-	GrantDigest         string `json:"grant_digest"`
-	GenesisHeadSequence uint64 `json:"genesis_head_sequence"`
-	GenesisHeadHash     string `json:"genesis_head_hash"`
+	WindowV2            *GoalDAGNativeWindowScopeAdmissionV2 `json:"window_v2,omitempty"`
+	Version             uint32                               `json:"version"`
+	SelectionDigest     string                               `json:"selection_digest"`
+	ParentSequence      uint64                               `json:"parent_sequence"`
+	ParentRevision      uint64                               `json:"parent_revision"`
+	ParentHead          string                               `json:"parent_head"`
+	ScopePinDigest      string                               `json:"scope_pin_digest"`
+	GrantDigest         string                               `json:"grant_digest"`
+	GenesisHeadSequence uint64                               `json:"genesis_head_sequence"`
+	GenesisHeadHash     string                               `json:"genesis_head_hash"`
 }
 
 func (a GoalDAGNativeSelectedScopeAdmissionV1) validate() error {
+	if a.Version == 2 || a.WindowV2 != nil {
+		return a.validateWindowV2()
+	}
 	if a.Version != 1 || a.ParentSequence < 4 || a.ParentSequence > 256 || a.ParentRevision <= a.ParentSequence || a.ParentRevision >= 1<<53 || a.GenesisHeadSequence != 0 || a.GenesisHeadHash != a.GrantDigest {
 		return ErrGoalDAGPermissionAdmissionV1
 	}
@@ -270,6 +285,9 @@ func (a GoalDAGNativeSelectedScopeAdmissionV1) validate() error {
 	return nil
 }
 func (a GoalDAGNativeSelectedScopeAdmissionV1) matches(n GoalDAGNativeSelectedScopeV1, g *GoalDAGPermissionScopedGrantV1, createdAt, startedAt time.Time) bool {
+	if n.windowBirthMarkedV2() || a.Version == 2 || a.WindowV2 != nil {
+		return a.matchesWindowV2(n, g, createdAt, startedAt)
+	}
 	return a.validate() == nil && g != nil && *g == n.Grant && a.SelectionDigest == n.SelectionDigest && a.ParentSequence == n.ObservedParentSequence && a.ParentRevision == n.ObservedParentRevision && a.ParentHead == n.ObservedParentHead && a.ScopePinDigest == n.ScopePinDigest && a.GrantDigest == n.Grant.GrantDigest && a.GenesisHeadHash == n.Grant.GenesisHeadHash && n.Grant.ApprovedAt.Before(createdAt) && !createdAt.Before(n.PreparedAt) && !startedAt.Before(createdAt) && startedAt.Before(n.ExpiresAt)
 }
 func (n GoalDAGNativeSelectedScopeV1) matchesShared(r GoalDAGSharedOutputRouteV1) bool {

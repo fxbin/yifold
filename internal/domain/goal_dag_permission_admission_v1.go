@@ -320,10 +320,18 @@ func (p RunProjection) GoalDAGPermissionFactsV1() (GoalDAGPermissionRouteV1, Goa
 	r, a := p.goalDAGPermissionRouteV1, p.goalDAGPermissionAdmissionV1
 	if r.NativeSelectedScope != nil {
 		n := *r.NativeSelectedScope
+		if n.WindowV2 != nil {
+			w := *n.WindowV2
+			n.WindowV2 = &w
+		}
 		r.NativeSelectedScope = &n
 	}
 	if a.NativeSelectedScope != nil {
 		n := *a.NativeSelectedScope
+		if n.WindowV2 != nil {
+			w := *n.WindowV2
+			n.WindowV2 = &w
+		}
 		a.NativeSelectedScope = &n
 	}
 	if a.ScopedGrant != nil {
