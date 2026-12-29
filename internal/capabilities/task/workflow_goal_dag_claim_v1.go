@@ -22,6 +22,7 @@ const (
 	goalDAGClaimWorkflowPrefixV1                                         = "wf_goal_dag_claim_v1_"
 	GoalDAGClaimCASPrepareV1                GoalParallelBatchCASActionV1 = "prepare_goal_dag_claim_v1"
 	GoalDAGClaimCASAttachV1                 GoalParallelBatchCASActionV1 = "attach_goal_dag_claim_v1"
+	GoalDAGNativeSelectedClaimCASAttachV1   GoalParallelBatchCASActionV1 = "attach_goal_dag_native_selected_claim_v1"
 	goalDAGClaimMaxIntegerV1                                             = 1<<53 - 1
 )
 
@@ -65,20 +66,25 @@ type GoalDAGClaimBindingV1 struct {
 // the prepared Task coordinates. The source event and live claim are verified
 // by App, not inferred from these digests. No Run, recovery or acceptance authority.
 type GoalDAGClaimAttachmentV1 struct {
-	Version                 int       `json:"version"`
-	PreparedRevision        uint64    `json:"prepared_revision"`
-	PreparedUpdatedAt       time.Time `json:"prepared_updated_at"`
-	PreparedTaskDigest      string    `json:"prepared_task_digest"`
-	BindingDigest           string    `json:"binding_digest"`
-	CreatedSequence         uint64    `json:"created_sequence"`
-	CreatedEventID          string    `json:"created_event_id"`
-	CreatedAt               time.Time `json:"created_at"`
-	CreatedEventHash        string    `json:"created_event_hash"`
-	CreatedMarkerDigest     string    `json:"created_marker_digest"`
-	SessionID               string    `json:"session_id"`
-	WorkerRunID             string    `json:"worker_run_id"`
-	WorkerCreationEventID   string    `json:"worker_creation_event_id"`
-	WorkerConfigFingerprint string    `json:"worker_config_fingerprint"`
+	Version                         int                         `json:"version"`
+	PreparedRevision                uint64                      `json:"prepared_revision"`
+	PreparedUpdatedAt               time.Time                   `json:"prepared_updated_at"`
+	PreparedTaskDigest              string                      `json:"prepared_task_digest"`
+	BindingDigest                   string                      `json:"binding_digest"`
+	CreatedSequence                 uint64                      `json:"created_sequence"`
+	CreatedEventID                  string                      `json:"created_event_id"`
+	CreatedAt                       time.Time                   `json:"created_at"`
+	CreatedEventHash                string                      `json:"created_event_hash"`
+	CreatedMarkerDigest             string                      `json:"created_marker_digest"`
+	SessionID                       string                      `json:"session_id"`
+	WorkerRunID                     string                      `json:"worker_run_id"`
+	WorkerCreationEventID           string                      `json:"worker_creation_event_id"`
+	WorkerConfigFingerprint         string                      `json:"worker_config_fingerprint"`
+	NativeSelectedMode              GoalDAGNativeSelectedModeV1 `json:"native_selected_mode,omitempty"`
+	NativeSelectionDigest           string                      `json:"native_selection_digest,omitempty"`
+	NativeWorkerCoordinateDigest    string                      `json:"native_worker_coordinate_digest,omitempty"`
+	NativeScopedPermissionPinDigest string                      `json:"native_scoped_permission_pin_digest,omitempty"`
+	NativeWorkerRole                string                      `json:"native_worker_role,omitempty"`
 }
 
 var goalDAGAttachWorkflowEventIDV1 = regexp.MustCompile(`^wfe_[0-9]{1,20}_[A-Za-z0-9_-]{22}$`)
@@ -86,8 +92,31 @@ var goalDAGAttachSessionIDV1 = regexp.MustCompile(`^session_[0-9]{1,20}_[A-Za-z0
 var goalDAGAttachRunIDV1 = regexp.MustCompile(`^run_[0-9]{1,20}_[A-Za-z0-9_-]{22}$`)
 var goalDAGAttachCreationIDV1 = regexp.MustCompile(`^evt_[0-9]{1,20}_[A-Za-z0-9_-]{22}$`)
 
+// One common factual scope-pin framing for the selected Workflow/Task/Run
+// references. Actual ledger existence and ownership remain App proofs.
+func GoalDAGNativeScopedPermissionPinDigestV1(p GoalDAGParentScopedPermissionPinV1, g contract.ScopedPermissionGrantV1) (string, error) {
+	if g.Validate() != nil || !p.valid(g) {
+		return "", ErrConflict
+	}
+	return canonicaljson.Fingerprint("yifold.goal-dag.native-scoped-permission-pin.v1", p)
+}
+
+func (a GoalDAGClaimAttachmentV1) validNativeSelected(d *GoalDAGClaimBindingV1) bool {
+	if d.NativeParent == nil {
+		return a.NativeSelectedMode == "" && a.NativeSelectionDigest == "" && a.NativeWorkerCoordinateDigest == "" && a.NativeScopedPermissionPinDigest == "" && a.NativeWorkerRole == ""
+	}
+	n := d.NativeParent
+	return n.SelectedMode == GoalDAGNativeScopedOnlyV1 && a.NativeSelectedMode == n.SelectedMode && a.NativeSelectionDigest == n.SelectionDigest && a.NativeWorkerCoordinateDigest == n.NativeCoordinateDigest &&
+		contract.ValidEvidenceDigest(a.NativeScopedPermissionPinDigest) && a.NativeWorkerRole == "worker" &&
+		a.PreparedUpdatedAt.Equal(n.PreparedAt) && a.CreatedAt.Before(n.ExpiresAt) &&
+		a.SessionID == n.Worker.SessionID && a.WorkerRunID == n.Worker.RunID && a.WorkerCreationEventID == n.Worker.CreationEventID && a.WorkerConfigFingerprint == n.Worker.ConfigFingerprint
+}
+
 func (a GoalDAGClaimAttachmentV1) valid(d *GoalDAGClaimBindingV1) bool {
 	if d == nil || a.Version != 1 || a.PreparedRevision != d.ChildTaskRevision+1 || a.PreparedRevision >= goalDAGClaimMaxIntegerV1 || a.PreparedUpdatedAt.IsZero() || a.PreparedUpdatedAt.Location() != time.UTC || a.PreparedUpdatedAt.Before(d.ChildUpdatedAt) || a.CreatedAt.IsZero() || a.CreatedAt.Location() != time.UTC || a.CreatedAt.Before(a.PreparedUpdatedAt) || a.CreatedSequence != 1 || !goalDAGAttachWorkflowEventIDV1.MatchString(a.CreatedEventID) || !goalDAGAttachSessionIDV1.MatchString(a.SessionID) || !goalDAGAttachRunIDV1.MatchString(a.WorkerRunID) || !goalDAGAttachCreationIDV1.MatchString(a.WorkerCreationEventID) {
+		return false
+	}
+	if !a.validNativeSelected(d) {
 		return false
 	}
 	for _, digest := range []string{a.PreparedTaskDigest, a.BindingDigest, "sha256:" + a.CreatedEventHash, a.CreatedMarkerDigest, a.WorkerConfigFingerprint} {
@@ -134,7 +163,7 @@ func (b *WorkflowBinding) ValidateGoalDAGClaimV1() error {
 		b.WorkflowID != GoalDAGClaimWorkflowIDV1(d.ClaimDigest) || (d.Attachment != nil && !d.Attachment.valid(d)) {
 		return ErrConflict
 	}
-	if d.NativeParent != nil && (!d.NativeParent.valid(d) || b.Attached) {
+	if d.NativeParent != nil && !d.NativeParent.valid(d) {
 		return ErrConflict
 	}
 	for _, x := range []string{d.ParentScopeDigest, d.ParentTaskDigest, d.ParentAcceptanceDigest, d.GraphDigest, d.GrantDigest, d.NodeDigest, d.ClaimDigest, d.ChildTaskDigest, d.ChildWorkspaceHash, d.ChildStateScopeHash, d.ChildPhysicalScopeDigest, d.ChildAcceptanceDigest, d.DefinitionArtifact.SHA256, d.PlanDigest, d.ConfigFingerprint} {
@@ -164,8 +193,14 @@ func validateGoalDAGClaimTaskV1(t Task) error {
 		return ErrConflict
 	}
 	d := b.GoalDAGClaim
-	if d.NativeParent != nil && !t.UpdatedAt.Equal(d.NativeParent.PreparedAt) {
-		return ErrConflict
+	if d.NativeParent != nil {
+		at := d.NativeParent.PreparedAt
+		if b.Attached {
+			at = d.Attachment.CreatedAt
+		}
+		if !t.UpdatedAt.Equal(at) {
+			return ErrConflict
+		}
 	}
 	revision := d.ChildTaskRevision + 1
 	if b.Attached {
@@ -309,6 +344,47 @@ func (t *Task) AttachGoalDAGClaimV1(a GoalDAGClaimAttachmentV1) error {
 	return nil
 }
 
+// AttachGoalDAGNativeSelectedClaimV1 constructs only the selected original
+// schema9 next-row candidate. A trusted App must prove actual dedicated
+// Workflow creation, exact parent scope/ledger and entire live cohort first.
+func (t *Task) AttachGoalDAGNativeSelectedClaimV1(a GoalDAGClaimAttachmentV1) error {
+	if t == nil || t.WorkflowBinding == nil || t.WorkflowBinding.GoalDAGClaim == nil || t.WorkflowBinding.GoalDAGClaim.NativeParent == nil ||
+		t.WorkflowBinding.PlanMode != GoalDAGNativeSelectedClaimBindingModeV1 || t.WorkflowBinding.GoalDAGClaim.NativeParent.SelectedMode != GoalDAGNativeScopedOnlyV1 || t.WorkflowBinding.Attached {
+		return ErrConflict
+	}
+	td, e := GoalDAGPreparedTaskDigestV1(*t)
+	b := t.WorkflowBinding
+	bd, be := GoalDAGPreparedBindingDigestV1(*b)
+	if e != nil || be != nil || !a.valid(b.GoalDAGClaim) || a.PreparedRevision != t.Revision || !a.PreparedUpdatedAt.Equal(t.UpdatedAt) || a.PreparedTaskDigest != td || a.BindingDigest != bd {
+		return ErrConflict
+	}
+	next := *t
+	binding := *b
+	claim := *b.GoalDAGClaim
+	pin := a
+	claim.Attachment = &pin
+	binding.GoalDAGClaim = &claim
+	binding.Attached = true
+	next.WorkflowBinding = &binding
+	next.UpdatedAt = a.CreatedAt
+	validated := next
+	validated.Revision++
+	if validateGoalDAGClaimTaskV1(validated) != nil {
+		return ErrConflict
+	}
+	*t = next
+	return nil
+}
+
+// Existing attached Task digest domain; only exact valid selected attached
+// rows are accepted here, not a claimed digest or a generic current row.
+func GoalDAGNativeSelectedAttachedTaskDigestV1(t Task) (string, error) {
+	if t.WorkflowBinding == nil || !t.WorkflowBinding.Attached || t.WorkflowBinding.PlanMode != GoalDAGNativeSelectedClaimBindingModeV1 || validateGoalDAGClaimTaskV1(t) != nil {
+		return "", ErrConflict
+	}
+	return canonicaljson.Fingerprint("yifold.goal-dag.attached-task.v1", t)
+}
+
 func validateGoalDAGClaimAttachmentTransitionV1(previous, current Task, assigned bool) error {
 	if assigned || previous.SchemaVersion != GoalDAGClaimSchemaVersionV1 || current.SchemaVersion != GoalDAGClaimSchemaVersionV1 || previous.WorkflowBinding == nil || previous.WorkflowBinding.Attached || current.WorkflowBinding == nil || !current.WorkflowBinding.Attached || current.ValidateSchema() != nil || previous.Revision+1 != current.Revision || previous.ID != current.ID || previous.WorkspaceHash != current.WorkspaceHash {
 		return ErrConflict
@@ -337,7 +413,16 @@ func validateGoalDAGClaimAttachmentTransitionV1(previous, current Task, assigned
 }
 
 func validateGoalDAGClaimTransitionV1(previous, current Task, assigned bool, action GoalParallelBatchCASActionV1) error {
-	if action == GoalDAGClaimCASAttachV1 {
+	if action == GoalDAGClaimCASAttachV1 || action == GoalDAGNativeSelectedClaimCASAttachV1 {
+		native := func(t Task) bool {
+			return t.WorkflowBinding != nil && t.WorkflowBinding.GoalDAGClaim != nil && t.WorkflowBinding.GoalDAGClaim.NativeParent != nil
+		}
+		selected := func(t Task) bool {
+			return native(t) && t.WorkflowBinding.PlanMode == GoalDAGNativeSelectedClaimBindingModeV1 && t.WorkflowBinding.GoalDAGClaim.NativeParent.SelectedMode == GoalDAGNativeScopedOnlyV1
+		}
+		if action == GoalDAGClaimCASAttachV1 && (native(previous) || native(current)) || action == GoalDAGNativeSelectedClaimCASAttachV1 && (!selected(previous) || !selected(current)) {
+			return ErrConflict
+		}
 		return validateGoalDAGClaimAttachmentTransitionV1(previous, current, assigned)
 	}
 	if action != GoalDAGClaimCASPrepareV1 || assigned || previous.hasGoalDAGClaimV1() || previous.SchemaVersion != SchemaVersion || current.SchemaVersion != GoalDAGClaimSchemaVersionV1 || current.ValidateSchema() != nil || current.WorkflowBinding.Attached || previous.Revision+1 != current.Revision || previous.ID != current.ID || previous.WorkspaceHash != current.WorkspaceHash {

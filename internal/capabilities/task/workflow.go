@@ -34,6 +34,7 @@ type WorkflowBinding struct {
 	DecisionThroughReviewBounded *WorkerDecisionDeliveryBoundedBindingV3 `json:"worker_decision_delivery_bounded_v3,omitempty"`
 	GoalParallelBatch            *GoalParallelBatchBindingV1             `json:"goal_parallel_batch_v1,omitempty"`
 	GoalDAGClaim                 *GoalDAGClaimBindingV1                  `json:"goal_dag_claim_v1,omitempty"`
+	VerifiedProcedureAssist      *VerifiedProcedureAssistIntentV1        `json:"verified_procedure_assist_v1,omitempty"`
 	PreparedGoalSequenceDigest   string                                  `json:"prepared_goal_sequence_digest,omitempty"`
 	DefinitionID                 string                                  `json:"definition_id"`
 	DefinitionRevision           uint64                                  `json:"definition_revision"`
@@ -100,10 +101,13 @@ func ValidateGoalParallelBatchTransitionV1(previous, current Task, assigned bool
 
 // ValidateGoalParallelBatchTransitionForV1 只允许各专属动作的精确字段变化，不从绑定推导实际执行或验收。
 func ValidateGoalParallelBatchTransitionForV1(previous, current Task, assigned bool, action GoalParallelBatchCASActionV1) error {
+	if previous.HasVerifiedProcedureAssistV1() || current.HasVerifiedProcedureAssistV1() || action == VerifiedProcedureAssistCASReserveV1 {
+		return validateVerifiedProcedureAssistTransitionV1(previous, current, assigned, action)
+	}
 	if previous.HasGoalDAGParentAuthorityV1() || current.HasGoalDAGParentAuthorityV1() {
 		return ErrConflict
 	}
-	if previous.hasGoalDAGClaimV1() || current.hasGoalDAGClaimV1() || action == GoalDAGClaimCASPrepareV1 || action == GoalDAGClaimCASAttachV1 {
+	if previous.hasGoalDAGClaimV1() || current.hasGoalDAGClaimV1() || action == GoalDAGClaimCASPrepareV1 || action == GoalDAGClaimCASAttachV1 || action == GoalDAGNativeSelectedClaimCASAttachV1 {
 		return validateGoalDAGClaimTransitionV1(previous, current, assigned, action)
 	}
 	if previous.hasGoalAggregateAcceptanceV1() || current.hasGoalAggregateAcceptanceV1() {
@@ -181,6 +185,9 @@ func ValidateGoalParallelBatchTransitionForV1(previous, current Task, assigned b
 // AttachGoalParallelBatchWorkflowV1 只改变已准备第一项的明确挂接字段。
 // 调用者必须已在原锁内确认实际专属 Created，普通 AttachWorkflow 仍拒绝此模式。
 func (current *Task) AttachGoalParallelBatchWorkflowV1(expectedWorkflowID, expectedBatchDigest string) error {
+	if current.HasVerifiedProcedureAssistV1() {
+		return ErrTransition
+	}
 	if current.HasGoalDAGParentAuthorityV1() {
 		return ErrTransition
 	}
@@ -201,6 +208,9 @@ func (current *Task) AttachGoalParallelBatchWorkflowV1(expectedWorkflowID, expec
 
 // PrepareWorkflow 固定实例身份。应用层先持久化此状态再创建工作流。
 func (current *Task) PrepareWorkflow(binding WorkflowBinding) error {
+	if current.HasVerifiedProcedureAssistV1() || binding.HasVerifiedProcedureAssistV1() {
+		return ErrTransition
+	}
 	if current.HasGoalDAGParentAuthorityV1() {
 		return ErrTransition
 	}
@@ -230,6 +240,9 @@ func (current *Task) PrepareWorkflow(binding WorkflowBinding) error {
 
 // AttachWorkflow 结束准备阶段。调用方必须先核验对应的创建事件。
 func (current *Task) AttachWorkflow() error {
+	if current.HasVerifiedProcedureAssistV1() {
+		return ErrTransition
+	}
 	if current.HasGoalDAGParentAuthorityV1() {
 		return ErrTransition
 	}

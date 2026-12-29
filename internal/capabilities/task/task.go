@@ -70,6 +70,9 @@ func (source *IssueSource) taskSchemaVersion() int {
 
 // ValidateSchema 严格检查任务版本及来源，拒绝新版本缺锚、旧版本夹带锚和未知版本。
 func (current Task) ValidateSchema() error {
+	if current.HasVerifiedProcedureAssistV1() {
+		return validateVerifiedProcedureAssistTaskV1(current)
+	}
 	if current.HasGoalDAGParentAuthorityV1() {
 		return validateGoalDAGParentAuthorityV1(current)
 	}
@@ -291,6 +294,9 @@ func (current Definition) Contract() (contract.AcceptanceContract, bool, error) 
 
 // RecordProgress 更新用户确认的进度。终态任务保留已验收的快照。
 func (current *Task) RecordProgress(input Progress) error {
+	if current.HasVerifiedProcedureAssistV1() {
+		return ErrTransition
+	}
 	if current.HasGoalDAGParentAuthorityV1() {
 		return ErrTransition
 	}
@@ -320,6 +326,9 @@ func (current *Task) RecordProgress(input Progress) error {
 
 // Transition 执行显式生命周期迁移。完成需要应用层核验的证据。
 func (current *Task) Transition(next State, evidence *Evidence) error {
+	if current.HasVerifiedProcedureAssistV1() {
+		return ErrTransition
+	}
 	if current.HasGoalDAGParentAuthorityV1() {
 		return ErrTransition
 	}
