@@ -48,6 +48,12 @@ func (service Service) RunVerifier(ctx context.Context, request VerifierRequest)
 	if err := requireIsolatedVerificationState(request.Workspace, request.StateDir); err != nil {
 		return VerifierResult{}, err
 	}
+	// Reject known selected or unavailable original Run before opening any generic Journal/store.
+	for _, id := range []domain.RunID{request.ParentRunID, request.TargetRunID} {
+		if e := checkColdNativeSelectedRunV1(ctx, request.StateDir, hash, id, true); e != nil {
+			return VerifierResult{}, errors.Join(ErrVerifierTarget, e)
+		}
+	}
 	// 普通委派审查不能借决策交付的研究/Writer 领取。先检查父、目标两种角色，尚无 Journal 也拒绝。
 	for _, id := range []domain.RunID{request.ParentRunID, request.TargetRunID} {
 		if err := rejectTaskParallelDecisionDeliveryReservationV1(ctx, request.StateDir, hash, id); err != nil {
@@ -86,7 +92,11 @@ func (service Service) RunVerifier(ctx context.Context, request VerifierRequest)
 	if err != nil {
 		return VerifierResult{}, err
 	}
-	defer journal.Close()
+	defer func() {
+		if journal != nil {
+			journal.Close()
+		}
+	}()
 	// 预算钳制：Verifier 轮数不得超过父配置额度，也不得超过父已消耗后的余量。
 	// 复用 delegate 的同一口径，避免把父全额预算借给独立验证。
 	if request.Config.Budget.MaxTurns > 0 {
@@ -113,6 +123,10 @@ func (service Service) RunVerifier(ctx context.Context, request VerifierRequest)
 	}, time.Now().UTC()); err != nil {
 		return VerifierResult{}, err
 	}
+	if e := journal.Close(); e != nil {
+		return VerifierResult{}, e
+	}
+	journal = nil
 	_, runErr := service.Run(ctx, RunOptions{
 		Task:             prompt,
 		Workspace:        request.Workspace,
@@ -125,6 +139,10 @@ func (service Service) RunVerifier(ctx context.Context, request VerifierRequest)
 	// 子运行失败、取消或等待审批时不解析其输出，避免来自失败运行的发现被使用。
 	if runErr != nil {
 		return VerifierResult{}, runErr
+	}
+	journal, err = openReadOnlyJournal(request.StateDir, hash)
+	if err != nil {
+		return VerifierResult{}, err
 	}
 	events, loadErr := journal.Load(ctx, childID)
 	if loadErr != nil {

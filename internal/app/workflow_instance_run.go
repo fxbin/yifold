@@ -410,8 +410,14 @@ func (execution workflowExecution) startBoundStepRun(ctx context.Context, snapsh
 			Version: workflowScriptPlanVersion, Kind: kind, WorkflowID: string(snapshot.WorkflowID), StepID: node.ID, Argv: node.Argv,
 		}
 		if kind == workflowVerifyPlanKind && execution.definition.Verification != nil {
+			if err := execution.prepareLegacyResidentProgramVerificationV1(ctx, snapshot, node, input.PrevRunID); err != nil {
+				return err
+			}
 			worker, events, err := execution.workflowVerificationSource(ctx, snapshot, workflowVerificationWorker)
 			if err != nil {
+				return err
+			}
+			if err = execution.verifyLegacyResidentProgramVerificationV1(ctx, snapshot, node, input.PrevRunID, events); err != nil {
 				return err
 			}
 			version, err := workflowObservedRunVersion(worker, events)
@@ -420,7 +426,11 @@ func (execution workflowExecution) startBoundStepRun(ctx context.Context, snapsh
 			}
 			plan.Acceptance, plan.SubjectVersion = execution.definition.Verification, version
 		}
-		_, runErr = execution.service.runWithWorkflowScript(ctx, input, bind, plan)
+		runService, err := execution.legacyResidentProgramServiceV1(ctx, snapshot, input, plan)
+		if err != nil {
+			return err
+		}
+		_, runErr = runService.runWithWorkflowScript(ctx, input, bind, plan)
 	default:
 		_, runErr = execution.service.run(ctx, input, bind)
 	}
@@ -442,7 +452,7 @@ func (execution workflowExecution) resumeVersionedStepRun(ctx context.Context, s
 	}
 	attempts := snapshot.Attempts[node.ID]
 	attempt := attempts[len(attempts)-1]
-	run, events, err := execution.loadVersionedStepRun(ctx, builderAgentAttemptSession(snapshot, node.ID, node.Kind), attempt)
+	run, events, observation, err := execution.loadLegacyResidentStepRunV1(ctx, snapshot, builderAgentAttemptSession(snapshot, node.ID, node.Kind), attempt)
 	if err != nil {
 		if snapshot.GoalWorkerMemoryIntent != nil && node.ID == taskWorkerStepID && errors.Is(err, ErrWorkflowAttemptUnconfirmed) {
 			return errors.Join(err, ErrTaskConflict, ErrGoalWorkerMemoryFirstDispatchUnconfirmed)
@@ -474,10 +484,15 @@ func (execution workflowExecution) resumeVersionedStepRun(ctx context.Context, s
 	if err != nil {
 		return err
 	}
-	_, runErr := execution.service.Resume(ctx, ResumeOptions{
+	resumeOptions := ResumeOptions{
 		RunID: run.ID, Workspace: execution.workspacePath, StateDir: execution.stateDir,
 		Config: configuration, OnEvent: execution.onEvent, verificationSubject: resumeSubject,
-	})
+	}
+	resumeService, err := execution.legacyResidentControlServiceV1(ctx, snapshot, attempt, events, observation, configuration, legacyResidentResumeActionV1(resumeOptions), resumeOptions.residentRecoveryGuard)
+	if err != nil {
+		return err
+	}
+	_, runErr := resumeService.Resume(ctx, resumeOptions)
 	return execution.observeVersionedStepRun(ctx, snapshot.WorkflowID, node, attempt, builderAgentAttemptSession(snapshot, node.ID, node.Kind), runErr)
 }
 

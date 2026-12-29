@@ -29,8 +29,15 @@ const DelegateResponseMaxBytes = 2048
 // 同步路径在工具执行期间阻塞等待，期间不追加自身事件；异步路径（asyncRuntime
 // 非 nil 且调用声明 async）在校验、预算钳制与委派事实落盘后以 goroutine 启动
 // 子 Run 并立即返回。两者都保持单写入者合同。
-func (service Service) delegatorFor(boot *Boot, options RunOptions, asyncRuntime *asyncDelegateRuntime) agent.DelegatorFunc {
+func (service Service) delegatorFor(ctx context.Context, boot *Boot, options RunOptions, asyncRuntime *asyncDelegateRuntime, created, started domain.Event) agent.DelegatorFunc {
+	origin, originErr := newLegacyFamilyOriginV1(ctx, boot, options.StateDir, created, started)
 	return func(ctx context.Context, parentRunID domain.RunID, arguments json.RawMessage) contract.ToolResult {
+		if originErr != nil {
+			return contract.ToolFailure("delegate_failed", originErr.Error())
+		}
+		if e := origin.requireOrdinaryParent(ctx, parentRunID); e != nil {
+			return contract.ToolFailure("delegate_failed", e.Error())
+		}
 		var request tools.DelegateRequest
 		if err := json.Unmarshal(arguments, &request); err != nil || strings.TrimSpace(request.Task) == "" || request.MaxTurns < 0 || request.MaxTurns > contract.DelegateMaxTurnsLimit {
 			return contract.ToolFailure("invalid_arguments", "delegate_task requires task and optional max_turns within limit")
@@ -45,7 +52,7 @@ func (service Service) delegatorFor(boot *Boot, options RunOptions, asyncRuntime
 			if err != nil {
 				return contract.ToolFailure("delegate_failed", err.Error())
 			}
-			return service.delegateAsyncRun(ctx, boot, options, asyncRuntime, parentRunID, domain.NewRunID(), request, childConfig)
+			return service.delegateAsyncRun(ctx, boot, options, asyncRuntime, origin, parentRunID, domain.NewRunID(), request, childConfig)
 		}
 		childRunID := domain.NewRunID()
 		// 配置与额度校验先于委派事实落盘：失败关闭时不留下孤儿 delegated
@@ -54,13 +61,18 @@ func (service Service) delegatorFor(boot *Boot, options RunOptions, asyncRuntime
 		if err != nil {
 			return contract.ToolFailure("delegate_failed", err.Error())
 		}
-		if _, err := RecordSubagentDelegated(ctx, boot.Journal, parentRunID, boot.WorkspaceHash, DelegateOptions{
+		delegation, err := RecordSubagentDelegated(ctx, boot.Journal, parentRunID, boot.WorkspaceHash, DelegateOptions{
 			ParentRunID: parentRunID,
 			ChildRunID:  childRunID,
 			Task:        request.Task,
 			Budget:      SubagentBudget{MaxTurns: request.MaxTurns},
-		}, time.Now().UTC()); err != nil {
+		}, time.Now().UTC())
+		if err != nil {
 			return contract.ToolFailure("delegate_failed", err.Error())
+		}
+		witness := origin.witness(parentRunID, childRunID, delegation, request.Task, childConfig)
+		if witness == nil {
+			return contract.ToolFailure("delegate_failed", ErrWorkflowRunControlled.Error())
 		}
 		result, err := service.Run(ctx, RunOptions{
 			Task:             request.Task,
@@ -71,7 +83,8 @@ func (service Service) delegatorFor(boot *Boot, options RunOptions, asyncRuntime
 			ParentRunID:      parentRunID,
 			// 显式传递父运行真实模型可见工具面（含 skill 与 MCP 目录），
 			// 避免按冻结 Preset 重建的基础面因缺少 opt-in 扩展而误拒收窄。
-			ParentTools: boot.Registry.Names(),
+			ParentTools:         boot.Registry.Names(),
+			legacyFamilyWitness: witness,
 		})
 		return delegateTaskResult(childRunID, request.MaxTurns, result, err)
 	}
@@ -81,17 +94,22 @@ func (service Service) delegatorFor(boot *Boot, options RunOptions, asyncRuntime
 // goroutine 内启动子 service.Run 并立即返回运行中状态。子终态经既有
 // NotifySubagentCompleted 回写父 Journal，父 Loop 在安全点吸收交付；子
 // goroutine 生命周期由 asyncRuntime 跟踪，父 Run 返回前统一回收。
-func (service Service) delegateAsyncRun(ctx context.Context, boot *Boot, options RunOptions, asyncRuntime *asyncDelegateRuntime, parentRunID, childRunID domain.RunID, request tools.DelegateRequest, childConfig config.Config) contract.ToolResult {
+func (service Service) delegateAsyncRun(ctx context.Context, boot *Boot, options RunOptions, asyncRuntime *asyncDelegateRuntime, origin *legacyFamilyOriginV1, parentRunID, childRunID domain.RunID, request tools.DelegateRequest, childConfig config.Config) contract.ToolResult {
 	if err := rejectAsyncDelegationWithActiveChild(ctx, boot.Journal, parentRunID, boot.WorkspaceHash); err != nil {
 		return contract.ToolFailure("delegate_failed", err.Error())
 	}
-	if _, err := RecordSubagentDelegated(ctx, boot.Journal, parentRunID, boot.WorkspaceHash, DelegateOptions{
+	delegation, err := RecordSubagentDelegated(ctx, boot.Journal, parentRunID, boot.WorkspaceHash, DelegateOptions{
 		ParentRunID: parentRunID,
 		ChildRunID:  childRunID,
 		Task:        request.Task,
 		Budget:      SubagentBudget{MaxTurns: request.MaxTurns},
-	}, time.Now().UTC()); err != nil {
+	}, time.Now().UTC())
+	if err != nil {
 		return contract.ToolFailure("delegate_failed", err.Error())
+	}
+	witness := origin.witness(parentRunID, childRunID, delegation, request.Task, childConfig)
+	if witness == nil {
+		return contract.ToolFailure("delegate_failed", ErrWorkflowRunControlled.Error())
 	}
 	asyncRuntime.children.Launch(string(childRunID))
 	asyncRuntime.runners.Add(1)
@@ -101,13 +119,14 @@ func (service Service) delegateAsyncRun(ctx context.Context, boot *Boot, options
 		// 子运行沿用父运行上下文：父取消或墙钟到期时子随之进入取消收尾，
 		// 不产生父已离开而子仍写入的窗口。
 		service.Run(ctx, RunOptions{
-			Task:             request.Task,
-			Workspace:        options.Workspace,
-			StateDir:         options.StateDir,
-			Config:           childConfig,
-			PreassignedRunID: childRunID,
-			ParentRunID:      parentRunID,
-			ParentTools:      boot.Registry.Names(),
+			Task:                request.Task,
+			Workspace:           options.Workspace,
+			StateDir:            options.StateDir,
+			Config:              childConfig,
+			PreassignedRunID:    childRunID,
+			ParentRunID:         parentRunID,
+			ParentTools:         boot.Registry.Names(),
+			legacyFamilyWitness: witness,
 		})
 	}()
 	payload, _ := json.Marshal(delegateTaskPayload{ChildRunID: string(childRunID), Outcome: "running", MaxTurns: request.MaxTurns})

@@ -376,7 +376,7 @@ func (service Service) openWorkflowMutation(ctx context.Context, scope WorkflowS
 	}
 	execution := workflowExecution{
 		service: service, store: store, stateDir: scope.StateDir, workspacePath: scope.Workspace, workspaceHash: hash,
-		configuration: scope.Config, onEvent: onEvent,
+		lease: lease, configuration: scope.Config, onEvent: onEvent,
 	}
 	snapshot, err := execution.reload(ctx, id)
 	if err == nil {

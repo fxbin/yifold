@@ -340,6 +340,9 @@ func (service Service) ResolveSessionContinuation(ctx context.Context, workspace
 	if err != nil {
 		return SessionContinuation{}, err
 	}
+	if e := checkColdNativeSelectedRunV1(ctx, stateDir, workspaceHash, runID, true); e != nil {
+		return SessionContinuation{}, e
+	}
 	if err := rejectTaskParallelDecisionDeliveryReservationV1(ctx, stateDir, workspaceHash, runID); err != nil {
 		return SessionContinuation{}, err
 	}
@@ -481,6 +484,9 @@ func resolveSessionFork(ctx context.Context, workspacePath, stateDir string, con
 	_, workspaceHash, err := workspaceFor(workspacePath, configuration)
 	if err != nil {
 		return SessionForkAnchor{}, nil, err
+	}
+	if e := checkColdNativeSelectedRunV1(ctx, stateDir, workspaceHash, runID, true); e != nil {
+		return SessionForkAnchor{}, nil, e
 	}
 	if err := rejectTaskParallelDecisionDeliveryReservationV1(ctx, stateDir, workspaceHash, runID); err != nil {
 		return SessionForkAnchor{}, nil, err

@@ -213,7 +213,7 @@ func (service Service) recoverResidentWorker(ctx context.Context, scope TaskScop
 	if e != nil || node.Kind != workflow.StepKindExecute || !residentWorkerRecoveryConfig(configuration) {
 		return block(e)
 	}
-	run, events, e := execution.loadVersionedStepRun(ctx, snapshot.SessionID, attempt)
+	run, events, observation, e := execution.loadLegacyResidentStepRunV1(ctx, snapshot, snapshot.SessionID, attempt)
 	if e != nil || len(events) == 0 || run.ConfigFingerprint != configuration.Fingerprint() {
 		return block(e)
 	}
@@ -256,6 +256,7 @@ func (service Service) recoverResidentWorker(ctx context.Context, scope TaskScop
 		return block(e)
 	}
 	execution = locked
+	execution.residentOriginalObservation = observation
 	if throughProgram {
 		return execution.recoverResidentTerminalToProgram(ctx, scope, hostID, s, current, snapshot, workflowHead, attempt, run, events, configuration, proof.attempt.MaxModelRequests, verifyOriginal)
 	}
@@ -308,7 +309,12 @@ func (service Service) recoverResidentWorker(ctx context.Context, scope TaskScop
 	if safeTurnWatch && !ResidentSafeTurnWatchConfigSupported(configuration) {
 		return block(nil)
 	}
-	_, runErr := service.Resume(runCtx, ResumeOptions{RunID: run.ID, Workspace: scope.Workspace, StateDir: scope.StateDir, Config: configuration, OnEvent: onEvent, residentRecoveryGuard: guard})
+	resumeOptions := ResumeOptions{RunID: run.ID, Workspace: scope.Workspace, StateDir: scope.StateDir, Config: configuration, OnEvent: onEvent, residentRecoveryGuard: guard}
+	resumeService, e := execution.legacyResidentControlServiceV1(runCtx, lockedSnapshot, attempt, events, observation, configuration, legacyResidentResumeActionV1(resumeOptions), resumeOptions.residentRecoveryGuard)
+	if e != nil {
+		return block(e)
+	}
+	_, runErr := resumeService.Resume(runCtx, resumeOptions)
 	if !entered {
 		return block(runErr)
 	}

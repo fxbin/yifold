@@ -1,10 +1,12 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -205,21 +207,61 @@ func TestLatestSubagentAdmissionRejectsWrongIdentityAndBudget(t *testing.T) {
 	}
 }
 
+const notificationFailureTriggerB316 = `CREATE TRIGGER reject_subagent_completion BEFORE INSERT ON events WHEN NEW.event_type='subagent_completed' BEGIN SELECT RAISE(ABORT,'injected notification failure'); END`
+
+// Test-owned failure injection is delayed until the ordinary child was
+// admitted and its native first Stream began. A foreign schema at prelaunch
+// is now rightly excluded by the generic cold marker boundary.
+type notificationFailureProviderB316 struct {
+	path  string
+	calls int
+}
+
+func (p *notificationFailureProviderB316) Stream(ctx context.Context, request ports.ModelRequest, emit func(ports.ModelEvent) error) error {
+	p.calls++
+	db, e := sql.Open("sqlite", p.path)
+	if e != nil {
+		return e
+	}
+	_, e = db.ExecContext(ctx, notificationFailureTriggerB316)
+	if e = errors.Join(e, db.Close()); e != nil {
+		return e
+	}
+	return (finalProvider{}).Stream(ctx, request, emit)
+}
 func TestLatestSubagentNotificationFailureIsReturned(t *testing.T) {
 	workspace, stateDir, configuration, parent, child := prepareLatestDelegation(t)
 	_, hash, _ := workspaceFor(workspace, configuration)
-	database, err := sql.Open("sqlite", filepath.Join(stateDir, "workspaces", hash, "runs.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer database.Close()
-	if _, err := database.Exec(`CREATE TRIGGER reject_subagent_completion BEFORE INSERT ON events WHEN NEW.event_type='subagent_completed' BEGIN SELECT RAISE(ABORT,'injected notification failure'); END`); err != nil {
-		t.Fatal(err)
-	}
-	service := Service{NewProvider: func(config.Config) (ports.Provider, error) { return finalProvider{}, nil }}
+	provider := &notificationFailureProviderB316{path: filepath.Join(stateDir, "workspaces", hash, "runs.db")}
+	service := Service{NewProvider: func(config.Config) (ports.Provider, error) { return provider, nil }}
 	result, err := service.Run(context.Background(), RunOptions{Task: "patch", Workspace: workspace, StateDir: stateDir, Config: configuration, PreassignedRunID: child, ParentRunID: parent})
-	if !errors.Is(err, ErrSubagentAppend) || result.Result == nil || result.Result.State != string(domain.RunCompleted) {
-		t.Fatalf("回写错误被吞或子终态被改写: %+v %v", result, err)
+	if provider.calls != 1 || !errors.Is(err, ErrSubagentAppend) || result.Result == nil || result.Result.State != string(domain.RunCompleted) {
+		t.Fatalf("回写错误被吞或子终态被改写: %+v %v calls=%d", result, err, provider.calls)
 	}
 	assertLatestChildState(t, workspace, stateDir, configuration, parent, child, "delegated", "")
+}
+
+func TestLatestSubagentPrelaunchUnknownSchemaB316(t *testing.T) {
+	workspace, stateDir, configuration, parent, child := prepareLatestDelegation(t)
+	_, hash, _ := workspaceFor(workspace, configuration)
+	path := filepath.Join(stateDir, "workspaces", hash, "runs.db")
+	db, e := sql.Open("sqlite", path)
+	if e != nil {
+		t.Fatal(e)
+	}
+	_, e = db.Exec(notificationFailureTriggerB316)
+	if e = errors.Join(e, db.Close()); e != nil {
+		t.Fatal(e)
+	}
+	before, e := os.ReadFile(path)
+	if e != nil {
+		t.Fatal(e)
+	}
+	calls := 0
+	svc := Service{NewProvider: func(config.Config) (ports.Provider, error) { calls++; return nil, errors.New("unexpected assembly") }}
+	_, e = svc.Run(context.Background(), RunOptions{Task: "patch", Workspace: workspace, StateDir: stateDir, Config: configuration, PreassignedRunID: child, ParentRunID: parent})
+	after, readErr := os.ReadFile(path)
+	if e == nil || readErr != nil || calls != 0 || !bytes.Equal(before, after) {
+		t.Fatal("unknown prelaunch schema reached runtime", e, readErr, calls)
+	}
 }

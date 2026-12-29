@@ -180,7 +180,7 @@ func (execution workflowExecution) closeWorkflowAttempt(ctx context.Context, sna
 	if err != nil {
 		return err
 	}
-	run, events, err := execution.loadVersionedStepRun(ctx, builderAgentAttemptSession(snapshot, node.ID, node.Kind), attempt)
+	run, events, observation, err := execution.loadLegacyResidentStepRunV1(ctx, snapshot, builderAgentAttemptSession(snapshot, node.ID, node.Kind), attempt)
 	if err != nil {
 		return err
 	}
@@ -194,9 +194,14 @@ func (execution workflowExecution) closeWorkflowAttempt(ctx context.Context, sna
 	if err != nil {
 		return err
 	}
-	_, runErr := execution.service.Abort(ctx, AbortOptions{
+	abortOptions := AbortOptions{
 		RunID: run.ID, Reason: reason, Workspace: execution.workspacePath,
 		StateDir: execution.stateDir, Config: configuration, OnEvent: execution.onEvent,
-	})
+	}
+	abortService, err := execution.legacyResidentControlServiceV1(ctx, snapshot, attempt, events, observation, configuration, legacyResidentAbortActionV1(abortOptions), nil)
+	if err != nil {
+		return err
+	}
+	_, runErr := abortService.Abort(ctx, abortOptions)
 	return execution.observeVersionedStepRun(ctx, snapshot.WorkflowID, node, attempt, builderAgentAttemptSession(snapshot, node.ID, node.Kind), runErr)
 }

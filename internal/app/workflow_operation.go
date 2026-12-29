@@ -28,7 +28,7 @@ func (execution workflowExecution) decideWorkflowRunApproval(ctx context.Context
 	if err != nil {
 		return WorkflowOutcome{}, err
 	}
-	run, events, err := execution.loadVersionedStepRun(ctx, builderAgentAttemptSession(snapshot, node.ID, node.Kind), attempt)
+	run, events, observation, err := execution.loadLegacyResidentStepRunV1(ctx, snapshot, builderAgentAttemptSession(snapshot, node.ID, node.Kind), attempt)
 	if err != nil {
 		return WorkflowOutcome{}, err
 	}
@@ -45,13 +45,18 @@ func (execution workflowExecution) decideWorkflowRunApproval(ctx context.Context
 	if err != nil {
 		return WorkflowOutcome{}, err
 	}
-	_, runErr := execution.service.Resume(ctx, ResumeOptions{
+	resumeOptions := ResumeOptions{
 		RunID: run.ID, Workspace: execution.workspacePath, StateDir: execution.stateDir,
 		Config: configuration, OnEvent: execution.onEvent, ExpectedApprovalOperationID: pending.OperationID,
 		verificationSubject: resumeSubject,
 		approvalWaitAt:      options.approvalWaitAt,
 		Approval:            ports.Approval{Fingerprint: pending.Fingerprint, Approve: approve, Reason: reason},
-	})
+	}
+	resumeService, err := execution.legacyResidentControlServiceV1(ctx, snapshot, attempt, events, observation, configuration, legacyResidentResumeActionV1(resumeOptions), resumeOptions.residentRecoveryGuard)
+	if err != nil {
+		return WorkflowOutcome{}, err
+	}
+	_, runErr := resumeService.Resume(ctx, resumeOptions)
 	// 版本拒绝发生在审批提交前。保留原审批，同时返回真实阻塞原因。
 	if errors.Is(runErr, ErrWorkflowRunControlled) {
 		return WorkflowOutcome{}, runErr
@@ -81,7 +86,7 @@ func (service Service) ReconcileWorkflowStep(ctx context.Context, options Workfl
 		if err != nil {
 			return WorkflowOutcome{}, err
 		}
-		run, events, err := execution.loadVersionedStepRun(ctx, builderAgentAttemptSession(snapshot, node.ID, node.Kind), attempt)
+		run, events, observation, err := execution.loadLegacyResidentStepRunV1(ctx, snapshot, builderAgentAttemptSession(snapshot, node.ID, node.Kind), attempt)
 		if err != nil {
 			return WorkflowOutcome{}, err
 		}
@@ -95,11 +100,16 @@ func (service Service) ReconcileWorkflowStep(ctx context.Context, options Workfl
 		if err != nil {
 			return WorkflowOutcome{}, err
 		}
-		_, runErr := service.Reconcile(ctx, ReconcileOptions{
+		reconcileOptions := ReconcileOptions{
 			RunID: run.ID, OperationID: options.OperationID, Verdict: options.Verdict, Note: reason, Evidence: options.Evidence,
 			ExpectedStartedEventHash: options.ExpectedStartedEventHash,
 			Workspace:                execution.workspacePath, StateDir: execution.stateDir, Config: configuration, OnEvent: execution.onEvent,
-		})
+		}
+		reconcileService, err := execution.legacyResidentControlServiceV1(ctx, snapshot, attempt, events, observation, configuration, legacyResidentReconcileActionV1(reconcileOptions), nil)
+		if err != nil {
+			return WorkflowOutcome{}, err
+		}
+		_, runErr := reconcileService.Reconcile(ctx, reconcileOptions)
 		// 身份不符属于拒绝，不投影或结算当前工作流尝试。
 		if errors.Is(runErr, ErrWorkflowRunControlled) || errors.Is(runErr, ErrReconcileBusy) || errors.Is(runErr, ErrRuntimeRecoveryStart) {
 			return WorkflowOutcome{}, runErr

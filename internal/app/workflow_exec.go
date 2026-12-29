@@ -16,6 +16,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/fxbin/yifold/internal/runtime/lock"
 	"os"
 	"path/filepath"
 	"strings"
@@ -108,18 +109,20 @@ type WorkflowOutcome struct {
 // workflowExecution 携带一次推进循环的全部固定输入；store 由调用方打开并
 // 在用例返回后关闭，本结构只做链追加与只读重放。
 type workflowExecution struct {
-	service             Service
-	store               *workflowsqlite.Store
-	workspacePath       string
-	workspaceHash       string
-	stateDir            string
-	configuration       config.Config
-	definition          *WorkflowDefinition
-	task                string
-	taskIO              workflow.StepIO
-	onEvent             EventSink
-	builderAgentInitial bool
-	continuationGuard   *goalContinuationGuardV1
+	lease                       *lock.Lock
+	residentOriginalObservation *legacyResidentOriginalObservationV1
+	service                     Service
+	store                       *workflowsqlite.Store
+	workspacePath               string
+	workspaceHash               string
+	stateDir                    string
+	configuration               config.Config
+	definition                  *WorkflowDefinition
+	task                        string
+	taskIO                      workflow.StepIO
+	onEvent                     EventSink
+	builderAgentInitial         bool
+	continuationGuard           *goalContinuationGuardV1
 }
 
 // workflowFixedPlanSteps 返回固定顺序计划：执行 → 冻结验证 → 人工审批门。
@@ -264,6 +267,7 @@ func (service Service) WorkflowResume(ctx context.Context, options WorkflowResum
 	defer lease.Release()
 	execution := workflowExecution{
 		service: service, store: store, workspacePath: options.Workspace, workspaceHash: hash,
+		lease:    lease,
 		stateDir: options.StateDir, configuration: options.Config, onEvent: options.OnEvent,
 		builderAgentInitial: options.builderAgentInitial, continuationGuard: options.continuationGuard,
 	}

@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/fxbin/yifold/internal/config"
 	"github.com/fxbin/yifold/internal/contract"
 	"github.com/fxbin/yifold/internal/core/agent"
 	"github.com/fxbin/yifold/internal/domain"
@@ -43,6 +44,18 @@ func rejectPersonalMemoryContextResume(events []domain.Event) error {
 // Resume 按冻结合同恢复既有运行，沿用同一 Boot 装配并合并资源关闭错误。
 // 最小组合先校验能力冲突，不在校验前创建可选观测资源。
 func (service Service) Resume(ctx context.Context, options ResumeOptions) (outcome RunResult, err error) {
+	// Pure validation precedes any Journal marker observation; invalid sandbox remains the original error.
+	if e := config.Validate(options.Config); e != nil {
+		return RunResult{}, e
+	}
+	if owner := service.legacyResidentWorkflowOwner; owner != nil {
+		if e := owner.begin(ctx, options.Workspace, options.StateDir, options.Config, legacyResidentResumeActionV1(options)); e != nil {
+			return RunResult{}, e
+		}
+		options.residentRecoveryGuard = owner.residentGuard
+	} else if e := checkColdNativeSelectedRunOptionsV1(ctx, options.Workspace, options.StateDir, options.Config, true, options.RunID); e != nil {
+		return RunResult{}, resumeUnknownOriginalLockErrorV1(ctx, options, e)
+	}
 	if options.Config.Budget.MaxApprovalWaitSeconds != 0 && options.approvalWaitAt.IsZero() {
 		// 扩展等待下的人工批准只能来自持有原工作流锁并核对链头的入口。
 		// 直接 Run 恢复即使提交同一公开 operation/fingerprint，也不能产生许可。
@@ -70,8 +83,10 @@ func (service Service) Resume(ctx context.Context, options ResumeOptions) (outco
 	if err := rejectResidentMiniMaxControlV1(options.StateDir); err != nil {
 		return RunResult{}, err
 	}
-	if err := requireNotTaskParallelRunV2(ctx, options.Workspace, options.StateDir, options.Config, options.RunID); err != nil {
-		return RunResult{}, err
+	if service.legacyResidentWorkflowOwner == nil {
+		if err := requireNotTaskParallelRunV2(ctx, options.Workspace, options.StateDir, options.Config, options.RunID); err != nil {
+			return RunResult{}, err
+		}
 	}
 	admissionStateDir, err := runAdmissionStateDir(options.Config, options.StateDir, options.sideAdmissionStateDir)
 	if err != nil {
@@ -271,7 +286,11 @@ func (service Service) Reconcile(ctx context.Context, options ReconcileOptions) 
 	if err := rejectResidentMiniMaxControlV1(options.StateDir); err != nil {
 		return RunResult{}, err
 	}
-	if err := requireNotTaskParallelRunV2(ctx, options.Workspace, options.StateDir, options.Config, options.RunID); err != nil {
+	if owner := service.legacyResidentWorkflowOwner; owner != nil {
+		if e := owner.begin(ctx, options.Workspace, options.StateDir, options.Config, legacyResidentReconcileActionV1(options)); e != nil {
+			return RunResult{}, e
+		}
+	} else if err := requireNotTaskParallelRunV2(ctx, options.Workspace, options.StateDir, options.Config, options.RunID); err != nil {
 		return RunResult{}, err
 	}
 	if options.ExpectedStartedEventHash != "" && options.Verdict != "abort_run" {
@@ -301,7 +320,16 @@ func (service Service) Reconcile(ctx context.Context, options ReconcileOptions) 
 	options.OnEvent = composeTelemetrySink(options.OnEvent, runtime)
 	var boot *Boot
 	if options.Verdict == "abort_run" {
-		boot, err = assembleRecoveryBoot(options.Workspace, options.StateDir, options.Config)
+		if owner := service.legacyResidentWorkflowOwner; owner != nil {
+			w, h, e := workspaceFor(options.Workspace, options.Config)
+			if e != nil {
+				return RunResult{}, e
+			}
+			boot = &Boot{Config: options.Config, Workspace: w, WorkspaceHash: h}
+			err = owner.openBoot(boot, options.StateDir, options.Config)
+		} else {
+			boot, err = assembleRecoveryBoot(options.Workspace, options.StateDir, options.Config)
+		}
 	} else {
 		boot, err = service.assembleBoot(options.Workspace, options.StateDir, options.Config, options.OnEvent)
 	}
@@ -522,10 +550,20 @@ func (service Service) Reconcile(ctx context.Context, options ReconcileOptions) 
 // cancelling 运行的唯一恢复出口：进程在 run_created/run_started 之间或取消序列中途
 // 崩溃后，工作区会被非终态 run 永久阻塞，此处按状态机允许的起点补写终态。
 func (service Service) Abort(ctx context.Context, options AbortOptions) (outcome RunResult, err error) {
+	if owner := service.legacyResidentWorkflowOwner; owner != nil {
+		if options.builderParallelAbortGuard != nil {
+			return RunResult{}, ErrWorkflowRunControlled
+		}
+		if e := owner.begin(ctx, options.Workspace, options.StateDir, options.Config, legacyResidentAbortActionV1(options)); e != nil {
+			return RunResult{}, e
+		}
+	} else if e := checkColdNativeSelectedRunOptionsV1(ctx, options.Workspace, options.StateDir, options.Config, true, options.RunID); e != nil {
+		return RunResult{}, e
+	}
 	if err := rejectResidentMiniMaxControlV1(options.StateDir); err != nil {
 		return RunResult{}, err
 	}
-	if options.builderParallelAbortGuard == nil {
+	if options.builderParallelAbortGuard == nil && service.legacyResidentWorkflowOwner == nil {
 		if err := requireNotTaskParallelRunV2(ctx, options.Workspace, options.StateDir, options.Config, options.RunID); err != nil {
 			return RunResult{}, err
 		}
@@ -546,7 +584,17 @@ func (service Service) Abort(ctx context.Context, options AbortOptions) (outcome
 	if strings.TrimSpace(options.Reason) == "" {
 		return RunResult{}, errors.New("abort reason is required")
 	}
-	boot, err := assembleRecoveryBoot(options.Workspace, options.StateDir, options.Config)
+	var boot *Boot
+	if owner := service.legacyResidentWorkflowOwner; owner != nil {
+		w, h, e := workspaceFor(options.Workspace, options.Config)
+		if e != nil {
+			return RunResult{}, e
+		}
+		boot = &Boot{Config: options.Config, Workspace: w, WorkspaceHash: h}
+		err = owner.openBoot(boot, options.StateDir, options.Config)
+	} else {
+		boot, err = assembleRecoveryBoot(options.Workspace, options.StateDir, options.Config)
+	}
 	if err != nil {
 		return RunResult{}, err
 	}
@@ -555,6 +603,9 @@ func (service Service) Abort(ctx context.Context, options AbortOptions) (outcome
 	events, err := boot.Journal.Load(ctx, options.RunID)
 	if err != nil {
 		return RunResult{}, err
+	}
+	if nativeSelectedRunEventsV1(events) {
+		return RunResult{}, ErrWorkflowRunControlled
 	}
 	if options.builderParallelAbortGuard == nil {
 		if err := rejectTaskParallelControlEventsV2(options.StateDir, boot.WorkspaceHash, events); err != nil {

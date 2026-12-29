@@ -44,8 +44,9 @@ type EventSink func(domain.Event)
 
 // Service 组合应用层用例所需的可替换 Provider 构造器。
 type Service struct {
-	goalDAGProgramBoot         *goalDAGProgramPermitV1
-	goalDAGProgramApprovalBoot *goalDAGProgramApprovalOwnerV1
+	legacyResidentWorkflowOwner *legacyResidentWorkflowRunOwnerV1
+	goalDAGProgramBoot          *goalDAGProgramPermitV1
+	goalDAGProgramApprovalBoot  *goalDAGProgramApprovalOwnerV1
 	// personalRegistry 只由 AskAssistant 在当次 Service 副本中设置。
 	personalRegistry       *tools.Registry
 	modelStateDir          string
@@ -67,6 +68,9 @@ type Service struct {
 	// Only the explicitly configured ordinary start/resume acquires staging assembly.
 	resourceStageRun         bool
 	resourceStageResumeOwner *stageResumeOwner
+	legacyFamilyRoot         bool
+	legacyChildRole          bool
+	legacyFamilyChild        *legacyFamilyWitnessV1
 }
 
 // RunOptions 描述启动一次全新 Agent 运行所需的输入与依赖。
@@ -119,6 +123,7 @@ type RunOptions struct {
 	taskParallelV2 *taskParallelRunV2
 	// Only the explicit confirmed Builder roots coordinator can construct this permit.
 	builderParallelRoot builderParallelRunPermitV1
+	legacyFamilyWitness *legacyFamilyWitnessV1
 	// sideAdmissionStateDir 定位隔离宿主的准入根，不改变本次写入根。
 	sideAdmissionStateDir *string
 }
@@ -255,6 +260,34 @@ func (service Service) Run(ctx context.Context, options RunOptions) (RunResult, 
 
 // run 复用正常运行入口，在持有工作区锁且全部创建前置校验通过后允许应用能力绑定创建事件。
 func (service Service) run(ctx context.Context, options RunOptions, bind func(*Boot, *domain.EventDraft) error) (outcome RunResult, err error) {
+	var forkID domain.RunID
+	if options.ForkSource != nil {
+		forkID = options.ForkSource.RunID
+	}
+	if owner := service.legacyResidentWorkflowOwner; owner != nil {
+		if bind == nil || options.ParentRunID != "" || options.ForkSource != nil || options.legacyFamilyWitness != nil || options.goalDAGFirstWorker != nil || options.goalDAGProgram != nil || options.taskParallelV2 != nil || options.builderParallelRoot != nil || options.workflowLink == nil || options.workflowLink.WorkflowID != string(owner.workflowID) || options.workflowLink.StepID != taskProgramStepID || options.SessionID != owner.session {
+			return RunResult{}, ErrWorkflowRunControlled
+		}
+		if e := owner.begin(ctx, options.Workspace, options.StateDir, options.Config, legacyResidentProgramActionV1(options)); e != nil {
+			return RunResult{}, e
+		}
+	} else if options.legacyFamilyWitness != nil {
+		if e := options.legacyFamilyWitness.validate(ctx, options, true); e != nil {
+			return RunResult{}, e
+		}
+	} else {
+		if e := checkColdNativeSelectedRunOptionsV1(ctx, options.Workspace, options.StateDir, options.Config, true, options.ParentRunID); e != nil {
+			return RunResult{}, errors.Join(ErrSubagentAppend, e)
+		}
+		if e := checkColdNativeSelectedRunOptionsV1(ctx, options.Workspace, options.StateDir, options.Config, true, options.PrevRunID, forkID); e != nil {
+			return RunResult{}, e
+		}
+	}
+	if options.legacyFamilyWitness == nil && options.goalDAGFirstWorker == nil && options.goalDAGProgram == nil && options.taskParallelV2 == nil && options.builderParallelRoot == nil && bind == nil {
+		if e := checkColdNativeSelectedRunOptionsV1(ctx, options.Workspace, options.StateDir, options.Config, false, options.PreassignedRunID); e != nil {
+			return RunResult{}, e
+		}
+	}
 	if service.goalDAGProgramApprovalBoot != nil {
 		return RunResult{}, ErrWorkflowRunControlled
 	}
@@ -316,7 +349,11 @@ func (service Service) run(ctx context.Context, options RunOptions, bind func(*B
 			return RunResult{}, err
 		}
 	}
-	if options.ParentRunID != "" {
+	if options.legacyFamilyWitness != nil {
+		if e := rejectTaskParallelReservationV2(ctx, options.StateDir, options.legacyFamilyWitness.origin.boot.WorkspaceHash, options.ParentRunID); e != nil {
+			return RunResult{}, e
+		}
+	} else if options.ParentRunID != "" {
 		if err := requireNotTaskParallelRunV2(ctx, options.Workspace, options.StateDir, options.Config, options.ParentRunID); err != nil {
 			return RunResult{}, err
 		}
@@ -360,14 +397,19 @@ func (service Service) run(ctx context.Context, options RunOptions, bind func(*B
 	defer closeTelemetry(runtime)
 	defer flushTelemetry(runtime)
 	options.OnEvent = composeTelemetrySink(options.OnEvent, runtime)
+	// Only an actual ordinary root can own a live family Journal. In-process
+	// child borrows that one already proven connection, not a path or lock.
+	service.legacyFamilyRoot = service.legacyResidentWorkflowOwner == nil && options.ParentRunID == "" && options.goalDAGFirstWorker == nil && options.goalDAGProgram == nil && !service.resourceStageRun && service.resourceStageResumeOwner == nil && options.taskParallelV2 == nil && options.builderParallelRoot == nil && options.Config.Preset != config.PresetMinimal && !config.IsolatedPreset(options.Config.Preset) && !options.Config.Tools.FileEditOnly && options.workflowScript == nil
+	service.legacyFamilyChild = options.legacyFamilyWitness
+	service.legacyChildRole = options.ParentRunID != ""
 	var boot *Boot
 	if options.builderParallelRoot != nil {
 		boot, err = options.builderParallelRoot.assembleBoot(service, options)
 	} else if options.taskParallelV2 != nil {
 		boot, err = options.taskParallelV2.assembleBoot(service, options)
-	} else if options.ParentRunID != "" {
-		// 子运行：家族共享锁路径，父 Boot 在同进程持锁时不再占第二把排他锁。
-		boot, err = service.assembleBootWithLock(options.Workspace, options.StateDir, options.Config, options.OnEvent, true)
+	} else if options.legacyFamilyWitness != nil {
+		// Borrow only the exact original live owner; direct cold children acquire their own lock.
+		boot, err = service.assembleBoot(options.Workspace, options.StateDir, options.Config, options.OnEvent)
 	} else {
 		boot, err = service.assembleBoot(options.Workspace, options.StateDir, options.Config, options.OnEvent)
 	}
@@ -375,6 +417,31 @@ func (service Service) run(ctx context.Context, options RunOptions, bind func(*B
 		return RunResult{}, err
 	}
 	defer func() { err = errors.Join(err, boot.Close()) }()
+	if options.legacyFamilyWitness != nil {
+		if boot.Journal != options.legacyFamilyWitness.origin.journal {
+			return RunResult{}, ErrWorkflowRunControlled
+		}
+		if e := options.legacyFamilyWitness.validate(ctx, options, false); e != nil {
+			return RunResult{}, e
+		}
+	}
+	// Recheck selected native markers inside the ordinary original workspace
+	// lease for any path whose cold observation was unavailable.
+	for _, id := range []domain.RunID{options.PreassignedRunID, options.PrevRunID, options.ParentRunID} {
+		if id == "" {
+			continue
+		}
+		events, e := boot.Journal.Load(ctx, id)
+		if e != nil {
+			return RunResult{}, e
+		}
+		if nativeSelectedRunEventsV1(events) {
+			return RunResult{}, ErrWorkflowRunControlled
+		}
+		if id != options.PreassignedRunID && len(events) == 0 {
+			return RunResult{}, ErrSessionContinuation
+		}
+	}
 	if options.goalDAGFirstWorker != nil {
 		if err := options.goalDAGFirstWorker.checkReservation(ctx); err != nil {
 			return RunResult{}, err
@@ -467,6 +534,9 @@ func (service Service) run(ctx context.Context, options RunOptions, bind func(*B
 			return RunResult{}, err
 		}
 		if len(prior) > 0 {
+			if nativeSelectedRunEventsV1(prior) {
+				return RunResult{}, ErrWorkflowRunControlled
+			}
 			var p struct {
 				TaskRef *contract.Ref `json:"task_ref"`
 			}
@@ -514,21 +584,6 @@ func (service Service) run(ctx context.Context, options RunOptions, bind func(*B
 		if err := enforceSubagentToolNarrowing(ctx, boot.Journal, boot.Artifacts, boot.WorkspaceHash, boot.Registry, options); err != nil {
 			return RunResult{}, err
 		}
-	} else if !service.resourceStageRun && options.taskParallelV2 == nil && options.builderParallelRoot == nil && options.Config.Preset != config.PresetMinimal && !config.IsolatedPreset(options.Config.Preset) && options.workflowScript == nil {
-		// 模型侧委派仅绑定根运行（子运行不嵌套委派）；回调复用本次装配的
-		// Journal 与配置，父 Loop 在工具执行期间阻塞等待子终态或审批暂停。
-		// 异步委派显式启用时装配进程内运行时：子完成信号登记表接入父 Loop，
-		// 派发 goroutine 由 asyncRuntime 跟踪并在本 Run 返回前回收。
-		var asyncRuntime *asyncDelegateRuntime
-		if options.Config.Tools.DelegateAsync {
-			asyncRuntime = newAsyncDelegateRuntime(&boot.Loop)
-		}
-		boot.Loop.Delegator = service.delegatorFor(boot, options, asyncRuntime)
-		defer func() {
-			if asyncRuntime != nil {
-				asyncRuntime.recallAsyncChildren()
-			}
-		}()
 	}
 	configFingerprint := options.Config.Fingerprint()
 	frozenConfig, err := marshalFrozenRunConfig(options.Config, configFingerprint)
@@ -654,6 +709,22 @@ func (service Service) run(ctx context.Context, options RunOptions, bind func(*B
 	}
 	if options.OnEvent != nil {
 		options.OnEvent(second)
+	}
+	if options.ParentRunID == "" && !service.resourceStageRun && options.taskParallelV2 == nil && options.builderParallelRoot == nil && options.Config.Preset != config.PresetMinimal && !config.IsolatedPreset(options.Config.Preset) && options.workflowScript == nil {
+		// 模型侧委派仅绑定根运行（子运行不嵌套委派）；回调复用本次装配的
+		// Journal 与配置，父 Loop 在工具执行期间阻塞等待子终态或审批暂停。
+		// 异步委派显式启用时装配进程内运行时：子完成信号登记表接入父 Loop，
+		// 派发 goroutine 由 asyncRuntime 跟踪并在本 Run 返回前回收。
+		var asyncRuntime *asyncDelegateRuntime
+		if options.Config.Tools.DelegateAsync {
+			asyncRuntime = newAsyncDelegateRuntime(&boot.Loop)
+		}
+		boot.Loop.Delegator = service.delegatorFor(ctx, boot, options, asyncRuntime, first, second)
+		defer func() {
+			if asyncRuntime != nil {
+				asyncRuntime.recallAsyncChildren()
+			}
+		}()
 	}
 	if options.workflowScript != nil {
 		if options.goalDAGProgram != nil {

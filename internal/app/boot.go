@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
 
 	"github.com/fxbin/yifold/internal/adapters/journal/sqlite"
@@ -41,16 +42,17 @@ type assembledToolRegistry interface {
 // 并持有 Journal 与工作区锁的唯一资源所有权。Run、Resume 与 Reconcile 共享
 // 同一条装配路径；不引入容器、注册表或生命周期事件总线。
 type Boot struct {
-	Config        config.Config
-	Workspace     tools.Workspace
-	WorkspaceHash string
-	ExecTool      tools.ExecCommand
-	Journal       *sqlite.Journal
-	workspaceLock *lock.Lock
-	Artifacts     *artifact.Store
-	Provider      ports.Provider
-	ProviderCard  contract.ProviderCapabilityCard
-	Registry      assembledToolRegistry
+	Config                    config.Config
+	Workspace                 tools.Workspace
+	WorkspaceHash             string
+	ExecTool                  tools.ExecCommand
+	Journal                   *sqlite.Journal
+	workspaceLock             *lock.Lock
+	legacyFamilyPinnedJournal *sqlite.LegacyFamilyPinnedJournalV1
+	Artifacts                 *artifact.Store
+	Provider                  ports.Provider
+	ProviderCard              contract.ProviderCapabilityCard
+	Registry                  assembledToolRegistry
 	// Skill 由唯一组合根创建，同一实例同时服务执行、历史接纳和上下文。
 	Skill        *skills.Skill
 	MCP          mcpcapability.Catalog
@@ -129,7 +131,7 @@ func (service Service) assembleBootWithWaveScope(workspacePath, stateDir string,
 	if err := config.Validate(cfg); err != nil {
 		return nil, err
 	}
-	if cfg.Tools.FileEditOnly && (service.resourceStageRun || allowSharedLock || parallel != nil) {
+	if cfg.Tools.FileEditOnly && (service.resourceStageRun || allowSharedLock || service.legacyChildRole || parallel != nil) {
 		return nil, errors.New("file-edit-only worker requires an ordinary isolated run")
 	}
 	hookRules := hooksFromConfig(cfg.Hooks)
@@ -176,7 +178,67 @@ func (service Service) assembleBootWithWaveScope(workspacePath, stateDir string,
 		}
 		originalOwner = service.goalDAGProgramApprovalBoot
 	}
-	if owner := originalOwner; owner != nil {
+	if owner := service.legacyResidentWorkflowOwner; owner != nil {
+		if originalOwner != nil || parallel != nil || allowSharedLock || service.legacyFamilyRoot || service.legacyFamilyChild != nil || service.resourceStageRun || service.resourceStageResumeOwner != nil {
+			return nil, ErrWorkflowRunControlled
+		}
+		if e := owner.openBoot(boot, stateDir, cfg); e != nil {
+			return nil, e
+		}
+	} else if family := service.legacyFamilyChild; family != nil {
+		if originalOwner != nil || parallel != nil || allowSharedLock || service.legacyFamilyRoot || cfg.Tools.FileEditOnly || family.origin == nil || !family.used.Load() {
+			return nil, ErrWorkflowRunControlled
+		}
+		o := family.origin
+		root, e := canonicalLegacyStateRootV1(stateDir)
+		if e != nil || workspace.Root != o.workspace || hash != o.hash || root != o.stateRoot || cfg.Fingerprint() != family.configFingerprint {
+			return nil, errors.Join(ErrWorkflowRunControlled, e)
+		}
+		if e = o.current(); e != nil {
+			return nil, e
+		}
+		// This child intentionally owns neither a Journal close nor workspace
+		// lock release. The root owns the sole physical connection and lease.
+		boot.Journal = o.journal
+		boot.closeJournal = func() error { return nil }
+	} else if service.legacyFamilyRoot {
+		if originalOwner != nil || parallel != nil || allowSharedLock || service.resourceStageRun || service.resourceStageResumeOwner != nil {
+			return nil, ErrWorkflowRunControlled
+		}
+		root, e := canonicalLegacyStateRootV1(stateDir)
+		if e != nil {
+			return nil, e
+		}
+		lease, e := acquireWorkspaceLock(root, hash)
+		if e != nil {
+			return nil, e
+		}
+		boot.workspaceLock = lease
+		boot.releaseLock = lease.Release
+		// Root may just have been created by the original workspace-lock operation.
+		root, e = canonicalLegacyStateRootV1(root)
+		if e != nil {
+			return nil, bootAssemblyFailure(boot, e)
+		}
+		lockPath := workspaceLockPath(root, hash)
+		lp, e := os.Lstat(lockPath)
+		if e != nil {
+			return nil, bootAssemblyFailure(boot, e)
+		}
+		if e = lease.RequireExistingPinned(lockPath, lp); e != nil {
+			return nil, bootAssemblyFailure(boot, e)
+		}
+		pinned, e := sqlite.OpenLegacyFamilyPinnedJournalV1(filepath.Join(filepath.Dir(lockPath), "runs.db"))
+		if e != nil {
+			return nil, bootAssemblyFailure(boot, e)
+		}
+		boot.legacyFamilyPinnedJournal = pinned
+		boot.Journal = pinned.JournalV1()
+		boot.closeJournal = pinned.Close
+		if e = lease.RequireExistingPinned(lockPath, lp); e != nil {
+			return nil, bootAssemblyFailure(boot, e)
+		}
+	} else if owner := originalOwner; owner != nil {
 		if allowSharedLock || parallel != nil || service.resourceStageRun || service.resourceStageResumeOwner != nil {
 			return nil, ErrWorkflowRunControlled
 		}
@@ -273,7 +335,7 @@ func (service Service) assembleBootWithWaveScope(workspacePath, stateDir string,
 		boot.MCP = catalog
 	}
 	available := service.bootTools(boot, stateDir)
-	if allowSharedLock {
+	if allowSharedLock || service.legacyChildRole {
 		// 子运行工具面不注册委派工具：与 Loop 侧 Delegator 只绑根运行一致，
 		// 子不嵌套委派，规格也不暴露给子模型，避免可达的 not_wired 失败提议。
 		available = withoutDelegateTool(available)
