@@ -56,7 +56,7 @@ func TestMCPStdioHelperProcess(t *testing.T) {
 		}
 	}
 	observe("started")
-	if mode == "stall" {
+	if mode == "stall" || mode == "stall-force" {
 		signals := make(chan os.Signal, 1)
 		signal.Notify(signals, syscall.SIGTERM)
 		scanner := bufio.NewScanner(os.Stdin)
@@ -95,9 +95,16 @@ func TestMCPStdioHelperProcess(t *testing.T) {
 			_, _ = fmt.Fprintln(os.Stdout, string(response))
 			if request.Method == "tools/list" && listings == 2 {
 				// 此后不读取 stdin，确保大参数请求真正阻塞在 pipe 写入阶段。
-				select {
-				case <-signals:
-				case <-time.After(10 * time.Second):
+				if mode == "stall-force" {
+					// Explicit forced-cleanup fixture: TERM is registered,
+					// but this synthetic child does not act on it. Bounded
+					// production cleanup must escalate and reap.
+					<-time.After(10 * time.Second)
+				} else {
+					select {
+					case <-signals:
+					case <-time.After(10 * time.Second):
+					}
 				}
 				observe("stopped")
 				os.Exit(0)
@@ -215,37 +222,66 @@ func TestStdioHandshakeCallUsesMappedEnvironmentAndReapsProcess(t *testing.T) {
 }
 
 func TestStdioBlockedWriteIsCancelledAndProcessIsReaped(t *testing.T) {
-	manager, filename := stdioContractManager(t, "stall", "300ms")
-	discovery, snapshot := discoverContract(t, manager)
-	if err := manager.AcceptResult(DiscoverTool, discovery); err != nil {
-		t.Fatal(err)
-	}
-	arguments, err := json.Marshal(struct {
-		Value string `json:"value"`
-	}{strings.Repeat("x", 2*1024*1024)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	started := time.Now()
-	done := make(chan contract.ToolResult, 1)
-	alias := definitionNamed(t, snapshot, "echo").Name
-	go func() { done <- manager.Execute(t.Context(), alias, arguments) }()
-	select {
-	case result := <-done:
-		if result.OK || result.Code != contract.CodeTerminationUnconfirmed || time.Since(started) > 2*time.Second {
-			t.Fatalf("阻塞写入未保留有界对账失败：%#v", result)
-		}
-	case <-time.After(2 * time.Second):
-		t.Fatal("大参数写入不响应操作预算")
-	}
-	observations := readObservations(t, filename)
-	if len(observations) != 2 {
-		t.Fatalf("阻塞写入子进程未清理：%#v", observations)
-	}
-	for _, observation := range observations {
-		if err := syscall.Kill(observation.PID, 0); !errors.Is(err, syscall.ESRCH) {
-			t.Fatalf("取消后 stdio 子进程仍存活：pid=%d err=%v", observation.PID, err)
-		}
+	for _, tc := range []struct {
+		name, mode string
+		force      bool
+	}{
+		{"normal_stalled", "stall", false},
+		{"forced_reap", "stall-force", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			manager, filename := stdioContractManager(t, tc.mode, "300ms")
+			discovery, snapshot := discoverContract(t, manager)
+			if err := manager.AcceptResult(DiscoverTool, discovery); err != nil {
+				t.Fatal(err)
+			}
+			arguments, err := json.Marshal(struct {
+				Value string `json:"value"`
+			}{strings.Repeat("x", 2*1024*1024)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			started := time.Now()
+			done := make(chan contract.ToolResult, 1)
+			alias := definitionNamed(t, snapshot, "echo").Name
+			go func() { done <- manager.Execute(t.Context(), alias, arguments) }()
+			select {
+			case result := <-done:
+				if result.OK || result.Code != contract.CodeTerminationUnconfirmed || time.Since(started) > 2*time.Second {
+					t.Fatalf("阻塞写入未保留有界对账失败：%#v", result)
+				}
+			case <-time.After(2 * time.Second):
+				t.Fatal("大参数写入不响应操作预算")
+			}
+			observations := readObservations(t, filename)
+			// A graceful stop marker is cooperative child telemetry, not
+			// proof of OS reaping. Forced cleanup may prevent its append.
+			if len(observations) < 1 || len(observations) > 2 || tc.force && len(observations) != 1 {
+				t.Fatalf("unexpected blocked-write lifecycle stage count: %d", len(observations))
+			}
+			originalPID := observations[0].PID
+			if originalPID <= 0 {
+				t.Fatal("missing original child PID")
+			}
+			stages := make([]string, 0, len(observations))
+			for index, observation := range observations {
+				stage := "started"
+				if index == 1 {
+					stage = "stopped"
+				}
+				if observation.PID != originalPID || observation.Stage != stage || observation.Calls != 0 ||
+					observation.CWD != filepath.Dir(filename) || observation.Mapped != "mapped-value" || observation.Unallowlisted != "" || observation.CredentialAliasesPresent {
+					t.Fatal("unexpected original blocked-write child identity or stage")
+				}
+				stages = append(stages, observation.Stage)
+				// The original non-signalling OS check is mandatory for
+				// both graceful and forced paths, irrespective of markers.
+				if err := syscall.Kill(observation.PID, 0); !errors.Is(err, syscall.ESRCH) {
+					t.Fatalf("取消后 stdio 子进程仍存活：pid=%d err=%v", observation.PID, err)
+				}
+			}
+			t.Logf("original pid=%d ESRCH=true stages=%v", originalPID, stages)
+		})
 	}
 }
 
