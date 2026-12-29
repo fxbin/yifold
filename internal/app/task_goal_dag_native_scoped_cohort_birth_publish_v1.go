@@ -39,12 +39,16 @@ type goalDAGScopedBirthPublishRequestV1 struct {
 	out        *goalDAGScopedBirthPublishResultV1
 	used       atomic.Bool
 	checkpoint func(string) error
+	runtime    *goalDAGScopedRuntimeOwnerRequestV1
 }
 
 func (s Service) claimPrepareAttachBindBirthPublishNativeScopedCohortV1(ctx context.Context, o *goalDAGParentScopedOwnerV1) (goalDAGScopedBirthPublishResultV1, error) {
 	return s.claimPrepareAttachBindBirthPublishNativeScopedCohortObservedV1(ctx, o, nil)
 }
 func (s Service) claimPrepareAttachBindBirthPublishNativeScopedCohortObservedV1(ctx context.Context, o *goalDAGParentScopedOwnerV1, checkpoint func(string) error) (out goalDAGScopedBirthPublishResultV1, err error) {
+	return s.claimPrepareAttachBindBirthPublishNativeScopedCohortInlineV1(ctx, o, checkpoint, nil)
+}
+func (s Service) claimPrepareAttachBindBirthPublishNativeScopedCohortInlineV1(ctx context.Context, o *goalDAGParentScopedOwnerV1, checkpoint func(string) error, runtime *goalDAGScopedRuntimeOwnerRequestV1) (out goalDAGScopedBirthPublishResultV1, err error) {
 	out.ReviewOnly = true
 	pairOut := &out.Pairs
 	pairOut.ReviewOnly = true
@@ -53,7 +57,7 @@ func (s Service) claimPrepareAttachBindBirthPublishNativeScopedCohortObservedV1(
 	aout.Draft.ReviewOnly = true
 	aout.Draft.Binding.ReviewOnly = true
 	aout.Draft.Binding.Attachment.ReviewOnly = true
-	pub := &goalDAGScopedBirthPublishRequestV1{original: o, out: &out, checkpoint: checkpoint}
+	pub := &goalDAGScopedBirthPublishRequestV1{original: o, out: &out, checkpoint: checkpoint, runtime: runtime}
 	pub.self = pub
 	a := &goalDAGScopedBirthArtifactRequestV1{out: aout, original: o, pair: &goalDAGScopedBirthPairRequestV1{out: pairOut, original: o, publication: pub}}
 	defer a.close()
@@ -73,7 +77,13 @@ func (p *goalDAGScopedBirthPublishRequestV1) observe(stage string) error {
 // binding anchor, but is no longer the current parent. Never normalize this
 // distinction by accepting a later row or by minting another owner.
 func (s Service) goalDAGScopedParentBirthCurrentV1(ctx context.Context, p *goalDAGNativeSelectedChildrenV1, lease *lock.Lock, prior, expected task.Task, birth *task.GoalDAGParentNativeCohortBirthV1) error {
-	if ctx == nil || ctx.Err() != nil || p == nil || p.scopedOwner == nil || p.scopedCohort == nil || lease == nil {
+	return s.goalDAGScopedParentBirthCurrentCheckedV1(ctx, p, lease, nil, prior, expected, birth)
+}
+
+// Closed physical branches: original parent FD for publication, or original
+// child+Workflow FD for postbirth immutable parent observation. Never nested.
+func (s Service) goalDAGScopedParentBirthCurrentCheckedV1(ctx context.Context, p *goalDAGNativeSelectedChildrenV1, lease *lock.Lock, child *goalDAGScopedNativeInitialAskSessionV1, prior, expected task.Task, birth *task.GoalDAGParentNativeCohortBirthV1) error {
+	if ctx == nil || ctx.Err() != nil || p == nil || p.scopedOwner == nil || p.scopedCohort == nil || (lease == nil) == (child == nil) || (child != nil && birth == nil) {
 		return ErrTaskConflict
 	}
 	o, c := p.scopedOwner, p.scopedCohort
@@ -111,7 +121,13 @@ func (s Service) goalDAGScopedParentBirthCurrentV1(ctx context.Context, p *goalD
 		}
 	}
 	physical := func() bool {
-		return lease.RequireExistingPinned(lp, a.locker) == nil && a.pristineExternal(ctx) == nil && goalDAGParentClaimScopePinsV1(a) == nil && goalDAGParentUnselectedLedgerAbsentV1(ctx, a, v.NativeScope.Selection) == nil && i.ledgerExact(ctx, o.grant, o.pin, o.head) && ctx.Err() == nil && time.Now().Before(deadline)
+		owned := false
+		if lease != nil {
+			owned = lease.RequireExistingPinned(lp, a.locker) == nil
+		} else {
+			owned = child.self == child && child.original == o && child.owner != nil && child.owner.proof == p && child.requireLease(ctx) == nil && goalDAGSelectedLockCurrentV1(lp, a.locker)
+		}
+		return owned && a.pristineExternal(ctx) == nil && goalDAGParentClaimScopePinsV1(a) == nil && goalDAGParentUnselectedLedgerAbsentV1(ctx, a, v.NativeScope.Selection) == nil && i.ledgerExact(ctx, o.grant, o.pin, o.head) && ctx.Err() == nil && time.Now().Before(deadline)
 	}
 	if !physical() {
 		return ErrTaskConflict
@@ -301,6 +317,11 @@ func (s Service) publishNativeScopedParentBirthV1(ctx context.Context, p *goalDA
 	}
 	if e = s.goalDAGScopedParentBirthCurrentV1(ac, p, lease, prior, next, &b); e != nil {
 		return e
+	}
+	if x.runtime != nil {
+		if e = x.runtime.recordConfirmed(x, prior, next, b); e != nil {
+			return e
+		}
 	}
 	x.out.ParentConfirmed = true
 	return nil

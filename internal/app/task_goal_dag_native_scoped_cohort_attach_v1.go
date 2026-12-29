@@ -212,6 +212,9 @@ func (s Service) recheckNativeScopedAttachmentChildrenV1(ctx context.Context, p 
 // Factual child/Workflow/Journal observation against the exact original
 // prebirth parent anchor. It is not a current parent authority check.
 func (s Service) recheckNativeScopedAttachmentChildrenAgainstParentV1(ctx context.Context, p *goalDAGNativeSelectedChildrenV1, states []goalDAGScopedNativeAttachedChildFactsV1, parent task.Task, roster task.GoalDAGParentNativeRosterV1, head string, n int) error {
+	return s.recheckNativeScopedAttachmentChildrenWithInitialAskV1(ctx, p, states, parent, roster, head, n, nil)
+}
+func (s Service) recheckNativeScopedAttachmentChildrenWithInitialAskV1(ctx context.Context, p *goalDAGNativeSelectedChildrenV1, states []goalDAGScopedNativeAttachedChildFactsV1, parent task.Task, roster task.GoalDAGParentNativeRosterV1, head string, n int, active *goalDAGScopedNativeInitialAskSessionV1) error {
 	if p == nil || len(states) != n || p.validateOrder(roster, n) != nil || goalDAGScopedBirthPrefixV1(states) != nil {
 		return ErrTaskConflict
 	}
@@ -241,7 +244,7 @@ func (s Service) recheckNativeScopedAttachmentChildrenAgainstParentV1(ctx contex
 		}
 		fp, cap, e := goalDAGNativeChildWorkerFactsV1(ctx, c.child, c.node, c.original)
 		regFP, manifest, me := goalDAGParentScopedWorkerCoordinatesV1(ctx, c.child, c.node)
-		if e != nil || me != nil || fp != c.member.Subject.ConfigFingerprint || regFP != fp || cap != c.member.MaxModelRequests || manifest != c.member.Subject.ToolManifestDigest || c.leafExact(ctx, p.scopedOwner.intent) != nil || goalDAGScopedBirthJournalCurrentV1(ctx, c, st) != nil {
+		if e != nil || me != nil || fp != c.member.Subject.ConfigFingerprint || regFP != fp || cap != c.member.MaxModelRequests || manifest != c.member.Subject.ToolManifestDigest || c.leafExact(ctx, p.scopedOwner.intent) != nil || goalDAGScopedInitialAskJournalCurrentV1(ctx, p, c, st, j, active) != nil {
 			return ErrTaskConflict
 		}
 		current, assign, e := tasksqlite.ReadColdTask(ctx, c.child.scope.databasePath(c.child.hash), c.original.ID)

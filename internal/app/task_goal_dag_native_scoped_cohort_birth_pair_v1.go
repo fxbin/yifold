@@ -285,7 +285,12 @@ func (s Service) publishNativeScopedBirthPairsV1(ctx context.Context, p *goalDAG
 	}
 	r.out.AllPairsBorn = true
 	if r.publication != nil {
-		return s.publishNativeScopedParentBirthV1(ctx, p, req)
+		if e = s.publishNativeScopedParentBirthV1(ctx, p, req); e != nil {
+			return e
+		}
+		if r.publication.runtime != nil {
+			return s.observeNativeScopedRuntimeOwnerV1(ctx, p, req, r.publication)
+		}
 	}
 	return nil
 }
