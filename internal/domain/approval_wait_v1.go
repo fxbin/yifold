@@ -144,7 +144,7 @@ func ApprovalWaitDeadlineV1(events []Event, expectedConfigFingerprint string, ac
 			return invalid("nonmonotonic or future journal clock")
 		}
 		previous = event.OccurredAt
-		if pending != nil && event.Type != EventApprovalGranted && event.Type != EventApprovalDenied {
+		if pending != nil && event.Type != EventApprovalGranted && event.Type != EventApprovalDenied && event.Type != EventScopedApprovalAttemptedV1 && event.Type != EventApprovalGrantedScopedV1 {
 			return invalid("approval interval is not a sole direct parked Ask")
 		}
 		switch event.Type {
@@ -196,6 +196,16 @@ func ApprovalWaitDeadlineV1(events []Event, expectedConfigFingerprint string, ac
 				return expired("Ask occurred after active budget")
 			}
 			pending = &approvalWaitAskV1{sequence: event.Seq, hash: event.EventHash, at: event.OccurredAt, operation: *event.OperationID, turn: *event.TurnID, fingerprint: ask.Fingerprint}
+		case EventScopedApprovalAttemptedV1:
+			if pending == nil || event.Seq != pending.sequence+1 || !event.OccurredAt.Before(created.Add(active+credited)) {
+				return invalid("scoped attempt outside active budget or original Ask")
+			}
+		case EventApprovalGrantedScopedV1:
+			if pending == nil || event.Seq != pending.sequence+2 || !event.OccurredAt.Before(created.Add(active+credited)) {
+				return invalid("scoped grant outside active budget or original attempt")
+			}
+			// Scoped grant is same-invocation automation; it never credits parked human time.
+			pending = nil
 		case EventApprovalGrantedBoundedV1, EventApprovalDenied:
 			return invalid("approval is denied or belongs to a separate grant family")
 		case EventApprovalGranted:
@@ -228,6 +238,9 @@ func ApprovalWaitDeadlineV1(events []Event, expectedConfigFingerprint string, ac
 		if err := projection.Apply(event); err != nil {
 			return invalid("illegal run transition")
 		}
+	}
+	if _, held := projection.UnresolvedScopedApprovalV1(); held {
+		return invalid("scoped authorization unresolved")
 	}
 	if projection.ConfigFingerprint != expectedConfigFingerprint || projection.State != RunRunning && projection.State != RunCreated {
 		return invalid("frozen run configuration or lifecycle differs")

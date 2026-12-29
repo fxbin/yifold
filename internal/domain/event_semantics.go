@@ -16,6 +16,9 @@ import (
 // validatePayloadSemantics 对事件执行强类型和业务语义校验；可选证据字段只在
 // 出现时校验，以保持历史事件可回放。不按版本拆分实现。
 func validatePayloadSemantics(eventType EventType, raw json.RawMessage, object map[string]json.RawMessage) error {
+	if err := validateNativeGoalDAGPermissionPayloadV1(eventType, raw); err != nil {
+		return err
+	}
 	switch eventType {
 	case EventRunCreated:
 		var payload struct {
@@ -366,6 +369,24 @@ func validatePayloadSemantics(eventType EventType, raw json.RawMessage, object m
 		if err := validateOptionalPayloadDigestField(eventType, object, "workspace_observation"); err != nil {
 			return err
 		}
+	case EventScopedApprovalAttemptedV1:
+		if len(object) != len(payloadSchemas[eventType]) || validateScopedApprovalDraftAmbiguityV1(raw) != nil {
+			return ErrScopedApprovalUnresolvedV1
+		}
+		var p ScopedApprovalAttemptedPayloadV1
+		if json.Unmarshal(raw, &p) != nil {
+			return ErrScopedApprovalUnresolvedV1
+		}
+		return p.Validate()
+	case EventApprovalGrantedScopedV1:
+		if len(object) != len(payloadSchemas[eventType]) || validateScopedApprovalDraftAmbiguityV1(raw) != nil {
+			return ErrScopedApprovalUnresolvedV1
+		}
+		var p ScopedApprovalGrantedPayloadV1
+		if json.Unmarshal(raw, &p) != nil {
+			return ErrScopedApprovalUnresolvedV1
+		}
+		return p.Validate()
 	case EventApprovalGrantedBoundedV1:
 		if len(object) != len(payloadSchemas[EventApprovalGrantedBoundedV1]) {
 			return errors.New("incomplete bounded approval payload")

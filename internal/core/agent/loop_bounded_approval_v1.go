@@ -280,6 +280,9 @@ func (loop *Loop) beginBoundedApprovalV1(ctx context.Context, input RunInput, sc
 
 // ResumeBoundedApprovalV1 只接受专属 Writer 的同一真实 pending Ask。
 func (loop *Loop) ResumeBoundedApprovalV1(ctx context.Context, input RunInput, begin ports.BoundedApprovalBeginV1) (Result, error) {
+	if loop.SharedModelOutputHostV1 != nil {
+		return sharedOutputHoldV1(input)
+	}
 	p, events, e := loop.beginBoundedApprovalV1(ctx, input, false, begin)
 	if e != nil {
 		return Result{RunID: input.RunID}, e
@@ -302,6 +305,9 @@ func (loop *Loop) ResumeBoundedApprovalV1(ctx context.Context, input RunInput, b
 // ResumeScriptedBoundedApprovalV1 只接受唯一固定 Program 验证原 Ask。
 // 不进入普通 script 恢复或剩余命令派发。
 func (loop *Loop) ResumeScriptedBoundedApprovalV1(ctx context.Context, input RunInput, begin ports.BoundedApprovalBeginV1) (Result, error) {
+	if loop.SharedModelOutputHostV1 != nil {
+		return sharedOutputHoldV1(input)
+	}
 	p, events, e := loop.beginBoundedApprovalV1(ctx, input, true, begin)
 	if e != nil {
 		return Result{RunID: input.RunID}, e

@@ -13,6 +13,18 @@ import (
 )
 
 func PendingUnstartedOperationRepairs(events []domain.Event) ([]UnstartedOperationRepair, error) {
+	for _, event := range events {
+		if event.Type == domain.EventScopedApprovalAttemptedV1 {
+			p, e := domain.Replay(events)
+			if e != nil {
+				return nil, e
+			}
+			if held := scopedApprovalCurrentHoldV1(p); held != nil {
+				return nil, held
+			}
+			break
+		}
+	}
 	type operationRecord struct {
 		turnID       domain.TurnID
 		toolName     string

@@ -17,6 +17,9 @@ import (
 
 // Resume 恢复等待审批或普通运行；返回错误前与 Run 相同地兜底持久化取消。
 func (loop *Loop) Resume(ctx context.Context, input RunInput, approval ports.Approval) (Result, error) {
+	if loop.SharedModelOutputHostV1 != nil {
+		return sharedOutputHoldV1(input)
+	}
 	result, err := loop.resume(ctx, input, approval)
 	return result, loop.persistCancellationIfInterrupted(ctx, input, err)
 }
@@ -43,6 +46,9 @@ func (loop *Loop) resume(ctx context.Context, input RunInput, approval ports.App
 	projection, err := domain.Replay(events)
 	if err != nil {
 		return Result{}, err
+	}
+	if held := scopedApprovalCurrentHoldV1(projection); held != nil {
+		return Result{RunID: input.RunID}, held
 	}
 	if err := loop.validateApprovalWaitResumeV1(input, approval, events, projection, false, nil); err != nil {
 		return Result{RunID: input.RunID}, err

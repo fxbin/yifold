@@ -162,7 +162,15 @@ func (loop *Loop) executeTool(ctx context.Context, projection *domain.RunProject
 			return loop.refuseParentSideEffectWhileChildActive(ctx, projection, input, turnID, operationID, call)
 		}
 	}
+	var scopedResult *contract.ToolResult
 	if decision.Effect == AuthorizationAsk {
+		if result, handled, scopeErr := loop.tryScopedPatchV1(ctx, projection, input, turnID, operationID, call, decision); scopeErr != nil {
+			return contract.ToolResult{}, scopeErr
+		} else if handled {
+			scopedResult = &result
+		}
+	}
+	if decision.Effect == AuthorizationAsk && scopedResult == nil {
 		if err := loop.append(ctx, projection, domain.EventDraft{RunID: input.RunID, WorkspaceHash: input.WorkspaceHash, Type: domain.EventApprovalRequested, TurnID: &turnID, OperationID: &operationID, Payload: mustJSON(struct {
 			Fingerprint string `json:"fingerprint"`
 			Summary     string `json:"summary"`
@@ -188,19 +196,23 @@ func (loop *Loop) executeTool(ctx context.Context, projection *domain.RunProject
 		}
 		return result, nil
 	}
-	startedPayload, err := loop.plannedOperationPayload(call)
-	if err != nil {
-		return contract.ToolResult{}, err
-	}
-	if err := loop.append(ctx, projection, domain.EventDraft{RunID: input.RunID, WorkspaceHash: input.WorkspaceHash, Type: domain.EventOperationStarted, TurnID: &turnID, OperationID: &operationID, Payload: mustJSON(startedPayload)}); err != nil {
-		return contract.ToolResult{}, err
-	}
 	var result contract.ToolResult
-	if call.Name == contract.DelegateTaskName {
-		result = loop.executeDelegateTask(ctx, projection, input, call)
+	if scopedResult != nil {
+		result = *scopedResult
 	} else {
-		result = loop.executeToolWithBinding(loop.withProcessStartObserver(ctx, projection), call.Name, call.Arguments, decision.ExecutionBinding)
-		result = redactToolResult(result)
+		startedPayload, err := loop.plannedOperationPayload(call)
+		if err != nil {
+			return contract.ToolResult{}, err
+		}
+		if err := loop.append(ctx, projection, domain.EventDraft{RunID: input.RunID, WorkspaceHash: input.WorkspaceHash, Type: domain.EventOperationStarted, TurnID: &turnID, OperationID: &operationID, Payload: mustJSON(startedPayload)}); err != nil {
+			return contract.ToolResult{}, err
+		}
+		if call.Name == contract.DelegateTaskName {
+			result = loop.executeDelegateTask(ctx, projection, input, call)
+		} else {
+			result = loop.executeToolWithBinding(loop.withProcessStartObserver(ctx, projection), call.Name, call.Arguments, decision.ExecutionBinding)
+			result = redactToolResult(result)
+		}
 	}
 	if result.Code == contract.CodeTerminationUnconfirmed || stagedWorkspacePublicationUnconfirmed(call, decision, result) {
 		return result, &ports.WaitingReconcileError{RunID: input.RunID, OperationID: operationID, Reason: result.Preview}
@@ -217,9 +229,15 @@ func (loop *Loop) executeTool(ctx context.Context, projection *domain.RunProject
 	payload := loop.resultPayload(call.Name, result)
 	payload.HookActions = loop.dispatchPostToolHooks(call.Name, result)
 	if err := loop.append(resultContext, projection, domain.EventDraft{RunID: input.RunID, WorkspaceHash: input.WorkspaceHash, Type: eventType, TurnID: &turnID, OperationID: &operationID, Payload: mustJSON(payload)}); err != nil {
+		if scopedResult != nil {
+			return contract.ToolResult{}, scopedApprovalHoldV1(input, operationID)
+		}
 		return contract.ToolResult{}, err
 	}
 	if err := loop.appendToolResult(ctx, projection, input, turnID, operationID, result); err != nil {
+		if scopedResult != nil {
+			return contract.ToolResult{}, scopedApprovalHoldV1(input, operationID)
+		}
 		return contract.ToolResult{}, err
 	}
 	if err := loop.observeToolResult(call.Name, result); err != nil {

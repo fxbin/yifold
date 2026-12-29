@@ -26,6 +26,11 @@ type operationRecord struct {
 	turnID                  TurnID
 	state                   operationState
 	requiresToolResult      bool
+	scopedProposalV1        scopedApprovalProposalV1
+	scopedAttemptV1         ScopedApprovalAttemptedPayloadV1
+	scopedAttemptSequenceV1 uint64
+	scopedAttemptHashV1     string
+	scopedLastAtV1          time.Time
 	boundedProposalV1       boundedApprovalProposalV1
 	boundedAskSequenceV1    uint64
 	boundedAskHashV1        string

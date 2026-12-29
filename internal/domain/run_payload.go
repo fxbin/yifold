@@ -123,7 +123,8 @@ type RunCreatedPayload struct {
 	// 只允许出现在新 session 的根运行上。
 	ForkSource *SessionForkSource `json:"fork_source,omitempty"`
 	// ParentRunID 标记子运行的父运行身份；不改变会话续链或授权语义。
-	ParentRunID RunID `json:"parent_run_id,omitempty"`
+	ParentRunID              RunID                     `json:"parent_run_id,omitempty"`
+	GoalDAGPermissionRouteV1 *GoalDAGPermissionRouteV1 `json:"goal_dag_permission_route_v1,omitempty"`
 }
 
 // TurnClosedPayload 表示一次推理轮次的关闭结果。

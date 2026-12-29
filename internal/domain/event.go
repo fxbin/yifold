@@ -57,6 +57,8 @@ const (
 	EventPolicyDecided                   EventType = "policy_decided"
 	EventApprovalRequested               EventType = "approval_requested"
 	EventApprovalGranted                 EventType = "approval_granted"
+	EventScopedApprovalAttemptedV1       EventType = "scoped_approval_attempted_v1"
+	EventApprovalGrantedScopedV1         EventType = "approval_granted_scoped_v1"
 	EventApprovalGrantedBoundedV1        EventType = "approval_granted_bounded_v1"
 	EventApprovalDenied                  EventType = "approval_denied"
 	EventOperationStarted                EventType = "operation_started"
@@ -121,9 +123,9 @@ var payloadSchemas = map[EventType]map[string]struct{}{
 	EventRunCreated: {
 		"payload_version": {}, "task": {}, "task_ref": {}, "workspace": {}, "workspace_hash": {}, "config_ref": {}, "config_fingerprint": {}, "build": {}, "budget": {},
 		"session_id": {}, "prev_run_id": {}, "prior_context_ref": {}, "project_instructions_ref": {}, "fork_source": {}, "parent_run_id": {},
-		"workflow_max_model_requests": {},
+		"workflow_max_model_requests": {}, GoalDAGPermissionRouteFieldV1: {},
 	},
-	EventRunStarted: {"payload_version": {}, "invocation": {}, "invocation_id": {}},
+	EventRunStarted: {"payload_version": {}, "invocation": {}, "invocation_id": {}, GoalDAGPermissionAdmissionFieldV1: {}},
 	EventRunResumed: {"payload_version": {}, "invocation": {}, "invocation_id": {}, "from_seq": {}, "workspace_observation": {}},
 	EventRunCancelRequested: {
 		"payload_version": {}, "cause": {}, "expected_terminal": {}, "budget_dimension": {},
@@ -142,11 +144,13 @@ var payloadSchemas = map[EventType]map[string]struct{}{
 	EventVerificationCommandProposed: {
 		"payload_version": {}, "verification_id": {}, "command_index": {}, "tool_name": {}, "arguments": {}, "arguments_ref": {}, "fingerprint": {}, "plan_ref": {},
 	},
-	EventPolicyDecided:            {"payload_version": {}, "effect": {}, "rule": {}, "rule_id": {}, "fingerprint": {}, "summary": {}, "reason": {}, "failure_code": {}, "failure_data": {}},
-	EventApprovalRequested:        {"payload_version": {}, "fingerprint": {}, "summary": {}, "rule": {}, "rule_id": {}, "workspace_observation": {}},
-	EventApprovalGranted:          {"payload_version": {}, "fingerprint": {}, "actor": {}, "approval_wait_credit_v1": {}},
-	EventApprovalGrantedBoundedV1: {"payload_version": {}, "authorization_source": {}, "user_decision_id": {}, "user_decision_proof_sha256": {}, "consent_review_digest": {}, "grant_digest": {}, "workflow_id": {}, "execution_digest": {}, "host_launch_sha256": {}, "claim_event_hash": {}, "approval_scope_digest": {}, "workflow_ask_event_hash": {}, "workflow_approval_event_hash": {}, "grant_consume_event_hash": {}, "fingerprint": {}, "arguments_sha256": {}, "config_fingerprint": {}, "workspace_observation": {}, "run_ask_event_hash": {}, "tool_name": {}, "verification_id": {}, "plan_sha256": {}, "slot_index": {}, "workflow_approval_sequence": {}, "grant_consume_sequence": {}, "run_ask_sequence": {}, "arguments_bytes": {}, "command_index": {}, "store_device": {}, "store_inode": {}, "grant_expires_at": {}},
-	EventApprovalDenied:           {"payload_version": {}, "fingerprint": {}, "actor": {}, "reason": {}, "stop_cause": {}},
+	EventPolicyDecided:             {"payload_version": {}, "effect": {}, "rule": {}, "rule_id": {}, "fingerprint": {}, "summary": {}, "reason": {}, "failure_code": {}, "failure_data": {}},
+	EventApprovalRequested:         {"payload_version": {}, "fingerprint": {}, "summary": {}, "rule": {}, "rule_id": {}, "workspace_observation": {}},
+	EventApprovalGranted:           {"payload_version": {}, "fingerprint": {}, "actor": {}, "approval_wait_credit_v1": {}},
+	EventScopedApprovalAttemptedV1: {"payload_version": {}, "authorization_source": {}, "grant_digest": {}, "review_digest": {}, "owner_scope_digest": {}, "consent_proof_digest": {}, "scope_kind": {}, "scope_id": {}, "scope_revision": {}, "scope_anchor_digest": {}, "task_id": {}, "task_revision": {}, "session_id": {}, "role": {}, "tool_manifest_digest": {}, "config_fingerprint": {}, "execution_binding_digest": {}, "ask_sequence": {}, "ask_event_hash": {}, "fingerprint": {}, "arguments_digest": {}, "arguments_bytes": {}, "tool": {}, "patch_path": {}, "patch_before": {}, "patch_after": {}, "patch_bytes": {}, "grant_expires_at": {}},
+	EventApprovalGrantedScopedV1:   {"payload_version": {}, "authorization_source": {}, "grant_digest": {}, "review_digest": {}, "ask_sequence": {}, "ask_event_hash": {}, "attempt_sequence": {}, "attempt_event_hash": {}, "fingerprint": {}, "ledger_consume_sequence": {}, "ledger_consume_event_hash": {}, "source_proof_digest": {}, "grant_expires_at": {}},
+	EventApprovalGrantedBoundedV1:  {"payload_version": {}, "authorization_source": {}, "user_decision_id": {}, "user_decision_proof_sha256": {}, "consent_review_digest": {}, "grant_digest": {}, "workflow_id": {}, "execution_digest": {}, "host_launch_sha256": {}, "claim_event_hash": {}, "approval_scope_digest": {}, "workflow_ask_event_hash": {}, "workflow_approval_event_hash": {}, "grant_consume_event_hash": {}, "fingerprint": {}, "arguments_sha256": {}, "config_fingerprint": {}, "workspace_observation": {}, "run_ask_event_hash": {}, "tool_name": {}, "verification_id": {}, "plan_sha256": {}, "slot_index": {}, "workflow_approval_sequence": {}, "grant_consume_sequence": {}, "run_ask_sequence": {}, "arguments_bytes": {}, "command_index": {}, "store_device": {}, "store_inode": {}, "grant_expires_at": {}},
+	EventApprovalDenied:            {"payload_version": {}, "fingerprint": {}, "actor": {}, "reason": {}, "stop_cause": {}},
 	EventOperationStarted: {
 		"payload_version": {}, "tool_name": {}, "kind": {}, "side_effect_class": {}, "mutation_barrier": {}, "request_ref": {}, "planned_path": {}, "planned_before": {}, "planned_after": {}, "planned_before_ref": {}, "owner_pid": {}, "owner_scope": {},
 	},
@@ -203,10 +207,18 @@ func NewEvent(draft EventDraft, seq uint64, prevHash string) (Event, error) {
 	if prevHash == "" {
 		prevHash = GenesisHash
 	}
+	if draft.Type == EventScopedApprovalAttemptedV1 || draft.Type == EventApprovalGrantedScopedV1 {
+		if err := validateScopedApprovalDraftAmbiguityV1(draft.Payload); err != nil {
+			return Event{}, err
+		}
+	}
 	if draft.Type == EventOperationSucceeded {
 		if err := validateContainedMCPDraftAmbiguity(draft.Payload); err != nil {
 			return Event{}, err
 		}
+	}
+	if err := validateNativeGoalDAGPermissionPayloadV1(draft.Type, draft.Payload); err != nil {
+		return Event{}, err
 	}
 	payload, err := normalizePayload(draft.Type, draft.Payload)
 	if err != nil {

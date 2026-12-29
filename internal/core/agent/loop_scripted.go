@@ -23,6 +23,9 @@ import (
 // 审批时返回 ports.WaitingApprovalError，由调用方携带审批决定再次进入本方法续跑。
 // 已提议过的调用按事件日志去重，因此续跑是幂等的。
 func (loop *Loop) RunScriptedToolPlan(ctx context.Context, input RunInput, approval ports.Approval, calls []ports.ToolCall) (Result, error) {
+	if loop.SharedModelOutputHostV1 != nil {
+		return sharedOutputHoldV1(input)
+	}
 	result, err := loop.runScriptedToolPlan(ctx, input, approval, calls)
 	return result, loop.persistCancellationIfInterrupted(ctx, input, err)
 }
@@ -55,6 +58,12 @@ func (loop *Loop) runScriptedToolPlan(ctx context.Context, input RunInput, appro
 	projection, err := domain.Replay(events)
 	if err != nil {
 		return Result{}, err
+	}
+	if held := scopedApprovalCurrentHoldV1(projection); held != nil {
+		return Result{RunID: input.RunID}, held
+	}
+	if loop.ScopedApprovalHostV1 != nil {
+		return Result{RunID: input.RunID}, domain.ErrScopedApprovalUnresolvedV1
 	}
 	if err := loop.validateApprovalWaitResumeV1(input, approval, events, projection, true, calls); err != nil {
 		return Result{RunID: input.RunID}, err
