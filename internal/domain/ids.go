@@ -4,6 +4,8 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"fmt"
+	"io"
+	"strings"
 	"time"
 )
 
@@ -21,11 +23,29 @@ type AttemptID string
 
 // NewID 使用时间戳和加密随机熵生成带指定前缀的标识符。
 func NewID(prefix string) string {
-	var entropy [16]byte
-	if _, err := rand.Read(entropy[:]); err != nil {
-		panic(fmt.Errorf("read random id entropy: %w", err))
+	return newIDWithEntropyV1(prefix, rand.Read, time.Now)
+}
+
+// The generated URL-safe suffix may contain a hyphen followed by sk-
+// (a word boundary recognized by the shared credential redactor). A
+// persisted identity must never silently turn into redacted text. Reject
+// that entropy candidate, not the redaction rule or the ID format.
+func newIDWithEntropyV1(prefix string, read func([]byte) (int, error), now func() time.Time) string {
+	for {
+		var entropy [16]byte
+		n, err := read(entropy[:])
+		if err == nil && n != len(entropy) {
+			err = io.ErrUnexpectedEOF
+		}
+		if err != nil {
+			panic(fmt.Errorf("read random id entropy: %w", err))
+		}
+		suffix := base64.RawURLEncoding.EncodeToString(entropy[:])
+		if strings.Contains(suffix, "-sk-") {
+			continue
+		}
+		return fmt.Sprintf("%s_%d_%s", prefix, now().UTC().UnixNano(), suffix)
 	}
-	return fmt.Sprintf("%s_%d_%s", prefix, time.Now().UTC().UnixNano(), base64.RawURLEncoding.EncodeToString(entropy[:]))
 }
 
 // NewRunID 生成新的运行标识符。

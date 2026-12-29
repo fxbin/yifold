@@ -8,6 +8,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -85,12 +86,19 @@ func (execution workflowExecution) appendDraftAt(ctx context.Context, id workflo
 	if events[0].SchemaVersion == workflow.GoalDAGClaimIntentEventSchemaV1 || events[0].SchemaVersion == workflow.VerifiedProcedureAssistIntentEventSchemaV1 {
 		return workflow.Event{}, ErrWorkflowRunControlled
 	}
+	raw := contract.MustEncodeRedactedJSON(payload)
+	if eventType == workflow.EventStepStarted {
+		// This is the typed original machine binding, not a request to bypass
+		// the shared credential redactor. Reject drift before any append; never
+		// restore unsafe strings or write a partially redacted identity.
+		original, ok := payload.(workflow.StepStartedPayload)
+		var stored workflow.StepStartedPayload
+		if !ok || json.Unmarshal(raw, &stored) != nil || stored.RunID != original.RunID || stored.CreationEventID != original.CreationEventID || stored.ConfigFingerprint != original.ConfigFingerprint || stored.StepID != original.StepID || stored.Attempt != original.Attempt {
+			return workflow.Event{}, fmt.Errorf("%w: workflow step binding changed during redaction", ErrStateCorrupt)
+		}
+	}
 	draft := workflow.EventDraft{
-		WorkflowID:    id,
-		WorkspaceHash: execution.workspaceHash,
-		Type:          eventType,
-		Payload:       contract.MustEncodeRedactedJSON(payload),
-		OccurredAt:    time.Now().UTC(),
+		WorkflowID: id, WorkspaceHash: execution.workspaceHash, Type: eventType, Payload: raw, OccurredAt: time.Now().UTC(),
 	}
 	last := events[len(events)-1]
 	if expectedSeq != 0 && expectedSeq != last.Seq {
