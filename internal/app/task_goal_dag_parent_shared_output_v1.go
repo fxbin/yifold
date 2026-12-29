@@ -58,6 +58,7 @@ type goalDAGParentBudgetIntentV1 struct {
 	authenticate    goalDAGParentBudgetAuthenticateV1
 	sourceIdentity  goalDAGParentBudgetJournalIdentityV1
 	nativeSelection *goalDAGParentNativeBudgetSelectionV1
+	reviewClock     time.Time
 }
 type goalDAGParentBudgetOwnerV1 struct {
 	self        *goalDAGParentBudgetOwnerV1
@@ -114,7 +115,8 @@ func (s Service) newGoalDAGParentBudgetIntentV1(ctx context.Context, a *goalDAGP
 	if e = a.recheckChildren(ctx, s); e != nil {
 		return nil, e
 	}
-	now := time.Now().UTC()
+	reviewClock := time.Now()
+	now := reviewClock.UTC()
 	expires := now.Add(ttl)
 	if expires.After(row.GoalDAGParentAuthority.Mandate.ExpiresAt) {
 		return nil, ErrTaskConflict
@@ -132,7 +134,7 @@ func (s Service) newGoalDAGParentBudgetIntentV1(ctx context.Context, a *goalDAGP
 	if _, e = task.NewGoalDAGParentSharedOutputMandateV1(row.GoalDAGParentAuthority.Mandate, review.Review, review.Members, review.Principal, dummy, now, expires); e != nil {
 		return nil, e
 	}
-	i := &goalDAGParentBudgetIntentV1{activation: a, row: cold, review: review, authenticate: auth, sourceIdentity: sourceIdentity}
+	i := &goalDAGParentBudgetIntentV1{activation: a, row: cold, review: review, authenticate: auth, sourceIdentity: sourceIdentity, reviewClock: reviewClock}
 	i.self = i
 	return i, nil
 }
@@ -234,6 +236,11 @@ func (o *goalDAGParentBudgetOwnerV1) requireParentLease(ctx context.Context, l *
 	if e := l.RequireExistingPinned(o.parentPath(), a.locker); e != nil {
 		return e
 	}
+	if o.intent.nativeSelection != nil {
+		if _, e := o.intent.nativeSelection.deadlineV1(o.intent, false); e != nil {
+			return e
+		}
+	}
 	if o.intent.nativeSelection != nil && o.intent.nativeSelection.oppositeAbsentV1(ctx, o.intent) != nil {
 		return ErrTaskConflict
 	}
@@ -278,7 +285,15 @@ func (s Service) issueGoalDAGParentBudgetV1(ctx context.Context, i *goalDAGParen
 	if ctx == nil || ctx.Err() != nil || i == nil || i.self != i || challenge != i.review.Challenge || !i.used.CompareAndSwap(false, true) || !time.Now().Before(i.review.AuthDeadline) {
 		return nil, ErrTaskConflict
 	}
-	authCtx, cancel := context.WithDeadline(ctx, i.review.AuthDeadline)
+	authDeadline := i.review.AuthDeadline
+	if i.nativeSelection != nil {
+		var e error
+		authDeadline, e = i.nativeSelection.deadlineV1(i, true)
+		if e != nil {
+			return nil, e
+		}
+	}
+	authCtx, cancel := context.WithDeadline(ctx, authDeadline)
 	defer cancel()
 	if i.nativeSelection != nil && i.nativeSelection.oppositeAbsentV1(authCtx, i) != nil {
 		return nil, ErrTaskConflict

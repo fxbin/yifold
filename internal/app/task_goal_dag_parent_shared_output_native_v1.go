@@ -5,6 +5,7 @@ package app
 import (
 	"context"
 	"reflect"
+	"sync/atomic"
 	"time"
 
 	"github.com/fxbin/yifold/internal/canonicaljson"
@@ -23,12 +24,15 @@ type goalDAGParentNativeBudgetReviewV1 struct {
 }
 type goalDAGParentNativeBudgetAuthenticateV1 func(context.Context, goalDAGParentNativeBudgetReviewV1) error
 type goalDAGParentNativeBudgetSelectionV1 struct {
-	owner     *goalDAGParentBudgetIntentV1
-	selection task.GoalDAGParentNativeSelectionV1
+	owner                        *goalDAGParentBudgetIntentV1
+	selection                    task.GoalDAGParentNativeSelectionV1
+	authDeadline, expiryDeadline time.Time
 }
 type goalDAGParentNativeBudgetOwnerV1 struct {
-	self   *goalDAGParentNativeBudgetOwnerV1
-	budget *goalDAGParentBudgetOwnerV1
+	self      *goalDAGParentNativeBudgetOwnerV1
+	budget    *goalDAGParentBudgetOwnerV1
+	genesis   goalDAGParentActivationResultV1
+	claimUsed atomic.Bool
 }
 type goalDAGParentNativeBudgetIntentV1 struct {
 	self   *goalDAGParentNativeBudgetIntentV1
@@ -44,6 +48,28 @@ func (n *goalDAGParentNativeBudgetSelectionV1) cloneV1(i *goalDAGParentBudgetInt
 		return task.GoalDAGParentNativeSelectionV1{}, e
 	}
 	return task.GoalDAGParentNativeSelectionV1{Roster: r, SharedOutput: true}, nil
+}
+
+// Retain the original monotonic review clock; never mint a new deadline
+// from a cold UTC expiry or a later observed parent row.
+func (n *goalDAGParentNativeBudgetSelectionV1) deadlineV1(i *goalDAGParentBudgetIntentV1, authentication bool) (time.Time, error) {
+	if n == nil || i == nil || n.owner != i || i.nativeSelection != n || i.reviewClock.IsZero() {
+		return time.Time{}, ErrTaskConflict
+	}
+	auth := i.reviewClock.Add(i.review.AuthDeadline.Sub(i.reviewClock.UTC()))
+	expiry := i.reviewClock.Add(i.review.ExpiresAt.Sub(i.reviewClock.UTC()))
+	if auth != n.authDeadline || expiry != n.expiryDeadline || !auth.UTC().Equal(i.review.AuthDeadline) || !expiry.UTC().Equal(i.review.ExpiresAt) || expiry.Before(auth) {
+		return time.Time{}, ErrTaskConflict
+	}
+	end := expiry
+	if authentication {
+		end = auth
+	}
+	now := time.Now()
+	if !now.Before(end) || !now.UTC().Before(end.UTC()) {
+		return time.Time{}, ErrTaskConflict
+	}
+	return end, nil
 }
 
 func (n *goalDAGParentNativeBudgetSelectionV1) oppositeAbsentV1(ctx context.Context, i *goalDAGParentBudgetIntentV1) error {
@@ -79,7 +105,11 @@ func (s Service) newGoalDAGParentNativeBudgetIntentV1(ctx context.Context, a *go
 	if e != nil {
 		return nil, e
 	}
-	r.budget.nativeSelection = &goalDAGParentNativeBudgetSelectionV1{owner: r.budget, selection: task.GoalDAGParentNativeSelectionV1{Roster: frozen, SharedOutput: true}}
+	clock := r.budget.reviewClock
+	r.budget.nativeSelection = &goalDAGParentNativeBudgetSelectionV1{owner: r.budget, selection: task.GoalDAGParentNativeSelectionV1{Roster: frozen, SharedOutput: true}, authDeadline: clock.Add(r.budget.review.AuthDeadline.Sub(clock.UTC())), expiryDeadline: clock.Add(r.budget.review.ExpiresAt.Sub(clock.UTC()))}
+	if _, e := r.budget.nativeSelection.deadlineV1(r.budget, true); e != nil {
+		return nil, e
+	}
 	if r.budget.nativeSelection.oppositeAbsentV1(ctx, r.budget) != nil {
 		return nil, ErrTaskConflict
 	}
@@ -118,7 +148,7 @@ func (s Service) issueGoalDAGParentNativeBudgetV1(ctx context.Context, i *goalDA
 		o.budget.held.Store(true)
 		return nil, ErrTaskConflict
 	}
-	n := &goalDAGParentNativeBudgetOwnerV1{budget: o.budget}
+	n := &goalDAGParentNativeBudgetOwnerV1{budget: o.budget, genesis: i.roster.genesis}
 	n.self = n
 	return n, nil
 }

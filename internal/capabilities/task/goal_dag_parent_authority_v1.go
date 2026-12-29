@@ -257,7 +257,7 @@ func goalDAGParentReplayV1(t Task) (GoalDAGParentCapacityViewV1, error) {
 			return zero, ErrConflict
 		}
 		if isGoalDAGParentScopedPermissionKindV1(e.Kind) {
-			if scope.apply(m, e, claims, &budget) != nil || budget.checkSlots(m, e.Sequence, claims) != nil || scope.checkSlots(m, e.Sequence, claims, &budget) != nil {
+			if scope.apply(m, e, a.Events[:i], claims, &budget) != nil || budget.checkSlots(m, e.Sequence, claims) != nil || scope.checkSlots(m, e.Sequence, claims, &budget) != nil {
 				return zero, ErrConflict
 			}
 			v.Sequence = e.Sequence

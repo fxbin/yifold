@@ -230,9 +230,18 @@ func (s Service) claimAndPrepareGoalDAGParentScopedCohortV1(ctx context.Context,
 
 // The checkpoints are solely synthetic observers of actual committed steps.
 // There is no separate entry accepting a previously returned cohort or receipt.
-func (s Service) claimAndPrepareGoalDAGParentScopedCohortObservedV1(ctx context.Context, o *goalDAGParentScopedOwnerV1, afterClaims func() error, afterChildCommit func(task.ID, int) error) (out goalDAGScopedCohortPreparationV1, retErr error) {
+func (s Service) claimAndPrepareGoalDAGParentScopedCohortObservedV1(ctx context.Context, o *goalDAGParentScopedOwnerV1, afterClaims func() error, afterChildCommit func(task.ID, int) error) (goalDAGScopedCohortPreparationV1, error) {
+	return s.claimPrepareNativeScopedCohortInlineV1(ctx, o, afterClaims, afterChildCommit, nil)
+}
+
+// Closed inline continuation; the actual selected proof never leaves this
+// original claim invocation. Historical prepare-only remains unchanged.
+func (s Service) claimPrepareNativeScopedCohortInlineV1(ctx context.Context, o *goalDAGParentScopedOwnerV1, afterClaims func() error, afterChildCommit func(task.ID, int) error, attachment *goalDAGScopedNativeAttachRequestV1) (out goalDAGScopedCohortPreparationV1, retErr error) {
 	out.ReviewOnly = true
 	if ctx == nil || ctx.Err() != nil || o == nil || o.self != o || o.held.Load() || o.claimUsed.Load() {
+		return out, ErrTaskConflict
+	}
+	if attachment != nil && (!o.cohortBirthReviewedV1() || attachment.out == nil || attachment.out.AllAttached || len(attachment.states) != 0) {
 		return out, ErrTaskConflict
 	}
 	deadline, e := o.cohortDeadlineV1()
@@ -241,7 +250,7 @@ func (s Service) claimAndPrepareGoalDAGParentScopedCohortObservedV1(ctx context.
 	}
 	ac, cancel := context.WithDeadline(ctx, deadline)
 	defer cancel()
-	i, a := o.intent, o.intent.activation
+	a := o.intent.activation
 	// Reuse B224's existing exact issuance proof under the parent lock, then
 	// release it before touching any original child lock.
 	lease, e := lock.AcquireExistingPinned(workspaceLockPath(a.parent.scope.StateDir, a.parent.hash), a.locker)
@@ -256,6 +265,12 @@ func (s Service) claimAndPrepareGoalDAGParentScopedCohortObservedV1(ctx context.
 	if e != nil {
 		return out, e
 	}
+	if attachment != nil {
+		attachment.states, e = s.preflightNativeScopedAttachmentDirsV1(ac, o, children)
+		if e != nil || !o.cohortBirthReviewedV1() {
+			return out, errors.Join(ErrTaskConflict, e)
+		}
+	}
 	// Only actual B224 one-use owner claim; future shared budget uses a different
 	// typed source, never this scope-only ingress or the old per-root callback.
 	cohort, e := s.claimGoalDAGParentScopedCohortV1(ac, o, nil)
@@ -265,9 +280,12 @@ func (s Service) claimAndPrepareGoalDAGParentScopedCohortObservedV1(ctx context.
 	out.ClaimsConfirmed = true
 	out.ParentRevision = cohort.current.Revision
 	defer func() {
-		if !out.Prepared {
+		if !out.Prepared || attachment != nil && (!attachment.out.AllAttached || attachment.binding != nil && !attachment.binding.out.AllBound) {
 			o.held.Store(true)
 			retErr = errors.Join(retErr, errGoalDAGScopedCohortPrepareHoldV1)
+			if attachment != nil {
+				retErr = errors.Join(retErr, errGoalDAGScopedNativeAttachmentHoldV1)
+			}
 		}
 	}()
 	// Preserve the exact already-returned B224 coordinates even if the
@@ -277,100 +295,20 @@ func (s Service) claimAndPrepareGoalDAGParentScopedCohortObservedV1(ctx context.
 		return out, e
 	}
 	out.ParentHead = claimView.HeadDigest
-	head, e := goalDAGScopedPreparedParentV1(ac, o, cohort)
-	if e != nil || head != out.ParentHead {
-		return out, errors.Join(ErrTaskConflict, e)
-	}
-	checkAll := func() error {
-		if h, e := goalDAGScopedPreparedParentV1(ac, o, cohort); e != nil || h != head {
-			return ErrTaskConflict
-		}
-		for _, c := range children {
-			if e := c.recheck(ac, s, cohort.current, head, i.review.Roster); e != nil {
-				return e
-			}
-			if e := c.leafExact(ac, i); e != nil {
-				return e
-			}
-		}
-		if h, e := goalDAGScopedPreparedParentV1(ac, o, cohort); e != nil || h != head {
-			return ErrTaskConflict
-		}
-		return nil
-	}
-	if afterClaims != nil {
-		if e = afterClaims(); e != nil {
-			return out, e
-		}
-	}
-	if e = checkAll(); e != nil {
-		return out, e
-	}
-	for j := range children {
-		c := &children[j]
-		e = func() (err error) {
-			childLease, e := lock.AcquireExistingPinned(c.lockPath(), c.locker)
-			if e != nil {
-				return e
-			}
-			defer func() { err = errors.Join(err, childLease.Release()) }()
-			if e = childLease.RequireExistingPinned(c.lockPath(), c.locker); e != nil {
-				return e
-			}
-			// Parent is cold checked while child lease held; never nest parent lock.
-			if e = checkAll(); e != nil {
-				return e
-			}
-			draft, e := c.expectedPrepared(cohort.current, head, i.review.Roster, time.Now().UTC())
-			if e != nil {
-				return e
-			}
-			anchor := draft.WorkflowBinding.GoalDAGClaim.NativeParent
-			if draft.WorkflowBinding.PlanMode != task.GoalDAGNativeSelectedClaimBindingModeV1 || anchor.SelectedMode != task.GoalDAGNativeScopedOnlyV1 || anchor.ScopedGrantDigest != o.pin.GrantDigest {
-				return ErrTaskConflict
-			}
-			if e = goalDAGPreparationNoWorkflowV1(ac, c.child, draft.WorkflowBinding.WorkflowID); e != nil {
-				return e
-			}
-			if h, e := goalDAGScopedPreparedParentV1(ac, o, cohort); e != nil || h != head {
-				return ErrTaskConflict
-			}
-			if e = childLease.RequireExistingPinned(c.lockPath(), c.locker); e != nil {
-				return e
-			}
-			res, e := tasksqlite.CommitGoalDAGNativeClaimPreparationV1(ac, c.child.scope.databasePath(c.child.hash), c.child.databaseFiles[0], c.original, draft)
-			out.Children = append(out.Children, goalDAGScopedCohortChildReceiptV1{TaskID: c.original.ID, AttemptedRevision: res.AttemptedRevision, PreparedTaskDigest: res.AttemptedTaskDigest, PreparedBindingDigest: res.AttemptedBindingDigest, StorageConfirmed: res.Confirmed})
-			if e != nil || !res.Confirmed {
-				return errors.Join(ErrTaskConflict, e)
-			}
-			expected := draft
-			expected.Revision++
-			if !reflect.DeepEqual(expected, res.Current) || res.AttemptedRevision != expected.Revision {
-				return ErrTaskConflict
-			}
-			td, te := task.GoalDAGPreparedTaskDigestV1(res.Current)
-			bd, be := task.GoalDAGPreparedBindingDigestV1(*res.Current.WorkflowBinding)
-			if te != nil || be != nil || td != res.AttemptedTaskDigest || bd != res.AttemptedBindingDigest {
-				return ErrTaskConflict
-			}
-			c.prepared = res.Current
-			if afterChildCommit != nil {
-				if e = afterChildCommit(c.original.ID, j+1); e != nil {
-					return e
-				}
-			}
-			if e = checkAll(); e != nil {
-				return e
-			}
-			return childLease.RequireExistingPinned(c.lockPath(), c.locker)
-		}()
-		if e != nil {
-			return out, e
-		}
-	}
-	if e = checkAll(); e != nil {
+	proof := &goalDAGNativeSelectedChildrenV1{scopedOwner: o, scopedCohort: cohort, scopedChildren: children}
+	if e = s.prepareGoalDAGNativeSelectedChildrenV1(ac, proof, &out, afterClaims, afterChildCommit); e != nil {
 		return out, e
 	}
 	out.Prepared = true
+	if attachment != nil {
+		if e = s.attachNativeScopedSelectedChildrenV1(ac, proof, attachment); e != nil {
+			return out, e
+		}
+		if attachment.binding != nil {
+			if e = s.bindNativeScopedSelectedChildrenV1(ac, proof, attachment); e != nil {
+				return out, e
+			}
+		}
+	}
 	return out, nil
 }

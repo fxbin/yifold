@@ -33,6 +33,8 @@ type goalDAGParentScopedReviewV1 struct {
 	ReviewDigest, ChallengeID, ParentHead, ParentMandate, Principal, OwnerScopeDigest, PrincipalDigest string
 	ParentRevision                                                                                     uint64
 	AuthDeadline                                                                                       time.Time
+	CohortBirthRequired                                                                                bool   `json:"CohortBirthRequired,omitempty"`
+	SelectionReviewDigest                                                                              string `json:"SelectionReviewDigest,omitempty"`
 }
 type goalDAGParentScopedAuthenticateV1 func(context.Context, goalDAGParentScopedReviewV1) error
 type goalDAGParentScopedCheckpointV1 func(string) error
@@ -297,7 +299,7 @@ func (i *goalDAGParentScopedIntentV1) checkChildren(ctx context.Context, s Servi
 }
 func (i *goalDAGParentScopedIntentV1) exactRow(ctx context.Context, lease *lock.Lock, row task.Task) error {
 	a := i.activation
-	selection := task.GoalDAGParentNativeSelectionV1{Roster: i.review.Roster, ScopedPermission: true}
+	selection := i.selectionV1()
 	if ctx == nil || ctx.Err() != nil || !time.Now().Before(i.review.AuthDeadline) || a.pristineExternal(ctx) != nil || goalDAGParentUnselectedLedgerAbsentV1(ctx, a, selection) != nil {
 		return ErrTaskConflict
 	}
@@ -305,8 +307,13 @@ func (i *goalDAGParentScopedIntentV1) exactRow(ctx context.Context, lease *lock.
 		return ErrTaskConflict
 	}
 	v, e := task.ReadGoalDAGParentCapacityV1(row)
-	if e != nil {
-		return e
+	if e != nil || !i.selectionReviewCurrentV1() {
+		return ErrTaskConflict
+	}
+	if v.Sequence != 0 {
+		if v.NativeScope == nil || !reflect.DeepEqual(v.NativeScope.Selection, selection) || v.NativeScope.Birth != nil || v.NativeScope.OwedBirthSlots != goalDAGScopeBirthSlotsV1(i.review.CohortBirthRequired) {
+			return ErrTaskConflict
+		}
 	}
 	got, e := tasksqlite.ReadColdGoalDAGParentCapacityV1(ctx, i.parentPin, row.ID, row.Revision, v.HeadDigest)
 	if e != nil || !reflect.DeepEqual(got, row) || goalDAGParentClaimOriginV1(a, i.genesis, got) != nil {
@@ -348,6 +355,49 @@ func (i *goalDAGParentScopedIntentV1) presentation() (goalDAGParentScopedReviewV
 	return i.copyReview()
 }
 func (s Service) newGoalDAGParentScopedIntentV1(ctx context.Context, a *goalDAGParentActivationV1, g goalDAGParentActivationResultV1, r task.GoalDAGParentNativeRosterV1, mode contract.ScopedPermissionModeV1, budget contract.ScopedPermissionBudgetV1, ttl time.Duration, auth goalDAGParentScopedAuthenticateV1) (*goalDAGParentScopedIntentV1, error) {
+	return s.newGoalDAGParentScopedIntentModeV1(ctx, a, g, r, mode, budget, ttl, auth, false)
+}
+
+// New explicit original review only; no old/cold scope can opt into birth.
+func (s Service) newGoalDAGParentScopedCohortBirthIntentV1(ctx context.Context, a *goalDAGParentActivationV1, g goalDAGParentActivationResultV1, r task.GoalDAGParentNativeRosterV1, mode contract.ScopedPermissionModeV1, budget contract.ScopedPermissionBudgetV1, ttl time.Duration, auth goalDAGParentScopedAuthenticateV1) (*goalDAGParentScopedIntentV1, error) {
+	return s.newGoalDAGParentScopedIntentModeV1(ctx, a, g, r, mode, budget, ttl, auth, true)
+}
+
+func goalDAGScopeBirthSlotsV1(required bool) uint64 {
+	if required {
+		return 1
+	}
+	return 0
+}
+
+func (i *goalDAGParentScopedIntentV1) selectionV1() task.GoalDAGParentNativeSelectionV1 {
+	return task.GoalDAGParentNativeSelectionV1{Roster: i.review.Roster, ScopedPermission: true, CohortBirthRequired: i.review.CohortBirthRequired}
+}
+func (r goalDAGParentScopedReviewV1) selectionDigestV1() (string, error) {
+	if !r.CohortBirthRequired {
+		return "", ErrTaskConflict
+	}
+	r.SelectionReviewDigest = ""
+	return canonicaljson.Fingerprint("yifold.goal-dag.parent-scoped-cohort-birth-review.v1", r)
+}
+func (i *goalDAGParentScopedIntentV1) selectionReviewCurrentV1() bool {
+	if i == nil || i.self != i {
+		return false
+	}
+	if !i.review.CohortBirthRequired {
+		return i.review.SelectionReviewDigest == ""
+	}
+	d, e := i.review.selectionDigestV1()
+	return e == nil && d == i.review.SelectionReviewDigest && d != i.review.ReviewDigest
+}
+func (i *goalDAGParentScopedIntentV1) issueReviewDigestV1() string {
+	if i.review.CohortBirthRequired {
+		return i.review.SelectionReviewDigest
+	}
+	return i.review.ReviewDigest
+}
+
+func (s Service) newGoalDAGParentScopedIntentModeV1(ctx context.Context, a *goalDAGParentActivationV1, g goalDAGParentActivationResultV1, r task.GoalDAGParentNativeRosterV1, mode contract.ScopedPermissionModeV1, budget contract.ScopedPermissionBudgetV1, ttl time.Duration, auth goalDAGParentScopedAuthenticateV1, requireBirth bool) (*goalDAGParentScopedIntentV1, error) {
 	if ctx == nil || ctx.Err() != nil || a == nil || auth == nil || ttl <= 0 || ttl > contract.ScopedPermissionMaxLifetimeV1 || goalDAGParentClaimOriginV1(a, g, g.Current) != nil {
 		return nil, ErrTaskConflict
 	}
@@ -415,9 +465,22 @@ func (s Service) newGoalDAGParentScopedIntentV1(ctx context.Context, a *goalDAGP
 	g.Current = cold
 	i := &goalDAGParentScopedIntentV1{activation: a, genesis: g, parentPin: pin, auth: auth, path: path, key: key, leaves: map[task.ID]goalDAGParentScopedLeafObservationV1{}, review: goalDAGParentScopedReviewV1{Roster: r, Review: review, ReviewDigest: d, ChallengeID: challenge, ParentHead: v.HeadDigest, ParentMandate: m.MandateDigest, Principal: m.Principal, OwnerScopeDigest: owner, PrincipalDigest: principal, ParentRevision: g.Current.Revision, AuthDeadline: now.Add(min(ttl, task.GoalDAGParentCapacityMaxActivationDelayV1))}}
 	i.self = i
+	i.review.CohortBirthRequired = requireBirth
+	if requireBirth {
+		i.review.SelectionReviewDigest, e = i.review.selectionDigestV1()
+		if e != nil {
+			return nil, e
+		}
+	}
+	selection := i.selectionV1()
 	// Verify prospective roster/slots without persisting or authenticating it.
-	if _, e = task.AdvanceGoalDAGParentScopedPermissionV1(g.Current, v.HeadDigest, task.GoalDAGParentNativeRosterDeclaredV1, task.GoalDAGParentScopedPermissionEvidenceV1{Selection: &task.GoalDAGParentNativeSelectionV1{Roster: r, ScopedPermission: true}}, now.UTC()); e != nil {
+	prospective, e := task.AdvanceGoalDAGParentScopedPermissionV1(g.Current, v.HeadDigest, task.GoalDAGParentNativeRosterDeclaredV1, task.GoalDAGParentScopedPermissionEvidenceV1{Selection: &selection}, now.UTC())
+	if e != nil {
 		return nil, e
+	}
+	view, e := task.ReadGoalDAGParentScopedPermissionV1(prospective)
+	if e != nil || view.OwedBirthSlots != goalDAGScopeBirthSlotsV1(requireBirth) {
+		return nil, ErrTaskConflict
 	}
 	if !i.absent() || i.exactRow(ctx, nil, g.Current) != nil || i.checkChildren(ctx, s, true) != nil || i.exactRow(ctx, nil, g.Current) != nil || !i.absent() {
 		return nil, ErrTaskConflict
@@ -467,7 +530,7 @@ func (i *goalDAGParentScopedIntentV1) ledgerExact(ctx context.Context, g contrac
 }
 
 func (s Service) issueGoalDAGParentScopedPermissionV1(ctx context.Context, i *goalDAGParentScopedIntentV1, challenge, digest string, checkpoint goalDAGParentScopedCheckpointV1) (out *goalDAGParentScopedOwnerV1, retErr error) {
-	if ctx == nil || ctx.Err() != nil || i == nil || i.self != i || challenge != i.review.ChallengeID || digest != i.review.ReviewDigest || !i.used.CompareAndSwap(false, true) || !time.Now().Before(i.review.AuthDeadline) {
+	if ctx == nil || ctx.Err() != nil || i == nil || i.self != i || challenge != i.review.ChallengeID || !i.selectionReviewCurrentV1() || digest != i.issueReviewDigestV1() || !i.used.CompareAndSwap(false, true) || !time.Now().Before(i.review.AuthDeadline) {
 		return nil, ErrTaskConflict
 	}
 	ac, cancel := context.WithDeadline(ctx, i.review.AuthDeadline)
@@ -525,7 +588,8 @@ func (s Service) issueGoalDAGParentScopedPermissionV1(ctx context.Context, i *go
 	if i.exactRow(ac, l, i.genesis.Current) != nil || i.checkChildren(ac, s, false) != nil || !i.absent() {
 		return nil, ErrTaskConflict
 	}
-	declared, e := i.commit(ac, s, l, i.genesis.Current, task.GoalDAGParentNativeRosterDeclaredV1, task.GoalDAGParentScopedPermissionEvidenceV1{Selection: &task.GoalDAGParentNativeSelectionV1{Roster: i.review.Roster, ScopedPermission: true}}, checkpoint, goalDAGParentScopedAfterDeclareV1)
+	selection := i.selectionV1()
+	declared, e := i.commit(ac, s, l, i.genesis.Current, task.GoalDAGParentNativeRosterDeclaredV1, task.GoalDAGParentScopedPermissionEvidenceV1{Selection: &selection}, checkpoint, goalDAGParentScopedAfterDeclareV1)
 	if e != nil {
 		return nil, errors.Join(errGoalDAGParentScopedHoldV1, e)
 	}
@@ -561,5 +625,33 @@ func (s Service) issueGoalDAGParentScopedPermissionV1(ctx context.Context, i *go
 	}
 	o := &goalDAGParentScopedOwnerV1{intent: i, current: bound, grant: g, pin: pin, head: h}
 	o.self = o
+	if i.review.CohortBirthRequired && !o.cohortBirthReviewedV1() {
+		o.held.Store(true)
+		return nil, errGoalDAGParentScopedHoldV1
+	}
 	return o, nil
+}
+
+// cohortBirthReviewedV1 is a private original issuance witness, not current
+// execution proof. Later phases must independently verify current parent
+// prefix, physical ledger and live leases. No cold row can construct this.
+func (o *goalDAGParentScopedOwnerV1) cohortBirthReviewedV1() bool {
+	if o == nil || o.self != o || o.held.Load() || o.intent == nil || !o.intent.used.Load() || !o.intent.selectionReviewCurrentV1() || !o.intent.review.CohortBirthRequired {
+		return false
+	}
+	i := o.intent
+	v, e := task.ReadGoalDAGParentCapacityV1(o.current)
+	if e != nil || v.Sequence != 3 || len(v.Claims) != 0 || v.NativeScope == nil || v.NativeScope.Pending != nil || v.NativeScope.Birth != nil || v.NativeScope.OwedBirthSlots != 1 || !reflect.DeepEqual(v.NativeScope.Selection, i.selectionV1()) || v.NativeScope.Grant == nil || !reflect.DeepEqual(*v.NativeScope.Grant, o.grant) || v.NativeScope.Pin == nil || v.NativeScope.Snapshot == nil || v.NativeScope.Snapshot.Head != o.head || o.head.Sequence != 0 || v.NativeScope.Snapshot.Usage != (contract.ScopedPermissionUsageV1{}) {
+		return false
+	}
+	p := task.GoalDAGParentScopedPermissionPinV1{Device: o.pin.Device, Inode: o.pin.Inode, DirectoryDevice: o.pin.DirectoryDevice, DirectoryInode: o.pin.DirectoryInode, ScopeKey: o.pin.ScopeKey, GrantDigest: o.pin.GrantDigest}
+	if *v.NativeScope.Pin != p {
+		return false
+	}
+	proof, e := canonicaljson.Fingerprint("yifold.goal-dag.parent-scoped-permission-auth.v1", struct {
+		Review             goalDAGParentScopedReviewV1
+		GrantID, ConsentID string
+		ApprovedAt         time.Time
+	}{i.review, o.grant.GrantID, o.grant.ConsentID, o.grant.ApprovedAt})
+	return e == nil && proof == o.grant.ConsentProofDigest && o.grant.ReviewDigest == i.review.ReviewDigest && o.grant.OwnerScopeDigest == i.review.OwnerScopeDigest && o.grant.PrincipalDigest == i.review.PrincipalDigest
 }
