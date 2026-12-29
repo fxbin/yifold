@@ -52,6 +52,7 @@ type goalDAGFirstWorkerOutcomeV1 struct {
 	RunID           domain.RunID
 	RunPhase        string
 	StepStarted     workflow.Event
+	completion      *goalDAGWorkerCompletionV1
 }
 
 func (p *goalDAGFirstWorkerPermitV1) live() bool {
@@ -228,6 +229,10 @@ func goalDAGFreshJournalV1(ctx context.Context, j ports.Journal) error {
 // A worker can only consume the exact same in-memory attached token. A failed
 // preflight, lost process or unknown result is permanently consumed.
 func (service Service) dispatchGoalDAGFirstWorkerV1(ctx context.Context, input GoalDAGPlanV1, item GoalDAGPreviewItemV1, t *goalDAGAttachTokenV1, onEvent EventSink) (out goalDAGFirstWorkerOutcomeV1, retErr error) {
+	return service.dispatchGoalDAGFirstWorkerWithCompletionV1(ctx, input, item, t, onEvent, false)
+}
+
+func (service Service) dispatchGoalDAGFirstWorkerWithCompletionV1(ctx context.Context, input GoalDAGPlanV1, item GoalDAGPreviewItemV1, t *goalDAGAttachTokenV1, onEvent EventSink, captureCompletion bool) (out goalDAGFirstWorkerOutcomeV1, retErr error) {
 	if t == nil || t.self != t || t.witness == nil || t.witness.self != t.witness || !t.witness.phase.CompareAndSwap(goalDAGLiveAttachedV1, goalDAGLiveDispatchingWorkerV1) {
 		return out, ErrTaskConflict
 	}
@@ -341,6 +346,7 @@ func (service Service) dispatchGoalDAGFirstWorkerV1(ctx context.Context, input G
 		}}, nil
 	}
 	options := RunOptions{Task: workflowAgentPrompt(p.definition.Nodes[0].Prompt, nil, nil), Workspace: child.scope.Workspace, StateDir: child.scope.StateDir, Config: p.cfg, SessionID: t.coords.SessionID, PreassignedRunID: t.coords.RunID, DisableUserInstructions: true, OnEvent: onEvent, workflowLink: &workflowRunLink{WorkflowID: string(out.WorkflowID), StepID: taskWorkerStepID, MaxModelRequests: p.snapshot.GoalDAGClaimIntent.MaxModelRequests}, goalDAGFirstWorker: p}
+	var originalJournal os.FileInfo
 	bind := func(boot *Boot, draft *domain.EventDraft) error {
 		if !p.live() || !p.exactWorkerConfig() || !p.started.Load() || !p.factoryUsed.Load() || !p.bindUsed.CompareAndSwap(false, true) || boot == nil || draft == nil || boot.WorkspaceHash != child.hash || boot.Workspace.Root != child.scope.Workspace || boot.Config.Fingerprint() != p.cfg.Fingerprint() || draft.WorkspaceHash != child.hash || draft.RunID != t.coords.RunID || draft.EventID != "" || draft.Type != domain.EventRunCreated {
 			return ErrTaskConflict
@@ -399,6 +405,9 @@ func (service Service) dispatchGoalDAGFirstWorkerV1(ctx context.Context, input G
 		if !w.grant.active(time.Now().UTC()) {
 			return ErrTaskConflict
 		}
+		if captureCompletion {
+			originalJournal, _ = goalDAGWorkerJournalObjectV1(child)
+		}
 		draft.EventID = t.coords.CreationEventID
 		return nil
 	}
@@ -430,5 +439,11 @@ func (service Service) dispatchGoalDAGFirstWorkerV1(ctx context.Context, input G
 	}
 	out.RunObserved = true
 	out.RunPhase = run.Phase()
+	if captureCompletion && runErr == nil && run.State == domain.RunCompleted && len(events) != 0 {
+		// The old dispatch observation is unchanged if an exact completion witness is unavailable.
+		if j.Close() == nil {
+			out.completion = newGoalDAGWorkerCompletionV1(p, originalJournal, out.StepStarted, run, events[len(events)-1])
+		}
+	}
 	return out, runErr
 }
