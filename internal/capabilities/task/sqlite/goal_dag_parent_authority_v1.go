@@ -238,6 +238,16 @@ func commitGoalDAGNativeWindowScopeBindObservedV2(ctx context.Context, pin GoalD
 	return commitGoalDAGParentCapacityModeV2(ctx, pin, prior, next, parentCapacityWindowScopeBindModeV2, afterCommit)
 }
 
+// CommitGoalDAGNativeWindowBoundBirthV2 stores exactly the factual original
+// first Window birth7 following bound6. It cannot authenticate child/ledger
+// evidence, grant permission, or dispatch a Worker or Reviewer.
+func CommitGoalDAGNativeWindowBoundBirthV2(ctx context.Context, pin GoalDAGParentCapacityPinV1, prior, next task.Task) (GoalDAGParentCapacityCommitV1, error) {
+	return commitGoalDAGNativeWindowBoundBirthObservedV2(ctx, pin, prior, next, nil)
+}
+func commitGoalDAGNativeWindowBoundBirthObservedV2(ctx context.Context, pin GoalDAGParentCapacityPinV1, prior, next task.Task, afterCommit func() error) (GoalDAGParentCapacityCommitV1, error) {
+	return commitGoalDAGParentCapacityModeV2(ctx, pin, prior, next, parentCapacityWindowBoundBirthModeV2, afterCommit)
+}
+
 type parentCapacityCASModeV2 uint8
 
 const (
@@ -247,6 +257,7 @@ const (
 	parentCapacityWindowClaimModeV2
 	parentCapacityWindowScopeIssueModeV2
 	parentCapacityWindowScopeBindModeV2
+	parentCapacityWindowBoundBirthModeV2
 )
 
 // Explicit storage modes share the same pinned transaction and readback;
@@ -265,6 +276,8 @@ func commitGoalDAGParentCapacityModeV2(ctx context.Context, pin GoalDAGParentCap
 		validate = task.ValidateGoalDAGNativeWindowScopeIssueTransitionV2
 	case parentCapacityWindowScopeBindModeV2:
 		validate = task.ValidateGoalDAGNativeWindowScopeBindTransitionV2
+	case parentCapacityWindowBoundBirthModeV2:
+		validate = task.ValidateGoalDAGNativeWindowBoundBirthTransitionV2
 	default:
 		return out, task.ErrConflict
 	}
@@ -304,6 +317,15 @@ func commitGoalDAGParentCapacityModeV2(ctx context.Context, pin GoalDAGParentCap
 			}
 			tail, issue := a.Events[len(a.Events)-1], a.Events[len(a.Events)-2]
 			return tail.Kind == task.GoalDAGParentNativeWindowScopeBoundV2 && tail.WindowScopeBindV2 != nil && issue.Kind == task.GoalDAGParentNativeWindowScopeIssueIntentV2 && issue.WindowScopeIssueV2 != nil && task.GoalDAGNativeWindowScopeIssueCurrentV2(*issue.WindowScopeIssueV2, now)
+		case parentCapacityWindowBoundBirthModeV2:
+			// Original bound age and reviewed scope issue/grant deadline
+			// remain current on every existing CAS freshness barrier. A
+			// newly timestamped factual birth cannot refresh either scope.
+			if len(a.Events) != 7 || prior.GoalDAGParentAuthority == nil || len(prior.GoalDAGParentAuthority.Events) != 6 || now.Before(prior.UpdatedAt) || now.Sub(prior.UpdatedAt) > task.GoalDAGParentCapacityMaxActivationDelayV1 {
+				return false
+			}
+			birth, bind, issue := a.Events[6], a.Events[5], a.Events[4]
+			return birth.Kind == task.GoalDAGParentNativeWindowBoundBirthConfirmedV2 && birth.WindowBirthV2 != nil && bind.Kind == task.GoalDAGParentNativeWindowScopeBoundV2 && bind.WindowScopeBindV2 != nil && issue.Kind == task.GoalDAGParentNativeWindowScopeIssueIntentV2 && issue.WindowScopeIssueV2 != nil && task.GoalDAGNativeWindowScopeIssueCurrentV2(*issue.WindowScopeIssueV2, now)
 		default:
 			return false
 		}
