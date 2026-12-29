@@ -1,3 +1,5 @@
+//go:build darwin || linux
+
 // 原已结算 Worker 的同次活体 Program 首启，只到固定验证 Ask，不批准或执行命令。
 package app
 
