@@ -19,11 +19,7 @@ import (
 )
 
 // ReviewAnchor 绑定调用方持有的确切审阅版本，不以最新版本静默替换。
-type ReviewAnchor struct {
-	TaskRevision       uint64 `json:"task_revision"`
-	DefinitionRevision uint64 `json:"definition_revision"`
-	Digest             string `json:"digest"`
-}
+type ReviewAnchor = task.ReviewAnchor
 
 const (
 	// MaxBytes 限制生成或外部提供的计划候选体积。
