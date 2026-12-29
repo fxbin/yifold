@@ -187,6 +187,9 @@ func (service Service) attachPreparedGoalParallelBatchSecondV2(ctx context.Conte
 		return TaskView{}, err
 	}
 	defer lease.Release()
+	if err := rejectLegacyGoalGrantModeV1(scope, hash, p.GoalTaskID, p.GoalRevision); err != nil {
+		return TaskView{}, err
+	}
 	loc, err := service.LocatePreparedGoalParallelBatchSecondV2(ctx, input, rawHandoff)
 	if err != nil {
 		return TaskView{}, err
@@ -234,6 +237,10 @@ func (service Service) attachPreparedGoalParallelBatchSecondV2(ctx context.Conte
 	launch := gate.LaunchRecord()
 	if launch.PreparedRevision != loc.TaskRevision || !validIssueDigest(launch.LaunchSHA256) {
 		return TaskView{}, ErrTaskConflict
+	}
+	item := p.Items[1]
+	if err := service.reserveLegacyGoalModeV1(ctx, scope, hash, GoalNextTaskPreview{GoalTaskID: p.GoalTaskID, GoalRevision: p.GoalRevision, TaskID: item.TaskID, CriterionID: item.CriterionID, SequenceDigest: loc.BatchDigest}, item.Plan.TaskRevision); err != nil {
+		return TaskView{}, err
 	}
 	receipt, err := createTaskParallelBatchSecondInstanceV2(ctx, input, current, rawHandoff, loc.BatchDigest, gate)
 	if err != nil || !receipt.Confirmed {

@@ -61,9 +61,14 @@ func ordinaryCreationIntentVersion(draft EventDraft, seq uint64, prevHash string
 	if err := json.Unmarshal(draft.Payload, &fields); err != nil {
 		return 0, err
 	}
-	goal, manual, reference := false, false, false
+	goal, manual, reference, dag := false, false, false, false
 	for name := range fields {
 		switch {
+		case strings.EqualFold(name, goalDAGClaimIntentFieldV1):
+			if name != goalDAGClaimIntentFieldV1 {
+				return 0, errors.New("invalid Goal DAG claim creation")
+			}
+			dag = true
 		case strings.EqualFold(name, goalWorkerMemoryIntentFieldV1):
 			if name != goalWorkerMemoryIntentFieldV1 {
 				return 0, errors.New("invalid goal worker memory intent creation")
@@ -81,8 +86,16 @@ func ordinaryCreationIntentVersion(draft EventDraft, seq uint64, prevHash string
 			reference = true
 		}
 	}
-	if goal && (manual || reference) || manual && reference {
+	if dag && (goal || manual || reference) || goal && (manual || reference) || manual && reference {
 		return 0, errors.New("ordinary workflow creation intents are mutually exclusive")
+	}
+	if dag {
+		return goalDAGClaimIntentVersionV1(draft, seq, prevHash)
+	}
+	if IsGoalDAGClaimWorkflowIDV1(draft.WorkflowID) {
+		if !validGoalDAGClaimWorkflowIDV1(draft.WorkflowID) || seq <= 1 || draft.Type == EventRunCreated || goal || manual || reference {
+			return 0, errors.New("reserved Goal DAG Workflow requires exact schema12 creation")
+		}
 	}
 	if goal {
 		return goalWorkerMemoryIntentVersion(draft, seq, prevHash)
@@ -160,5 +173,5 @@ func manualSkillStartIntentVersion(draft EventDraft, seq uint64, prevHash string
 
 // IsOrdinaryCreationIntentSchema 只标识独立普通创建标记世代；专属保留世代不属于此集合。
 func IsOrdinaryCreationIntentSchema(version uint32) bool {
-	return version == GoalWorkerMemoryIntentEventSchemaV1 || version == ManualSkillStartIntentEventSchemaV1 || version == ManualSkillReferenceStartIntentEventSchemaV1
+	return version == GoalWorkerMemoryIntentEventSchemaV1 || version == ManualSkillStartIntentEventSchemaV1 || version == ManualSkillReferenceStartIntentEventSchemaV1 || version == GoalDAGClaimIntentEventSchemaV1
 }

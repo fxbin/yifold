@@ -122,6 +122,7 @@ func (service Service) attachTaskWorkflow(ctx context.Context, scope TaskScope, 
 			return view, false, err
 		}
 	}
+	var legacyGoal *GoalNextTaskPreview
 	var memoryIntent *workflow.GoalWorkerMemoryIntentV1
 	var manualIntent *workflow.ManualSkillStartIntentV1
 	if service.manualSkillStart != nil && (prepared == nil || !manualSkillStartOptionsValid(*prepared) || service.goalWorkerMemory != nil) {
@@ -137,6 +138,13 @@ func (service Service) attachTaskWorkflow(ctx context.Context, scope TaskScope, 
 			}
 		}
 		if goal := prepared.goal; goal != nil {
+			scan, err := service.scanGoalHandoff(ctx, scope, goal.handoff)
+			if err != nil {
+				return view, false, err
+			}
+			if err := rejectLegacyGoalGrantModeV1(scope, hash, scan.preview.GoalTaskID, scan.preview.GoalRevision); err != nil {
+				return view, false, err
+			}
 			if binding := view.WorkflowBinding; binding != nil && binding.Attached {
 				if prepared.continuationGuard != nil {
 					return view, false, ErrTaskConflict
@@ -148,11 +156,10 @@ func (service Service) attachTaskWorkflow(ctx context.Context, scope TaskScope, 
 					return view, false, fmt.Errorf("%w: manual goal host requires an unattached prepared instance", ErrTaskConflict)
 				}
 				err := service.checkAttachedGoalFirstDispatch(ctx, scope, hash, view, *prepared)
+				if err == nil {
+					err = service.reserveLegacyGoalModeV1(ctx, scope, hash, scan.preview, view.WorkflowBinding.AuthorizedRevision)
+				}
 				return view, err == nil, err
-			}
-			scan, err := service.scanGoalHandoff(ctx, scope, goal.handoff)
-			if err != nil {
-				return view, false, err
 			}
 			if scan.preview.SequenceDigest != goal.sequenceDigest {
 				return view, false, fmt.Errorf("%w: reviewed goal sequence differs from the requested first start", ErrTaskConflict)
@@ -160,6 +167,7 @@ func (service Service) attachTaskWorkflow(ctx context.Context, scope TaskScope, 
 			if _, err := preparedGoalTaskLocation(scope, hash, scan, view); err != nil {
 				return view, false, err
 			}
+			legacyGoal = &scan.preview
 		}
 		if err := checkPreparedTaskFirstStart(ctx, scope, hash, view, *prepared); err != nil {
 			return view, false, err
@@ -233,6 +241,11 @@ func (service Service) attachTaskWorkflow(ctx context.Context, scope TaskScope, 
 	}
 	if prepared != nil {
 		if err := prepared.continuationGuard.verify(ctx, service, scope); err != nil {
+			return view, false, err
+		}
+	}
+	if legacyGoal != nil {
+		if err := service.reserveLegacyGoalModeV1(ctx, scope, hash, *legacyGoal, view.WorkflowBinding.AuthorizedRevision); err != nil {
 			return view, false, err
 		}
 	}
@@ -445,6 +458,9 @@ func isDecisionThroughReviewGenericExcludedBindingV2(binding *task.WorkflowBindi
 
 // validateTaskWorkflowBinding 核对已保存的绑定形状与版本推进。
 func validateTaskWorkflowBinding(current task.Task) error {
+	if current.SchemaVersion == task.GoalDAGClaimSchemaVersionV1 || current.WorkflowBinding.HasGoalDAGClaimV1() {
+		return ErrTaskTransition
+	}
 	if current.WorkflowBinding.HasWorkerDecisionDeliveryV1() || isDecisionThroughReviewGenericExcludedBindingV2(current.WorkflowBinding) {
 		return ErrTaskTransition
 	}
@@ -487,6 +503,9 @@ func limitedReviewedWorkflowID(binding task.WorkflowBinding) string {
 
 // validTaskWorkflowDefinitionIdentityForTask 在完整任务坐标下核第二项专属身份；旧模式复用原校验。
 func validTaskWorkflowDefinitionIdentityForTask(current task.Task) bool {
+	if current.SchemaVersion == task.GoalDAGClaimSchemaVersionV1 || current.WorkflowBinding.HasGoalDAGClaimV1() {
+		return false
+	}
 	b := current.WorkflowBinding
 	if b == nil {
 		return false
@@ -499,7 +518,7 @@ func validTaskWorkflowDefinitionIdentityForTask(current task.Task) bool {
 
 // validTaskWorkflowDefinitionIdentity 区分任务私有自动定义和显式审阅定义。
 func validTaskWorkflowDefinitionIdentity(id TaskID, binding task.WorkflowBinding) bool {
-	if isDecisionThroughReviewGenericExcludedBindingV2(&binding) {
+	if binding.HasGoalDAGClaimV1() || isDecisionThroughReviewGenericExcludedBindingV2(&binding) {
 		return false
 	}
 	definitionID := WorkflowDefinitionID(binding.DefinitionID)
@@ -540,6 +559,9 @@ func validTaskWorkflowDefinitionIdentity(id TaskID, binding task.WorkflowBinding
 
 // validateTaskWorkflowSnapshot 拒绝跨任务、跨实例、跨定义的绑定及未确认推进。
 func validateTaskWorkflowSnapshot(current task.Task, snapshot *workflow.Snapshot) error {
+	if current.SchemaVersion == task.GoalDAGClaimSchemaVersionV1 || current.WorkflowBinding.HasGoalDAGClaimV1() || isGoalDAGGenericExcludedSnapshotV1(snapshot) {
+		return ErrTaskTransition
+	}
 	binding := current.WorkflowBinding
 	expected := taskWorkflowDefinitionRef(*binding)
 	if snapshot.TaskID != string(current.ID) || snapshot.WorkspaceHash != current.WorkspaceHash ||
@@ -639,6 +661,9 @@ func taskWorkflowDefinitionRef(binding task.WorkflowBinding) WorkflowDefinitionR
 
 // projectTaskWorkflow 只读重放现有工作流。确认后找不到实例一律视为状态损坏。
 func projectTaskWorkflow(ctx context.Context, stateDir, hash string, current task.Task) (*WorkflowStatusView, error) {
+	if current.SchemaVersion == task.GoalDAGClaimSchemaVersionV1 || current.WorkflowBinding.HasGoalDAGClaimV1() {
+		return nil, ErrTaskTransition
+	}
 	if current.WorkflowBinding.HasWorkerDecisionDeliveryV1() || isDecisionThroughReviewGenericExcludedBindingV2(current.WorkflowBinding) {
 		return nil, ErrTaskTransition
 	}

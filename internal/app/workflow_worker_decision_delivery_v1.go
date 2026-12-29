@@ -434,6 +434,12 @@ func (service Service) StartWorkerDecisionDeliveryV1(ctx context.Context, scope 
 		return out, e
 	}
 	// 不回退、不打印、不读取任意凭据文件；仅实际显式启动解析已审的进程环境引用。
+	{
+		i := a.Review.Identity
+		if e = service.reserveLegacyGoalModeV1(ctx, a.Scope, a.WorkspaceHash, GoalNextTaskPreview{GoalTaskID: TaskID(i.GoalID), GoalRevision: i.GoalRevision, TaskID: TaskID(i.TaskID), CriterionID: "criterion", SequenceDigest: i.GoalSequenceDigest}, i.AuthorizedRevision); e != nil {
+			return out, e
+		}
+	}
 	secret, e := taskParallelPilotCredentialV1(a.Scope.Config, choice.Provider)
 	if e != nil {
 		return out, ErrTaskConflict

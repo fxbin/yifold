@@ -214,6 +214,9 @@ func setWorkflowWAL(ctx context.Context, db *sql.DB) error {
 
 // Append 在单个事务中校验链头并追加带哈希的工作流事件。
 func (store *Store) Append(ctx context.Context, expectedSeq uint64, draft workflow.EventDraft) (workflow.Event, error) {
+	if workflow.IsGoalDAGClaimWorkflowIDV1(draft.WorkflowID) {
+		return workflow.Event{}, fmt.Errorf("%w: Goal DAG requires its dedicated append", workflow.ErrConflict)
+	}
 	if strings.HasPrefix(string(draft.WorkflowID), workflow.TaskParallelWorkflowIDPrefixV2) {
 		return workflow.Event{}, fmt.Errorf("%w: Task parallel v2 requires its dedicated append", workflow.ErrConflict)
 	}
@@ -237,9 +240,9 @@ func (store *Store) Append(ctx context.Context, expectedSeq uint64, draft workfl
 	}
 	if sequence != 0 {
 		// 外来标识或损坏链可能仅在后续行混入保留事件；普通追加不能延续。
-		args := append([]any{draft.WorkflowID}, taskParallelReservedEventArgsV2()...)
+		args := append([]any{draft.WorkflowID, workflow.GoalDAGClaimIntentEventSchemaV1}, taskParallelReservedEventArgsV2()...)
 		var reserved int
-		err := transaction.QueryRowContext(ctx, "SELECT 1 FROM workflow_events WHERE workflow_id = ? AND "+taskParallelReservedEventPredicateV2+" LIMIT 1", args...).Scan(&reserved)
+		err := transaction.QueryRowContext(ctx, "SELECT 1 FROM workflow_events WHERE workflow_id = ? AND (schema_version=? OR "+taskParallelReservedEventPredicateV2+") LIMIT 1", args...).Scan(&reserved)
 		if err == nil {
 			return workflow.Event{}, fmt.Errorf("%w: Task parallel chain requires its dedicated append", workflow.ErrConflict)
 		}
@@ -257,6 +260,9 @@ func (store *Store) Append(ctx context.Context, expectedSeq uint64, draft workfl
 	}
 	event, err := workflow.NewEvent(draft, sequence+1, previousHash)
 	if err != nil {
+		return workflow.Event{}, err
+	}
+	if err := rejectGoalDAGClaimReservationCollisionV1(ctx, transaction, event); err != nil {
 		return workflow.Event{}, err
 	}
 	if err := rejectTaskParallelReservationCollisionV2(ctx, transaction, event); err != nil {
@@ -344,10 +350,12 @@ func (store *Store) InstancesWithRun(ctx context.Context, workspaceHash string, 
 // loadWorkflowEventsSQL 保持工作流行解码的固定字段顺序。
 var loadWorkflowEventsSQL = fmt.Sprintf(`SELECT schema_version, event_id, workflow_id, workspace_hash, seq, occurred_at, event_type,
 		CASE WHEN schema_version = %d AND (typeof(payload_json) <> 'blob' OR length(payload_json) > %d) THEN NULL
+             WHEN schema_version = %d AND (typeof(payload_json) <> 'blob' OR length(payload_json) > %d) THEN NULL
 		     WHEN schema_version IN (%d, %d) AND (typeof(payload_json) <> 'blob' OR length(payload_json) > %d) THEN NULL
 		     WHEN (schema_version = %d OR event_type IN ('%s','%s','%s')) AND (typeof(payload_json) <> 'blob' OR length(payload_json) > %d) THEN NULL
 		     ELSE payload_json END, prev_hash, event_hash
 		FROM workflow_events WHERE workflow_id = ? ORDER BY seq ASC`,
+	workflow.GoalDAGClaimIntentEventSchemaV1, workflow.MaxGoalDAGClaimIntentPayloadBytesV1,
 	workflow.GoalWorkerMemoryIntentEventSchemaV1, workflow.MaxGoalWorkerMemoryIntentPayloadBytes,
 	workflow.ManualSkillStartIntentEventSchemaV1, workflow.ManualSkillReferenceStartIntentEventSchemaV1, workflow.MaxManualSkillStartIntentPayloadBytes,
 	workflow.BuilderAgentParallelRootsSchemaV1, workflow.BuilderAgentParallelRootsClaimedV1, workflow.BuilderAgentParallelJoinClaimedV1, workflow.BuilderAgentParallelHumanDecidedV1, workflow.BuilderAgentParallelRootsMaxPayloadV1)
@@ -393,6 +401,9 @@ func scanWorkflowEvent(rows workflowEventRow) (workflow.Event, error) {
 		return workflow.Event{}, fmt.Errorf("%w: noncanonical task parallel decision through review event time", ErrPersistedContent)
 	}
 	event.Payload = append(event.Payload[:0], payload...)
+	if event.SchemaVersion == workflow.GoalDAGClaimIntentEventSchemaV1 && occurredAt != event.OccurredAt.UTC().Format(time.RFC3339Nano) {
+		return workflow.Event{}, fmt.Errorf("%w: noncanonical Goal DAG creation timestamp", ErrPersistedContent)
+	}
 	// schema8 is an independent ordinary creation, not a parallel reservation.
 	// Reject damaged/noncanonical new rows before feeding their metadata to App.
 	if event.SchemaVersion == workflow.GoalWorkerMemoryIntentEventSchemaV1 &&

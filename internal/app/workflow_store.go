@@ -20,6 +20,13 @@ import (
 	"github.com/fxbin/yifold/internal/runtime/artifact"
 )
 
+// isGoalDAGGenericExcludedSnapshotV1 excludes a reserved identity or marker even
+// if an in-memory snapshot has been substituted. Dedicated routes must use the
+// original typed claim and must not bypass generic execution via a flag.
+func isGoalDAGGenericExcludedSnapshotV1(s *workflow.Snapshot) bool {
+	return s != nil && (workflow.IsGoalDAGClaimWorkflowIDV1(s.WorkflowID) || s.GoalDAGClaimIntent != nil)
+}
+
 // reload 重放工作流链并返回唯一权威投影；存储缺失与链损坏分别失败关闭。
 func (execution workflowExecution) reload(ctx context.Context, id workflow.ID) (*workflow.Snapshot, error) {
 	snapshot, _, err := execution.reloadHistory(ctx, id)
@@ -28,6 +35,9 @@ func (execution workflowExecution) reload(ctx context.Context, id workflow.ID) (
 
 // reloadHistory 用同一批事件核对身份并生成投影，供原始锚点的只读接口复用。
 func (execution workflowExecution) reloadHistory(ctx context.Context, id workflow.ID) (*workflow.Snapshot, []workflow.Event, error) {
+	if workflow.IsGoalDAGClaimWorkflowIDV1(id) {
+		return nil, nil, ErrWorkflowRunControlled
+	}
 	events, err := execution.store.Load(ctx, id)
 	if err != nil {
 		if workflowsqlite.IsStateCorruptError(err) {
@@ -38,9 +48,15 @@ func (execution workflowExecution) reloadHistory(ctx context.Context, id workflo
 	if len(events) == 0 {
 		return nil, nil, fmt.Errorf("%w: %s", ErrWorkflowNotFound, id)
 	}
+	if events[0].SchemaVersion == workflow.GoalDAGClaimIntentEventSchemaV1 {
+		return nil, nil, ErrWorkflowRunControlled
+	}
 	snapshot, err := workflow.Project(events)
 	if err != nil {
 		return nil, nil, fmt.Errorf("%w: %v", ErrStateCorrupt, err)
+	}
+	if isGoalDAGGenericExcludedSnapshotV1(snapshot) {
+		return nil, nil, ErrWorkflowRunControlled
 	}
 	if snapshot.WorkflowID != id || snapshot.WorkspaceHash != execution.workspaceHash {
 		return nil, nil, fmt.Errorf("%w: workflow instance identity mismatch", ErrStateCorrupt)
@@ -56,12 +72,18 @@ func (execution workflowExecution) appendDraft(ctx context.Context, id workflow.
 
 // appendDraftAt 以已验证的链头和候选重放保护版本化实例的追加。
 func (execution workflowExecution) appendDraftAt(ctx context.Context, id workflow.ID, expectedSeq uint64, eventType workflow.EventType, payload any) (workflow.Event, error) {
+	if workflow.IsGoalDAGClaimWorkflowIDV1(id) {
+		return workflow.Event{}, ErrWorkflowRunControlled
+	}
 	events, err := execution.store.Load(ctx, id)
 	if err != nil {
 		return workflow.Event{}, err
 	}
 	if len(events) == 0 {
 		return workflow.Event{}, fmt.Errorf("%w: %s", ErrWorkflowNotFound, id)
+	}
+	if events[0].SchemaVersion == workflow.GoalDAGClaimIntentEventSchemaV1 {
+		return workflow.Event{}, ErrWorkflowRunControlled
 	}
 	draft := workflow.EventDraft{
 		WorkflowID:    id,

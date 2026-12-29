@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/fxbin/yifold/internal/adapters/journal/sqlite"
+	"github.com/fxbin/yifold/internal/capabilities/workflow"
 	"github.com/fxbin/yifold/internal/config"
 	"github.com/fxbin/yifold/internal/contract"
 	"github.com/fxbin/yifold/internal/core/agent"
@@ -108,8 +109,9 @@ type RunOptions struct {
 	// 基础工具面（不含 opt-in 扩展），保持失败关闭。
 	ParentTools []string
 	// workflowScript 只由工作流应用入口指定，并随创建事件冻结。
-	workflowScript *workflowScriptPlan
-	workflowLink   *workflowRunLink
+	workflowScript     *workflowScriptPlan
+	workflowLink       *workflowRunLink
+	goalDAGFirstWorker *goalDAGFirstWorkerPermitV1
 	// taskParallelV2 只由实际 V2 原子领取的私有协调器装配。
 	taskParallelV2 *taskParallelRunV2
 	// Only the explicit confirmed Builder roots coordinator can construct this permit.
@@ -250,6 +252,12 @@ func (service Service) Run(ctx context.Context, options RunOptions) (RunResult, 
 
 // run 复用正常运行入口，在持有工作区锁且全部创建前置校验通过后允许应用能力绑定创建事件。
 func (service Service) run(ctx context.Context, options RunOptions, bind func(*Boot, *domain.EventDraft) error) (outcome RunResult, err error) {
+	if options.goalDAGFirstWorker == nil && options.workflowLink != nil && workflow.IsGoalDAGClaimWorkflowIDV1(workflow.ID(options.workflowLink.WorkflowID)) {
+		return RunResult{}, ErrWorkflowRunControlled
+	}
+	if options.goalDAGFirstWorker != nil && !options.goalDAGFirstWorker.beginRun(options, bind != nil) {
+		return RunResult{}, ErrWorkflowRunControlled
+	}
 	if options.Config.Budget.MaxApprovalWaitSeconds != 0 && !approvalWaitRunStartAllowed(options, bind != nil) {
 		return RunResult{}, fmt.Errorf("%w: approval wait budget requires an exact frozen task stage", ErrTaskTransition)
 	}
@@ -282,7 +290,11 @@ func (service Service) run(ctx context.Context, options RunOptions, bind func(*B
 			return RunResult{}, err
 		}
 	}
-	if options.taskParallelV2 == nil && options.builderParallelRoot == nil && options.PreassignedRunID != "" {
+	if options.goalDAGFirstWorker != nil {
+		if err := options.goalDAGFirstWorker.checkReservation(ctx); err != nil {
+			return RunResult{}, err
+		}
+	} else if options.taskParallelV2 == nil && options.builderParallelRoot == nil && options.PreassignedRunID != "" {
 		_, hash, err := workspaceFor(options.Workspace, options.Config)
 		if err != nil {
 			return RunResult{}, err
@@ -350,7 +362,11 @@ func (service Service) run(ctx context.Context, options RunOptions, bind func(*B
 		return RunResult{}, err
 	}
 	defer func() { err = errors.Join(err, boot.Close()) }()
-	if options.taskParallelV2 == nil && options.builderParallelRoot == nil && options.PreassignedRunID != "" {
+	if options.goalDAGFirstWorker != nil {
+		if err := options.goalDAGFirstWorker.checkReservation(ctx); err != nil {
+			return RunResult{}, err
+		}
+	} else if options.taskParallelV2 == nil && options.builderParallelRoot == nil && options.PreassignedRunID != "" {
 		if err := rejectTaskParallelReservationV2(ctx, options.StateDir, boot.WorkspaceHash, options.PreassignedRunID); err != nil {
 			return RunResult{}, err
 		}
@@ -636,7 +652,7 @@ func (service Service) run(ctx context.Context, options RunOptions, bind func(*B
 	if options.taskParallelV2 != nil {
 		result, err = options.taskParallelV2.resumeTaskParallelModelApprovalV2(runContext, boot, result, err)
 	}
-	if wallBudgetExpired(runContext) && !runReachedTerminal(boot.Journal, runID) &&
+	if options.goalDAGFirstWorker == nil && wallBudgetExpired(runContext) && !runReachedTerminal(boot.Journal, runID) &&
 		!approvalWaitParkedBeforeDeadline(runContext, boot, runID, options.Config, err) {
 		expiredContext, cancelExpired := expiredWallBudgetContext(ctx)
 		defer cancelExpired()

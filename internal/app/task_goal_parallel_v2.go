@@ -245,6 +245,9 @@ func (service Service) PrepareGoalNextTaskParallelV2(ctx context.Context, scope 
 		return TaskView{}, err
 	}
 	next := scan.preview
+	if err := rejectLegacyGoalGrantModeV1(scope, hash, next.GoalTaskID, next.GoalRevision); err != nil {
+		return TaskView{}, err
+	}
 	if next.Status != goalNextReview || next.TaskID != choice.TaskID || next.SequenceDigest != choice.SequenceDigest || scan.admission == nil {
 		return TaskView{}, ErrTaskConflict
 	}
@@ -270,6 +273,9 @@ func (service Service) PrepareGoalNextTaskParallelV2(ctx context.Context, scope 
 		return TaskView{}, err
 	}
 	binding := task.WorkflowBinding{WorkflowID: string(id), PlanMode: workflow.TaskParallelPlanMode, PreparedGoalSequenceDigest: next.SequenceDigest, DefinitionID: string(ref.ID), DefinitionRevision: ref.Revision, DefinitionArtifact: ref.Artifact, ConfigFingerprint: choice.ConfigFingerprint, AuthorizedRevision: anchor.TaskRevision, ReviewedPlanDigest: anchor.Digest, MaxModelRequests: scan.admission.MaxModelRequests}
+	if err := service.reserveLegacyGoalModeV1(ctx, scope, hash, next, anchor.TaskRevision); err != nil {
+		return TaskView{}, err
+	}
 	if err := current.PrepareWorkflow(binding); err != nil {
 		return TaskView{}, err
 	}

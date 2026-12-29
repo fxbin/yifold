@@ -6,12 +6,15 @@
 package workflow
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
 	"time"
 
+	"github.com/fxbin/yifold/internal/canonicaljson"
+	"github.com/fxbin/yifold/internal/contract"
 	"github.com/fxbin/yifold/internal/domain"
 )
 
@@ -122,6 +125,12 @@ func validateInstanceSpecs(created RunCreatedPayload) error {
 
 // applyInstanceEvent 严格推进版本化实例。旧实例使用原事件迁移规则。
 func applyInstanceEvent(snapshot *Snapshot, plan *Plan, indexes map[string]int, event Event) error {
+	if snapshot.GoalDAGClaimIntent != nil && event.Seq == 2 && event.Type != EventStepStarted {
+		return errors.New("Goal DAG original creation requires exact first Worker binding")
+	}
+	if snapshot.GoalDAGClaimIntent != nil && event.Seq == 3 && event.Type != EventStepFinished {
+		return errors.New("Goal DAG first Worker must settle successfully before continuation")
+	}
 	if snapshot.Finished {
 		return errors.New("workflow event follows a terminal instance")
 	}
@@ -193,6 +202,16 @@ func validateNewAttempt(snapshot *Snapshot, plan *Plan, indexes map[string]int, 
 
 // startInstanceAttempt 绑定下一次尝试与独立 Run 的创建锚点。
 func startInstanceAttempt(snapshot *Snapshot, plan *Plan, indexes map[string]int, event Event, started StepStartedPayload) error {
+	if m := snapshot.GoalDAGClaimIntent; m != nil && (event.Seq == 2 || started.StepID == "worker") {
+		if event.Seq != 2 || started.StepID != "worker" || started.Attempt != 1 || started.RunID != m.WorkerRunID || started.CreationEventID != m.WorkerCreationEventID || started.ConfigFingerprint != m.WorkerConfigFingerprint || started.Input != (StepIO{}) || started.AuthorizationSource != "" || len(started.Dependencies) != 0 {
+			return errors.New("Goal DAG Worker binding differs from reserved original identity")
+		}
+		normalized, err := canonicaljson.NormalizeObjectMembers(event.Payload)
+		typed, e := canonicaljson.Marshal(started)
+		if err != nil || e != nil || !bytes.Equal(normalized, typed) {
+			return errors.New("invalid canonical Goal DAG Worker binding")
+		}
+	}
 	index, err := validateNewAttempt(snapshot, plan, indexes, started.StepID, started.Attempt, started.Dependencies)
 	if err != nil {
 		return err
@@ -222,6 +241,18 @@ func startInstanceAttempt(snapshot *Snapshot, plan *Plan, indexes map[string]int
 
 // finishInstanceAttempt 收束同一尝试，或保留未确认的副作用。
 func finishInstanceAttempt(snapshot *Snapshot, plan *Plan, event Event, finished StepFinishedPayload) error {
+	if m := snapshot.GoalDAGClaimIntent; m != nil && (event.Seq == 3 || finished.StepID == "worker") {
+		normalized, err := canonicaljson.NormalizeObjectMembers(event.Payload)
+		typed, e := canonicaljson.Marshal(finished)
+		if event.Seq != 3 || finished.StepID != "worker" || finished.Attempt != 1 || finished.State != StepSucceeded || finished.ErrorClass != "" || finished.Terminal == nil || finished.Terminal.Sequence == 0 || !contract.ValidEvidenceDigest("sha256:"+finished.Terminal.EventHash) || !contract.ValidEvidenceDigest(finished.Output.Ref) || finished.Output.SHA != finished.Output.Ref || finished.Output.Summary != "run "+m.WorkerRunID || err != nil || e != nil || !bytes.Equal(normalized, typed) {
+			return errors.New("invalid Goal DAG original Worker successful settlement")
+		}
+		prior := snapshot.Attempts["worker"]
+		if len(prior) != 1 || prior[0].State != StepRunning || event.OccurredAt.Before(prior[0].StartedAt) {
+			return errors.New("Goal DAG Worker settlement must follow original active attempt")
+		}
+	}
+
 	attempts := snapshot.Attempts[finished.StepID]
 	if len(attempts) == 0 {
 		return errors.New("workflow step has no active attempt")

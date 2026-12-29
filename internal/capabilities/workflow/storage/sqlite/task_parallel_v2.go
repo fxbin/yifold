@@ -14,6 +14,8 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -66,12 +68,14 @@ func loadTaskParallelEventsV2(ctx context.Context, tx *sql.Tx, id workflow.ID) (
 		WHEN schema_version IN (?, ?, ?) AND length(payload_json) > ? THEN NULL
 		WHEN schema_version = ? AND (typeof(payload_json) <> 'blob' OR length(payload_json) > ?) THEN NULL
 		WHEN schema_version IN (?, ?) AND (typeof(payload_json) <> 'blob' OR length(payload_json) > ?) THEN NULL
+		WHEN (schema_version = ? OR substr(workflow_id,1,?) = ?) AND (typeof(payload_json) <> 'blob' OR length(payload_json) > ?) THEN NULL
 		WHEN (schema_version = ? OR event_type IN (?, ?, ?)) AND (typeof(payload_json) <> 'blob' OR length(payload_json) > ?) THEN NULL ELSE payload_json END,
 		prev_hash, event_hash FROM workflow_events WHERE workflow_id = ? ORDER BY seq ASC LIMIT ?`,
 		workflow.TaskParallelBatchSecondEventSchemaV2, workflow.TaskParallelDecisionDeliveryEventSchemaV1, workflow.TaskParallelDecisionDeliveryEventSchemaV2, workflow.TaskParallelDecisionDeliveryEventSchemaV3,
 		workflow.TaskParallelDecisionDeliveryEventSchemaV1, workflow.TaskParallelDecisionDeliveryEventSchemaV2, workflow.TaskParallelDecisionDeliveryEventSchemaV3, taskParallelDecisionDeliveryStorePayloadMaxV1,
 		workflow.GoalWorkerMemoryIntentEventSchemaV1, workflow.MaxGoalWorkerMemoryIntentPayloadBytes,
 		workflow.ManualSkillStartIntentEventSchemaV1, workflow.ManualSkillReferenceStartIntentEventSchemaV1, workflow.MaxManualSkillStartIntentPayloadBytes,
+		workflow.GoalDAGClaimIntentEventSchemaV1, len(workflow.GoalDAGClaimWorkflowIDPrefixV1), workflow.GoalDAGClaimWorkflowIDPrefixV1, workflow.MaxGoalDAGClaimIntentPayloadBytesV1,
 		workflow.BuilderAgentParallelRootsSchemaV1, workflow.BuilderAgentParallelRootsClaimedV1, workflow.BuilderAgentParallelJoinClaimedV1, workflow.BuilderAgentParallelHumanDecidedV1, workflow.BuilderAgentParallelRootsMaxPayloadV1, id, maxRead)
 	if err != nil {
 		return nil, err
@@ -177,6 +181,9 @@ func taskParallelOwnerIDsV2(ctx context.Context, tx *sql.Tx, workspace string, r
 	// 预留的自动 Join 已由完整原链扫描核验；它与后续同号领取属于同一个所有者。
 	query += ` UNION SELECT DISTINCT workflow_id FROM workflow_events WHERE workspace_hash = ? AND schema_version = ? AND event_type = ? AND ((? != '' AND json_extract(CAST(payload_json AS TEXT), '$.auto_join_v1.join.run_id') = ?) OR (? != '' AND json_extract(CAST(payload_json AS TEXT), '$.auto_join_v1.join.creation_event_id') = ?))`
 	args = append(args, workspace, workflow.BuilderAgentParallelRootsSchemaV1, workflow.BuilderAgentParallelRootsClaimedV1, runID, runID, creationID, creationID)
+	// schema12 has an immutable first-Worker reservation in its Created envelope.
+	query += ` UNION SELECT DISTINCT workflow_id FROM workflow_events WHERE workspace_hash = ? AND schema_version = ? AND event_type = ? AND ((? != '' AND json_extract(CAST(payload_json AS TEXT), '$.goal_dag_claim_intent_v1.worker_run_id') = ?) OR (? != '' AND json_extract(CAST(payload_json AS TEXT), '$.goal_dag_claim_intent_v1.worker_creation_event_id') = ?))`
+	args = append(args, workspace, workflow.GoalDAGClaimIntentEventSchemaV1, workflow.EventRunCreated, runID, runID, creationID, creationID)
 	if includeLegacy {
 		query += ` UNION SELECT DISTINCT workflow_id FROM workflow_events WHERE workspace_hash = ? AND event_type = ? AND ((? != '' AND json_extract(CAST(payload_json AS TEXT), '$.run_id') = ?) OR (? != '' AND json_extract(CAST(payload_json AS TEXT), '$.creation_event_id') = ?))`
 		args = append(args, workspace, workflow.EventStepStarted, runID, runID, creationID, creationID)
@@ -381,11 +388,11 @@ func taskParallelReservationsWithDeliverySlotsTxV1(ctx context.Context, tx *sql.
 	// 不能只按 JSON 中的 run_id 找候选：损坏的原领取可能恰好删掉该字段。
 	// 同一冷读事务内，先核实本工作区全部保留命名或 V2 世代的有界原始链。
 	const maxChains = 4096
-	args := []any{workspace, len(workflow.TaskParallelWorkflowIDPrefixV2), workflow.TaskParallelWorkflowIDPrefixV2}
+	args := []any{workspace, len(workflow.TaskParallelWorkflowIDPrefixV2), workflow.TaskParallelWorkflowIDPrefixV2, workflow.GoalDAGClaimIntentEventSchemaV1, len(workflow.GoalDAGClaimWorkflowIDPrefixV1), workflow.GoalDAGClaimWorkflowIDPrefixV1}
 	args = append(args, taskParallelReservedEventArgsV2()...)
 	args = append(args, maxChains+1)
 	rows, err := tx.QueryContext(ctx, `SELECT DISTINCT workflow_id FROM workflow_events WHERE workspace_hash = ? AND
-		(substr(workflow_id, 1, ?) = ? OR `+taskParallelReservedEventPredicateV2+`)
+		(substr(workflow_id, 1, ?) = ? OR schema_version = ? OR substr(workflow_id, 1, ?) = ? OR `+taskParallelReservedEventPredicateV2+`)
 		ORDER BY workflow_id LIMIT ?`, args...)
 	if err != nil {
 		return nil, nil, err
@@ -407,6 +414,8 @@ func taskParallelReservationsWithDeliverySlotsTxV1(ctx context.Context, tx *sql.
 	}
 	claimed := make(map[domain.RunID]bool)
 	creationIDs := make(map[string]bool)
+	dagSeen := false
+	dagBinds := make(map[string]workflow.Event)
 	for _, id := range ids {
 		events, err := loadTaskParallelEventsV2(ctx, tx, id)
 		if err != nil {
@@ -414,6 +423,26 @@ func taskParallelReservationsWithDeliverySlotsTxV1(ctx context.Context, tx *sql.
 		}
 		if len(events) == 0 {
 			return nil, nil, fmt.Errorf("%w: missing task parallel v2 reservation chain", ErrPersistedContent)
+		}
+		if workflow.IsGoalDAGClaimWorkflowIDV1(id) || events[0].SchemaVersion == workflow.GoalDAGClaimIntentEventSchemaV1 {
+			if dagSeen {
+				return nil, nil, fmt.Errorf("%w: multiple Goal DAG reservation chains", ErrPersistedContent)
+			}
+			m, e := validateGoalDAGOwnerMarkerV1(ctx, tx, events, id, workspace)
+			if e != nil {
+				return nil, nil, e
+			}
+			run := domain.RunID(m.WorkerRunID)
+			if claimed[run] || creationIDs[m.WorkerCreationEventID] {
+				return nil, nil, fmt.Errorf("%w: duplicate Goal DAG reservation", ErrPersistedContent)
+			}
+			claimed[run] = true
+			creationIDs[m.WorkerCreationEventID] = true
+			dagSeen = true
+			if len(events) >= 2 {
+				dagBinds[events[1].EventID] = events[1]
+			}
+			continue
 		}
 		if events[0].SchemaVersion == workflow.BuilderAgentParallelRootsSchemaV1 || events[0].Type == workflow.BuilderAgentParallelRootsClaimedV1 {
 			if err := scanBuilderAgentParallelRootsReservationsV1(events, id, workspace, claimed, creationIDs); err != nil {
@@ -475,7 +504,7 @@ func taskParallelReservationsWithDeliverySlotsTxV1(ctx context.Context, tx *sql.
 	}
 	// 候选保留身份必须与旧 StepStarted 事实不相撞；旧行原始哈希核验并不等于旧链语义重放。
 	if len(claimed) != 0 || len(creationIDs) != 0 {
-		if err := verifyLegacyReservationOverlapV2(ctx, tx, workspace, claimed, creationIDs); err != nil {
+		if err := verifyLegacyReservationOverlapWithDAGV1(ctx, tx, workspace, claimed, creationIDs, dagBinds); err != nil {
 			return nil, nil, err
 		}
 	}
@@ -511,6 +540,10 @@ func taskParallelReservedEventArgsV2() []any {
 // verifyLegacyReservationOverlapV2 仅核旧 StepStarted 原行的声明和哈希，与新保留身份的交集。
 // 不修改旧 optional Run/creation 字段，也不核验旧↔旧的分配或宣称完整旧链重放。
 func verifyLegacyReservationOverlapV2(ctx context.Context, tx *sql.Tx, workspace string, runs map[domain.RunID]bool, creations map[string]bool) error {
+	return verifyLegacyReservationOverlapWithDAGV1(ctx, tx, workspace, runs, creations, nil)
+}
+
+func verifyLegacyReservationOverlapWithDAGV1(ctx context.Context, tx *sql.Tx, workspace string, runs map[domain.RunID]bool, creations map[string]bool, dagBinds map[string]workflow.Event) error {
 	const maxLegacyStarts = 65536
 	rows, err := tx.QueryContext(ctx, `SELECT schema_version,event_id,workflow_id,workspace_hash,seq,occurred_at,event_type,
 		CASE WHEN length(payload_json) > ? THEN NULL ELSE payload_json END,prev_hash,event_hash FROM workflow_events
@@ -536,9 +569,300 @@ func verifyLegacyReservationOverlapV2(ctx context.Context, tx *sql.Tx, workspace
 			event.WorkspaceHash != workspace || json.Unmarshal(event.Payload, &started) != nil || started.StepID == "" {
 			return fmt.Errorf("%w: damaged legacy StepStarted reservation observation", ErrPersistedContent)
 		}
+		if exact, ok := dagBinds[event.EventID]; ok {
+			if !equalTaskParallelEventV2(exact, event) {
+				return fmt.Errorf("%w: changed original Goal DAG Worker bind", ErrPersistedContent)
+			}
+			continue
+		}
 		if started.RunID != "" && runs[domain.RunID(started.RunID)] || started.CreationEventID != "" && creations[started.CreationEventID] {
 			return fmt.Errorf("%w: legacy and task parallel reservation collide", ErrPersistedContent)
 		}
 	}
 	return rows.Err()
+}
+
+// validateGoalDAGOwnerMarkerV1 independently checks schema12 and optional exact first Worker bind/settlement in
+// the same transaction as all other reservation identities. Unknown or mixed
+// rows cannot be interpreted as a negative owner lookup.
+func validateGoalDAGOwnerMarkerV1(ctx context.Context, tx *sql.Tx, events []workflow.Event, id workflow.ID, workspace string) (workflow.GoalDAGClaimIntentV1, error) {
+	var zero workflow.GoalDAGClaimIntentV1
+	if len(events) < 1 || len(events) > 3 || events[0].SchemaVersion != workflow.GoalDAGClaimIntentEventSchemaV1 || events[0].WorkflowID != id || events[0].WorkspaceHash != workspace {
+		return zero, fmt.Errorf("%w: damaged Goal DAG reservation chain", ErrPersistedContent)
+	}
+	if len(events) >= 2 && (events[1].Type != workflow.EventStepStarted || events[1].SchemaVersion != workflow.SchemaVersion || events[1].Seq != 2 || events[1].WorkflowID != id || events[1].WorkspaceHash != workspace) {
+		return zero, fmt.Errorf("%w: unknown Goal DAG continuation", ErrPersistedContent)
+	}
+	if len(events) == 3 && (events[2].Type != workflow.EventStepFinished || events[2].SchemaVersion != workflow.SchemaVersion || events[2].Seq != 3 || events[2].WorkflowID != id || events[2].WorkspaceHash != workspace) {
+		return zero, fmt.Errorf("%w: unknown Goal DAG Worker settlement", ErrPersistedContent)
+	}
+	snap, e := workflow.Project(events)
+	if e != nil || snap == nil || snap.GoalDAGClaimIntent == nil || snap.Definition == nil || snap.LastSeq != uint64(len(events)) {
+		return zero, fmt.Errorf("%w: invalid Goal DAG reservation marker", ErrPersistedContent)
+	}
+	if e = verifyTaskParallelDefinitionRefV2(ctx, tx, workspace, *snap.Definition); e != nil {
+		return zero, e
+	}
+	return *snap.GoalDAGClaimIntent, nil
+}
+
+// RequireColdGoalDAGFirstWorkerReservationV1 proves only the exact original
+// first-Worker reservation and unique ownership of both coordinates. It does
+// not authorize a Run, skip policy, create a Journal or grant a control token.
+func RequireColdGoalDAGFirstWorkerReservationV1(ctx context.Context, path string, expected os.FileInfo, workspace string, id workflow.ID, head ColdWorkflowHeadV1, runID domain.RunID, creationID string) (err error) {
+	if ctx == nil || expected == nil || workspace == "" || !workflow.IsGoalDAGClaimWorkflowIDV1(id) || head.Sequence != 1 || !validColdWorkflowHeadV1(head) || runID == "" || creationID == "" {
+		return workflow.ErrConflict
+	}
+	if e := ctx.Err(); e != nil {
+		return e
+	}
+	before, e := observeColdWorkflowFilesV1(path)
+	if e != nil || !sameColdWorkflowFileV1(before.database, expected) {
+		return errors.Join(workflow.ErrConflict, e)
+	}
+	db, e := sql.Open("sqlite", sqliteDSN(path, "mode=ro&immutable=1"))
+	if e != nil {
+		return e
+	}
+	db.SetMaxOpenConns(1)
+	defer func() {
+		closeErr := db.Close()
+		after, observeErr := observeColdWorkflowFilesV1(path)
+		if closeErr != nil || observeErr != nil || !before.same(after) || ctx.Err() != nil {
+			err = errors.Join(err, workflow.ErrConflict, closeErr, observeErr, ctx.Err())
+		}
+	}()
+	tx, e := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if e != nil {
+		return e
+	}
+	defer tx.Rollback()
+	if e = verifyGoalDAGWorkflowSchemaV1(ctx, tx); e != nil {
+		return e
+	}
+	events, e := loadTaskParallelEventsV2(ctx, tx, id)
+	if e != nil {
+		return e
+	}
+	if len(events) != 1 {
+		return workflow.ErrConflict
+	}
+	marker, e := validateGoalDAGOwnerMarkerV1(ctx, tx, events, id, workspace)
+	if e != nil || events[0].EventHash != head.EventHash || marker.WorkerRunID != string(runID) || marker.WorkerCreationEventID != creationID {
+		return errors.Join(workflow.ErrConflict, e)
+	}
+	for _, pair := range []struct {
+		run      domain.RunID
+		creation string
+	}{{run: runID}, {creation: creationID}} {
+		ids, e := taskParallelOwnerIDsV2(ctx, tx, workspace, pair.run, pair.creation, true)
+		if e != nil || len(ids) != 1 || ids[0] != id {
+			return errors.Join(workflow.ErrConflict, e)
+		}
+	}
+	return nil
+}
+
+// HasTaskParallelRunReservationColdFirstV1 preserves the no-new-sidecar
+// invariant for frozen reservation reads. A genuinely hot legacy WAL with
+// existing SHM can use the original read-only transaction, but never for a
+// schema12 namespace, unknown schema or corrupted legacy reservation chain.
+func HasTaskParallelRunReservationColdFirstV1(ctx context.Context, path, workspace string, runID domain.RunID) (reserved bool, err error) {
+	if ctx == nil || workspace == "" || runID == "" {
+		return false, workflow.ErrConflict
+	}
+	abs, e := filepath.Abs(path)
+	if e != nil {
+		return false, e
+	}
+	initial, e := os.Lstat(abs)
+	if errors.Is(e, os.ErrNotExist) {
+		for _, suffix := range []string{"-wal", "-shm", "-journal"} {
+			if _, x := os.Lstat(abs + suffix); !errors.Is(x, os.ErrNotExist) {
+				return false, errors.Join(workflow.ErrConflict, x)
+			}
+		}
+		return false, os.ErrNotExist
+	} else if e != nil || !initial.Mode().IsRegular() {
+		return false, errors.Join(workflow.ErrConflict, e)
+	}
+	path, e = filepath.EvalSymlinks(abs)
+	if e != nil {
+		return false, errors.Join(workflow.ErrConflict, e)
+	}
+	resolved, e := os.Lstat(path)
+	if e != nil || !os.SameFile(initial, resolved) {
+		return false, errors.Join(workflow.ErrConflict, e)
+	}
+	before, e := observeColdWorkflowFilesV1(path)
+	if e != nil {
+		return hotLegacyReservationOnlyV1(ctx, path, workspace, runID, e)
+	}
+	db, e := sql.Open("sqlite", sqliteDSN(path, "mode=ro&immutable=1"))
+	if e != nil {
+		return false, e
+	}
+	db.SetMaxOpenConns(1)
+	defer func() {
+		closeErr := db.Close()
+		after, observeErr := observeColdWorkflowFilesV1(path)
+		if closeErr != nil || observeErr != nil || !before.same(after) || ctx.Err() != nil {
+			reserved = false
+			err = errors.Join(err, workflow.ErrConflict, closeErr, observeErr, ctx.Err())
+		}
+	}()
+	tx, e := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if e != nil {
+		return false, e
+	}
+	defer tx.Rollback()
+	if e = verifyReservationReadSchemaV1(ctx, tx); e != nil {
+		return false, e
+	}
+	var found int
+	e = tx.QueryRowContext(ctx, `SELECT 1 FROM workflow_events WHERE workspace_hash<>? AND (schema_version=? OR substr(workflow_id,1,?)=?) LIMIT 1`, workspace, workflow.GoalDAGClaimIntentEventSchemaV1, len(workflow.GoalDAGClaimWorkflowIDPrefixV1), workflow.GoalDAGClaimWorkflowIDPrefixV1).Scan(&found)
+	if !errors.Is(e, sql.ErrNoRows) {
+		return false, errors.Join(workflow.ErrConflict, e)
+	}
+	runs, _, e := taskParallelReservationsTxV2(ctx, tx, workspace)
+	if e != nil {
+		return false, e
+	}
+	return runs[runID], nil
+}
+
+func verifyReservationReadSchemaV1(ctx context.Context, tx *sql.Tx) error {
+	var version int
+	if e := tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); e != nil {
+		return e
+	}
+	if version < 1 || version > definitionSchemaVersion {
+		return ErrPersistedContent
+	}
+	if e := migrateWorkflowEvents(ctx, tx, version); e != nil {
+		return e
+	}
+	if version == definitionSchemaVersion {
+		return migrateDefinitions(ctx, tx, version)
+	}
+	return nil
+}
+
+func hotLegacyReservationOnlyV1(ctx context.Context, path, workspace string, runID domain.RunID, coldErr error) (bool, error) {
+	// Only an already-present, nonempty WAL and its existing regular SHM are
+	// eligible for legacy fallback; symlinks, orphan sidecars, empty WAL and
+	// rollback journals never permit initializing a new sidecar.
+	dbInfo, e := os.Lstat(path)
+	if e != nil || !dbInfo.Mode().IsRegular() || dbInfo.Size() == 0 {
+		return false, errors.Join(workflow.ErrConflict, coldErr, e)
+	}
+	dirInfo, e := os.Lstat(filepath.Dir(path))
+	if e != nil || !dirInfo.IsDir() {
+		return false, errors.Join(workflow.ErrConflict, coldErr, e)
+	}
+	wal, e := os.Lstat(path + "-wal")
+	if e != nil || !wal.Mode().IsRegular() || wal.Size() == 0 {
+		return false, errors.Join(workflow.ErrConflict, coldErr, e)
+	}
+	shm, e := os.Lstat(path + "-shm")
+	if e != nil || !shm.Mode().IsRegular() {
+		return false, errors.Join(workflow.ErrConflict, coldErr, e)
+	}
+	if _, e = os.Lstat(path + "-journal"); !errors.Is(e, os.ErrNotExist) {
+		return false, errors.Join(workflow.ErrConflict, coldErr, e)
+	}
+	s, e := OpenReadOnly(path)
+	if e != nil {
+		return false, e
+	}
+	defer s.Close()
+	tx, e := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if e != nil {
+		return false, e
+	}
+	defer tx.Rollback()
+	if e = verifyReservationReadSchemaV1(ctx, tx); e != nil {
+		return false, e
+	}
+	var found int
+	// No hot schema12 history (even malformed or under a foreign workspace)
+	// is recognized as a safe legacy mode.
+	e = tx.QueryRowContext(ctx, `SELECT 1 FROM workflow_events WHERE schema_version NOT IN (1,2,3,4,5,6,7,8,9,10,11) OR substr(workflow_id,1,?)=? LIMIT 1`, len(workflow.GoalDAGClaimWorkflowIDPrefixV1), workflow.GoalDAGClaimWorkflowIDPrefixV1).Scan(&found)
+	if !errors.Is(e, sql.ErrNoRows) {
+		return false, errors.Join(workflow.ErrConflict, e)
+	}
+	runs, creations, e := taskParallelReservationsTxV2(ctx, tx, workspace)
+	if e != nil {
+		return false, e
+	}
+	if e = verifyLegacyReservationOverlapV2(ctx, tx, workspace, runs, creations); e != nil {
+		return false, e
+	}
+	if e = verifyHotLegacyOrdinaryHistoryV1(ctx, tx, workspace); e != nil {
+		return false, e
+	}
+	// The existing hot database and both sidecars must remain the same physical
+	// objects during the snapshot. A writer may legitimately change their size.
+	for _, pin := range []struct {
+		path string
+		info os.FileInfo
+	}{{path, dbInfo}, {filepath.Dir(path), dirInfo}, {path + "-wal", wal}, {path + "-shm", shm}} {
+		got, e := os.Lstat(pin.path)
+		if e != nil || !os.SameFile(got, pin.info) {
+			return false, errors.Join(workflow.ErrConflict, e)
+		}
+	}
+	if e = ctx.Err(); e != nil {
+		return false, e
+	}
+	return runs[runID], nil
+}
+
+// A hot fallback must recognize old ordinary history as well as specialized
+// reservations. Limit aggregate raw bytes and replay each exact old chain;
+// an ambiguous or damaged mixed history never permits a negative lookup.
+func verifyHotLegacyOrdinaryHistoryV1(ctx context.Context, tx *sql.Tx, workspace string) error {
+	var count, maxBytes, totalBytes int64
+	if e := tx.QueryRowContext(ctx, `SELECT COUNT(*),COALESCE(MAX(length(CAST(payload_json AS BLOB))),0),COALESCE(SUM(length(CAST(payload_json AS BLOB))),0) FROM workflow_events WHERE workspace_hash=? AND schema_version IN (1,8,9,11)`, workspace).Scan(&count, &maxBytes, &totalBytes); e != nil {
+		return e
+	}
+	if count > 65536 || maxBytes > coldWorkflowMaxEventBytesV1 || totalBytes > coldWorkflowMaxBodyBytesV1 {
+		return ErrPersistedContent
+	}
+	rows, e := tx.QueryContext(ctx, `SELECT schema_version,event_id,workflow_id,workspace_hash,seq,occurred_at,event_type,payload_json,prev_hash,event_hash FROM workflow_events WHERE workspace_hash=? AND schema_version IN (1,8,9,11) ORDER BY workflow_id,seq`, workspace)
+	if e != nil {
+		return e
+	}
+	defer rows.Close()
+	var chain []workflow.Event
+	verify := func() error {
+		if len(chain) == 0 {
+			return nil
+		}
+		snap, e := workflow.Project(chain)
+		if e != nil || snap == nil || snap.WorkspaceHash != workspace || snap.GoalDAGClaimIntent != nil {
+			return errors.Join(ErrPersistedContent, e)
+		}
+		return nil
+	}
+	for rows.Next() {
+		event, e := scanWorkflowEvent(rows)
+		if e != nil {
+			return e
+		}
+		if len(chain) > 0 && chain[0].WorkflowID != event.WorkflowID {
+			if e = verify(); e != nil {
+				return e
+			}
+			chain = nil
+		}
+		if len(chain) >= coldWorkflowMaxEventsV1 {
+			return ErrPersistedContent
+		}
+		chain = append(chain, event)
+	}
+	if e = rows.Err(); e != nil {
+		return e
+	}
+	return verify()
 }

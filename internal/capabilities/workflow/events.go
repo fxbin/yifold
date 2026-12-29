@@ -118,6 +118,7 @@ type RunCreatedPayload struct {
 	GoalWorkerMemoryIntent          *GoalWorkerMemoryIntentV1 `json:"goal_worker_memory_intent_v1,omitempty"`
 	ManualSkillStartIntent          *ManualSkillStartIntentV1 `json:"manual_skill_start_intent_v1,omitempty"`
 	ManualSkillReferenceStartIntent *ManualSkillStartIntentV1 `json:"manual_skill_reference_start_intent_v1,omitempty"`
+	GoalDAGClaimIntent              *GoalDAGClaimIntentV1     `json:"goal_dag_claim_intent_v1,omitempty"`
 }
 
 // StepStartedPayload 是 workflow_step_started 的负载。RunID 可选绑定驱动该
@@ -396,6 +397,7 @@ type Snapshot struct {
 	TaskID                 string
 	HostLaunch             *HostLaunchRecordV1
 	GoalWorkerMemoryIntent *GoalWorkerMemoryIntentV1
+	GoalDAGClaimIntent     *GoalDAGClaimIntentV1
 	ManualSkillStartIntent *ManualSkillStartIntentV1
 	Specs                  []StepSpec
 	Attempts               map[string][]Attempt
@@ -446,7 +448,7 @@ func Project(events []Event) (*Snapshot, error) {
 		StepRuns:            make(map[string]string, len(created.Steps)),
 		ResumeIndex:         -1,
 		Definition:          created.Definition, SessionID: created.SessionID, Specs: created.Steps,
-		TaskID: created.TaskID, HostLaunch: created.HostLaunch, GoalWorkerMemoryIntent: created.GoalWorkerMemoryIntent, ManualSkillStartIntent: manual, Attempts: make(map[string][]Attempt, len(created.Steps)),
+		TaskID: created.TaskID, HostLaunch: created.HostLaunch, GoalWorkerMemoryIntent: created.GoalWorkerMemoryIntent, GoalDAGClaimIntent: created.GoalDAGClaimIntent, ManualSkillStartIntent: manual, Attempts: make(map[string][]Attempt, len(created.Steps)),
 	}
 	stepIndex := make(map[string]int, len(created.Steps))
 	for index, spec := range created.Steps {

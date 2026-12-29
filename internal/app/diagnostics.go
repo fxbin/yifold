@@ -191,7 +191,7 @@ func (service Service) Doctor(ctx context.Context, workspacePath, stateDir strin
 	report.Provider.APIKeyPresent = apiKey != ""
 	// 能力卡解析在 doctor 中保持只读：失败只记录错误并压低 ready，不中断
 	// 其余诊断；成功则进入 manifest 与报告供运行前解释。
-	card, cardErr := resolveProviderCard(configuration)
+	card, cardErr := resolveRunProviderCard(configuration)
 	var cardPtr *contract.ProviderCapabilityCard
 	if cardErr == nil {
 		cardPtr = &card

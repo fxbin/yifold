@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/fxbin/yifold/internal/capabilities/workflow"
+	workflowsqlite "github.com/fxbin/yifold/internal/capabilities/workflow/storage/sqlite"
 	"github.com/fxbin/yifold/internal/config"
 	"github.com/fxbin/yifold/internal/contract"
 	"github.com/fxbin/yifold/internal/domain"
@@ -237,7 +238,7 @@ func rejectTaskParallelControlEventsV2(stateDir, hash string, events []domain.Ev
 	if json.Unmarshal(raw, &marker) != nil {
 		return ErrStateCorrupt
 	}
-	if marker.PlanMode == workflow.TaskParallelPlanMode || marker.PlanMode == workflow.TaskParallelBatchModeV1 || marker.PlanMode == workflow.TaskParallelBatchSecondModeV2 || marker.PlanMode == workflow.TaskParallelDecisionDeliveryModeV1 || marker.PlanMode == workflow.TaskParallelDecisionDeliveryModeV2 || marker.PlanMode == workflow.TaskParallelDecisionDeliveryModeV3 || workflow.IsTaskParallelWorkflowIDV2(marker.WorkflowID) {
+	if marker.PlanMode == workflow.TaskParallelPlanMode || marker.PlanMode == workflow.TaskParallelBatchModeV1 || marker.PlanMode == workflow.TaskParallelBatchSecondModeV2 || marker.PlanMode == workflow.TaskParallelDecisionDeliveryModeV1 || marker.PlanMode == workflow.TaskParallelDecisionDeliveryModeV2 || marker.PlanMode == workflow.TaskParallelDecisionDeliveryModeV3 || workflow.IsTaskParallelWorkflowIDV2(marker.WorkflowID) || workflow.IsGoalDAGClaimWorkflowIDV1(marker.WorkflowID) {
 		return ErrWorkflowRunControlled
 	}
 	return nil
@@ -248,15 +249,10 @@ func rejectTaskParallelReservationV2(ctx context.Context, stateDir, workspaceHas
 	if id == "" {
 		return nil
 	}
-	store, err := openWorkflowStoreReadOnly(stateDir, workspaceHash)
-	if errors.Is(err, ErrWorkflowNotFound) {
+	reserved, err := workflowsqlite.HasTaskParallelRunReservationColdFirstV1(ctx, workflowDBPath(stateDir, workspaceHash), workspaceHash, id)
+	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
-	if err != nil {
-		return err
-	}
-	defer store.Close()
-	reserved, err := store.HasTaskParallelRunReservationV2(ctx, workspaceHash, id)
 	if err != nil {
 		return err
 	}

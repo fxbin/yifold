@@ -148,6 +148,9 @@ func (service Service) attachPreparedGoalTaskParallelWithPilotV1(ctx context.Con
 		return TaskView{}, err
 	}
 	next := scan.preview
+	if err := rejectLegacyGoalGrantModeV1(scope, hash, next.GoalTaskID, next.GoalRevision); err != nil {
+		return TaskView{}, err
+	}
 	if next.SequenceVersion != goalParallelVersionV2 || next.Status != goalNextBlocked || next.TaskID != id || next.SequenceDigest != goalSeq || next.AcceptedPrefix < 0 || next.AcceptedPrefix >= len(scan.candidates) {
 		return TaskView{}, ErrTaskConflict
 	}
@@ -180,6 +183,9 @@ func (service Service) attachPreparedGoalTaskParallelWithPilotV1(ctx context.Con
 		if err := pilot.checkLocked(scope, hash, current.Task, definition, ref, goalSeq, handoff, false); err != nil {
 			return current, err
 		}
+	}
+	if err := service.reserveLegacyGoalModeV1(ctx, scope, hash, next, anchor.TaskRevision); err != nil {
+		return current, err
 	}
 	// 专属 Store 从 genesis head 追加并独立冷读 V2 创建事件；失败或不明确时绝不继续 Task CAS。
 	if err := createTaskParallelInstanceWithPilotV1(ctx, scope, current.Task, definition, ref, next.GoalTaskID, next.GoalRevision, goalSeq, gate, pilot); err != nil {

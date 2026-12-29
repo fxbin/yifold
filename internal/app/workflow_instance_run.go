@@ -196,6 +196,9 @@ func (execution workflowExecution) startVersionedStepRun(ctx context.Context, sn
 
 // startBoundStepRun 只有持有原前台领取并复核授权的调用才能新派发限额周期步骤。
 func (execution workflowExecution) startBoundStepRun(ctx context.Context, snapshot *workflow.Snapshot, node WorkflowNode, configuration config.Config, reserve func(workflow.StepStartedPayload) error, claim *RecurringSlotClaim) error {
+	if isGoalDAGGenericExcludedSnapshotV1(snapshot) {
+		return ErrWorkflowRunControlled
+	}
 	if err := execution.requireResidentFirstDispatch(ctx, snapshot); err != nil {
 		return err
 	}
@@ -434,6 +437,9 @@ func (execution workflowExecution) startBoundStepRun(ctx context.Context, snapsh
 
 // resumeVersionedStepRun 先重放已绑定的运行。窗口缺失时禁止再启动。
 func (execution workflowExecution) resumeVersionedStepRun(ctx context.Context, snapshot *workflow.Snapshot, node WorkflowNode, configuration config.Config) error {
+	if isGoalDAGGenericExcludedSnapshotV1(snapshot) {
+		return ErrWorkflowRunControlled
+	}
 	attempts := snapshot.Attempts[node.ID]
 	attempt := attempts[len(attempts)-1]
 	run, events, err := execution.loadVersionedStepRun(ctx, builderAgentAttemptSession(snapshot, node.ID, node.Kind), attempt)

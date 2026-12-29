@@ -33,6 +33,7 @@ type WorkflowBinding struct {
 	DecisionThroughReview        *WorkerDecisionDeliveryBindingV2        `json:"worker_decision_delivery_v2,omitempty"`
 	DecisionThroughReviewBounded *WorkerDecisionDeliveryBoundedBindingV3 `json:"worker_decision_delivery_bounded_v3,omitempty"`
 	GoalParallelBatch            *GoalParallelBatchBindingV1             `json:"goal_parallel_batch_v1,omitempty"`
+	GoalDAGClaim                 *GoalDAGClaimBindingV1                  `json:"goal_dag_claim_v1,omitempty"`
 	PreparedGoalSequenceDigest   string                                  `json:"prepared_goal_sequence_digest,omitempty"`
 	DefinitionID                 string                                  `json:"definition_id"`
 	DefinitionRevision           uint64                                  `json:"definition_revision"`
@@ -99,6 +100,9 @@ func ValidateGoalParallelBatchTransitionV1(previous, current Task, assigned bool
 
 // ValidateGoalParallelBatchTransitionForV1 只允许各专属动作的精确字段变化，不从绑定推导实际执行或验收。
 func ValidateGoalParallelBatchTransitionForV1(previous, current Task, assigned bool, action GoalParallelBatchCASActionV1) error {
+	if previous.hasGoalDAGClaimV1() || current.hasGoalDAGClaimV1() || action == GoalDAGClaimCASPrepareV1 || action == GoalDAGClaimCASAttachV1 {
+		return validateGoalDAGClaimTransitionV1(previous, current, assigned, action)
+	}
 	if previous.hasGoalAggregateAcceptanceV1() || current.hasGoalAggregateAcceptanceV1() {
 		return ErrConflict
 	}
@@ -191,6 +195,9 @@ func (current *Task) AttachGoalParallelBatchWorkflowV1(expectedWorkflowID, expec
 
 // PrepareWorkflow 固定实例身份。应用层先持久化此状态再创建工作流。
 func (current *Task) PrepareWorkflow(binding WorkflowBinding) error {
+	if current.hasGoalDAGClaimV1() || binding.HasGoalDAGClaimV1() {
+		return ErrTransition
+	}
 	if current.hasGoalAggregateAcceptanceV1() {
 		return ErrTransition
 	}
@@ -214,6 +221,9 @@ func (current *Task) PrepareWorkflow(binding WorkflowBinding) error {
 
 // AttachWorkflow 结束准备阶段。调用方必须先核验对应的创建事件。
 func (current *Task) AttachWorkflow() error {
+	if current.hasGoalDAGClaimV1() {
+		return ErrTransition
+	}
 	if current.hasGoalAggregateAcceptanceV1() {
 		return ErrTransition
 	}

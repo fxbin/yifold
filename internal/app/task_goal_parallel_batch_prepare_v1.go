@@ -159,6 +159,9 @@ func (service Service) PrepareGoalParallelBatchFirstTaskV1(ctx context.Context, 
 	}
 	p := read.Handoff.Review.Plan
 	a := p.Items[0]
+	if err := rejectLegacyGoalGrantModeV1(scopes[0], hash, p.GoalTaskID, p.GoalRevision); err != nil {
+		return TaskView{}, err
+	}
 	store, err := tasksqlite.Open(ctx, scopes[0].databasePath(hash), false)
 	if err != nil {
 		return TaskView{}, err
@@ -180,6 +183,9 @@ func (service Service) PrepareGoalParallelBatchFirstTaskV1(ctx context.Context, 
 	var checked GoalParallelBatchPlanV1
 	if decodeGoalParallelBatchJSONV1(redacted, &checked) != nil || !reflect.DeepEqual(checked, p) {
 		return TaskView{}, ErrTaskConflict
+	}
+	if err := service.reserveLegacyGoalModeV1(ctx, scopes[0], hash, GoalNextTaskPreview{GoalTaskID: p.GoalTaskID, GoalRevision: p.GoalRevision, TaskID: a.TaskID, CriterionID: a.CriterionID, SequenceDigest: read.Handoff.Review.Digest}, a.Plan.TaskRevision); err != nil {
+		return TaskView{}, err
 	}
 	artifacts := artifact.Store{Root: manifestArtifactRoot(scopes[0].StateDir, hash), MaxBytes: TaskPlannerCandidateMaxBytes}
 	ref, err := artifacts.Put(canonical, "application/json")

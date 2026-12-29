@@ -477,6 +477,12 @@ func (service Service) StartWorkerDecisionThroughReviewBoundedV3(ctx context.Con
 	} else if !errors.Is(e, os.ErrNotExist) {
 		return out, e
 	}
+	{
+		i := a.Review.Identity
+		if e = service.reserveLegacyGoalModeV1(ctx, a.Scope, a.WorkspaceHash, GoalNextTaskPreview{GoalTaskID: TaskID(i.GoalID), GoalRevision: i.GoalRevision, TaskID: TaskID(i.TaskID), CriterionID: "criterion", SequenceDigest: i.GoalSequenceDigest}, i.AuthorizedRevision); e != nil {
+			return out, e
+		}
+	}
 	_, grantPin, e := authorization.beginBoundedWorkflowGrantV2(ctx, a, choice, gate)
 	if e != nil {
 		return out, e

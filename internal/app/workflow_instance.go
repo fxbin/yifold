@@ -85,6 +85,9 @@ func appendAuthorizedWorkflowInstanceWithStartIntent(ctx context.Context, scope 
 }
 
 func appendAuthorizedWorkflowInstanceWithSelectedIntent(ctx context.Context, scope WorkflowScope, hash string, definition WorkflowDefinition, ref WorkflowDefinitionRef, id workflow.ID, taskID, builderAuthorization string, launch *workflow.HostLaunchRecordV1, intent *workflow.GoalWorkerMemoryIntentV1, manual *workflow.ManualSkillStartIntentV1) (WorkflowStatusView, error) {
+	if workflow.IsGoalDAGClaimWorkflowIDV1(id) {
+		return WorkflowStatusView{}, ErrWorkflowRunControlled
+	}
 	if manual != nil && (intent != nil || launch != nil || taskID == "" || builderAuthorization != "") {
 		return WorkflowStatusView{}, workflow.ErrConflict
 	}
@@ -345,7 +348,7 @@ func (execution workflowExecution) recordWorkflowHumanDecision(ctx context.Conte
 
 // openWorkflowMutation 取得实例锁并校验冻结的定义及有效配置。
 func (service Service) openWorkflowMutation(ctx context.Context, scope WorkflowScope, id workflow.ID, onEvent EventSink) (workflowExecution, *workflow.Snapshot, func(), error) {
-	if workflow.IsTaskParallelWorkflowIDV2(id) {
+	if workflow.IsGoalDAGClaimWorkflowIDV1(id) || workflow.IsTaskParallelWorkflowIDV2(id) {
 		return workflowExecution{}, nil, nil, ErrWorkflowRunControlled
 	}
 	scope, hash, err := scope.resolve()
@@ -385,6 +388,9 @@ func (service Service) openWorkflowMutation(ctx context.Context, scope WorkflowS
 
 // prepareVersionedWorkflow 解引用创建事件的定义，核对节点和运行配置。
 func (execution *workflowExecution) prepareVersionedWorkflow(ctx context.Context, snapshot *workflow.Snapshot) error {
+	if isGoalDAGGenericExcludedSnapshotV1(snapshot) {
+		return ErrWorkflowRunControlled
+	}
 	if err := execution.service.requireResidentMiniMaxMutation(execution.stateDir, execution.workspaceHash, string(snapshot.WorkflowID)); err != nil {
 		return err
 	}

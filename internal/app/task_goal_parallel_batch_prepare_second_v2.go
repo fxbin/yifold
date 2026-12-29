@@ -320,6 +320,9 @@ func (service Service) PrepareGoalParallelBatchSecondTaskV2(ctx context.Context,
 	if !reflect.DeepEqual(c.review, choice) || c.hash != hash || c.scopes[1].StateDir != scopes[1].StateDir || c.scopes[1].Workspace != scopes[1].Workspace {
 		return TaskView{}, ErrTaskConflict
 	}
+	if err := rejectLegacyGoalGrantModeV1(scopes[1], hash, h.Review.Plan.GoalTaskID, h.Review.Plan.GoalRevision); err != nil {
+		return TaskView{}, err
+	}
 	if err := requireGoalParallelBatchSecondArtifactsAbsentV2(c); err != nil {
 		return TaskView{}, err
 	}
@@ -327,6 +330,10 @@ func (service Service) PrepareGoalParallelBatchSecondTaskV2(ctx context.Context,
 		return TaskView{}, err
 	}
 	s := c.binding.GoalParallelBatch.SecondSource
+	item := h.Review.Plan.Items[1]
+	if err := service.reserveLegacyGoalModeV1(ctx, scopes[1], hash, GoalNextTaskPreview{GoalTaskID: h.Review.Plan.GoalTaskID, GoalRevision: h.Review.Plan.GoalRevision, TaskID: item.TaskID, CriterionID: item.CriterionID, SequenceDigest: h.Review.Digest}, item.Plan.TaskRevision); err != nil {
+		return TaskView{}, err
+	}
 	root := manifestArtifactRoot(scopes[1].StateDir, hash)
 	if err := putGoalParallelBatchSecondArtifactV2(root, c.receiptRaw, s.SourceReceiptRef, goalParallelBatchPredecessorReceiptMaxV1); err != nil {
 		return TaskView{}, fmt.Errorf("second-task source artifact write not confirmed; no Task CAS: %w", err)

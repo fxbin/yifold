@@ -422,11 +422,17 @@ func (service Service) StartReviewedGoalContinuationV1(ctx context.Context, inpu
 		if err := rejectResidentMiniMaxControlV1(scope.StateDir); err != nil {
 			return err
 		}
+		if err := rejectLegacyGoalGrantModeV1(scope, hash, p.GoalTaskID, p.GoalRevision); err != nil {
+			return err
+		}
 		current, err := service.ReviewGoalContinuationV1(ctx, scope, oldRaw, GoalSequenceItem{TaskID: p.TaskID, TaskRevision: anchor.TaskRevision, DefinitionRevision: anchor.DefinitionRevision}, review.Admission.MaxModelRequests)
 		if err != nil || current.Digest != review.Digest || !freshGoalContinuationV1(choice) || ctx.Err() != nil {
 			return errors.Join(ErrTaskConflict, err, ctx.Err())
 		}
 		if err := service.checkGoalContinuationPriorV1(ctx, scope, review); err != nil {
+			return err
+		}
+		if err := service.reserveLegacyGoalModeV1(ctx, scope, hash, p, anchor.TaskRevision); err != nil {
 			return err
 		}
 		base, err := control.OpenRuntimeHostControlBase(true)

@@ -72,6 +72,9 @@ func (service Service) prepareGoalNextTask(ctx context.Context, scope TaskScope,
 		return TaskView{}, err
 	}
 	next := scan.preview
+	if err := rejectLegacyGoalGrantModeV1(scope, hash, next.GoalTaskID, next.GoalRevision); err != nil {
+		return TaskView{}, err
+	}
 	if next.Status != goalNextReview || next.SequenceDigest != choice.SequenceDigest || next.TaskID != choice.TaskID {
 		return TaskView{}, fmt.Errorf("%w: selected task is not the next reviewable item in the confirmed sequence", ErrTaskConflict)
 	}
@@ -92,6 +95,9 @@ func (service Service) prepareGoalNextTask(ctx context.Context, scope TaskScope,
 		return TaskView{}, err
 	}
 	if err := rejectResidentMiniMaxControlV1(scope.StateDir); err != nil {
+		return TaskView{}, err
+	}
+	if err := service.reserveLegacyGoalModeV1(ctx, scope, hash, next, plan.TaskRevision); err != nil {
 		return TaskView{}, err
 	}
 	return service.prepareReviewedTaskWorkflowLocked(ctx, scope, hash, next.TaskID, plan, choice.ConfigFingerprint)

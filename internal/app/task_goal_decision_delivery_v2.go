@@ -275,6 +275,9 @@ func (service Service) PrepareGoalNextDecisionDeliveryV2(ctx context.Context, sc
 	if err != nil || x.Review != choice {
 		return zero, errors.Join(ErrTaskConflict, err)
 	}
+	if err := service.reserveLegacyGoalModeV1(ctx, scope, hash, GoalNextTaskPreview{GoalTaskID: TaskID(choice.Identity.GoalID), GoalRevision: choice.Identity.GoalRevision, TaskID: TaskID(choice.Identity.TaskID), CriterionID: "criterion", SequenceDigest: choice.Identity.GoalSequenceDigest}, choice.Identity.AuthorizedRevision); err != nil {
+		return zero, err
+	}
 	current := x.Task
 	if err = current.PrepareWorkerDecisionDeliveryV2(decisionDeliveryTaskBindingV2(choice, false)); err != nil {
 		return zero, err
@@ -325,6 +328,9 @@ func (service Service) attachWorkerDecisionDeliveryTaskLockedV2(ctx context.Cont
 		return zero, err
 	}
 	i := x.Review.Identity
+	if err := rejectLegacyGoalGrantModeV1(x.Scope, x.WorkspaceHash, TaskID(i.GoalID), i.GoalRevision); err != nil {
+		return zero, err
+	}
 	if !validIssueDigest(launchReviewDigest) || gate == nil || gate.scope.Workspace != x.Scope.Workspace || gate.scope.StateDir != x.Scope.StateDir || gate.selection != (RuntimeHostSelectedTask{Task: id, Revision: x.Task.Revision, Workflow: string(x.Review.WorkflowID), DefinitionRevision: i.Definition.Revision}) || gate.LaunchRecord().PreparedRevision != x.Task.Revision {
 		return zero, ErrTaskConflict
 	}
@@ -346,6 +352,9 @@ func (service Service) attachWorkerDecisionDeliveryTaskLockedV2(ctx context.Cont
 	s := read.Snapshot
 	if s == nil || s.HeadSeq != 1 || len(read.Events) != 1 || s.Created.IdentityV2(s.WorkspaceHash) != i || s.Created.LaunchReviewDigest != launchReviewDigest || s.Created.HostLaunch != gate.LaunchRecord() || s.Created.EffectiveConfigs != effective || !slices.Equal(s.ReadyNodes, []string{"research-a", "research-b"}) || s.Delivery != nil || len(s.Dispatches) != 0 || s.WriterAsk != nil {
 		return zero, ErrTaskConflict
+	}
+	if err := service.reserveLegacyGoalModeV1(ctx, x.Scope, x.WorkspaceHash, GoalNextTaskPreview{GoalTaskID: TaskID(i.GoalID), GoalRevision: i.GoalRevision, TaskID: TaskID(i.TaskID), CriterionID: "criterion", SequenceDigest: i.GoalSequenceDigest}, i.AuthorizedRevision); err != nil {
+		return zero, err
 	}
 	current := x.Task
 	if err = current.AttachWorkerDecisionDeliveryV2(string(x.Review.WorkflowID), i.GoalSequenceDigest); err != nil {

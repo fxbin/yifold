@@ -465,6 +465,12 @@ func (service Service) StartWorkerDecisionThroughReviewV2(ctx context.Context, s
 	} else if !errors.Is(e, os.ErrNotExist) {
 		return out, e
 	}
+	{
+		i := a.Review.Identity
+		if e = service.reserveLegacyGoalModeV1(ctx, a.Scope, a.WorkspaceHash, GoalNextTaskPreview{GoalTaskID: TaskID(i.GoalID), GoalRevision: i.GoalRevision, TaskID: TaskID(i.TaskID), CriterionID: "criterion", SequenceDigest: i.GoalSequenceDigest}, i.AuthorizedRevision); e != nil {
+			return out, e
+		}
+	}
 	secret, e := taskParallelDecisionThroughReviewCredentialV2(a.Scope.Config, choice.Provider)
 	if e != nil {
 		return out, ErrTaskConflict

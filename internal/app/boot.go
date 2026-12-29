@@ -66,6 +66,14 @@ type Boot struct {
 // 产出卡，未声明一律失败关闭。解析是纯函数，装配在创建任何
 // 资源之前执行，保证能力未知时绝不启动。
 func resolveProviderCard(configuration config.Config) (contract.ProviderCapabilityCard, error) {
+	return resolveProviderCardForBudget(configuration, false)
+}
+
+func resolveRunProviderCard(configuration config.Config) (contract.ProviderCapabilityCard, error) {
+	return resolveProviderCardForBudget(configuration, true)
+}
+
+func resolveProviderCardForBudget(configuration config.Config, cumulative bool) (contract.ProviderCapabilityCard, error) {
 	var declared *contract.ProviderCapabilityDeclaration
 	if capability := configuration.Provider.Capability; capability != nil {
 		declared = &contract.ProviderCapabilityDeclaration{
@@ -82,7 +90,12 @@ func resolveProviderCard(configuration config.Config) (contract.ProviderCapabili
 	if err != nil {
 		return contract.ProviderCapabilityCard{}, err
 	}
-	if err := card.ValidateBudget(configuration.Context.MaxPromptTokens, configuration.Budget.MaxOutputTokens); err != nil {
+	if cumulative {
+		err = validateBootProviderBudgetB163(card, configuration)
+	} else {
+		err = card.ValidateBudget(configuration.Context.MaxPromptTokens, configuration.Budget.MaxOutputTokens)
+	}
+	if err != nil {
 		return contract.ProviderCapabilityCard{}, err
 	}
 	return card, nil
@@ -126,7 +139,7 @@ func (service Service) assembleBootWithWaveScope(workspacePath, stateDir string,
 	}
 	boot := &Boot{Config: cfg}
 	// 能力卡解析先于任何资源创建：未知能力失败关闭，不留孤儿 Journal 或锁。
-	card, err := resolveProviderCard(cfg)
+	card, err := resolveRunProviderCard(cfg)
 	if err != nil {
 		return nil, err
 	}

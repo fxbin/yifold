@@ -213,6 +213,9 @@ func (service Service) PrepareGoalNextDecisionDeliveryBoundedV3(ctx context.Cont
 	if e != nil || x.Review != choice {
 		return z, errors.Join(ErrTaskConflict, e)
 	}
+	if e := service.reserveLegacyGoalModeV1(ctx, scope, hash, GoalNextTaskPreview{GoalTaskID: TaskID(choice.Identity.GoalID), GoalRevision: choice.Identity.GoalRevision, TaskID: TaskID(choice.Identity.TaskID), CriterionID: "criterion", SequenceDigest: choice.Identity.GoalSequenceDigest}, choice.Identity.AuthorizedRevision); e != nil {
+		return z, e
+	}
 	current := x.Task
 	if e = current.PrepareWorkerDecisionDeliveryBoundedV3(decisionDeliveryBoundedTaskBindingV3(choice)); e != nil {
 		return z, e
@@ -248,6 +251,9 @@ func (service Service) attachWorkerDecisionDeliveryBoundedTaskLockedV3(ctx conte
 		return z, e
 	}
 	i := x.Review.Identity
+	if e := rejectLegacyGoalGrantModeV1(x.Scope, x.WorkspaceHash, TaskID(i.GoalID), i.GoalRevision); e != nil {
+		return z, e
+	}
 	if !validIssueDigest(launchDigest) || pin.Validate() != nil || gate == nil || gate.scope.Workspace != x.Scope.Workspace || gate.scope.StateDir != x.Scope.StateDir ||
 		gate.selection != (RuntimeHostSelectedTask{Task: id, Revision: x.Task.Revision, Workflow: string(x.Review.WorkflowID), DefinitionRevision: i.Definition.Revision}) || gate.LaunchRecord().PreparedRevision != x.Task.Revision {
 		return z, ErrTaskConflict
@@ -277,6 +283,9 @@ func (service Service) attachWorkerDecisionDeliveryBoundedTaskLockedV3(ctx conte
 	if e != nil || len(events) != 0 || g.Scope.PreparedTaskDigest != pin.PreparedTaskDigest || g.Scope.GoalDigest != x.Review.GoalDigest || g.Scope.Identity != i || g.Scope.HostLaunch != gate.LaunchRecord() ||
 		g.Scope.LaunchReviewDigest != launchDigest || !time.Now().UTC().Before(pin.ExpiresAt) {
 		return z, errors.Join(ErrTaskConflict, e)
+	}
+	if e := service.reserveLegacyGoalModeV1(ctx, x.Scope, x.WorkspaceHash, GoalNextTaskPreview{GoalTaskID: TaskID(i.GoalID), GoalRevision: i.GoalRevision, TaskID: TaskID(i.TaskID), CriterionID: "criterion", SequenceDigest: i.GoalSequenceDigest}, i.AuthorizedRevision); e != nil {
+		return z, e
 	}
 	current := x.Task
 	if e = current.AttachWorkerDecisionDeliveryBoundedV3(string(x.Review.WorkflowID), i.GoalSequenceDigest, decisionDeliveryBoundedTaskPinV3(pin)); e != nil {
