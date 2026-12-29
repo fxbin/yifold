@@ -279,6 +279,11 @@ func CheckProjectedProgramRuntimeV1(ctx context.Context, privateParent string, f
 	if err := ValidateProjectedProgramPairProfileV1(frozen, current, commands); err != nil {
 		return err
 	}
+	return checkProjectedFixedRuntimeV1(ctx, privateParent, frozen)
+}
+
+// checkProjectedFixedRuntimeV1 只预检已经完整校验的明确固定本地运行时。
+func checkProjectedFixedRuntimeV1(ctx context.Context, privateParent string, frozen ProjectedProgramPairProfileV1) (err error) {
 	d, err := newProjectedPairDockerV1(privateParent, frozen)
 	if err != nil {
 		return err

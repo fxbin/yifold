@@ -219,7 +219,13 @@ func RunProjectedProgramCommandV1(ctx context.Context, view *ProjectedRunView, e
 	if commandIndex < 0 || commandIndex >= projectedPairCommandsV1 || view == nil || ctx.Err() != nil {
 		return receipt, nil, errors.Join(errProjectedPairProfileV1, ctx.Err())
 	}
-	spec := commands[commandIndex]
+	return runProjectedFixedProgramV1(ctx, view, expected, frozen, commands[commandIndex], commandIndex, "yifold-project-pair-")
+}
+
+// runProjectedFixedProgramV1 执行已经通过各自完整档位校验的唯一固定命令；
+// 保留启动与终态未知、回收、视图及真实运行时核对的共同边界。
+func runProjectedFixedProgramV1(ctx context.Context, view *ProjectedRunView, expected ProjectedGitBaseline, frozen ProjectedProgramPairProfileV1, spec contract.VerificationCommandSpec, commandIndex int, namePrefix string) (receipt ProjectedProgramPairCommandReceiptV1, output []byte, err error) {
+	receipt = ProjectedProgramPairCommandReceiptV1{CommandIndex: commandIndex, ExitCode: -1, Outcome: "not_started"}
 	a, err := projectedPairArgumentsV1(spec)
 	if err != nil {
 		return receipt, nil, err
@@ -262,7 +268,7 @@ func RunProjectedProgramCommandV1(ctx context.Context, view *ProjectedRunView, e
 	if err := d.image(ctx); err != nil {
 		return receipt, nil, err
 	}
-	name := "yifold-project-pair-" + rand.Text()
+	name := namePrefix + rand.Text()
 	filter := "name=" + name
 	if !d.absent(ctx, filter) {
 		return receipt, nil, errProjectedPairDockerV1

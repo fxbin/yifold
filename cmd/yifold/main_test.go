@@ -182,3 +182,22 @@ func TestB112EvidenceRouteCredentialBoundary(t *testing.T) {
 		}
 	}
 }
+
+func TestB113SingleRouteCredentialBoundary(t *testing.T) {
+	for _, action := range []string{"preview", "run", "review", "status"} {
+		if !credentialFreeCommand([]string{"workflow", "project-verify-single", action, "--stdin"}) {
+			t.Fatal("single independent verification must not preload credentials")
+		}
+	}
+	for _, args := range [][]string{
+		{"workflow", "project-verify-single-other"},
+		{"workflow", "project-verify-singles"},
+		{"task", "project-verify-single"},
+		{"runtime-host", "service", "project-verify-single"},
+		{"workflow", "builder-agent-parallel-auto-join-start"},
+	} {
+		if credentialFreeCommand(args) {
+			t.Fatalf("unexpected credential-free route: %v", args)
+		}
+	}
+}

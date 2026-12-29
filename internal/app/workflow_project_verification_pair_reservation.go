@@ -23,8 +23,14 @@ import (
 // 同一个 launch 永不再领；不同 launch 也必须确认所有旧领取均有独立真实终态及原制品。
 // 这既不批准新命令，也不认领或回收旧容器。调用方仍须执行原审批、锁和唯一领取。
 func projectVerificationPairReservationsAvailable(ctx context.Context, store *workflowsqlite.ScheduleContinuationStore, scope TaskScope, hash, stateHash, launchID string) error {
+	return projectVerificationReservationsAvailableV1(ctx, store, scope, hash, stateHash, launchID, "")
+}
+
+// projectVerificationReservationsAvailableV1 双路使用同一索引及租约内的完整历史复读。
+func projectVerificationReservationsAvailableV1(ctx context.Context, store *workflowsqlite.ScheduleContinuationStore, scope TaskScope, hash, stateHash, launchID, singleSlot string) error {
 	if scope.StateDir == "" || !projectVerificationPairReviewDigestPin(hash) ||
-		!projectVerificationPairReviewDigestPin(stateHash) || !workflow.DefinitionID(launchID).Valid() {
+		!projectVerificationPairReviewDigestPin(stateHash) || !workflow.DefinitionID(launchID).Valid() ||
+		(singleSlot != "" && !projectVerificationPairReviewDigestPin(singleSlot)) {
 		return ErrTaskConflict
 	}
 	records, err := store.ReadProjectVerificationPairReservationSnapshotV1(ctx)
@@ -35,7 +41,7 @@ func projectVerificationPairReservationsAvailable(ctx context.Context, store *wo
 		return err
 	}
 	reader := projectVerificationPairReviewPrivateReader{scope: scope, hash: hash}
-	if err := validateProjectVerificationPairReservationSnapshotV1(ctx, reader, hash, stateHash, launchID, records); err != nil {
+	if err := validateProjectVerificationReservationSnapshotV1(ctx, reader, hash, stateHash, launchID, singleSlot, records); err != nil {
 		return err
 	}
 	// 租约内复读同一完整索引；旧制品核验期间若观察到记录变化，也不放行。
@@ -66,11 +72,15 @@ func projectVerificationPairEmptyHistoryArtifactAbsentV1(scope TaskScope, hash s
 // validateProjectVerificationPairReservationSnapshotV1 不接受孤立终态、未知键或不完整历史。
 // 使用原冷审阅唯一完整验证器核对历史制品，不要求旧 Task 仍处于同一修订。
 func validateProjectVerificationPairReservationSnapshotV1(ctx context.Context, reader projectVerificationPairReviewReader, hash, stateHash, launchID string, records map[string]workflowsqlite.ScheduleContinuationRecord) error {
+	return validateProjectVerificationReservationSnapshotV1(ctx, reader, hash, stateHash, launchID, "", records)
+}
+
+func validateProjectVerificationReservationSnapshotV1(ctx context.Context, reader projectVerificationPairReviewReader, hash, stateHash, launchID, singleSlot string, records map[string]workflowsqlite.ScheduleContinuationRecord) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
 	if reader == nil || !projectVerificationPairReviewDigestPin(hash) || !projectVerificationPairReviewDigestPin(stateHash) ||
-		!workflow.DefinitionID(launchID).Valid() {
+		!workflow.DefinitionID(launchID).Valid() || (singleSlot != "" && !projectVerificationPairReviewDigestPin(singleSlot)) {
 		return ErrTaskConflict
 	}
 	// 一次新领取必须同时预留 start/result 两个原记录槽；容量不足也不丢弃旧证据。
@@ -94,6 +104,7 @@ func validateProjectVerificationPairReservationSnapshotV1(ctx context.Context, r
 	}
 	slices.Sort(ids)
 	containers := make(map[string]bool, len(records))
+	singleSlots := make(map[string]bool)
 	for _, id := range ids {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -105,6 +116,24 @@ func validateProjectVerificationPairReservationSnapshotV1(ctx context.Context, r
 		}
 		if !terminalFound {
 			return fmt.Errorf("%w: prior project verification pair unresolved; never retry under a new launch identifier", ErrTaskUnverified)
+		}
+		mode, err := projectVerificationReservationClaimModeV1(start)
+		if err != nil {
+			return err
+		}
+		if mode == workflow.ProjectVerificationSingleModeV1 {
+			slot, container, err := readProjectVerificationSingleReservationEvidenceV1(reader, id, hash, stateHash, records)
+			if err != nil {
+				return err
+			}
+			// 同一原标准检查不能借由新的 launch 或制品重新结算；容器身份亦不能跨两种模式重复。
+			if !projectVerificationPairReviewDigestPin(slot) || !projectVerificationPairReviewHex(container) ||
+				singleSlots[slot] || containers[container] {
+				return ErrStateCorrupt
+			}
+			singleSlots[slot] = true
+			containers[container] = true
+			continue
 		}
 		claim, err := decodeProjectVerificationPairReviewRecord[ProjectVerificationPairClaim](start, projectVerificationPairReviewClaimDomain)
 		if err != nil || claim.Version != workflow.ProjectVerificationPairVersionV1 || claim.LaunchID != id ||
@@ -132,6 +161,9 @@ func validateProjectVerificationPairReservationSnapshotV1(ctx context.Context, r
 			}
 			containers[cmd.Receipt.ContainerID] = true
 		}
+	}
+	if singleSlots[singleSlot] {
+		return fmt.Errorf("%w: project verification single slot already recorded; never retry under a new launch identifier", ErrTaskConflict)
 	}
 	return ctx.Err()
 }

@@ -130,11 +130,10 @@ const (
 
 var errProjectedPairProfileV1 = errors.New("invalid frozen projected verification pair profile")
 
-// ValidateProjectedProgramPairProfileV1 比较明确双命令的完整原始档位。
-// 仅纯数据验证；成功不认证实际 Docker、视图、工作流领取或执行权限。
-func ValidateProjectedProgramPairProfileV1(frozen, current ProjectedProgramPairProfileV1, commands []contract.VerificationCommandSpec) error {
+// projectedProgramRuntimeProfileV1 核对共享的固定运行时身份，不处理命令数量或授权。
+func projectedProgramRuntimeProfileV1(frozen, current ProjectedProgramPairProfileV1) bool {
 	p := frozen.ProjectedProgramProfile
-	if frozen != current || p.Backend != ExecBackendDocker || !projectedPairDigestV1(p.ImageID) ||
+	return !(frozen != current || p.Backend != ExecBackendDocker || !projectedPairDigestV1(p.ImageID) ||
 		validateDockerImageAndPIDs(p.ImageID, p.MaxPIDs) != nil ||
 		p.UID == 0 || p.GID == 0 || p.UID == ^uint32(0) || p.GID == ^uint32(0) ||
 		p.Network != "none" || p.PullPolicy != "never" || !p.ReadOnlyRoot ||
@@ -142,7 +141,13 @@ func ValidateProjectedProgramPairProfileV1(frozen, current ProjectedProgramPairP
 		!projectedPairPathV1(frozen.DockerBinaryPath) || !projectedPairDigestV1(frozen.DockerBinarySHA256) ||
 		!projectedPairPathV1(frozen.DockerSocketPath) || strings.ContainsAny(frozen.DockerSocketPath, "%?#") ||
 		frozen.DockerBinaryPath == frozen.DockerSocketPath || frozen.DockerSocketDevice == 0 || frozen.DockerSocketInode == 0 ||
-		!projectedPairTextV1(frozen.DockerDaemonID, 128) || strings.ContainsFunc(frozen.DockerDaemonID, func(r rune) bool { return r < 0x21 || r > 0x7e }) ||
+		!projectedPairTextV1(frozen.DockerDaemonID, 128) || strings.ContainsFunc(frozen.DockerDaemonID, func(r rune) bool { return r < 0x21 || r > 0x7e }))
+}
+
+// ValidateProjectedProgramPairProfileV1 比较明确双命令的完整原始档位。
+// 仅纯数据验证；成功不认证实际 Docker、视图、工作流领取或执行权限。
+func ValidateProjectedProgramPairProfileV1(frozen, current ProjectedProgramPairProfileV1, commands []contract.VerificationCommandSpec) error {
+	if !projectedProgramRuntimeProfileV1(frozen, current) ||
 		len(commands) != projectedPairCommandsV1 || commands[0].ID == commands[1].ID {
 		return errProjectedPairProfileV1
 	}
@@ -155,7 +160,7 @@ func ValidateProjectedProgramPairProfileV1(frozen, current ProjectedProgramPairP
 		return errProjectedPairProfileV1
 	}
 	digest, err := contract.FingerprintVerificationCommands(commands)
-	if err != nil || digest != p.CommandsFingerprint {
+	if err != nil || digest != frozen.CommandsFingerprint {
 		return errProjectedPairProfileV1
 	}
 	return nil

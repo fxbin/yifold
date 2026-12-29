@@ -64,7 +64,7 @@ func credentialFreeCommand(args []string) bool {
 	}
 	if len(args) >= 2 && args[0] == "workflow" {
 		switch args[1] {
-		case "builder-agent-root-pair", "builder-agent-parallel-roots-preview", "builder-agent-parallel-roots-status", "builder-agent-parallel-roots-settle", "builder-agent-parallel-auto-join-preview", "builder-agent-parallel-join-preview", "builder-agent-parallel-join-status", "builder-agent-parallel-human-preview", "builder-agent-parallel-human-decide", "builder-agent-parallel-accepted-handoff", "builder-agent-parallel-evidence", "builder-agent-join-target-preview", "builder-agent-role-inspect", "project-verify":
+		case "builder-agent-root-pair", "builder-agent-parallel-roots-preview", "builder-agent-parallel-roots-status", "builder-agent-parallel-roots-settle", "builder-agent-parallel-auto-join-preview", "builder-agent-parallel-join-preview", "builder-agent-parallel-join-status", "builder-agent-parallel-human-preview", "builder-agent-parallel-human-decide", "builder-agent-parallel-accepted-handoff", "builder-agent-parallel-evidence", "builder-agent-join-target-preview", "builder-agent-role-inspect", "project-verify", "project-verify-single":
 			return true
 		}
 	}

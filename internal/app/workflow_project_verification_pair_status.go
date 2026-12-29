@@ -163,6 +163,7 @@ func projectVerificationPairStatusSnapshotV1(ctx context.Context, reader project
 	}
 	slices.Sort(ids)
 	containers := make(map[string]bool, len(records))
+	singleSlots := make(map[string]bool, len(records))
 	for _, id := range ids {
 		if err := ctx.Err(); err != nil {
 			return unavailable, err
@@ -170,6 +171,33 @@ func projectVerificationPairStatusSnapshotV1(ctx context.Context, reader project
 		start, found := records["start:"+id]
 		if !found {
 			return unavailable, ErrStateCorrupt
+		}
+		mode, modeErr := projectVerificationReservationClaimModeV1(start)
+		if modeErr != nil {
+			return unavailable, ErrStateCorrupt
+		}
+		if mode == workflow.ProjectVerificationSingleModeV1 {
+			claim, _, ref, err := projectVerificationSingleHistoricalClaimV1(reader, start, id, hash, stateHash)
+			if err != nil || singleSlots[claim.SlotDigest] {
+				return unavailable, ErrStateCorrupt
+			}
+			singleSlots[claim.SlotDigest] = true
+			if _, settled := records["result:"+id]; settled {
+				evidence, err := readProjectVerificationSingleEvidenceV1(reader, ProjectVerificationSingleReviewRequest{
+					LaunchID: id, ExpectedPlanDigest: claim.PlanDigest, CriterionID: claim.CriterionID, CheckID: claim.CheckID,
+				}, hash, stateHash, records)
+				if err != nil || evidence.claimDigest != start.Digest || evidence.terminal.ClaimRef != ref ||
+					containers[evidence.result.Receipt.ContainerID] {
+					return unavailable, ErrStateCorrupt
+				}
+				containers[evidence.result.Receipt.ContainerID] = true
+			}
+			// A genuine singleton is verified for shared-history integrity,
+			// but is never selected as a pair or counted as one.
+			if id == req.LaunchID {
+				return unavailable, ErrTaskConflict
+			}
+			continue
 		}
 		claim, plan, ref, err := projectVerificationPairStatusHistoricalClaimV1(reader, start, id, hash, stateHash)
 		if err != nil {
