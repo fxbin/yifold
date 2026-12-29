@@ -8,7 +8,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"slices"
 	"strings"
 
@@ -105,39 +104,56 @@ func (loop *Loop) callModel(ctx context.Context, messages []ports.Message) (coll
 		specs = slices.DeleteFunc(slices.Clone(specs), func(spec ports.ToolSpec) bool { return spec.Name == contract.DelegateTaskName })
 	}
 	if err := loop.captureRequestScope(specs); err != nil {
-		return response, err
+		return response, newRequestScopeCaptureFailureV1(err)
 	}
+	// 记录真实回调的首个拒绝。适配器不能以包装错误或后来成功的 Done
+	// 覆盖已经发生的回调拒绝；该响应整体不可用。
+	var callbackFailure error
+	reject := func(err error) error {
+		if callbackFailure == nil {
+			callbackFailure = err
+		}
+		return callbackFailure
+	}
+	diagnostic := func(kind ports.ModelFailureKindV1) error { return ports.NewModelFailureDiagnosticV1(kind, 0, false) }
 	err := loop.Provider.Stream(ctx, ports.ModelRequest{Model: loop.Model, Messages: messages, Tools: specs}, func(event ports.ModelEvent) error {
+		if callbackFailure != nil {
+			return callbackFailure
+		}
 		if done {
-			return errors.New("provider emitted event after done")
+			return reject(diagnostic(ports.ModelFailureCallbackAfterDoneV1))
 		}
 		switch event.Kind {
 		case ports.TextDelta:
 			response.Text += event.Text
 		case ports.ToolCallEvent:
 			if event.ToolCall == nil || event.ToolCall.ID == "" || event.ToolCall.Name == "" {
-				return errors.New("provider emitted invalid tool call")
+				return reject(diagnostic(ports.ModelFailureCallbackToolV1))
 			}
 			if _, exists := toolCallIDs[event.ToolCall.ID]; exists {
-				return errors.New("provider emitted duplicate tool call ID")
+				return reject(diagnostic(ports.ModelFailureCallbackDuplicateToolV1))
 			}
 			toolCallIDs[event.ToolCall.ID] = struct{}{}
 			if !json.Valid(event.ToolCall.Arguments) {
-				return ports.ErrMalformedToolCallArguments
+				return reject(ports.ErrMalformedToolCallArguments)
 			}
 			if !isObjectArguments(event.ToolCall.Arguments) {
-				return ports.ErrMalformedToolCallArguments
+				return reject(ports.ErrMalformedToolCallArguments)
 			}
 			if containsSensitiveToolCall(*event.ToolCall) {
-				return errSensitiveToolArguments
+				return reject(errSensitiveToolArguments)
 			}
 			response.ToolCalls = append(response.ToolCalls, *event.ToolCall)
 		case ports.UsageEvent:
 			if event.Usage == nil || response.Usage != nil {
-				return errors.New("provider emitted invalid usage event")
+				return reject(diagnostic(ports.ModelFailureCallbackUsageV1))
 			}
 			if err := validateUsage(event.Usage); err != nil {
-				return err
+				// 原安全诊断的两个固定分支保持可区分，不复制数值或原始错误。
+				if event.Usage.PromptTokens < 0 || event.Usage.CompletionTokens < 0 || event.Usage.TotalTokens < 0 {
+					return reject(diagnostic(ports.ModelFailureCallbackUsageNegativeV1))
+				}
+				return reject(diagnostic(ports.ModelFailureCallbackUsageTotalMismatchV1))
 			}
 			usage := *event.Usage
 			response.Usage = &usage
@@ -148,25 +164,28 @@ func (loop *Loop) callModel(ctx context.Context, messages []ports.Message) (coll
 			}
 			done = true
 		default:
-			return fmt.Errorf("unknown provider event %q", event.Kind)
+			return reject(diagnostic(ports.ModelFailureCallbackEventV1))
 		}
 		return nil
 	})
+	if callbackFailure != nil {
+		return collectedResponse{}, callbackFailure
+	}
 	if err != nil {
 		return collectedResponse{}, err
 	}
 	if !done {
-		return collectedResponse{}, errors.New("provider returned without done")
+		return collectedResponse{}, diagnostic(ports.ModelFailureStreamIncompleteV1)
 	}
 	if loop.RequireProviderUsage && response.Usage == nil {
-		return collectedResponse{}, &ports.ProviderCapabilityMismatchError{Requirement: "streaming usage", Observed: "missing"}
+		return collectedResponse{}, diagnostic(ports.ModelFailureStreamUsageMissingV1)
 	}
 	if len(loop.AllowedProviderStopReasons) != 0 {
 		if response.StopReason == "" {
-			return collectedResponse{}, &ports.ProviderCapabilityMismatchError{Requirement: "finish reason", Observed: "missing"}
+			return collectedResponse{}, diagnostic(ports.ModelFailureStreamStopMissingV1)
 		}
 		if !containsString(loop.AllowedProviderStopReasons, response.StopReason) {
-			return collectedResponse{}, &ports.ProviderCapabilityMismatchError{Requirement: "declared finish reason", Observed: response.StopReason}
+			return collectedResponse{}, diagnostic(ports.ModelFailureStreamStopUndeclaredV1)
 		}
 	}
 	return response, nil

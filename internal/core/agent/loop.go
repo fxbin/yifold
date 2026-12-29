@@ -415,13 +415,10 @@ func (loop *Loop) run(ctx context.Context, input RunInput) (Result, error) {
 			}
 			// 提供方失败按分类分叉：瞬态失败只关闭当前轮次、保持 run 非终态，
 			// 已完成的对话与工具上下文留给 resume 续跑；永久失败才终态化 run。
-			var classified ports.ClassifiedError
-			errorClass, retryable := "", false
-			if errors.As(err, &classified) {
-				errorClass, retryable = classified.ErrorClass(), classified.IsRetryable()
-			}
-			failure := modelRequestFailedPayload{Error: err.Error(), ErrorClass: errorClass, Retryable: retryable}
-			cause := fmt.Errorf("model request: %w", err)
+			safeFailure := safeModelFailureFromV1(err)
+			retryable := safeFailure.IsRetryable()
+			failure := modelRequestFailedPayload{Error: safeFailure.Error(), ErrorClass: safeFailure.ErrorClass(), Retryable: retryable}
+			cause := fmt.Errorf("model request: %w", safeFailure)
 			if appendErr := loop.append(ctx, &projection, domain.EventDraft{RunID: input.RunID, WorkspaceHash: input.WorkspaceHash, Type: domain.EventModelRequestFailed, TurnID: &turnID, AttemptID: &attemptID, Payload: mustJSON(failure)}); appendErr != nil {
 				return Result{RunID: input.RunID}, errors.Join(cause, appendErr)
 			}
