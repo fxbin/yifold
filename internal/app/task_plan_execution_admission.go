@@ -94,6 +94,12 @@ func (service Service) CheckSingleTaskPlanAdmission(ctx context.Context, scope T
 	if err != nil {
 		return ReviewedTaskExecutionAdmission{}, err
 	}
+	return validateSingleTaskPlanAdmissionObservedV1(scope, view, ready, exact)
+}
+
+// Shared pure/runtime checks after exact Task and definition selection. The
+// generic live reader and private cold prepare retain their distinct inputs.
+func validateSingleTaskPlanAdmissionObservedV1(scope TaskScope, view TaskView, ready TaskPlanReadiness, exact WorkflowDefinition) (ReviewedTaskExecutionAdmission, error) {
 	if err := validateReviewedTaskExecutionDefinition(view.Task, exact); err != nil {
 		return ReviewedTaskExecutionAdmission{}, err
 	}
@@ -124,6 +130,9 @@ func (service Service) PrepareReviewedTaskWorkflow(ctx context.Context, scope Ta
 	if configFingerprint == "" || configFingerprint != scope.Config.Fingerprint() {
 		return TaskView{}, ErrConfigDrift
 	}
+	if err := rejectGenericVerifiedProcedureAssistTaskV1(ctx, scope, hash, id); err != nil {
+		return TaskView{}, err
+	}
 	lease, err := acquireWorkspaceLock(scope.StateDir, hash)
 	if err != nil {
 		return TaskView{}, err
@@ -135,7 +144,21 @@ func (service Service) PrepareReviewedTaskWorkflow(ctx context.Context, scope Ta
 // prepareReviewedTaskWorkflowLocked 在调用方持有同一工作区锁并确认配置后复用既有准备绑定。
 // 它不创建实例或执行计划；普通任务与目标下一项共用同一准入、版本和落库路径。
 func (service Service) prepareReviewedTaskWorkflowLocked(ctx context.Context, scope TaskScope, hash string, id TaskID, anchor TaskPlanReviewAnchor, configFingerprint string) (TaskView, error) {
+	return service.prepareReviewedTaskWorkflowLockedWithAdmissionV1(ctx, scope, hash, id, anchor, configFingerprint, func(_ TaskView) (ReviewedTaskExecutionAdmission, error) {
+		return service.CheckSingleTaskPlanAdmission(ctx, scope, id, anchor)
+	})
+}
+
+// Same native preparation CAS, selected reader under the same original workspace
+// lock. Existing public/legacy callers continue through the ordinary live check.
+func (service Service) prepareReviewedTaskWorkflowLockedWithAdmissionV1(ctx context.Context, scope TaskScope, hash string, id TaskID, anchor TaskPlanReviewAnchor, configFingerprint string, admit func(TaskView) (ReviewedTaskExecutionAdmission, error)) (TaskView, error) {
+	if admit == nil {
+		return TaskView{}, ErrTaskConflict
+	}
 	if err := rejectResidentMiniMaxReservedMutationV1(scope.StateDir); err != nil {
+		return TaskView{}, err
+	}
+	if err := rejectGenericVerifiedProcedureAssistTaskV1(ctx, scope, hash, id); err != nil {
 		return TaskView{}, err
 	}
 	store, err := tasksqlite.Open(ctx, scope.databasePath(hash), false)
@@ -158,7 +181,7 @@ func (service Service) prepareReviewedTaskWorkflowLocked(ctx context.Context, sc
 		}
 		return view, nil
 	}
-	admission, err := service.CheckSingleTaskPlanAdmission(ctx, scope, id, anchor)
+	admission, err := admit(view)
 	if err != nil {
 		return view, err
 	}

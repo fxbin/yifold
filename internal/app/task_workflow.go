@@ -72,11 +72,17 @@ func (service Service) ContinueTaskWorkflow(ctx context.Context, scope TaskScope
 
 // attachTaskWorkflow 用工作区锁串行化单独分配、准备与确认。退出锁后才启动 Run。
 func (service Service) attachTaskWorkflow(ctx context.Context, scope TaskScope, hash string, id TaskID, options *TaskWorkflowOptions, prepared *PreparedTaskFirstStartOptions) (TaskView, bool, error) {
+	if err := rejectGenericVerifiedProcedureAssistTaskV1(ctx, scope, hash, id); err != nil {
+		return TaskView{}, false, err
+	}
 	lease, err := acquireWorkspaceLock(scope.StateDir, hash)
 	if err != nil {
 		return TaskView{}, false, err
 	}
 	defer lease.Release()
+	if err := rejectGenericVerifiedProcedureAssistTaskV1(ctx, scope, hash, id); err != nil {
+		return TaskView{}, false, err
+	}
 	if prepared != nil && prepared.continuationGuard != nil {
 		if prepared.goal == nil || prepared.fanoutRoots != nil || prepared.manualHost {
 			return TaskView{}, false, ErrTaskConflict

@@ -236,11 +236,17 @@ func (Service) changeTask(ctx context.Context, scope TaskScope, id TaskID, revis
 	if err != nil {
 		return Task{}, err
 	}
+	if err := rejectGenericVerifiedProcedureAssistTaskV1(ctx, scope, hash, id); err != nil {
+		return Task{}, err
+	}
 	lock, err := acquireWorkspaceLock(scope.StateDir, hash)
 	if err != nil {
 		return Task{}, err
 	}
 	defer lock.Release()
+	if err := rejectGenericVerifiedProcedureAssistTaskV1(ctx, scope, hash, id); err != nil {
+		return Task{}, err
+	}
 	store, err := tasksqlite.Open(ctx, scope.databasePath(hash), false)
 	if err != nil {
 		return Task{}, err
