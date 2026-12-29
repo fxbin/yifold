@@ -253,7 +253,18 @@ func readWorkflowDefinitionArtifact(stateDir, hash string, reference WorkflowDef
 			return WorkflowDefinition{}, fmt.Errorf("%w: noncanonical task parallel V2 definition artifact", ErrStateCorrupt)
 		}
 	}
+	if err := validateStageBudgetDefinitionArtifactV1(content, definition); err != nil {
+		return WorkflowDefinition{}, err
+	}
 	return definition, nil
+}
+
+// 对新分区成员保持精确持久正文；null、大小写别名、重复成员不能借旧 V1 解码隐式降级。
+func validateStageBudgetDefinitionArtifactV1(content []byte, definition WorkflowDefinition) error {
+	if err := workflow.ValidateStageModelBudgetArtifactV1(content, definition); err != nil {
+		return fmt.Errorf("%w: %v", ErrStateCorrupt, err)
+	}
+	return nil
 }
 
 // resolve 规范化工作区和状态根，并在最小配置下拒绝打开能力存储。

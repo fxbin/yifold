@@ -128,7 +128,7 @@ func verifyGoalDAGProgramStartedCandidateTxV1(ctx context.Context, tx *sql.Tx, e
 	// All reservation families must be verified in the same transaction. Only
 	// the exact original marker may own either preallocated coordinate.
 	marker := projected.GoalDAGClaimIntent
-	if e := verifyGoalDAGWorkerFinishedRunV1(original[2], projected, runEvents, outputJSON); e != nil {
+	if e := verifyGoalDAGWorkerFinishedRunV1(original[2], projected, definitionJSON, runEvents, outputJSON); e != nil {
 		return e
 	}
 	if e := verifyGoalDAGProgramPlanV1(event, definitionJSON, runEvents, programPlanJSON); e != nil {

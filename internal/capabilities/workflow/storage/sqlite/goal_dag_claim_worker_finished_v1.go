@@ -24,7 +24,7 @@ var ErrGoalDAGClaimWorkerFinishedUnconfirmedV1 = errors.New("goal DAG Worker fin
 // Recompute the successful output from the original Run projection using the
 // existing native Workflow output byte contract. The App independently reads
 // the actual physical output artifact and passes exactly its bytes.
-func verifyGoalDAGWorkerFinishedRunV1(event workflow.Event, snapshot *workflow.Snapshot, events []domain.Event, output []byte) error {
+func verifyGoalDAGWorkerFinishedRunV1(event workflow.Event, snapshot *workflow.Snapshot, definitionJSON []byte, events []domain.Event, output []byte) error {
 	if len(events) == 0 || len(events) > 65536 || len(output) == 0 || len(output) > 256*1024 {
 		return workflow.ErrConflict
 	}
@@ -77,7 +77,8 @@ func verifyGoalDAGWorkerFinishedRunV1(event workflow.Event, snapshot *workflow.S
 			return workflow.ErrConflict
 		}
 	}
-	if used == 0 || used > marker.MaxModelRequests {
+	workerLimit, e := exactGoalDAGWorkerStageLimitV164(definitionJSON, marker.MaxModelRequests)
+	if e != nil || used == 0 || used > workerLimit {
 		return workflow.ErrConflict
 	}
 	for _, closed := range requests {
@@ -146,7 +147,7 @@ func verifyGoalDAGWorkerFinishedCandidateTxV1(ctx context.Context, tx *sql.Tx, e
 	// All reservation families must be verified in the same transaction. Only
 	// the exact original marker may own either preallocated coordinate.
 	marker := projected.GoalDAGClaimIntent
-	if e := verifyGoalDAGWorkerFinishedRunV1(event, projected, runEvents, outputJSON); e != nil {
+	if e := verifyGoalDAGWorkerFinishedRunV1(event, projected, definitionJSON, runEvents, outputJSON); e != nil {
 		return e
 	}
 	for _, coordinates := range []struct {
@@ -250,4 +251,21 @@ func AppendGoalDAGClaimWorkerFinishedV1(ctx context.Context, path string, expect
 		return event, errors.Join(ErrGoalDAGClaimWorkerFinishedUnconfirmedV1, e)
 	}
 	return event, nil
+}
+
+// Original schema12 marker freezes the definition artifact. New stage budgets
+// are checked against the exact same reviewed bytes, including when an older
+// terminal proof is re-observed before fixed Program start. No partition means
+// the original total cap; null/alias/duplicate cannot masquerade as omission.
+func exactGoalDAGWorkerStageLimitV164(raw []byte, total uint64) (uint64, error) {
+	var d workflow.Definition
+	if json.Unmarshal(raw, &d) != nil || d.Validate() != nil || d.MaxModelRequests != total || workflow.ValidateStageModelBudgetArtifactV1(raw, d) != nil {
+		return 0, workflow.ErrConflict
+	}
+
+	cap, _, e := d.StageModelRequestLimitV1("worker")
+	if e != nil || cap == 0 {
+		return 0, workflow.ErrConflict
+	}
+	return cap, nil
 }

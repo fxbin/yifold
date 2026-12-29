@@ -153,7 +153,7 @@ func ValidateGoalDAGClaimDefinitionV1(event Event, definitionJSON []byte) error 
 	var def Definition
 	decoder := json.NewDecoder(bytes.NewReader(definitionJSON))
 	decoder.DisallowUnknownFields()
-	if decoder.Decode(&def) != nil || decoder.Decode(&struct{}{}) != io.EOF || def.Validate() != nil || def.ID != ref.ID || def.Revision != ref.Revision || def.WorkspaceHash != event.WorkspaceHash || def.Verification == nil || def.PlanMode != "" || def.ParallelBudgets != nil || def.ProjectedBaseline != nil || def.IssueSourceDigest != "" || def.MaxModelRequests != created.GoalDAGClaimIntent.MaxModelRequests || len(def.Nodes) != len(created.Steps) {
+	if decoder.Decode(&def) != nil || decoder.Decode(&struct{}{}) != io.EOF || def.Validate() != nil || ValidateStageModelBudgetArtifactV1(definitionJSON, def) != nil || def.ID != ref.ID || def.Revision != ref.Revision || def.WorkspaceHash != event.WorkspaceHash || def.Verification == nil || def.PlanMode != "" || def.ParallelBudgets != nil || def.ProjectedBaseline != nil || def.IssueSourceDigest != "" || def.MaxModelRequests != created.GoalDAGClaimIntent.MaxModelRequests || len(def.Nodes) != len(created.Steps) {
 		return bad
 	}
 	for i, n := range def.Nodes {

@@ -44,7 +44,7 @@ func (service Service) ReadSavedTaskPlanReview(ctx context.Context, scope TaskSc
 	}
 	var plan TaskPlan
 	if projected == nil {
-		plan, err = proposeTaskPlanWithWorkerProfileAndApprovalWait(view, definitionRevision-1, limit, workerCapabilityProfile(saved), saved.ApprovalWaitSeconds)
+		plan, err = proposeTaskPlanWithStageModelBudgets(view, definitionRevision-1, limit, workerCapabilityProfile(saved), saved.ApprovalWaitSeconds, saved.StageModelBudgets)
 	} else {
 		plan, err = reviewedTaskPlan(view.Task, taskRevision, *projected)
 	}

@@ -372,7 +372,7 @@ func (execution workflowExecution) startBoundStepRun(ctx context.Context, snapsh
 			}
 		}
 		if execution.definition.MaxModelRequests != 0 && node.Kind != workflow.StepKindVerify {
-			if err := bindWorkflowRequestLimit(ctx, boot, snapshot, *input.workflowLink, nil); err != nil {
+			if err := bindWorkflowRequestLimit(ctx, boot, snapshot, *execution.definition, *input.workflowLink, nil); err != nil {
 				return err
 			}
 		}

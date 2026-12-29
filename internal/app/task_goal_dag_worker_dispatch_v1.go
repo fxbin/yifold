@@ -202,7 +202,8 @@ func (p *goalDAGFirstWorkerPermitV1) checkSend(ctx context.Context, service Serv
 			used++
 		}
 	}
-	if used == 0 || used > p.snapshot.GoalDAGClaimIntent.MaxModelRequests {
+	limit, _, limitErr := p.definition.StageModelRequestLimitV1(taskWorkerStepID)
+	if limitErr != nil || p.definition.MaxModelRequests != p.snapshot.GoalDAGClaimIntent.MaxModelRequests || used == 0 || used > limit {
 		return ErrTaskConflict
 	}
 	p.sendMu.Lock()
@@ -369,7 +370,7 @@ func (service Service) dispatchGoalDAGFirstWorkerWithCompletionV1(ctx context.Co
 		if e != nil || !bytes.Equal(linked, contract.MustEncodeRedactedJSON(*options.workflowLink)) {
 			return errors.Join(ErrTaskConflict, e)
 		}
-		if e := bindWorkflowRequestLimit(ctx, boot, p.snapshot, *options.workflowLink, nil); e != nil {
+		if e := bindWorkflowRequestLimit(ctx, boot, p.snapshot, p.definition, *options.workflowLink, nil); e != nil {
 			return e
 		}
 		boot.Loop.NoReplayOnInterrupt = true

@@ -41,13 +41,20 @@ func observeTaskPlanWithWorkerProfile(ctx context.Context, scope TaskScope, view
 }
 
 func observeTaskPlanWithWorkerProfileAndApprovalWait(ctx context.Context, scope TaskScope, view TaskView, expected, maxRequests uint64, base, profile string, approvalWaitSeconds uint64) (TaskPlan, error) {
+	return observeTaskPlanWithStageModelBudgets(ctx, scope, view, expected, maxRequests, base, profile, approvalWaitSeconds, nil)
+}
+
+func observeTaskPlanWithStageModelBudgets(ctx context.Context, scope TaskScope, view TaskView, expected, maxRequests uint64, base, profile string, approvalWaitSeconds uint64, budgets *TaskStageModelBudgetsV1) (TaskPlan, error) {
+	if base != "" && budgets != nil {
+		return TaskPlan{}, fmt.Errorf("%w: projected plans cannot select stage model budgets", ErrTaskTransition)
+	}
 	if base != "" && approvalWaitSeconds != 0 {
 		return TaskPlan{}, fmt.Errorf("%w: projected plans cannot select approval wait", ErrTaskTransition)
 	}
 	if base != "" && profile != "" {
 		return TaskPlan{}, fmt.Errorf("%w: projected plans cannot select a worker capability profile", ErrTaskTransition)
 	}
-	plan, err := proposeTaskPlanWithWorkerProfileAndApprovalWait(view, expected, maxRequests, profile, approvalWaitSeconds)
+	plan, err := proposeTaskPlanWithStageModelBudgets(view, expected, maxRequests, profile, approvalWaitSeconds, budgets)
 	if err != nil || base == "" {
 		return plan, err
 	}

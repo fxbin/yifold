@@ -27,6 +27,7 @@ type TaskPlanReadiness struct {
 	MaxModelRequests        uint64                          `json:"max_model_requests,omitempty"`
 	WorkerCapabilityProfile string                          `json:"worker_capability_profile,omitempty"`
 	ApprovalWaitSeconds     uint64                          `json:"approval_wait_seconds,omitempty"`
+	StageModelBudgets       *TaskStageModelBudgetsV1        `json:"stage_model_budgets,omitempty"`
 	ProjectedBaseline       *workflow.ProjectedPlanBaseline `json:"projected_baseline,omitempty"`
 	Definition              WorkflowDefinitionRef           `json:"definition"`
 }
@@ -63,7 +64,7 @@ func compareSavedTaskPlan(ctx context.Context, scope TaskScope, view TaskView, a
 		base = saved.ProjectedBaseline.Base
 	}
 	profile := workerCapabilityProfile(saved)
-	expected, err := observeTaskPlanWithWorkerProfileAndApprovalWait(ctx, scope, view, anchor.DefinitionRevision-1, saved.MaxModelRequests, base, profile, saved.ApprovalWaitSeconds)
+	expected, err := observeTaskPlanWithStageModelBudgets(ctx, scope, view, anchor.DefinitionRevision-1, saved.MaxModelRequests, base, profile, saved.ApprovalWaitSeconds, saved.StageModelBudgets)
 	if err != nil {
 		return TaskPlanReadiness{}, err
 	}
@@ -81,5 +82,5 @@ func compareSavedTaskPlan(ctx context.Context, scope TaskScope, view TaskView, a
 	if !bytes.Equal(savedBody, expectedBody) {
 		return TaskPlanReadiness{}, fmt.Errorf("%w: saved definition differs from reviewed plan", ErrTaskConflict)
 	}
-	return TaskPlanReadiness{Anchor: anchor, TaskID: view.ID, Definition: reference, IssueSourceDigest: saved.IssueSourceDigest, MaxModelRequests: saved.MaxModelRequests, WorkerCapabilityProfile: profile, ApprovalWaitSeconds: saved.ApprovalWaitSeconds, ProjectedBaseline: saved.ProjectedBaseline}, nil
+	return TaskPlanReadiness{Anchor: anchor, TaskID: view.ID, Definition: reference, IssueSourceDigest: saved.IssueSourceDigest, MaxModelRequests: saved.MaxModelRequests, WorkerCapabilityProfile: profile, ApprovalWaitSeconds: saved.ApprovalWaitSeconds, StageModelBudgets: saved.StageModelBudgets, ProjectedBaseline: saved.ProjectedBaseline}, nil
 }

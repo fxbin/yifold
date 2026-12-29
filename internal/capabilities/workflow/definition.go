@@ -69,6 +69,7 @@ type Definition struct {
 	IssueSourceDigest   string                       `json:"issue_source_digest,omitempty"`
 	MaxModelRequests    uint64                       `json:"max_model_requests,omitempty"`
 	ApprovalWaitSeconds uint64                       `json:"approval_wait_seconds,omitempty"`
+	StageModelBudgets   *TaskStageModelBudgetsV1     `json:"stage_model_budgets,omitempty"`
 	ProjectedBaseline   *ProjectedPlanBaseline       `json:"projected_baseline,omitempty"`
 	Name                string                       `json:"name"`
 	Nodes               []Node                       `json:"nodes"`
@@ -220,6 +221,12 @@ func (definition Definition) validateCapabilityProfiles() error {
 	}
 	if definition.ApprovalWaitSeconds > MaxApprovalWaitSeconds || definition.ApprovalWaitSeconds != 0 && !selected {
 		return errors.New("approval wait requires a bounded file_edit_only worker plan and at most 86400 seconds")
+	}
+	if definition.StageModelBudgets != nil {
+		total, err := definition.StageModelBudgets.TotalModelRequests()
+		if !selected || err != nil || total != definition.MaxModelRequests {
+			return errors.New("stage model budgets require exact positive Worker and Review limits in a file_edit_only plan")
+		}
 	}
 	if !selected {
 		return nil

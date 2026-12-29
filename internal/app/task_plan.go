@@ -28,6 +28,9 @@ const WorkerCapabilityProfileFileEditOnly = workflow.CapabilityProfileFileEditOn
 // MaxApprovalWaitSeconds 是可显式审阅的单 Run 审批等待累计上限（秒）；仅 Worker 和固定 Program 分别使用。
 const MaxApprovalWaitSeconds = workflow.MaxApprovalWaitSeconds
 
+// TaskStageModelBudgetsV1 是显式审阅 Worker 与独立 Reviewer 的不可互借请求分区。
+type TaskStageModelBudgetsV1 = workflow.TaskStageModelBudgetsV1
+
 // TaskPlan 是供用户审阅的标准化模板。摘要绑定工作区、任务及模板版本。
 type TaskPlan struct {
 	TaskID                     TaskID             `json:"task_id"`
@@ -56,14 +59,23 @@ func (service Service) PreviewTaskPlanWithWorkerProfile(ctx context.Context, sco
 
 // PreviewTaskPlanWithWorkerProfileAndApprovalWait 只生成绑定显式审批等待上限的有限任务提议。
 func (service Service) PreviewTaskPlanWithWorkerProfileAndApprovalWait(ctx context.Context, scope TaskScope, id TaskID, expected, maxRequests uint64, profile string, approvalWaitSeconds uint64) (TaskPlan, error) {
+	return service.previewTaskPlanWithStageModelBudgets(ctx, scope, id, expected, maxRequests, profile, approvalWaitSeconds, nil)
+}
+
+// PreviewTaskPlanWithStageModelBudgets 显式冻结普通四阶段任务不可互借的请求分区；只审阅不运行。
+func (service Service) PreviewTaskPlanWithStageModelBudgets(ctx context.Context, scope TaskScope, id TaskID, expected, maxRequests uint64, profile string, approvalWaitSeconds uint64, budgets TaskStageModelBudgetsV1) (TaskPlan, error) {
+	return service.previewTaskPlanWithStageModelBudgets(ctx, scope, id, expected, maxRequests, profile, approvalWaitSeconds, &budgets)
+}
+
+func (service Service) previewTaskPlanWithStageModelBudgets(ctx context.Context, scope TaskScope, id TaskID, expected, maxRequests uint64, profile string, approvalWaitSeconds uint64, budgets *TaskStageModelBudgetsV1) (TaskPlan, error) {
 	view, err := service.GetTask(ctx, scope, id)
 	if err != nil {
 		return TaskPlan{}, err
 	}
-	if err := service.requirePreservedTaskPlanChoices(ctx, scope, id, expected, profile, approvalWaitSeconds); err != nil {
+	if err := service.requirePreservedTaskPlanChoices(ctx, scope, id, expected, profile, approvalWaitSeconds, budgets); err != nil {
 		return TaskPlan{}, err
 	}
-	return proposeTaskPlanWithWorkerProfileAndApprovalWait(view, expected, maxRequests, profile, approvalWaitSeconds)
+	return proposeTaskPlanWithStageModelBudgets(view, expected, maxRequests, profile, approvalWaitSeconds, budgets)
 }
 
 // SaveTaskPlan 保持旧 Studio 普通草案保存入口，但拒绝隐式覆盖已有本地有限预算。
@@ -93,7 +105,12 @@ func (service Service) SaveTaskPlanWithWorkerProfile(ctx context.Context, scope 
 
 // SaveTaskPlanWithWorkerProfileAndApprovalWait 保存前重述审阅中的独立审批等待上限，零值保留旧合同。
 func (service Service) SaveTaskPlanWithWorkerProfileAndApprovalWait(ctx context.Context, scope TaskScope, id TaskID, taskRevision, expected uint64, digest string, maxRequests uint64, profile string, approvalWaitSeconds uint64) (WorkflowDefinition, error) {
-	return service.saveTaskPlanCheckedWithWorkerProfileAndApprovalWait(ctx, scope, id, taskRevision, expected, digest, maxRequests, "", profile, approvalWaitSeconds, nil, nil)
+	return service.saveTaskPlanCheckedWithStageModelBudgets(ctx, scope, id, taskRevision, expected, digest, maxRequests, "", profile, approvalWaitSeconds, nil, nil, nil)
+}
+
+// SaveTaskPlanWithStageModelBudgets 保存前重述已审阅的 Worker 与 Review 分区。
+func (service Service) SaveTaskPlanWithStageModelBudgets(ctx context.Context, scope TaskScope, id TaskID, taskRevision, expected uint64, digest string, maxRequests uint64, profile string, approvalWaitSeconds uint64, budgets TaskStageModelBudgetsV1) (WorkflowDefinition, error) {
+	return service.saveTaskPlanCheckedWithStageModelBudgets(ctx, scope, id, taskRevision, expected, digest, maxRequests, "", profile, approvalWaitSeconds, &budgets, nil, nil)
 }
 
 // saveTaskPlan 在同一工作区锁内重建审阅范围和计划，随后精确持久化。
@@ -103,11 +120,11 @@ func (service Service) saveTaskPlan(ctx context.Context, scope TaskScope, id Tas
 
 // saveTaskPlanChecked 在同一锁内应用可选的 Studio 预算护栏，随后复用原摘要与定义追加校验。
 func (service Service) saveTaskPlanChecked(ctx context.Context, scope TaskScope, id TaskID, taskRevision, expected uint64, digest string, maxRequests uint64, base string, guard *taskPlanReviewSaveGuard, check func(TaskScope, string) (TaskView, error)) (WorkflowDefinition, error) {
-	return service.saveTaskPlanCheckedWithWorkerProfileAndApprovalWait(ctx, scope, id, taskRevision, expected, digest, maxRequests, base, "", 0, guard, check)
+	return service.saveTaskPlanCheckedWithStageModelBudgets(ctx, scope, id, taskRevision, expected, digest, maxRequests, base, "", 0, nil, guard, check)
 }
 
-func (service Service) saveTaskPlanCheckedWithWorkerProfileAndApprovalWait(ctx context.Context, scope TaskScope, id TaskID, taskRevision, expected uint64, digest string, maxRequests uint64, base, profile string, approvalWaitSeconds uint64, guard *taskPlanReviewSaveGuard, check func(TaskScope, string) (TaskView, error)) (WorkflowDefinition, error) {
-	if (profile != "" || approvalWaitSeconds != 0) && (base != "" || guard != nil || check != nil) {
+func (service Service) saveTaskPlanCheckedWithStageModelBudgets(ctx context.Context, scope TaskScope, id TaskID, taskRevision, expected uint64, digest string, maxRequests uint64, base, profile string, approvalWaitSeconds uint64, budgets *TaskStageModelBudgetsV1, guard *taskPlanReviewSaveGuard, check func(TaskScope, string) (TaskView, error)) (WorkflowDefinition, error) {
+	if (profile != "" || approvalWaitSeconds != 0 || budgets != nil) && (base != "" || guard != nil || check != nil) {
 		return WorkflowDefinition{}, fmt.Errorf("%w: worker capability profile requires the explicit ordinary task plan entry point", ErrTaskTransition)
 	}
 	if err := rejectResidentMiniMaxReservedMutationV1(scope.StateDir); err != nil {
@@ -141,7 +158,7 @@ func (service Service) saveTaskPlanCheckedWithWorkerProfileAndApprovalWait(ctx c
 		return WorkflowDefinition{}, fmt.Errorf("%w: preview the current task plan before saving", ErrTaskConflict)
 	}
 	// 检查与修订追加共用工作区锁，不允许旧保存入口遗漏已冻结的档位。
-	if err := service.requirePreservedTaskPlanChoices(ctx, scope, id, expected, profile, approvalWaitSeconds); err != nil {
+	if err := service.requirePreservedTaskPlanChoices(ctx, scope, id, expected, profile, approvalWaitSeconds, budgets); err != nil {
 		return WorkflowDefinition{}, err
 	}
 	if guard != nil {
@@ -155,7 +172,7 @@ func (service Service) saveTaskPlanCheckedWithWorkerProfileAndApprovalWait(ctx c
 		// 非本地计划不接新增预算选择，保留原保存入口的合同。
 		maxRequests = budget.ProposedMaxModelRequests
 	}
-	plan, err := observeTaskPlanWithWorkerProfileAndApprovalWait(ctx, scope, view, expected, maxRequests, base, profile, approvalWaitSeconds)
+	plan, err := observeTaskPlanWithStageModelBudgets(ctx, scope, view, expected, maxRequests, base, profile, approvalWaitSeconds, budgets)
 	if err != nil {
 		return WorkflowDefinition{}, err
 	}
@@ -172,7 +189,7 @@ func (service Service) saveTaskPlanCheckedWithWorkerProfileAndApprovalWait(ctx c
 }
 
 // requirePreservedTaskPlanChoices 避免遗漏已冻结的档位或独立审批等待上限，也在保存锁内阻止降级。
-func (service Service) requirePreservedTaskPlanChoices(ctx context.Context, scope TaskScope, id TaskID, expected uint64, profile string, approvalWaitSeconds uint64) error {
+func (service Service) requirePreservedTaskPlanChoices(ctx context.Context, scope TaskScope, id TaskID, expected uint64, profile string, approvalWaitSeconds uint64, budgets *TaskStageModelBudgetsV1) error {
 	// 首次保存的 expected=0 由存储 CAS 拒绝已存在定义。
 	if expected == 0 {
 		return nil
@@ -189,6 +206,9 @@ func (service Service) requirePreservedTaskPlanChoices(ctx context.Context, scop
 	}
 	if prior.ApprovalWaitSeconds != 0 && approvalWaitSeconds == 0 {
 		return fmt.Errorf("%w: explicitly preserve or re-review the frozen approval wait limit", ErrTaskConflict)
+	}
+	if prior.StageModelBudgets != nil && budgets == nil {
+		return fmt.Errorf("%w: explicitly preserve or re-review the frozen stage model budgets", ErrTaskConflict)
 	}
 	return nil
 }
@@ -243,6 +263,16 @@ func proposeTaskPlanWithWorkerProfile(view TaskView, expected, maxRequests uint6
 }
 
 func proposeTaskPlanWithWorkerProfileAndApprovalWait(view TaskView, expected, maxRequests uint64, profile string, approvalWaitSeconds uint64) (TaskPlan, error) {
+	return proposeTaskPlanWithStageModelBudgets(view, expected, maxRequests, profile, approvalWaitSeconds, nil)
+}
+
+func proposeTaskPlanWithStageModelBudgets(view TaskView, expected, maxRequests uint64, profile string, approvalWaitSeconds uint64, budgets *TaskStageModelBudgetsV1) (TaskPlan, error) {
+	if budgets != nil {
+		total, err := budgets.TotalModelRequests()
+		if err != nil || total != maxRequests || profile != workflow.CapabilityProfileFileEditOnly {
+			return TaskPlan{}, fmt.Errorf("%w: stage model budgets require a bounded file-edit-only task plan and exact positive Worker/Review sum", ErrTaskTransition)
+		}
+	}
 	if approvalWaitSeconds > MaxApprovalWaitSeconds || (approvalWaitSeconds != 0 && profile != workflow.CapabilityProfileFileEditOnly) {
 		return TaskPlan{}, fmt.Errorf("%w: approval wait requires a bounded file-edit-only task plan", ErrTaskTransition)
 	}
@@ -285,6 +315,10 @@ func proposeTaskPlanWithWorkerProfileAndApprovalWait(view TaskView, expected, ma
 		definition.MaxModelRequests = maxRequests
 		definition.Nodes[0].CapabilityProfile = profile
 		definition.ApprovalWaitSeconds = approvalWaitSeconds
+		if budgets != nil {
+			frozen := *budgets
+			definition.StageModelBudgets = &frozen
+		}
 		if err := validateReviewedTaskExecutionDefinition(view.Task, definition); err != nil {
 			return TaskPlan{}, err
 		}
