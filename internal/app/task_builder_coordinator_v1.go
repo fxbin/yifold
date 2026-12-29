@@ -60,6 +60,7 @@ func taskCoordinatorUnconfirmedV1(runCtx context.Context) error {
 type TaskBuilderCoordinatorOptionsV1 struct {
 	MaxWallSeconds        int
 	PreserveReviewedPaths bool
+	StrictFourNodeSchema  bool
 }
 
 func taskCoordinatorWallOptionValidV1(seconds int) bool {
@@ -101,6 +102,7 @@ type TaskBuilderCoordinatorReviewV1 struct {
 	Budget                  TaskBuilderCoordinatorBudgetV1 `json:"budget"`
 	RequestedMaxWallSeconds int                            `json:"requested_max_wall_seconds,omitempty"`
 	PreserveReviewedPaths   bool                           `json:"preserve_reviewed_paths,omitempty"`
+	StrictFourNodeSchema    bool                           `json:"strict_four_node_schema,omitempty"`
 	AttemptID               domain.AttemptID               `json:"attempt_id"`
 	ReviewedAt              string                         `json:"reviewed_at"`
 	ValidUntil              string                         `json:"valid_until"`
@@ -283,7 +285,7 @@ func taskCoordinatorBudgetWithWallV1(cfg config.Config, requested int) (TaskBuil
 func (service Service) prepareTaskBuilderCoordinatorV1(ctx context.Context, input TaskScope, id TaskID, rev uint64, preset string, prior *TaskBuilderCoordinatorReviewV1) (TaskBuilderCoordinatorReviewV1, builderParallelScopeV1, TaskScope, error) {
 	var options TaskBuilderCoordinatorOptionsV1
 	if prior != nil {
-		options = TaskBuilderCoordinatorOptionsV1{MaxWallSeconds: prior.RequestedMaxWallSeconds, PreserveReviewedPaths: prior.PreserveReviewedPaths}
+		options = TaskBuilderCoordinatorOptionsV1{MaxWallSeconds: prior.RequestedMaxWallSeconds, PreserveReviewedPaths: prior.PreserveReviewedPaths, StrictFourNodeSchema: prior.StrictFourNodeSchema}
 	}
 	return service.prepareTaskBuilderCoordinatorWithOptionsV1(ctx, input, id, rev, preset, options, prior)
 }
@@ -323,7 +325,7 @@ func (service Service) prepareTaskBuilderCoordinatorWithOptionsV1(ctx context.Co
 	if e != nil {
 		return out, s, scope, e
 	}
-	instructions := taskCoordinatorInstructionsForV1(options.PreserveReviewedPaths)
+	instructions := taskCoordinatorInstructionsForModeV1(options.PreserveReviewedPaths, options.StrictFourNodeSchema)
 	// Deliberately conservative bytes+fixed overhead; actual provider usage is checked independently.
 	if len(intent)+len(instructions)+256 > budget.MaxPromptTokens {
 		return out, s, scope, ErrTaskConflict
@@ -341,9 +343,12 @@ func (service Service) prepareTaskBuilderCoordinatorWithOptionsV1(ctx context.Co
 		return out, s, scope, e
 	}
 	now := time.Now().UTC()
-	out = TaskBuilderCoordinatorReviewV1{Mode: taskCoordinatorModeV1, Workspace: s.scope.Workspace, WorkspaceHash: s.hash, ScopeDigest: s.digest, TaskID: id, TaskRevision: rev, TaskDigest: row, AcceptanceDigest: acceptance.Digest, Goal: current.Definition.Goal, Criteria: acceptance.Criteria, Intent: intent, IntentDigest: taskCoordinatorSHA256V1([]byte(intent)), Instructions: instructions, ConfigFingerprint: cfg.Fingerprint(), AdmissionDigest: admission, Preset: source.Preset, Destination: source.Destination, Model: source.Model, Protocol: cfg.Provider.Protocol, Budget: budget, RequestedMaxWallSeconds: options.MaxWallSeconds, PreserveReviewedPaths: options.PreserveReviewedPaths, AttemptID: domain.NewAttemptID(), ReviewedAt: now.Format(time.RFC3339Nano), ValidUntil: now.Add(5 * time.Minute).Format(time.RFC3339Nano), DataScope: "只发送明确选中的原目标和完整验收标准（检查名称而非命令内容）、固定无工具草案规则；一次有界模型请求，不发送原任务编号、进度、文件、历史或凭据，不保存、不启动、不验收。"}
+	out = TaskBuilderCoordinatorReviewV1{Mode: taskCoordinatorModeV1, Workspace: s.scope.Workspace, WorkspaceHash: s.hash, ScopeDigest: s.digest, TaskID: id, TaskRevision: rev, TaskDigest: row, AcceptanceDigest: acceptance.Digest, Goal: current.Definition.Goal, Criteria: acceptance.Criteria, Intent: intent, IntentDigest: taskCoordinatorSHA256V1([]byte(intent)), Instructions: instructions, ConfigFingerprint: cfg.Fingerprint(), AdmissionDigest: admission, Preset: source.Preset, Destination: source.Destination, Model: source.Model, Protocol: cfg.Provider.Protocol, Budget: budget, RequestedMaxWallSeconds: options.MaxWallSeconds, PreserveReviewedPaths: options.PreserveReviewedPaths, StrictFourNodeSchema: options.StrictFourNodeSchema, AttemptID: domain.NewAttemptID(), ReviewedAt: now.Format(time.RFC3339Nano), ValidUntil: now.Add(5 * time.Minute).Format(time.RFC3339Nano), DataScope: "只发送明确选中的原目标和完整验收标准（检查名称而非命令内容）、固定无工具草案规则；一次有界模型请求，不发送原任务编号、进度、文件、历史或凭据，不保存、不启动、不验收。"}
 	if options.PreserveReviewedPaths {
 		out.DataScope += "仅允许原样引用用户已提供的工作区相对路径文字，不增加读取或执行权限。"
+	}
+	if options.StrictFourNodeSchema {
+		out.DataScope += "固定四节点结构，仅生成五个有界文本字段；不修复或自动执行模型输出。"
 	}
 	if prior != nil {
 		out.AttemptID, out.ReviewedAt, out.ValidUntil = prior.AttemptID, prior.ReviewedAt, prior.ValidUntil
@@ -542,6 +547,11 @@ func (service Service) GenerateTaskBuilderCoordinatorV1(ctx context.Context, inp
 	}
 	review, e := service.PreviewWorkflowBuilder(runCtx, s.scope, requested.Intent, raw)
 	if e != nil {
+		diagnostic.proposalIssue = workflow.BuilderProposalIssue(e)
+		return out, fail(runCtx, "graph", "candidate_validation_failed", true)
+	}
+	if requested.StrictFourNodeSchema && !taskCoordinatorStrictProposalV1(raw, review.Draft) {
+		diagnostic.proposalIssue = taskCoordinatorStrictProposalIssueV1
 		return out, fail(runCtx, "graph", "candidate_validation_failed", true)
 	}
 	if !taskCoordinatorGraphV1(review.Draft) {

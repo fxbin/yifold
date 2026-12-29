@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"slices"
@@ -29,6 +30,41 @@ const (
 	// BuilderNodeTextLimit 约束单个名称和阶段描述的字节数。
 	BuilderNodeTextLimit = 512
 )
+
+// builderProposalIssueError 只携带固定结构类目与既有错误，不保存候选成员名或正文。
+type builderProposalIssueError struct {
+	issue string
+	cause error
+}
+
+func (e *builderProposalIssueError) Error() string                { return e.cause.Error() }
+func (e *builderProposalIssueError) Unwrap() error                { return e.cause }
+func (e *builderProposalIssueError) builderProposalIssue() string { return e.issue }
+
+// ValidBuilderProposalIssue 是可安全持久化或展示的固定结构错误词表。
+func ValidBuilderProposalIssue(issue string) bool {
+	switch issue {
+	case "proposal_bounds", "proposal_json_members", "proposal_shape", "proposal_unknown_member",
+		"proposal_typed_schema", "proposal_trailing", "draft_name", "draft_node_count", "draft_interval",
+		"node_id", "node_text", "node_kind", "node_dependency", "human_gate", "graph_terminal", "graph_cycle":
+		return true
+	default:
+		return false
+	}
+}
+
+// BuilderProposalIssue 读取原校验器的结构错误类目；其他错误不做推断。
+func BuilderProposalIssue(err error) string {
+	var issue *builderProposalIssueError
+	if errors.As(err, &issue) && issue != nil && ValidBuilderProposalIssue(issue.issue) {
+		return issue.issue
+	}
+	return ""
+}
+
+func builderProposalRejected(issue string, cause error) error {
+	return &builderProposalIssueError{issue: issue, cause: cause}
+}
 
 // BuilderNode 只描述步骤目的和结果依赖；没有执行配置。
 type BuilderNode struct {
@@ -81,33 +117,34 @@ func ReviewBuilderDraft(workspaceHash, intent string, raw []byte) (ReviewedBuild
 func validateBuilderProposalMembers(raw []byte) error {
 	invalid := fmt.Errorf("%w: unexpected builder proposal field or shape", ErrConflict)
 	if len(raw) == 0 || len(raw) > BuilderProposalLimit || !utf8.Valid(raw) {
-		return invalid
+		return builderProposalRejected("proposal_bounds", invalid)
 	}
 	normal, err := canonicaljson.NormalizeObjectMembers(raw)
 	if err != nil {
-		return invalid
+		// 同一严格规范化器拒绝非法 JSON、重复成员和非对象。不可传出其原错误（可能含成员名）。
+		return builderProposalRejected("proposal_json_members", invalid)
 	}
 	var root map[string]json.RawMessage
 	if json.Unmarshal(normal, &root) != nil {
-		return invalid
+		return builderProposalRejected("proposal_shape", invalid)
 	}
 	for key := range root {
 		switch key {
 		case "name", "nodes", "suggested_interval_minutes":
 		default:
-			return invalid
+			return builderProposalRejected("proposal_unknown_member", invalid)
 		}
 	}
 	var nodes []map[string]json.RawMessage
 	if json.Unmarshal(root["nodes"], &nodes) != nil {
-		return invalid
+		return builderProposalRejected("proposal_shape", invalid)
 	}
 	for _, node := range nodes {
 		for key := range node {
 			switch key {
 			case "id", "kind", "goal", "depends_on":
 			default:
-				return invalid
+				return builderProposalRejected("proposal_unknown_member", invalid)
 			}
 		}
 	}
@@ -120,22 +157,28 @@ func RestoreBuilderDraft(workspaceHash, intentDigest string, raw []byte) (Review
 		return ReviewedBuilderDraft{}, ErrConflict
 	}
 	if len(raw) == 0 || len(raw) > BuilderProposalLimit || !utf8.Valid(raw) {
-		return ReviewedBuilderDraft{}, ErrConflict
+		return ReviewedBuilderDraft{}, builderProposalRejected("proposal_bounds", ErrConflict)
 	}
 	var draft BuilderDraft
 	d := json.NewDecoder(bytes.NewReader(raw))
 	d.DisallowUnknownFields()
 	if err := d.Decode(&draft); err != nil {
-		return ReviewedBuilderDraft{}, fmt.Errorf("%w: unexpected builder proposal field or shape", ErrConflict)
+		return ReviewedBuilderDraft{}, builderProposalRejected("proposal_typed_schema", fmt.Errorf("%w: unexpected builder proposal field or shape", ErrConflict))
 	}
 	var extra json.RawMessage
 	if err := d.Decode(&extra); err != io.EOF {
-		return ReviewedBuilderDraft{}, ErrConflict
+		return ReviewedBuilderDraft{}, builderProposalRejected("proposal_trailing", ErrConflict)
 	}
 	draft.Name = strings.TrimSpace(draft.Name)
-	if !validBuilderText(draft.Name) || len(draft.Nodes) < 2 || len(draft.Nodes) > builderNodeLimit ||
-		draft.SuggestedIntervalMinutes < 0 || draft.SuggestedIntervalMinutes > 1440 {
-		return ReviewedBuilderDraft{}, fmt.Errorf("%w: invalid builder bounds", ErrConflict)
+	invalid := fmt.Errorf("%w: invalid builder bounds", ErrConflict)
+	if !validBuilderText(draft.Name) {
+		return ReviewedBuilderDraft{}, builderProposalRejected("draft_name", invalid)
+	}
+	if len(draft.Nodes) < 2 || len(draft.Nodes) > builderNodeLimit {
+		return ReviewedBuilderDraft{}, builderProposalRejected("draft_node_count", invalid)
+	}
+	if draft.SuggestedIntervalMinutes < 0 || draft.SuggestedIntervalMinutes > 1440 {
+		return ReviewedBuilderDraft{}, builderProposalRejected("draft_interval", invalid)
 	}
 	nodes, waves, err := normalizeBuilderGraph(draft.Nodes)
 	if err != nil {
@@ -157,28 +200,34 @@ func normalizeBuilderGraph(nodes []BuilderNode) ([]BuilderNode, [][]string, erro
 	var human string
 	for _, node := range nodes {
 		node.Goal = strings.TrimSpace(node.Goal)
-		if !validDefinitionID(node.ID) || !validBuilderText(node.Goal) || len(node.DependsOn) >= len(nodes) {
-			return nil, nil, invalid
+		if !validDefinitionID(node.ID) {
+			return nil, nil, builderProposalRejected("node_id", invalid)
+		}
+		if !validBuilderText(node.Goal) {
+			return nil, nil, builderProposalRejected("node_text", invalid)
+		}
+		if len(node.DependsOn) >= len(nodes) {
+			return nil, nil, builderProposalRejected("node_dependency", invalid)
 		}
 		if _, found := byID[node.ID]; found {
-			return nil, nil, invalid
+			return nil, nil, builderProposalRejected("node_id", invalid)
 		}
 		switch node.Kind {
 		case "analyse", "summarize", "verify":
 		case "human":
 			if human != "" || len(node.DependsOn) == 0 {
-				return nil, nil, invalid
+				return nil, nil, builderProposalRejected("human_gate", invalid)
 			}
 			human = node.ID
 		default:
-			return nil, nil, invalid
+			return nil, nil, builderProposalRejected("node_kind", invalid)
 		}
 		node.DependsOn = slices.Clone(node.DependsOn)
 		slices.Sort(node.DependsOn)
 		byID[node.ID] = node
 	}
 	if human == "" {
-		return nil, nil, invalid
+		return nil, nil, builderProposalRejected("human_gate", invalid)
 	}
 	next := make(map[string][]string, len(nodes))
 	indegree := make(map[string]int, len(nodes))
@@ -187,14 +236,14 @@ func normalizeBuilderGraph(nodes []BuilderNode) ([]BuilderNode, [][]string, erro
 		for index, prior := range node.DependsOn {
 			if _, known := byID[prior]; !known || prior == human || prior == node.ID ||
 				index > 0 && prior == node.DependsOn[index-1] {
-				return nil, nil, invalid
+				return nil, nil, builderProposalRejected("node_dependency", invalid)
 			}
 			next[prior] = append(next[prior], node.ID)
 		}
 	}
 	for id := range byID {
 		if id != human && len(next[id]) == 0 {
-			return nil, nil, invalid
+			return nil, nil, builderProposalRejected("graph_terminal", invalid)
 		}
 	}
 	ordered := make([]BuilderNode, 0, len(nodes))
@@ -207,7 +256,7 @@ func normalizeBuilderGraph(nodes []BuilderNode) ([]BuilderNode, [][]string, erro
 			}
 		}
 		if len(ready) == 0 {
-			return nil, nil, invalid
+			return nil, nil, builderProposalRejected("graph_cycle", invalid)
 		}
 		slices.Sort(ready)
 		waves = append(waves, ready)

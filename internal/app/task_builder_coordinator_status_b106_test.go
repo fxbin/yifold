@@ -143,3 +143,85 @@ func TestTaskBuilderCoordinatorColdStatusB106(t *testing.T) {
 		t.Fatal("case alias not rejected")
 	}
 }
+
+func TestTaskBuilderCoordinatorColdStatusStrictModeB107(t *testing.T) {
+	scope, _, candidate := taskCoordinatorSaveFixtureV1(t)
+	input := TaskScope{Workspace: scope.Workspace, StateDir: scope.StateDir, Config: config.Defaults()}
+	service := Service{}
+	fresh := func(strict bool, preserve bool) TaskBuilderCoordinatorReviewV1 {
+		r := candidate.Source
+		r.AttemptID = domain.NewAttemptID()
+		at := time.Now().UTC().Add(-time.Second)
+		r.ReviewedAt, r.ValidUntil = at.Format(time.RFC3339Nano), at.Add(5*time.Minute).Format(time.RFC3339Nano)
+		r.StrictFourNodeSchema, r.PreserveReviewedPaths = strict, preserve
+		r.Instructions = taskCoordinatorInstructionsForModeV1(preserve, strict)
+		digest, err := taskCoordinatorReviewDigestV1(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.ReviewDigest = digest
+		return r
+	}
+	s, _, err := taskCoordinatorScopeV1(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name             string
+		strict, preserve bool
+		issue            string
+		allowed          bool
+	}{
+		{"legacy-domain-issue", false, false, "node_text", true},
+		{"strict-domain-issue", true, true, "proposal_unknown_member", true},
+		{"strict-contract-issue", true, false, "strict_contract_mismatch", true},
+		{"legacy-cannot-claim-strict-issue", false, true, "strict_contract_mismatch", false},
+		{"unknown-never-exposed", true, true, "privateSyntheticUnexpectedIssue", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			original := fresh(tc.strict, tc.preserve)
+			v, e := service.ReadTaskBuilderCoordinatorStatusV1(t.Context(), input, original, original.ReviewDigest)
+			if e != nil || v.Status != "not_observed" || v.ClaimObserved {
+				t.Fatal("fresh original", v, e)
+			}
+			h, e := openTaskCoordinatorSendRootModeV1(s, false)
+			if e != nil {
+				t.Fatal(e)
+			}
+			defer h.close()
+			if e = h.consume(t.Context(), original); e != nil {
+				t.Fatal(e)
+			}
+			obs := TaskBuilderCoordinatorFailureObservationV1{Stage: "graph", Reason: "candidate_validation_failed", ProposalIssue: tc.issue, StreamEntered: true, StreamCompleted: true, DoneObserved: true, UsageObserved: true, TextBytes: 64, StopReason: "stop", Usage: &TaskBuilderCoordinatorUsageObservationV1{PromptTokens: 1, CompletionTokens: 1, TotalTokens: 2}}
+			e = h.recordFailure(t.Context(), original, obs)
+			if (e == nil) != tc.allowed {
+				t.Fatal("receipt allowlist mismatch", e)
+			}
+			got, e := service.ReadTaskBuilderCoordinatorStatusV1(t.Context(), input, original, original.ReviewDigest)
+			if e != nil || got.Status != "unconfirmed" || !got.ClaimObserved || got.CandidateReceiptObserved || got.SendIntentObserved || got.HTTPObserved {
+				t.Fatal("status changed unknown", got, e)
+			}
+			raw, e := json.Marshal(got)
+			if e != nil || bytes.Contains(raw, []byte("privateSyntheticUnexpectedIssue")) {
+				t.Fatal("unexpected issue escaped", e)
+			}
+			if tc.allowed {
+				if got.FailureObservation == nil || got.FailureObservation.ProposalIssue != tc.issue {
+					t.Fatal("lost exact issue", got)
+				}
+			} else if got.FailureObservation != nil {
+				t.Fatal("invalid issue accepted", got)
+			}
+			// A re-sealed contradictory mode/prompt is still invalid historical input.
+			bad := original
+			bad.StrictFourNodeSchema = !bad.StrictFourNodeSchema
+			bad.ReviewDigest, e = taskCoordinatorReviewDigestV1(bad)
+			if e != nil {
+				t.Fatal(e)
+			}
+			if _, e = service.ReadTaskBuilderCoordinatorStatusV1(t.Context(), input, bad, bad.ReviewDigest); e == nil {
+				t.Fatal("wrong-mode prompt accepted")
+			}
+		})
+	}
+}

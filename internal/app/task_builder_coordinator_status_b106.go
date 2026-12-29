@@ -40,7 +40,7 @@ func validCoordinatorHistoricalReviewForStatusV1(v TaskBuilderCoordinatorReviewV
 		v.Mode != taskCoordinatorModeV1 || !taskCoordinatorAttemptIDV1.MatchString(string(v.AttemptID)) ||
 		!acceptedJoinTaskIDV1.MatchString(string(v.TaskID)) || v.TaskRevision < 1 || v.TaskRevision > 1<<53-1 ||
 		!taskCoordinatorSaveTimeV1(v.ReviewedAt, v.ValidUntil, time.Time{}, false) ||
-		v.Protocol != config.ProtocolOpenAIChatCompletions || v.Instructions != taskCoordinatorInstructionsForV1(v.PreserveReviewedPaths) ||
+		v.Protocol != config.ProtocolOpenAIChatCompletions || v.Instructions != taskCoordinatorInstructionsForModeV1(v.PreserveReviewedPaths, v.StrictFourNodeSchema) ||
 		!taskCoordinatorWallOptionValidV1(v.RequestedMaxWallSeconds) ||
 		v.RequestedMaxWallSeconds != 0 && v.RequestedMaxWallSeconds != v.Budget.MaxWallSeconds {
 		return false

@@ -199,8 +199,9 @@ Usage:
   yifold task advance-deferred-goal-continuation <review.json> --expect-review-digest <sha256> --expect-grant-digest <sha256> --workspace <absolute> --state-dir <absolute> [--config <absolute>] [--json]
   yifold task read-deferred-goal-continuation <review.json> --expect-review-digest <sha256> (--expect-grant-digest <sha256> | --accepted-at <UTC> --expires-at <UTC> --reason <text>) --workspace <absolute> --state-dir <absolute> [--config <absolute>] [--json]
   yifold task wait-deferred-goal-continuation <review.json> --expect-review-digest <sha256> --expect-grant-digest <sha256> --workspace <absolute> --state-dir <absolute> [--config <absolute>] [--json]
-  yifold task builder-coordinator-preview <task-id> --expected-revision <n> --preset <name> --workspace <absolute> --state-dir <absolute> --config <absolute> --json [--max-wall-seconds <20..120>] [--preserve-reviewed-paths]
+  yifold task builder-coordinator-preview <task-id> --expected-revision <n> --preset <name> --workspace <absolute> --state-dir <absolute> --config <absolute> --json [--max-wall-seconds <20..120>] [--preserve-reviewed-paths] [--strict-four-node-schema]
     Optional wall limit must fit the configured wall and request timeout. Path option permits original reviewed relative-path text only; no new read or execution authority.
+    Strict schema selects a reviewed fixed four-node graph contract; validation remains required, with no additional execution authority.
   yifold task builder-coordinator-generate <original-review.json> --confirm-digest <sha256> --allow-task-goal-criteria-send --workspace <absolute> --state-dir <absolute> --config <absolute> --json
   yifold task builder-coordinator-status <original-review.json> --confirm-digest <sha256> --workspace <absolute> --state-dir <absolute> --json
     Read the original local observation only; no config or model request. A missing record or HTTP header is not a remote outcome or retry permission.

@@ -139,3 +139,71 @@ func TestTaskBuilderCoordinatorV1DeadlineDiagnostic(t *testing.T) {
 		}
 	}
 }
+
+func TestTaskBuilderCoordinatorV1StrictFourNodeSchema(t *testing.T) {
+	root := t.TempDir()
+	base := []string{"--workspace", filepath.Join(root, "workspace"), "--state-dir", filepath.Join(root, "state"), "--config", filepath.Join(root, "config.yaml"), "--json"}
+	preview := append([]string{"task_123_abcdefghijklmnopqrstuv", "--expected-revision", "1", "--preset", "named"}, base...)
+	generate := append([]string{filepath.Join(root, "review.json"), "--confirm-digest", "sha256:" + strings.Repeat("a", 64), "--allow-task-goal-criteria-send"}, base...)
+	for _, tc := range []struct {
+		name  string
+		extra []string
+		ok    bool
+	}{
+		{"legacy", nil, true},
+		{"strict-only", []string{"--strict-four-node-schema"}, true},
+		{"strict-with-wall", []string{"--strict-four-node-schema", "--max-wall-seconds", "60"}, true},
+		{"all-options", []string{"--preserve-reviewed-paths", "--max-wall-seconds", "45", "--strict-four-node-schema"}, true},
+		{"duplicate", []string{"--strict-four-node-schema", "--strict-four-node-schema"}, false},
+		{"equals", []string{"--strict-four-node-schema=true"}, false},
+		{"value", []string{"--strict-four-node-schema", "false"}, false},
+		{"single-dash", []string{"-strict-four-node-schema"}, false},
+		{"unknown-alias", []string{"--strict-graph"}, false},
+		{"bad-wall", []string{"--strict-four-node-schema", "--max-wall-seconds", "121"}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			args := append(append([]string{}, preview...), tc.extra...)
+			parsed, ok := parseTaskCoordinatorArgsV1(taskCoordinatorPreviewV1, args)
+			if ok != tc.ok {
+				t.Fatalf("preview accepted=%t want %t", ok, tc.ok)
+			}
+			if ok {
+				wall := map[string]int{"strict-with-wall": 60, "all-options": 45}[tc.name]
+				if parsed.options.StrictFourNodeSchema != (tc.name != "legacy") || parsed.options.MaxWallSeconds != wall || parsed.options.PreserveReviewedPaths != (tc.name == "all-options") {
+					t.Fatalf("preview lost exact options: %+v", parsed.options)
+				}
+			}
+			if !tc.ok {
+				var out, errOut bytes.Buffer
+				code := Run(context.Background(), append([]string{"task", taskCoordinatorPreviewV1}, args...), &out, &errOut)
+				if code != ExitUsage || out.Len() != 0 || errOut.String() != taskCoordinatorPreviewUsageV1+"\n" {
+					t.Fatalf("malformed strict choice reached config/service: exit=%d out=%q err=%q", code, out.String(), errOut.String())
+				}
+			}
+		})
+	}
+	var helpOut, helpErr bytes.Buffer
+	if code := Run(context.Background(), []string{"task", taskCoordinatorPreviewV1, "--help"}, &helpOut, &helpErr); code != ExitOK || helpErr.Len() != 0 || !strings.Contains(helpOut.String(), "[--strict-four-node-schema]") {
+		t.Fatal("strict preview help missing")
+	}
+	helpOut.Reset()
+	helpErr.Reset()
+	if code := Run(context.Background(), []string{"help"}, &helpOut, &helpErr); code != ExitOK || helpOut.Len() != 0 || !strings.Contains(helpErr.String(), "Strict schema selects a reviewed fixed four-node graph contract") {
+		t.Fatal("global help missing strict reviewed contract")
+	}
+	for _, tc := range []struct {
+		action string
+		args   []string
+		usage  string
+	}{
+		{taskCoordinatorGenerateV1, generate, taskCoordinatorGenerateUsageV1},
+		{taskCoordinatorStatusV1, []string{filepath.Join(root, "review.json"), "--confirm-digest", "sha256:" + strings.Repeat("a", 64), "--workspace", filepath.Join(root, "workspace"), "--state-dir", filepath.Join(root, "state"), "--json"}, taskCoordinatorStatusUsageV1},
+	} {
+		var out, errOut bytes.Buffer
+		args := append(append([]string{"task", tc.action}, tc.args...), "--strict-four-node-schema")
+		code := Run(context.Background(), args, &out, &errOut)
+		if code != ExitUsage || out.Len() != 0 || errOut.String() != tc.usage+"\n" {
+			t.Fatalf("strict choice overrode original review: action=%s exit=%d out=%q err=%q", tc.action, code, out.String(), errOut.String())
+		}
+	}
+}

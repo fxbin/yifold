@@ -280,3 +280,55 @@ func TestTaskBuilderCoordinatorStatusV1PublicStructured(t *testing.T) {
 		t.Fatalf("cold status changed original facts or sent again: %+v calls=%d", again, calls)
 	}
 }
+
+// 仅 SafeObservation 认可的原图验证类目可进入固定错误后缀，不回显候选正文。
+// 严格模式专名错误必须由 App 的原审阅跟踪器绑定；外部伪造结构不得获得该事实。
+func TestTaskBuilderCoordinatorProposalIssueSuffixB107(t *testing.T) {
+	observed := func(issue string) app.TaskBuilderCoordinatorFailureObservationV1 {
+		return app.TaskBuilderCoordinatorFailureObservationV1{
+			Stage: "graph", Reason: "candidate_validation_failed", StreamEntered: true, StreamCompleted: true, DoneObserved: true, StopReason: "stop",
+			UsageObserved: true, Usage: &app.TaskBuilderCoordinatorUsageObservationV1{PromptTokens: 3, CompletionTokens: 2, TotalTokens: 5}, TextBytes: 100, ProposalIssue: issue,
+		}
+	}
+	base := " (local observation: stage=graph, reason=candidate_validation_failed"
+	for _, issue := range []string{"", "proposal_bounds", "proposal_json_members", "proposal_shape", "proposal_unknown_member", "proposal_typed_schema", "proposal_trailing", "draft_name", "draft_node_count", "draft_interval", "node_id", "node_text", "node_kind", "node_dependency", "human_gate", "graph_terminal", "graph_cycle"} {
+		t.Run("valid-"+issue, func(t *testing.T) {
+			err := &app.TaskBuilderCoordinatorFailureErrorV1{Observation: observed(issue)}
+			want := base
+			if issue != "" {
+				want += ", proposal_issue=" + issue
+			}
+			want += ")"
+			if got := taskCoordinatorFailureObservationSuffixV1(err); got != want {
+				t.Fatalf("safe closed issue not preserved: %q, want %q", got, want)
+			}
+			if got := taskCoordinatorGenerateFailureV1(err); got != "original coordinator attempt not confirmed; do not retry this review"+want || exitFor(err) != ExitFailed {
+				t.Fatalf("original unknown/exit changed: %q, exit=%d", got, exitFor(err))
+			}
+		})
+	}
+	wrongReason := observed("proposal_unknown_member")
+	wrongReason.Reason = "invalid_graph"
+	wrongStage := observed("proposal_unknown_member")
+	wrongStage.Stage = "stream"
+	wrongStage.Reason = "transport"
+	for _, tc := range []struct {
+		name string
+		obs  app.TaskBuilderCoordinatorFailureObservationV1
+	}{
+		{"arbitrary", observed("private fixture detail")},
+		{"unproven-strict-mode", observed("strict_contract_mismatch")},
+		{"wrong-reason", wrongReason},
+		{"wrong-stage", wrongStage},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := &app.TaskBuilderCoordinatorFailureErrorV1{Observation: tc.obs}
+			if got := taskCoordinatorFailureObservationSuffixV1(err); got != "" {
+				t.Fatalf("unverified issue leaked: %q", got)
+			}
+			if got := taskCoordinatorGenerateFailureV1(err); got != "original coordinator attempt not confirmed; do not retry this review" || exitFor(err) != ExitFailed {
+				t.Fatalf("unverified issue changed base: %q, exit=%d", got, exitFor(err))
+			}
+		})
+	}
+}

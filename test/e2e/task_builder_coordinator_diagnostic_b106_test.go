@@ -319,6 +319,8 @@ func TestB106TaskBuilderCoordinatorDiagnosticActualCLI(t *testing.T) {
 		}
 		return o
 	}
+	invalidProposal := observation("graph", "candidate_validation_failed", "stop", invalidText, true, true, true, false)
+	invalidProposal.ProposalIssue = "proposal_json_members"
 	cases := []struct {
 		name string
 		want *app.TaskBuilderCoordinatorFailureObservationV1
@@ -327,7 +329,7 @@ func TestB106TaskBuilderCoordinatorDiagnosticActualCLI(t *testing.T) {
 		{"eof", observation("stream", "invalid_response", "", rawSentinel, false, false, true, false)},
 		{"missing_usage", observation("stream", "invalid_response", "stop", rawSentinel, false, true, false, false)},
 		{"malformed", observation("stream", "invalid_response", "", rawSentinel, false, false, false, false)},
-		{"candidate_invalid", observation("graph", "candidate_validation_failed", "stop", invalidText, true, true, true, false)},
+		{"candidate_invalid", invalidProposal},
 		{"graph_invalid", observation("graph", "invalid_graph", "stop", invalidGraph, true, true, true, false)},
 		{"deadline", observation("stream", "context_deadline", "", rawSentinel, false, false, false, true)},
 		{"success", nil},
@@ -379,7 +381,11 @@ func TestB106TaskBuilderCoordinatorDiagnosticActualCLI(t *testing.T) {
 				if tc.want.ContextDeadline {
 					prefix = "task builder-coordinator-generate: original coordinator deadline reached; attempt consumed or unconfirmed; do not retry this review"
 				}
-				wantDiag := prefix + " (local observation: stage=" + tc.want.Stage + ", reason=" + tc.want.Reason + ")"
+				wantDiag := prefix + " (local observation: stage=" + tc.want.Stage + ", reason=" + tc.want.Reason
+				if tc.want.ProposalIssue != "" {
+					wantDiag += ", proposal_issue=" + tc.want.ProposalIssue
+				}
+				wantDiag += ")"
 				if code != cli.ExitFailed || len(b) != 0 || strings.TrimSpace(d) != wantDiag {
 					t.Fatalf("original safe failure diagnostic mismatch: actual code=%d got=%q want=%q", code, d, wantDiag)
 				}

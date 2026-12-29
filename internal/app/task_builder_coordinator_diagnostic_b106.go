@@ -31,13 +31,15 @@ type TaskBuilderCoordinatorFailureObservationV1 struct {
 	TextBytes       int64                                     `json:"text_bytes"`
 	TextOverflow    bool                                      `json:"text_overflow"`
 	StopReason      string                                    `json:"stop_reason"`
+	ProposalIssue   string                                    `json:"proposal_issue,omitempty"`
 	Usage           *TaskBuilderCoordinatorUsageObservationV1 `json:"usage,omitempty"`
 }
 
 // TaskBuilderCoordinatorFailureErrorV1 不保留底层错误或其正文；仍是原一次未知。
 type TaskBuilderCoordinatorFailureErrorV1 struct {
-	Observation   TaskBuilderCoordinatorFailureObservationV1
-	OuterDeadline bool
+	Observation          TaskBuilderCoordinatorFailureObservationV1
+	OuterDeadline        bool
+	strictFourNodeSchema bool
 }
 
 func (e *TaskBuilderCoordinatorFailureErrorV1) Error() string {
@@ -57,7 +59,7 @@ func (e *TaskBuilderCoordinatorFailureErrorV1) SafeObservation() (TaskBuilderCoo
 	if e == nil || e.OuterDeadline && !e.Observation.ContextDeadline {
 		return TaskBuilderCoordinatorFailureObservationV1{}, false
 	}
-	maximum := TaskBuilderCoordinatorReviewV1{Budget: TaskBuilderCoordinatorBudgetV1{
+	maximum := TaskBuilderCoordinatorReviewV1{StrictFourNodeSchema: e.strictFourNodeSchema, Budget: TaskBuilderCoordinatorBudgetV1{
 		MaxInputTokens: 24000, MaxPromptTokens: 24000, MaxOutputTokens: 4000,
 	}}
 	v := e.Observation
@@ -93,6 +95,10 @@ func taskCoordinatorDiagnosticUsageValidV1(u *TaskBuilderCoordinatorUsageObserva
 
 // validTaskCoordinatorFailureObservationV1 限制持久化与回读的固定词表及原审阅计数。
 func validTaskCoordinatorFailureObservationV1(v TaskBuilderCoordinatorFailureObservationV1, r TaskBuilderCoordinatorReviewV1) bool {
+	if v.ProposalIssue != "" && (v.Stage != "graph" || v.Reason != "candidate_validation_failed" ||
+		!workflow.ValidBuilderProposalIssue(v.ProposalIssue) && !(r.StrictFourNodeSchema && v.ProposalIssue == taskCoordinatorStrictProposalIssueV1)) {
+		return false
+	}
 	if v.TextBytes < 0 || v.TextBytes > workflow.BuilderProposalLimit ||
 		v.TextOverflow && v.TextBytes != workflow.BuilderProposalLimit ||
 		!v.StreamEntered && (v.StreamCompleted || v.DoneObserved || v.UsageObserved || v.TextBytes != 0 || v.TextOverflow) ||
@@ -153,9 +159,10 @@ func validTaskCoordinatorFailureObservationV1(v TaskBuilderCoordinatorFailureObs
 
 // taskCoordinatorDiagnosticV1 借用原一次同步流；只观察事件，不改变验收或发送。
 type taskCoordinatorDiagnosticV1 struct {
-	review      TaskBuilderCoordinatorReviewV1
-	observation TaskBuilderCoordinatorFailureObservationV1
-	firstReason string
+	review        TaskBuilderCoordinatorReviewV1
+	observation   TaskBuilderCoordinatorFailureObservationV1
+	firstReason   string
+	proposalIssue string
 }
 
 func (d *taskCoordinatorDiagnosticV1) reject(reason string) {
@@ -268,6 +275,9 @@ func (d *taskCoordinatorDiagnosticV1) streamFinished(ctx context.Context, err er
 func (d *taskCoordinatorDiagnosticV1) failure(ctx context.Context, stage, reason string) *TaskBuilderCoordinatorFailureErrorV1 {
 	v := d.observation
 	v.Stage, v.Reason = stage, reason
+	if stage == "graph" && reason == "candidate_validation_failed" {
+		v.ProposalIssue = d.proposalIssue
+	}
 	deadline := ctx != nil && ctx.Err() == context.DeadlineExceeded
 	v.ContextDeadline = v.ContextDeadline || deadline
 	if v.Reason == "" {
@@ -286,5 +296,5 @@ func (d *taskCoordinatorDiagnosticV1) failure(ctx context.Context, stage, reason
 		// 若内部观察不自洽，不把任意数据发布为可核事实。
 		v = TaskBuilderCoordinatorFailureObservationV1{}
 	}
-	return &TaskBuilderCoordinatorFailureErrorV1{Observation: v, OuterDeadline: deadline}
+	return &TaskBuilderCoordinatorFailureErrorV1{Observation: v, OuterDeadline: deadline, strictFourNodeSchema: d.review.StrictFourNodeSchema}
 }

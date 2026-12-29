@@ -99,5 +99,13 @@ func taskCoordinatorFailureObservationSuffixV1(err error) string {
 	default:
 		return ""
 	}
-	return " (local observation: stage=" + v.Stage + ", reason=" + v.Reason + ")"
+	suffix := " (local observation: stage=" + v.Stage + ", reason=" + v.Reason
+	// SafeObservation 已按原图阶段、显式模式及封闭领域词表校验 proposal_issue。
+	if v.ProposalIssue != "" {
+		if v.Stage != "graph" || v.Reason != "candidate_validation_failed" {
+			return ""
+		}
+		suffix += ", proposal_issue=" + v.ProposalIssue
+	}
+	return suffix + ")"
 }
