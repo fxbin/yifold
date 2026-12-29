@@ -50,11 +50,17 @@ func (service Service) PreviewBuilderAgentParallelAutoJoinV1(ctx context.Context
 }
 
 // StartBuilderAgentParallelAutoJoinV1 只允许此原确认调用在同一工作区租约内汇合。
-func (service Service) StartBuilderAgentParallelAutoJoinV1(ctx context.Context, input WorkflowScope, requested BuilderAgentParallelRootsReviewV1, expected string, sink EventSink) (out BuilderAgentParallelJoinViewV1, err error) {
+func (service Service) StartBuilderAgentParallelAutoJoinV1(ctx context.Context, input WorkflowScope, requested BuilderAgentParallelRootsReviewV1, expected string, sink EventSink) (BuilderAgentParallelJoinViewV1, error) {
+	return service.startBuilderParallelAutoJoinWithHostV1(ctx, input, requested, expected, sink, nil)
+}
+
+// Only the consumed original detached-host witness can enter the same
+// existing root/Join execution path; public foreground calls pass nil.
+func (service Service) startBuilderParallelAutoJoinWithHostV1(ctx context.Context, input WorkflowScope, requested BuilderAgentParallelRootsReviewV1, expected string, sink EventSink, host *builderAutoJoinHostWitnessV1) (out BuilderAgentParallelJoinViewV1, err error) {
 	if ctx == nil || requested.Claim.AutoJoin == nil || expected == "" || expected != requested.Claim.ReviewDigest {
 		return out, workflow.ErrConflict
 	}
-	root, err := service.startBuilderParallelRootsV1(ctx, input, requested, expected, sink, func(runCtx context.Context, w *builderParallelWaveV1, sink EventSink) error {
+	root, err := service.startBuilderParallelRootsV1(ctx, input, requested, expected, sink, host, func(runCtx context.Context, w *builderParallelWaveV1, sink EventSink) error {
 		var e error
 		out, e = service.startBuilderParallelAutoJoinOnLeaseV1(runCtx, input, requested, w, sink)
 		return e
@@ -78,7 +84,7 @@ func (service Service) startBuilderParallelAutoJoinOnLeaseV1(ctx context.Context
 	w.mu.Unlock()
 	s, cfg, store, r := w.s, w.cfg, w.store, w.reservation
 	c := r.Claim
-	if !stopped || store == nil || c.AutoJoin == nil || r.Join != nil || r.Decision != nil || !reflect.DeepEqual(c, requested.Claim) || !builderParallelAutoAnchorLiveV1(ctx, s, w.lockInfo, c) {
+	if !stopped || store == nil || c.AutoJoin == nil || r.Join != nil || r.Decision != nil || !reflect.DeepEqual(c, requested.Claim) || !builderParallelAutoAnchorLiveV1(ctx, s, w.lockInfo, c) || builderAutoJoinHostAllowedV1(ctx, s, c, w.host) != nil {
 		return out, workflow.ErrConflict
 	}
 	sel := BuilderAgentSelection{DraftID: c.DraftID, Revision: c.DraftRevision, Preset: c.ProviderPreset, LaunchID: c.LaunchID, ParallelBudget: c.Budget}
@@ -129,7 +135,7 @@ func (service Service) startBuilderParallelAutoJoinOnLeaseV1(ctx context.Context
 	if fe != nil || ae != nil || oe != nil || ce != nil || !reflect.DeepEqual(facts, nowFacts) || len(active) != 0 || len(occupied) != 0 {
 		return out, errors.Join(workflow.ErrConflict, fe, ae, oe, ce)
 	}
-	if _, e = builderParallelJoinConfigV1(s, r); e != nil || !builderParallelAutoSavedDraftV1(ctx, s, c) || !builderParallelAutoAnchorLiveV1(ctx, s, w.lockInfo, c) {
+	if _, e = builderParallelJoinConfigV1(s, r); e != nil || !builderParallelAutoSavedDraftV1(ctx, s, c) || !builderParallelAutoAnchorLiveV1(ctx, s, w.lockInfo, c) || builderAutoJoinHostAllowedV1(ctx, s, c, w.host) != nil {
 		return out, workflow.ErrConflict
 	}
 	receipt, e := store.ClaimBuilderAgentParallelJoinV1(ctx, s.hash, c.LaunchID, join, join.ReviewDigest)
@@ -140,5 +146,5 @@ func (service Service) startBuilderParallelAutoJoinOnLeaseV1(ctx context.Context
 	if e != nil || r.JoinEvent == nil || r.JoinEvent.EventHash != receipt.Attempted.EventHash || r.Join == nil || !reflect.DeepEqual(*r.Join, join) {
 		return out, workflow.ErrConflict
 	}
-	return service.runBuilderParallelJoinClaimedV1(ctx, input, s, cfg, r, facts, store, w.lease, w.lockInfo, sink)
+	return service.runBuilderParallelJoinClaimedV1(ctx, input, s, cfg, r, facts, store, w.lease, w.lockInfo, sink, w.host)
 }

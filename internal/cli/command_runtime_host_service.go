@@ -39,6 +39,10 @@ func (command Command) runtimeHostService(ctx context.Context, args []string) in
 			return command.runtimeHostResidentStart(ctx, args[1:])
 		case "goal-watch-start", "goal-watch-status", "goal-watch-stop", "goal-watch-takeover":
 			return command.runtimeHostGoalWatch(ctx, args[0], args[1:])
+		case "builder-auto-join-start", "builder-auto-join-status":
+			return command.runtimeHostBuilderAutoJoin(ctx, args[0], args[1:])
+		case "builder-auto-join-child-v1":
+			return command.runtimeHostBuilderAutoJoinChild(ctx, args[1:])
 		case "goal-watch-child-v1":
 			return command.runtimeHostGoalWatchChild(ctx, args[1:])
 		case "resident-child-v1":
@@ -63,7 +67,7 @@ func (command Command) runtimeHostService(ctx context.Context, args []string) in
 			return command.runtimeHostServiceStop(ctx, args[1:])
 		}
 	}
-	fmt.Fprintln(command.Stderr, "Usage: yifold runtime-host service {start|minimax-probe-review|minimax-probe|minimax-review|minimax-reserve|minimax-start|run|run-goal|supervise|supervisor-witness|stop|status|resident-status|goal-watch-start|goal-watch-status|goal-watch-stop|goal-watch-takeover|recover|wait} ...")
+	fmt.Fprintln(command.Stderr, "Usage: yifold runtime-host service {start|minimax-probe-review|minimax-probe|minimax-review|minimax-reserve|minimax-start|run|run-goal|supervise|supervisor-witness|stop|status|resident-status|goal-watch-start|goal-watch-status|goal-watch-stop|goal-watch-takeover|builder-auto-join-start|builder-auto-join-status|recover|wait} ...")
 	return ExitUsage
 }
 

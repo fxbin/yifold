@@ -462,6 +462,7 @@ type builderParallelWaveV1 struct {
 	store                   *workflowsqlite.Store
 	lease                   *lock.Lock
 	lockInfo                os.FileInfo
+	host                    *builderAutoJoinHostWitnessV1
 	mu, assemblyMu          sync.Mutex
 	active                  bool
 	members                 [2]*builderParallelMemberV1
@@ -492,7 +493,7 @@ func (w *builderParallelWaveV1) verify(ctx context.Context) error {
 	if r.Claim.AutoJoin != nil && (!builderParallelAutoSavedDraftV1(ctx, w.s, r.Claim) || !builderParallelAutoAnchorLiveV1(ctx, w.s, w.lockInfo, r.Claim)) {
 		return workflow.ErrConflict
 	}
-	return nil
+	return builderAutoJoinHostAllowedV1(ctx, w.s, r.Claim, w.host)
 }
 
 // 只对原审阅中明确选择版本化宿主剩余额度提示的自动汇合根生效。
@@ -617,15 +618,15 @@ func (p builderParallelProviderV1) Stream(ctx context.Context, req ports.ModelRe
 }
 
 func (service Service) StartBuilderAgentParallelRootsV1(ctx context.Context, input WorkflowScope, requested BuilderAgentParallelRootsReviewV1, expected string, sink EventSink) (BuilderAgentParallelRootsViewV1, error) {
-	return service.startBuilderParallelRootsV1(ctx, input, requested, expected, sink, nil)
+	return service.startBuilderParallelRootsV1(ctx, input, requested, expected, sink, nil, nil)
 }
 
 // after is an in-process continuation on this very lease and original claim.
 // It is never supplied by a public caller or reconstructed from storage.
-func (service Service) startBuilderParallelRootsV1(ctx context.Context, input WorkflowScope, requested BuilderAgentParallelRootsReviewV1, expected string, sink EventSink, after func(context.Context, *builderParallelWaveV1, EventSink) error) (out BuilderAgentParallelRootsViewV1, retErr error) {
+func (service Service) startBuilderParallelRootsV1(ctx context.Context, input WorkflowScope, requested BuilderAgentParallelRootsReviewV1, expected string, sink EventSink, host *builderAutoJoinHostWitnessV1, after func(context.Context, *builderParallelWaveV1, EventSink) error) (out BuilderAgentParallelRootsViewV1, retErr error) {
 	c := requested.Claim
 	auto := after != nil
-	if ctx == nil || (c.AutoJoin != nil) != auto {
+	if ctx == nil || (c.AutoJoin != nil) != auto || host != nil && !auto {
 		return out, workflow.ErrConflict
 	}
 	if expected == "" || expected != c.ReviewDigest {
@@ -649,6 +650,12 @@ func (service Service) startBuilderParallelRootsV1(ctx context.Context, input Wo
 		return out, e
 	}
 	defer func() { retErr = errors.Join(retErr, lease.Release()) }()
+	// A detached slot reserves this exact launch before any foreground
+	// root claim. The original workspace lease serializes reservation and
+	// consumption with both the manual and automatic foreground entries.
+	if e = builderAutoJoinHostAllowedV1(ctx, s, c, host); e != nil {
+		return out, e
+	}
 	// No existing active run or reserved identity may be borrowed by this wave.
 	if j, e := openReadOnlyJournalContext(ctx, s.scope.StateDir, s.hash); e == nil {
 		active, aerr := j.NonTerminalRuns(ctx, s.hash)
@@ -682,6 +689,9 @@ func (service Service) startBuilderParallelRootsV1(ctx context.Context, input Wo
 		return out, e
 	}
 	defer store.Close()
+	if e = builderAutoJoinHostAllowedV1(ctx, s, c, host); e != nil {
+		return out, e
+	}
 	receipt, e := store.ClaimBuilderAgentParallelRootsV1(ctx, s.hash, c, expected)
 	if e != nil || !receipt.Confirmed {
 		return out, errors.Join(workflow.ErrConflict, e)
@@ -690,7 +700,7 @@ func (service Service) startBuilderParallelRootsV1(ctx context.Context, input Wo
 	if e != nil || r.Event.EventHash != receipt.Attempted.EventHash {
 		return out, workflow.ErrConflict
 	}
-	w := &builderParallelWaveV1{s: s, cfg: cfg, reservation: r, store: store, lease: lease, lockInfo: info, active: true, bootsReady: make(chan struct{}), boundsReady: make(chan struct{})}
+	w := &builderParallelWaveV1{s: s, cfg: cfg, reservation: r, store: store, lease: lease, lockInfo: info, host: host, active: true, bootsReady: make(chan struct{}), boundsReady: make(chan struct{})}
 	for i := range w.members {
 		w.members[i] = &builderParallelMemberV1{wave: w, index: i}
 	}
@@ -707,6 +717,9 @@ func (service Service) startBuilderParallelRootsV1(ctx context.Context, input Wo
 	}
 	runCtx, cancel := context.WithDeadline(ctx, deadline)
 	defer cancel()
+	if e = builderAutoJoinHostAllowedV1(runCtx, s, c, host); e != nil {
+		return out, e
+	}
 	var wg sync.WaitGroup
 	var errs [2]error
 	var sinkMu sync.Mutex

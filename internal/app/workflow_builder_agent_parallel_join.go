@@ -432,6 +432,7 @@ type builderParallelJoinPermitV1 struct {
 	store         *workflowsqlite.Store
 	lease         *lock.Lock
 	lockInfo      os.FileInfo
+	host          *builderAutoJoinHostWitnessV1
 	active, bound atomic.Bool
 }
 
@@ -466,7 +467,7 @@ func (p *builderParallelJoinPermitV1) verify(ctx context.Context) error {
 	if p.r.Claim.AutoJoin != nil && (!builderParallelAutoSavedDraftV1(ctx, p.s, p.r.Claim) || !builderParallelAutoAnchorLiveV1(ctx, p.s, p.lockInfo, p.r.Claim)) {
 		return workflow.ErrConflict
 	}
-	return nil
+	return builderAutoJoinHostAllowedV1(ctx, p.s, p.r.Claim, p.host)
 }
 func (p *builderParallelJoinPermitV1) checkScope(w, state, hash string, cfg config.Config) error {
 	if w != p.s.scope.Workspace || state != p.s.scope.StateDir || hash != p.s.hash || cfg.Fingerprint() != p.cfg.Fingerprint() {
@@ -584,6 +585,9 @@ func (service Service) StartBuilderAgentParallelJoinV1(ctx context.Context, inpu
 		return out, e
 	}
 	defer func() { retErr = errors.Join(retErr, lease.Release()) }()
+	if e = builderAutoJoinHostAllowedV1(ctx, s, r.Claim, nil); e != nil {
+		return out, e
+	}
 	j, e := openReadOnlyJournalContext(ctx, s.scope.StateDir, s.hash)
 	if e != nil {
 		return out, e
@@ -605,6 +609,9 @@ func (service Service) StartBuilderAgentParallelJoinV1(ctx context.Context, inpu
 		return out, e
 	}
 	defer store.Close()
+	if e = builderAutoJoinHostAllowedV1(ctx, s, r.Claim, nil); e != nil {
+		return out, e
+	}
 	receipt, e := store.ClaimBuilderAgentParallelJoinV1(ctx, s.hash, launch, c, expected)
 	if e != nil || !receipt.Confirmed {
 		return out, errors.Join(workflow.ErrConflict, e)
@@ -613,18 +620,18 @@ func (service Service) StartBuilderAgentParallelJoinV1(ctx context.Context, inpu
 	if e != nil || r.JoinEvent == nil || r.JoinEvent.EventHash != receipt.Attempted.EventHash {
 		return out, workflow.ErrConflict
 	}
-	return service.runBuilderParallelJoinClaimedV1(ctx, input, s, cfg, r, facts, store, lease, info, sink)
+	return service.runBuilderParallelJoinClaimedV1(ctx, input, s, cfg, r, facts, store, lease, info, sink, nil)
 }
 
 // Only an original live owner with a confirmed exact Join claim calls this.
-func (service Service) runBuilderParallelJoinClaimedV1(ctx context.Context, input WorkflowScope, s builderParallelScopeV1, cfg config.Config, r workflow.BuilderAgentParallelRootsReservationV1, facts builderParallelJoinFactsV1, store *workflowsqlite.Store, lease *lock.Lock, info os.FileInfo, sink EventSink) (out BuilderAgentParallelJoinViewV1, retErr error) {
-	if r.Join == nil || r.JoinEvent == nil || !builderParallelJoinFactsMatchV1(facts, *r.Join) || ctx == nil {
+func (service Service) runBuilderParallelJoinClaimedV1(ctx context.Context, input WorkflowScope, s builderParallelScopeV1, cfg config.Config, r workflow.BuilderAgentParallelRootsReservationV1, facts builderParallelJoinFactsV1, store *workflowsqlite.Store, lease *lock.Lock, info os.FileInfo, sink EventSink, host *builderAutoJoinHostWitnessV1) (out BuilderAgentParallelJoinViewV1, retErr error) {
+	if r.Join == nil || r.JoinEvent == nil || !builderParallelJoinFactsMatchV1(facts, *r.Join) || ctx == nil || lease == nil || info == nil {
 		return out, workflow.ErrConflict
 	}
 	c := *r.Join
 	launch := r.Claim.LaunchID
 	var e error
-	p := &builderParallelJoinPermitV1{s: s, cfg: cfg, r: r, facts: facts, store: store, lease: lease, lockInfo: info}
+	p := &builderParallelJoinPermitV1{s: s, cfg: cfg, r: r, facts: facts, store: store, lease: lease, lockInfo: info, host: host}
 	p.active.Store(true)
 	defer p.active.Store(false)
 	until, _ := time.Parse(time.RFC3339Nano, c.ValidUntil)
@@ -640,6 +647,9 @@ func (service Service) runBuilderParallelJoinClaimedV1(ctx context.Context, inpu
 	}
 	runCtx, cancel := context.WithDeadline(ctx, deadline)
 	defer cancel()
+	if e = builderAutoJoinHostAllowedV1(runCtx, s, r.Claim, host); e != nil {
+		return out, e
+	}
 	runner := Service{NewProvider: func(actual config.Config) (ports.Provider, error) {
 		if actual.Fingerprint() != cfg.Fingerprint() || p.verify(runCtx) != nil {
 			return nil, workflow.ErrConflict

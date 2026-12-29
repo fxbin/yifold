@@ -135,3 +135,32 @@ func TestGoalWatchCredentialScopeIsExact(t *testing.T) {
 		}
 	}
 }
+
+func TestBuilderAutoJoinResidentCredentialScopeIsExactB111(t *testing.T) {
+	for _, action := range []string{"builder-auto-join-start", "builder-auto-join-status", "builder-auto-join-child-v1"} {
+		if !credentialFreeCommand([]string{"runtime-host", "service", action}) {
+			t.Errorf("original validated service %s must not ambient-load credentials", action)
+		}
+		for _, args := range [][]string{
+			{"runtime-host", "service", action + "-other"},
+			{"runtime-host", "recovery", action},
+			{"runtime-host", action},
+			{"workflow", action},
+		} {
+			if credentialFreeCommand(args) {
+				t.Errorf("unrelated route changed policy: %v", args)
+			}
+		}
+	}
+	for _, args := range [][]string{
+		{"runtime-host", "service", "builder-auto-join-child"},
+		{"runtime-host", "service", "builder-auto-join-child-v2"},
+		{"runtime-host", "service", "builder-auto-join"},
+		{"runtime-host", "service"},
+		{"workflow", "builder-agent-parallel-auto-join-start"},
+	} {
+		if credentialFreeCommand(args) {
+			t.Errorf("ordinary or unknown route changed policy: %v", args)
+		}
+	}
+}
