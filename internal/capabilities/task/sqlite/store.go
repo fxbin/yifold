@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"time"
 
@@ -29,6 +30,7 @@ const schemaVersion = 1
 type Store struct {
 	db                         *sql.DB
 	verifiedProcedureAssistPin *GoalDAGParentCapacityPinV1
+	nativeWindowPrepare        *goalDAGNativeWindowPrepareWitnessV2
 }
 
 // ReadColdTask 仅供冷查，拒绝日志和可见的文件变化。禁用 SQLite 边车，
@@ -546,6 +548,13 @@ func verifyWorkerDecisionDeliveryBoundedGoalV3(ctx context.Context, tx *sql.Tx, 
 }
 
 func (store *Store) commit(ctx context.Context, current task.Task, assignment *task.Assignment, action task.GoalParallelBatchCASActionV1) error {
+	if action == task.GoalDAGNativeWindowClaimCASPrepareV2 {
+		if ctx == nil || ctx.Err() != nil || assignment != nil || !store.nativeWindowPrepare.consume(current) {
+			return task.ErrConflict
+		}
+	} else if store.nativeWindowPrepare != nil {
+		return task.ErrConflict
+	}
 	if (current.HasVerifiedProcedureAssistV1() || action == task.VerifiedProcedureAssistCASReserveV1) && (action != task.VerifiedProcedureAssistCASReserveV1 || store.verifiedProcedureAssistPin == nil || assignment != nil) {
 		return task.ErrConflict
 	}
@@ -567,7 +576,7 @@ func (store *Store) commit(ctx context.Context, current task.Task, assignment *t
 		return err
 	}
 	defer tx.Rollback()
-	if action == task.GoalDAGClaimCASPrepareV1 || action == task.GoalDAGClaimCASAttachV1 || action == task.GoalDAGNativeSelectedClaimCASAttachV1 || action == task.VerifiedProcedureAssistCASReserveV1 {
+	if action == task.GoalDAGClaimCASPrepareV1 || action == task.GoalDAGNativeWindowClaimCASPrepareV2 || action == task.GoalDAGClaimCASAttachV1 || action == task.GoalDAGNativeSelectedClaimCASAttachV1 || action == task.VerifiedProcedureAssistCASReserveV1 {
 		if err := verifyExistingTaskSchema(ctx, tx); err != nil {
 			return err
 		}
@@ -592,7 +601,7 @@ func (store *Store) commit(ctx context.Context, current task.Task, assignment *t
 	if saved.HasGoalDAGParentAuthorityV1() || hasGoalAggregateTaskV1(saved) {
 		return task.ErrConflict
 	}
-	if (saved.SchemaVersion != current.SchemaVersion && !(saved.SchemaVersion == task.SchemaVersion && current.SchemaVersion == task.WorkerDecisionDeliverySchemaVersionV1 && action == task.WorkerDecisionDeliveryCASPrepareV1) && !(saved.SchemaVersion == task.SchemaVersion && current.SchemaVersion == task.WorkerDecisionDeliverySchemaVersionV2 && action == task.WorkerDecisionDeliveryCASPrepareV2) && !(saved.SchemaVersion == task.WorkerDecisionDeliverySchemaVersionV2 && current.SchemaVersion == task.WorkerDecisionDeliveryAcceptedSchemaVersionV3 && action == task.WorkerDecisionThroughReviewCASCompleteV1) && !(saved.SchemaVersion == task.SchemaVersion && current.SchemaVersion == task.WorkerDecisionDeliveryBoundedSchemaVersionV3 && action == task.WorkerDecisionDeliveryBoundedCASPrepareV3) && !(saved.SchemaVersion == task.WorkerDecisionDeliveryBoundedSchemaVersionV3 && current.SchemaVersion == task.WorkerDecisionDeliveryBoundedAcceptedSchemaVersionV3 && action == task.WorkerDecisionThroughReviewBoundedCASCompleteV3) && !(saved.SchemaVersion == task.SchemaVersion && current.SchemaVersion == task.GoalDAGClaimSchemaVersionV1 && action == task.GoalDAGClaimCASPrepareV1) && !(saved.SchemaVersion == task.SchemaVersion && current.SchemaVersion == task.VerifiedProcedureAssistSchemaVersionV1 && action == task.VerifiedProcedureAssistCASReserveV1)) || !saved.Definition.IssueSource.Equal(current.Definition.IssueSource) {
+	if (saved.SchemaVersion != current.SchemaVersion && !(saved.SchemaVersion == task.SchemaVersion && current.SchemaVersion == task.WorkerDecisionDeliverySchemaVersionV1 && action == task.WorkerDecisionDeliveryCASPrepareV1) && !(saved.SchemaVersion == task.SchemaVersion && current.SchemaVersion == task.WorkerDecisionDeliverySchemaVersionV2 && action == task.WorkerDecisionDeliveryCASPrepareV2) && !(saved.SchemaVersion == task.WorkerDecisionDeliverySchemaVersionV2 && current.SchemaVersion == task.WorkerDecisionDeliveryAcceptedSchemaVersionV3 && action == task.WorkerDecisionThroughReviewCASCompleteV1) && !(saved.SchemaVersion == task.SchemaVersion && current.SchemaVersion == task.WorkerDecisionDeliveryBoundedSchemaVersionV3 && action == task.WorkerDecisionDeliveryBoundedCASPrepareV3) && !(saved.SchemaVersion == task.WorkerDecisionDeliveryBoundedSchemaVersionV3 && current.SchemaVersion == task.WorkerDecisionDeliveryBoundedAcceptedSchemaVersionV3 && action == task.WorkerDecisionThroughReviewBoundedCASCompleteV3) && !(saved.SchemaVersion == task.SchemaVersion && current.SchemaVersion == task.GoalDAGClaimSchemaVersionV1 && (action == task.GoalDAGClaimCASPrepareV1 || action == task.GoalDAGNativeWindowClaimCASPrepareV2)) && !(saved.SchemaVersion == task.SchemaVersion && current.SchemaVersion == task.VerifiedProcedureAssistSchemaVersionV1 && action == task.VerifiedProcedureAssistCASReserveV1)) || !saved.Definition.IssueSource.Equal(current.Definition.IssueSource) {
 		return task.ErrConflict
 	}
 	if err := task.ValidateGoalParallelBatchTransitionForV1(saved, current, assignment != nil, action); err != nil {
@@ -603,7 +612,7 @@ func (store *Store) commit(ctx context.Context, current task.Task, assignment *t
 			return err
 		}
 	}
-	if action == task.GoalDAGClaimCASPrepareV1 {
+	if action == task.GoalDAGClaimCASPrepareV1 || action == task.GoalDAGNativeWindowClaimCASPrepareV2 {
 		canonical, e := json.Marshal(saved)
 		digest, de := task.GoalDAGChildTaskDigestV1(saved)
 		if e != nil || de != nil || !bytes.Equal(canonical, prior) || current.WorkflowBinding == nil || current.WorkflowBinding.GoalDAGClaim == nil || digest != current.WorkflowBinding.GoalDAGClaim.ChildTaskDigest {
@@ -671,6 +680,15 @@ func (store *Store) commit(ctx context.Context, current task.Task, assignment *t
 			return task.ErrConflict
 		}
 	}
+	if action == task.GoalDAGNativeWindowClaimCASPrepareV2 {
+		w := store.nativeWindowPrepare
+		if !reflect.DeepEqual(saved, w.prior) || !reflect.DeepEqual(current, w.next) {
+			return task.ErrConflict
+		}
+		if e := w.recheck(ctx); e != nil {
+			return e
+		}
+	}
 	if action == task.VerifiedProcedureAssistCASReserveV1 {
 		if err := store.verifyVerifiedProcedureAssistLiveV1(ctx, current); err != nil {
 			return err
@@ -695,6 +713,11 @@ func (store *Store) commit(ctx context.Context, current task.Task, assignment *t
 		if _, err := tx.ExecContext(ctx, "INSERT INTO assignments (task_id, id, run_id, task_revision, body) VALUES (?, ?, ?, ?, ?)",
 			current.ID, assignment.ID, assignment.RunID, previous, body); err != nil {
 			return err
+		}
+	}
+	if action == task.GoalDAGNativeWindowClaimCASPrepareV2 {
+		if e := store.nativeWindowPrepare.recheck(ctx); e != nil {
+			return e
 		}
 	}
 	return tx.Commit()

@@ -107,7 +107,7 @@ func ValidateGoalParallelBatchTransitionForV1(previous, current Task, assigned b
 	if previous.HasGoalDAGParentAuthorityV1() || current.HasGoalDAGParentAuthorityV1() {
 		return ErrConflict
 	}
-	if previous.hasGoalDAGClaimV1() || current.hasGoalDAGClaimV1() || action == GoalDAGClaimCASPrepareV1 || action == GoalDAGClaimCASAttachV1 || action == GoalDAGNativeSelectedClaimCASAttachV1 {
+	if previous.hasGoalDAGClaimV1() || current.hasGoalDAGClaimV1() || action == GoalDAGClaimCASPrepareV1 || action == GoalDAGNativeWindowClaimCASPrepareV2 || action == GoalDAGClaimCASAttachV1 || action == GoalDAGNativeSelectedClaimCASAttachV1 {
 		return validateGoalDAGClaimTransitionV1(previous, current, assigned, action)
 	}
 	if previous.hasGoalAggregateAcceptanceV1() || current.hasGoalAggregateAcceptanceV1() {
