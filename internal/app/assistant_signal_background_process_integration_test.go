@@ -225,9 +225,28 @@ func b82Kill(t *testing.T, o b82Child, exe string) {
 	}
 	b82Until(t, func() bool { return !b82OwnChild(o, exe) })
 }
+
+// Publish the complete sentinel in the same directory before the reader can
+// see its final name; do not relax the gate or overwrite an observed release.
+func b82PublishGate(path string) error {
+	tmp := path + ".tmp"
+	f, e := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	if e != nil {
+		return e
+	}
+	defer os.Remove(tmp)
+	_, e = f.WriteString(b82Sentinel)
+	if e == nil {
+		e = f.Sync()
+	}
+	if e = errors.Join(e, f.Close()); e != nil {
+		return e
+	}
+	return os.Link(tmp, path)
+}
 func b82Release(t *testing.T, dir, name string) {
 	t.Helper()
-	if e := os.WriteFile(filepath.Join(dir, name), []byte(b82Sentinel), 0600); e != nil {
+	if e := b82PublishGate(filepath.Join(dir, name)); e != nil {
 		t.Fatal(e)
 	}
 }
@@ -507,4 +526,48 @@ func TestNativeSignalBackgroundProcessActual(t *testing.T) {
 			t.Logf("actual parent PID %d exited, same App test executable child PID %d %s, background synthetic fixed source reads %d + separately authorized manual reads %d, no real public source/network/model; exact one launch + one denied explicit child replay", cmd.Process.Pid, o.PID, mode, expectedReads, manualReads)
 		})
 	}
+}
+
+func TestB117SignalGateAtomicPublish(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "release-reader")
+	// An unpublished staging file can be incomplete; the strict receiver must
+	// observe no final gate until the atomic publication.
+	if e := os.WriteFile(path+".tmp", []byte("incomplete"), 0600); e != nil {
+		t.Fatal(e)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 40*time.Millisecond)
+	if e := b82Gate(ctx, path); !errors.Is(e, context.DeadlineExceeded) {
+		cancel()
+		t.Fatalf("unpublished staging file leaked to gate: %v", e)
+	}
+	cancel()
+	if e := os.Remove(path + ".tmp"); e != nil {
+		t.Fatal(e)
+	}
+	if e := b82PublishGate(path); e != nil {
+		t.Fatal(e)
+	}
+	if e := b82Gate(t.Context(), path); e != nil {
+		t.Fatal(e)
+	}
+	b, e := os.ReadFile(path)
+	if e != nil || string(b) != b82Sentinel {
+		t.Fatalf("exact sentinel differs: %q %v", b, e)
+	}
+	info, e := os.Lstat(path)
+	if e != nil || !info.Mode().IsRegular() || info.Mode().Perm() != 0600 {
+		t.Fatalf("gate identity differs: %v %v", info, e)
+	}
+	if e := b82PublishGate(path); e == nil {
+		t.Fatal("existing gate unexpectedly overwritten")
+	}
+	after, e := os.ReadFile(path)
+	if e != nil || string(after) != string(b) {
+		t.Fatal("existing gate changed")
+	}
+	if _, e = os.Lstat(path + ".tmp"); !errors.Is(e, os.ErrNotExist) {
+		t.Fatal("release staging file remained")
+	}
+	t.Log("incomplete staging remained invisible, exact complete sentinel published without overwrite")
 }
