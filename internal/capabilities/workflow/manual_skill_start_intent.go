@@ -61,9 +61,14 @@ func ordinaryCreationIntentVersion(draft EventDraft, seq uint64, prevHash string
 	if err := json.Unmarshal(draft.Payload, &fields); err != nil {
 		return 0, err
 	}
-	goal, manual, reference, dag, assist, accept := false, false, false, false, false, false
+	goal, manual, reference, dag, assist, accept, windowWorker := false, false, false, false, false, false, false
 	for name := range fields {
 		switch {
+		case strings.EqualFold(name, nativeWindowWorkerBindingFieldV2):
+			if name != nativeWindowWorkerBindingFieldV2 {
+				return 0, ErrConflict
+			}
+			windowWorker = true
 		case strings.EqualFold(name, goalDAGAcceptanceGateFieldV1):
 			if name != goalDAGAcceptanceGateFieldV1 {
 				return 0, errors.New("invalid Goal DAG acceptance marker alias")
@@ -95,6 +100,12 @@ func ordinaryCreationIntentVersion(draft EventDraft, seq uint64, prevHash string
 			}
 			reference = true
 		}
+	}
+	if windowWorker {
+		if accept || assist || dag || goal || manual || reference {
+			return 0, ErrConflict
+		}
+		return nativeWindowWorkerBindingEventVersionV2(draft, seq, prevHash)
 	}
 	if accept {
 		if assist || dag || goal || manual || reference {

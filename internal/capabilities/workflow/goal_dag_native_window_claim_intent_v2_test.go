@@ -108,6 +108,14 @@ func TestB402ExactWindowCreatedAndFirstBind(t *testing.T) {
 			t.Fatal("comparable exact marker", e)
 		}
 		bind := StepStartedPayload{StepID: "worker", Attempt: 1, RunID: m.WorkerRunID, CreationEventID: m.WorkerCreationEventID, ConfigFingerprint: m.WorkerConfigFingerprint}
+		plain, e := NewEvent(EventDraft{WorkflowID: d.WorkflowID, WorkspaceHash: d.WorkspaceHash, Type: EventStepStarted, OccurredAt: d.OccurredAt, Payload: contract.MustEncodeRedactedJSON(bind)}, 2, created.EventHash)
+		if e != nil {
+			t.Fatal(e)
+		}
+		if _, e = Project([]Event{created, plain}); e == nil {
+			t.Fatal("plain Window binding no longer admitted")
+		}
+		bind.NativeWindowWorkerBindingV2 = b412Witness(t, created)
 		bound, _ := time.Parse(time.RFC3339Nano, m.ObservedParentUpdatedAt)
 		limit := bound.Add(5 * time.Minute)
 		start, e := NewEvent(EventDraft{WorkflowID: d.WorkflowID, WorkspaceHash: d.WorkspaceHash, Type: EventStepStarted, OccurredAt: limit, Payload: contract.MustEncodeRedactedJSON(bind)}, 2, created.EventHash)

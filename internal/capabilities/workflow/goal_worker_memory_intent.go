@@ -130,6 +130,10 @@ func ValidateOrdinaryEventSchema(event Event) error {
 		}
 		return nil
 	}
+	// Window worker evidence never uses legacy schema0.
+	if event.SchemaVersion != SchemaVersion && nativeWindowWorkerBindingPresentV2(event.Payload) {
+		return ErrConflict
+	}
 	// Preserve the prior acceptance of unmarked legacy rows at/below schema1.
 	// The special parallel 2–7 and unknown later versions are not ordinary events.
 	if event.SchemaVersion > SchemaVersion {

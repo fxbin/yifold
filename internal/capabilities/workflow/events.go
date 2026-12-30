@@ -125,14 +125,15 @@ type RunCreatedPayload struct {
 // StepStartedPayload 是 workflow_step_started 的负载。RunID 可选绑定驱动该
 // 步骤的子运行；AuthorizationSource 可选记录显式授权来源（人工门步骤必填）。
 type StepStartedPayload struct {
-	StepID              string       `json:"step_id"`
-	Input               StepIO       `json:"input,omitempty"`
-	RunID               string       `json:"run_id,omitempty"`
-	AuthorizationSource string       `json:"authorization_source,omitempty"`
-	Attempt             int          `json:"attempt,omitempty"`
-	CreationEventID     string       `json:"creation_event_id,omitempty"`
-	ConfigFingerprint   string       `json:"config_fingerprint,omitempty"`
-	Dependencies        []Dependency `json:"dependencies,omitempty"`
+	StepID                      string                              `json:"step_id"`
+	Input                       StepIO                              `json:"input,omitempty"`
+	RunID                       string                              `json:"run_id,omitempty"`
+	AuthorizationSource         string                              `json:"authorization_source,omitempty"`
+	Attempt                     int                                 `json:"attempt,omitempty"`
+	CreationEventID             string                              `json:"creation_event_id,omitempty"`
+	ConfigFingerprint           string                              `json:"config_fingerprint,omitempty"`
+	Dependencies                []Dependency                        `json:"dependencies,omitempty"`
+	NativeWindowWorkerBindingV2 *GoalDAGNativeWindowWorkerBindingV2 `json:"native_window_worker_binding_v2,omitempty"`
 }
 
 // StepFinishedPayload 是 workflow_step_finished 的负载。
@@ -258,6 +259,11 @@ func VerifyChain(events []Event) error {
 		}
 		if actual != event.EventHash {
 			return fmt.Errorf("workflow event %d hash mismatch", event.Seq)
+		}
+		if index == 1 {
+			if err := validateNativeWindowWorkerBoundPairV2(events[0], event); err != nil {
+				return err
+			}
 		}
 		previous = event.EventHash
 	}
