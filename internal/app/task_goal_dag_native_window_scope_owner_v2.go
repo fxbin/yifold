@@ -361,13 +361,17 @@ func (i *goalDAGNativeWindowScopeIntentV2) ledgerExactV2(ctx context.Context, g 
 // The challenge authenticates once before acquiring the original parent
 // lease; subsequent original issue/one genesis/bind stay inside the exact
 // same invocation. Any uncertainty stops without retry or cold adoption.
-func (s Service) issueGoalDAGNativeWindowScopeV2(ctx context.Context, i *goalDAGNativeWindowScopeIntentV2, challenge, digest string, checkpoint goalDAGNativeWindowScopeCheckpointV2) (out goalDAGNativeWindowScopeOutcomeV2, retErr error) {
+func (s Service) issueGoalDAGNativeWindowScopeV2(ctx context.Context, i *goalDAGNativeWindowScopeIntentV2, challenge, digest string, checkpoint goalDAGNativeWindowScopeCheckpointV2) (goalDAGNativeWindowScopeOutcomeV2, error) {
+	return s.issueGoalDAGNativeWindowScopeInlineV2(ctx, i, challenge, digest, checkpoint, nil)
+}
+
+func (s Service) issueGoalDAGNativeWindowScopeInlineV2(ctx context.Context, i *goalDAGNativeWindowScopeIntentV2, challenge, digest string, checkpoint goalDAGNativeWindowScopeCheckpointV2, prepare *goalDAGNativeWindowPrepareRequestV2) (out goalDAGNativeWindowScopeOutcomeV2, retErr error) {
 	out.ReviewOnly = true
 	out.Phase = "preflight_hold"
 	hold := func(e error) (goalDAGNativeWindowScopeOutcomeV2, error) {
 		return out, errors.Join(errGoalDAGNativeWindowScopeHoldV2, e)
 	}
-	if ctx == nil || ctx.Err() != nil || i == nil || !i.reviewExactV2() || challenge != i.review.ChallengeID || digest != i.review.PresentationDigest || !i.used.CompareAndSwap(false, true) || !time.Now().Before(i.deadline) {
+	if ctx == nil || ctx.Err() != nil || i == nil || !i.reviewExactV2() || challenge != i.review.ChallengeID || digest != i.review.PresentationDigest || prepare != nil && !prepare.beforeIssue(ctx, i) || !i.used.CompareAndSwap(false, true) || !time.Now().Before(i.deadline) {
 		return hold(ErrTaskConflict)
 	}
 	ac, cancel := context.WithDeadline(ctx, i.deadline)
@@ -415,9 +419,11 @@ func (s Service) issueGoalDAGNativeWindowScopeV2(ctx context.Context, i *goalDAG
 		return hold(e)
 	}
 	defer func() {
-		if e := l.Release(); e != nil {
-			out.Complete = false
-			retErr = errors.Join(retErr, errGoalDAGNativeWindowScopeHoldV2, e)
+		if l != nil {
+			if e := l.Release(); e != nil {
+				out.Complete = false
+				retErr = errors.Join(retErr, errGoalDAGNativeWindowScopeHoldV2, e)
+			}
 		}
 	}()
 	if i.exactRowV2(ac, s, l, i.prior, false) != nil {
@@ -497,6 +503,21 @@ func (s Service) issueGoalDAGNativeWindowScopeV2(ctx context.Context, i *goalDAG
 	}
 	if i.exactRowV2(ac, s, l, br.Current, true) != nil || !i.ledgerExactV2(ac, g, p, h) {
 		return hold(ErrTaskConflict)
+	}
+	if prepare != nil {
+		// Scope is already durably bound. Release its original parent FD
+		// before any child lock; do not return a resumable action token.
+		e = l.Release()
+		l = nil
+		if e != nil {
+			return hold(e)
+		}
+		out.Complete = true
+		prepare.bound = &goalDAGNativeWindowPrepareBoundV2{ctx: ac, parent: br.Current, head: br.AttemptedHead, grant: g, pin: p, ledger: h}
+		prepare.bound.self = prepare.bound
+		if e = s.prepareLiveGoalDAGNativeWindowChildrenV2(ac, i, prepare); e != nil {
+			return out, e
+		}
 	}
 	out.Complete = true
 	return out, nil
