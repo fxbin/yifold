@@ -197,12 +197,18 @@ func (service Service) reviewVerifiedProcedurePreparedV1(ctx context.Context, c 
 // An exact committed selection is accepted solely for this post-CAS readback;
 // it is never an alternate input to the legacy review or a cold start permit.
 func (service Service) readVerifiedProcedurePreparedHeldV1(ctx context.Context, c *verifiedProcedurePreparedSelectionV1, held *lock.Lock, committed *task.Task, capture **verifiedProcedureSourcePinsV1) (verifiedProcedurePreparedReceiptV1, string, error) {
+	return service.readVerifiedProcedurePreparedHeldWithSelectedV1(ctx, c, held, committed, capture, nil)
+}
+func (service Service) readVerifiedProcedurePreparedHeldWithSelectedV1(ctx context.Context, c *verifiedProcedurePreparedSelectionV1, held *lock.Lock, committed *task.Task, capture **verifiedProcedureSourcePinsV1, selected *verifiedProcedureSelectedSourceV1) (verifiedProcedurePreparedReceiptV1, string, error) {
 	var zero verifiedProcedurePreparedReceiptV1
 	stage := 2
 	fail := func() (verifiedProcedurePreparedReceiptV1, string, error) {
 		return zero, "", fmt.Errorf("%w: prepared stage %d", ErrRunExperiencePreviewV1, stage)
 	}
 	if c == nil || c.self != c || !c.used.Load() || ctx == nil || ctx.Err() != nil {
+		return fail()
+	}
+	if selected != nil && (capture != nil || committed == nil || selected.selection != c || selected.held != held || !reflect.DeepEqual(*committed, selected.actual)) {
 		return fail()
 	}
 	scope := c.scope
@@ -289,7 +295,7 @@ func (service Service) readVerifiedProcedurePreparedHeldV1(ctx context.Context, 
 	stage = 9
 	expected := task.WorkflowBinding{DefinitionID: string(ref.ID), DefinitionRevision: ref.Revision, DefinitionArtifact: ref.Artifact, ConfigFingerprint: scope.Config.Fingerprint(), AuthorizedRevision: c.anchor.TaskRevision, ReviewedPlanDigest: c.anchor.Digest, MaxModelRequests: definition.MaxModelRequests}
 	expected.WorkflowID = limitedReviewedWorkflowID(expected)
-	if !reflect.DeepEqual(*row.WorkflowBinding, expected) || !requireColdPreparedWorkflowAbsentV1(ctx, wpath, wpin, hash, workflow.ID(expected.WorkflowID)) {
+	if !reflect.DeepEqual(*row.WorkflowBinding, expected) || !verifiedProcedureWorkflowObservationV1(ctx, scope, hash, workflow.ID(expected.WorkflowID), wpin, c, held, selected) {
 		return fail()
 	}
 	stage = 10
@@ -300,7 +306,7 @@ func (service Service) readVerifiedProcedurePreparedHeldV1(ctx context.Context, 
 	// rows. Independently recheck its source, active candidate and topic, and
 	// reconstruct its exact target metadata only via the verified transition.
 	stage = 11
-	f, e := readAcceptedRunCriterionColdV1(ctx, scope, c.source)
+	f, e := readAcceptedRunCriterionWithSelectedColdV1(ctx, scope, c.source, selected)
 	if e != nil || f.evidence != c.reference.Accepted {
 		return fail()
 	}
@@ -330,7 +336,7 @@ func (service Service) readVerifiedProcedurePreparedHeldV1(ctx context.Context, 
 		return fail()
 	}
 	stage = 17
-	evidence, e := readVerifiedProcedureEvidenceV1(ctx, scope, c.source, rebuilt)
+	evidence, e := readVerifiedProcedureEvidenceWithSelectedV1(ctx, scope, c.source, rebuilt, selected)
 	if e != nil || !c.procedure.MatchesCurrentV1(rebuilt, evidence, time.Now().UTC()) {
 		return fail()
 	}
@@ -358,7 +364,7 @@ func (service Service) readVerifiedProcedurePreparedHeldV1(ctx context.Context, 
 	// the absence of this specific Workflow (other history remains intact).
 	stage = 21
 	freshTopic, e := readVerifiedExperienceTopicV1(ctx, c.topic, x)
-	if e != nil || !reflect.DeepEqual(topic, freshTopic) || !f.unchanged(ctx, scope) || !experienceFileUnchangedV1(memoryDBPath(state, hash), mp) || !experienceFileUnchangedV1(tpath, tpin) || !experienceFileUnchangedV1(wpath, wpin) || held.RequireExistingPinned(lp, c.lockPin) != nil || !requireColdPreparedWorkflowAbsentV1(ctx, wpath, wpin, hash, workflow.ID(expected.WorkflowID)) || !candidate.ExpiresAt.After(time.Now().UTC()) || (topic != nil && !topic.ExpiresAt.After(time.Now().UTC())) {
+	if e != nil || !reflect.DeepEqual(topic, freshTopic) || !f.unchanged(ctx, scope) || !experienceFileUnchangedV1(memoryDBPath(state, hash), mp) || !experienceFileUnchangedV1(tpath, tpin) || !experienceFileUnchangedV1(wpath, wpin) || held.RequireExistingPinned(lp, c.lockPin) != nil || !verifiedProcedureWorkflowObservationV1(ctx, scope, hash, workflow.ID(expected.WorkflowID), wpin, c, held, selected) || !candidate.ExpiresAt.After(time.Now().UTC()) || (topic != nil && !topic.ExpiresAt.After(time.Now().UTC())) {
 		return fail()
 	}
 	stage = 22

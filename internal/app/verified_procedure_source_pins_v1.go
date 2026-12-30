@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"sync/atomic"
 	"syscall"
 
 	"github.com/fxbin/yifold/internal/canonicaljson"
@@ -27,6 +28,10 @@ type verifiedProcedureSourceObjectV1 struct {
 }
 
 type verifiedProcedureSourcePinsV1 struct {
+	selection          *verifiedProcedurePreparedSelectionV1
+	selectedUsed       atomic.Bool
+	selectedOwner      atomic.Pointer[verifiedProcedureSelectedSourceV1]
+	materialOwner      atomic.Pointer[verifiedProcedureAssistMaterialV1]
 	scope              TaskScope
 	lockPath, taskPath string
 	lockPin            os.FileInfo
@@ -38,6 +43,9 @@ type verifiedProcedureSourcePinsV1 struct {
 func (p *verifiedProcedureSourcePinsV1) close() {
 	if p == nil {
 		return
+	}
+	if m := p.materialOwner.Load(); m != nil {
+		m.close()
 	}
 	for _, o := range p.objects {
 		_ = o.fd.Close()
@@ -99,11 +107,30 @@ func (p *verifiedProcedureSourcePinsV1) add(kind, path string, expected os.FileI
 }
 
 func (p *verifiedProcedureSourcePinsV1) current(ctx context.Context, held *lock.Lock, postTask os.FileInfo) bool {
+	return p.currentWithSelectedWorkflowV1(ctx, held, postTask, nil)
+}
+func (p *verifiedProcedureSourcePinsV1) currentWithSelectedWorkflowV1(ctx context.Context, held *lock.Lock, postTask os.FileInfo, selected *verifiedProcedureSelectedSourceV1) bool {
 	if p == nil || len(p.objects) == 0 || ctx == nil || ctx.Err() != nil || held.RequireExistingPinned(p.lockPath, p.lockPin) != nil {
 		return false
 	}
+	var selectedWorkflowPath string
+	if selected != nil {
+		if selected.self != selected || p.selectedOwner.Load() != selected || !selected.exactMarker() || selected.pins != p || selected.selection != p.selection || selected.held != held || !p.selectedUsed.Load() || !verifiedProcedureSourceSameV1(selected.taskPin, postTask, true) || selected.workflowPin == nil {
+			return false
+		}
+		selectedWorkflowPath = workflowDBPath(p.scope.StateDir, selected.actual.WorkspaceHash)
+		if _, ok := p.objects[selectedWorkflowPath]; !ok {
+			return false
+		}
+	}
 	for _, o := range p.objects {
 		expected := o.info
+		if selected != nil && o.path == selectedWorkflowPath {
+			if o.kind != "db" || !verifiedProcedureSourceSameV1(o.info, selected.workflowPin, false) {
+				return false
+			}
+			expected = selected.workflowPin
+		}
 		if postTask != nil && o.path == p.taskPath {
 			if !verifiedProcedureSourceSameV1(o.info, postTask, false) {
 				return false
@@ -174,7 +201,7 @@ func (p *verifiedProcedureSourcePinsV1) fingerprint(scopeDigest string) (string,
 // Collect the exact pins from the SAME accepted proof, not a new caller
 // supplied path list. Any extra evidence beyond the FD bound is a HOLD.
 func (service Service) captureVerifiedProcedureSourcePinsV1(ctx context.Context, c *verifiedProcedurePreparedSelectionV1, observed goalDAGObservedScopeV1, held *lock.Lock, f acceptedRunCriterionColdV1, mp os.FileInfo, targetPath string, targetPin os.FileInfo, choicePath string, choicePin os.FileInfo) (out *verifiedProcedureSourcePinsV1, err error) {
-	p := &verifiedProcedureSourcePinsV1{scope: c.scope, lockPath: workspaceLockPath(c.scope.StateDir, observed.hash), taskPath: c.scope.databasePath(observed.hash), lockPin: c.lockPin, objects: map[string]verifiedProcedureSourceObjectV1{}, topic: c.topic}
+	p := &verifiedProcedureSourcePinsV1{selection: c, scope: c.scope, lockPath: workspaceLockPath(c.scope.StateDir, observed.hash), taskPath: c.scope.databasePath(observed.hash), lockPin: c.lockPin, objects: map[string]verifiedProcedureSourceObjectV1{}, topic: c.topic}
 	defer func() {
 		if err != nil {
 			p.close()

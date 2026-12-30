@@ -247,6 +247,9 @@ func (f acceptedRunCriterionColdV1) unchanged(ctx context.Context, current TaskS
 
 // readAcceptedRunCriterionColdV1 只核验原普通历史人工验收；不读取候选记忆，不授予后续执行。
 func readAcceptedRunCriterionColdV1(ctx context.Context, current TaskScope, q AcceptedRunExperienceSelectionV1) (acceptedRunCriterionColdV1, error) {
+	return readAcceptedRunCriterionWithSelectedColdV1(ctx, current, q, nil)
+}
+func readAcceptedRunCriterionWithSelectedColdV1(ctx context.Context, current TaskScope, q AcceptedRunExperienceSelectionV1, selected *verifiedProcedureSelectedSourceV1) (acceptedRunCriterionColdV1, error) {
 	var zero acceptedRunCriterionColdV1
 	fail := func() (acceptedRunCriterionColdV1, error) { return zero, ErrRunExperiencePreviewV1 }
 	if ctx == nil || ctx.Err() != nil || q.TaskID == "" || q.CurrentTaskRevision == 0 || q.CriterionID == "" || q.RunID == "" || q.WorkerRunID == "" || q.ProgramRunID == "" || q.RunID == q.WorkerRunID || q.RunID == q.ProgramRunID || q.WorkerRunID == q.ProgramRunID || q.Workflow.WorkflowID == "" || q.Workflow.Sequence == 0 {
@@ -273,6 +276,9 @@ func readAcceptedRunCriterionColdV1(ctx context.Context, current TaskScope, q Ac
 	if err != nil {
 		return fail()
 	}
+	if selected != nil && selected.require(ctx, current, q, workflowPin) != nil {
+		return fail()
+	}
 	row, assignments, err := tasksqlite.ReadColdTask(ctx, taskPath, q.TaskID)
 	if err != nil || row.ID != q.TaskID || row.Revision != q.CurrentTaskRevision || row.WorkspaceHash != hash || len(assignments) != 0 || !narrowAcceptedWorkflowV1(row) || row.WorkflowBinding.WorkflowID != q.Workflow.WorkflowID || row.Completion.RunID != q.RunID {
 		return fail()
@@ -290,9 +296,12 @@ func readAcceptedRunCriterionColdV1(ctx context.Context, current TaskScope, q Ac
 		return fail()
 	}
 	// 专属保留检查由独立冻结的冷存储入口提供；不可从原普通链推断无占用。
-	if workflowsqlite.RequireColdNoTaskParallelDecisionReservationsV1(ctx, workflowPath, workflowPin, hash, []domain.RunID{q.WorkerRunID, q.ProgramRunID, q.RunID}) != nil {
-		return fail()
+	if selected == nil {
+		if workflowsqlite.RequireColdNoTaskParallelDecisionReservationsV1(ctx, workflowPath, workflowPin, hash, []domain.RunID{q.WorkerRunID, q.ProgramRunID, q.RunID}) != nil {
+			return fail()
+		}
 	}
+
 	pins := map[string]os.FileInfo{}
 	defRef := snap.Definition.Artifact
 	if experienceWorkflowPinRefV1(pins, root, defRef.SHA256, &defRef.Bytes) != nil || experienceWorkflowPinIOV1(pins, root, snap.Task) != nil {
@@ -472,7 +481,7 @@ func readAcceptedRunCriterionColdV1(ctx context.Context, current TaskScope, q Ac
 		return fail()
 	}
 	facts := acceptedRunCriterionColdV1{scope: scope, source: source, evidence: proof, criterion: accepted, run: runs[2], events: histories[2], dbPins: map[string]os.FileInfo{taskPath: taskPin, journalPath: journalPin, workflowPath: workflowPin}, artifactPins: pins}
-	if !facts.unchanged(ctx, current) {
+	if !facts.unchanged(ctx, current) || selected != nil && selected.require(ctx, current, q, workflowPin) != nil {
 		return fail()
 	}
 	return facts, nil

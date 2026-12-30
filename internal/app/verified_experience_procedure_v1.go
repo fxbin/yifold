@@ -95,9 +95,12 @@ func verifiedProcedureReadUpdateV1(events []domain.Event) (domain.Event, domain.
 // Reuse the strict B126 acceptance proof; re-open only the exact two original
 // attempt chains at its unchanged cold physical journal and Workflow pins.
 func readVerifiedProcedureEvidenceV1(ctx context.Context, scope TaskScope, q AcceptedRunExperienceSelectionV1, reference memory.VerifiedExperienceReferenceV1) (memory.VerifiedProcedureEvidenceV1, error) {
+	return readVerifiedProcedureEvidenceWithSelectedV1(ctx, scope, q, reference, nil)
+}
+func readVerifiedProcedureEvidenceWithSelectedV1(ctx context.Context, scope TaskScope, q AcceptedRunExperienceSelectionV1, reference memory.VerifiedExperienceReferenceV1, selected *verifiedProcedureSelectedSourceV1) (memory.VerifiedProcedureEvidenceV1, error) {
 	var zero memory.VerifiedProcedureEvidenceV1
 	fail := func() (memory.VerifiedProcedureEvidenceV1, error) { return zero, ErrRunExperiencePreviewV1 }
-	f, e := readAcceptedRunCriterionColdV1(ctx, scope, q)
+	f, e := readAcceptedRunCriterionWithSelectedColdV1(ctx, scope, q, selected)
 	if e != nil || f.evidence != reference.Accepted {
 		return fail()
 	}
@@ -169,7 +172,7 @@ func readVerifiedProcedureEvidenceV1(ctx context.Context, scope TaskScope, q Acc
 	if verified.Seq == 0 || verified.Seq != programVerify || !f.unchanged(ctx, scope) {
 		return fail()
 	}
-	if e = j.Close(); e != nil || !f.unchanged(ctx, scope) {
+	if e = j.Close(); e != nil || !f.unchanged(ctx, scope) || selected != nil && selected.require(ctx, scope, q, f.dbPins[wpath]) != nil {
 		return fail()
 	}
 	return memory.VerifiedProcedureEvidenceV1{ReadSucceeded: experienceAnchorV1(read), UpdateSucceeded: experienceAnchorV1(update), ProgramVerified: experienceAnchorV1(verified), ReviewHead: f.evidence.ReviewHead}, nil

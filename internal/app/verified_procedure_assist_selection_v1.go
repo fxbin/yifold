@@ -28,13 +28,20 @@ type verifiedProcedureAssistSelectionOutcomeV1 struct {
 
 // The private callback sees only the exact bounded reviewed material. It runs
 // outside the original lease. The selection is burned even on denial/timeouts.
-func (service Service) reserveVerifiedProcedureAssistV1(ctx context.Context, c *verifiedProcedurePreparedSelectionV1, review verifiedProcedureAssistReviewV1) (out verifiedProcedureAssistSelectionOutcomeV1, err error) {
+func (service Service) reserveVerifiedProcedureAssistV1(ctx context.Context, c *verifiedProcedurePreparedSelectionV1, review verifiedProcedureAssistReviewV1) (verifiedProcedureAssistSelectionOutcomeV1, error) {
+	return service.reserveVerifiedProcedureAssistWithCreateV1(ctx, c, review, nil)
+}
+func (service Service) reserveVerifiedProcedureAssistWithCreateV1(ctx context.Context, c *verifiedProcedurePreparedSelectionV1, review verifiedProcedureAssistReviewV1, create *verifiedProcedureAssistCreateRequestV1) (out verifiedProcedureAssistSelectionOutcomeV1, err error) {
 	fail := func(e error) (verifiedProcedureAssistSelectionOutcomeV1, error) {
 		return out, errors.Join(ErrRunExperiencePreviewV1, e)
 	}
 	if c == nil || c.self != c || !c.used.CompareAndSwap(false, true) || review == nil || ctx == nil || ctx.Err() != nil {
 		return fail(nil)
 	}
+	if create != nil && (create.self != create || create.selection != c || create.root != nil) {
+		return fail(nil)
+	}
+
 	observed, e := observeGoalDAGScopeV1(c.scope)
 	if e != nil || observed.pinDatabases(true) != nil || observed.configFingerprint != c.reference.Target.ConfigDigest {
 		return fail(e)
@@ -52,10 +59,10 @@ func (service Service) reserveVerifiedProcedureAssistV1(ctx context.Context, c *
 			sourcePins.close()
 		}
 	}()
-	preview, material, tpin, wpin, e := func() (_ verifiedProcedurePreparedReceiptV1, _ string, _ os.FileInfo, _ os.FileInfo, previewErr error) {
+	preview, material, tpin, wpin, e := func() (retReceipt verifiedProcedurePreparedReceiptV1, retMaterial string, retTaskPin, retWorkflowPin os.FileInfo, retErr error) {
 		defer func() {
-			if releaseErr := initial.Release(); releaseErr != nil {
-				previewErr = errors.Join(previewErr, ErrRunExperiencePreviewV1, releaseErr)
+			if released := initial.Release(); released != nil {
+				retErr = errors.Join(retErr, ErrRunExperiencePreviewV1, released)
 			}
 		}()
 		var zero verifiedProcedurePreparedReceiptV1
@@ -70,6 +77,9 @@ func (service Service) reserveVerifiedProcedureAssistV1(ctx context.Context, c *
 		r, m, e := service.readVerifiedProcedurePreparedHeldV1(ctx, c, initial, nil, &sourcePins)
 		if e != nil || initial.RequireExistingPinned(lp, c.lockPin) != nil || observed.recheck() != nil || !experienceFileUnchangedV1(tpath, t) || !experienceFileUnchangedV1(wpath, w) {
 			return zero, "", nil, nil, errors.Join(ErrRunExperiencePreviewV1, e)
+		}
+		if create != nil && (!verifiedProcedureCreateWorkflowPrivateV1(wpath, w) || create.captureRoot(c, sourcePins, initial, r.WorkflowID) != nil) {
+			return zero, "", nil, nil, ErrRunExperiencePreviewV1
 		}
 		return r, m, t, w, nil
 	}()
@@ -94,13 +104,53 @@ func (service Service) reserveVerifiedProcedureAssistV1(ctx context.Context, c *
 	if e != nil || reviewErr != nil || ctx.Err() != nil || reviewed != preview.Digest || !selected.Before(deadline) {
 		return fail(e)
 	}
+	if create != nil {
+		// An explicit selection has happened, but stale original source must
+		// be rejected before creating the prospective workflow lock. This
+		// read-only original workspace lease is released BEFORE acquiring
+		// workflow→workspace in the established order.
+		pre, e := lock.AcquireExistingPinned(lp, c.lockPin)
+		if e != nil {
+			return fail(e)
+		}
+		fresh := func() (valid bool) {
+			defer func() {
+				if pre.Release() != nil {
+					valid = false
+				}
+			}()
+			if pre.RequireExistingPinned(lp, c.lockPin) != nil || !create.rootCurrent() || observed.recheck() != nil || !experienceFileUnchangedV1(tpath, tpin) || !experienceFileUnchangedV1(wpath, wpin) || !sourcePins.current(ctx, pre, nil) || !time.Now().UTC().Before(deadline) {
+				return false
+			}
+			r, m, e := service.readVerifiedProcedurePreparedHeldV1(ctx, c, pre, nil, nil)
+			return e == nil && r == preview && m == material && sourcePins.current(ctx, pre, nil) && create.rootCurrent()
+		}()
+		if !fresh {
+			return fail(nil)
+		}
+		wf, e := create.acquireWorkflow(ctx, deadline)
+		if e != nil {
+			return fail(e)
+		}
+		defer func() {
+			if releaseErr := wf.Release(); releaseErr != nil {
+				create.outcome.SourceReadbackConfirmed = false
+				out.Reserved = false
+				out.SourcePinDigest = ""
+				out.Task = task.Task{}
+				err = errors.Join(err, ErrRunExperiencePreviewV1, releaseErr)
+			}
+		}()
+	}
 	held, e := lock.AcquireExistingPinned(lp, c.lockPin)
 	if e != nil {
 		return fail(e)
 	}
 	defer func() {
 		if releaseErr := held.Release(); releaseErr != nil {
-			// Retain only observed attempt facts, never an uncertain reservation.
+			if create != nil {
+				create.outcome.SourceReadbackConfirmed = false
+			}
 			out.Reserved = false
 			out.SourcePinDigest = ""
 			out.Task = task.Task{}
@@ -108,7 +158,7 @@ func (service Service) reserveVerifiedProcedureAssistV1(ctx context.Context, c *
 		}
 	}()
 	current := func() bool {
-		return ctx.Err() == nil && held.RequireExistingPinned(lp, c.lockPin) == nil && observed.recheck() == nil && experienceFileUnchangedV1(wpath, wpin)
+		return ctx.Err() == nil && held.RequireExistingPinned(lp, c.lockPin) == nil && observed.recheck() == nil && experienceFileUnchangedV1(wpath, wpin) && (create == nil || create.workflowCurrent(ctx, deadline))
 	}
 	if !current() || !experienceFileUnchangedV1(tpath, tpin) || !sourcePins.current(ctx, held, nil) {
 		return fail(nil)
@@ -156,5 +206,10 @@ func (service Service) reserveVerifiedProcedureAssistV1(ctx context.Context, c *
 	out.Reserved = true
 	out.SourcePinDigest = sourcePins.digest
 	out.Task = actual
+	if create != nil {
+		if e = service.createVerifiedProcedureAssistHeldV1(ctx, create, c, sourcePins, held, actual, post, wpin, preview, material); e != nil {
+			return fail(e)
+		}
+	}
 	return out, nil
 }
