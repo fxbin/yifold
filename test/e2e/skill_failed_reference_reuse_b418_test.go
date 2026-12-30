@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -17,6 +18,7 @@ import (
 	"github.com/fxbin/yifold/internal/capabilities/task"
 	"github.com/fxbin/yifold/internal/capabilities/workflow"
 	workflowsqlite "github.com/fxbin/yifold/internal/capabilities/workflow/storage/sqlite"
+	"github.com/fxbin/yifold/internal/cli"
 	"github.com/fxbin/yifold/internal/config"
 	"github.com/fxbin/yifold/internal/contract"
 	"github.com/fxbin/yifold/internal/domain"
@@ -342,5 +344,47 @@ func proveB418ReferenceFailure(t *testing.T, x referenceTransferTarget, scope ap
 	}
 	checkUnchanged()
 	t.Log("new exact dual-document reference failure history read, no authority or current package")
+	// Only now exercise the actual built binary through the credential-free
+	// existing isolated skills runner. App evidence above remains independent.
+	args := []string{q.Name, "--workspace", scope.Workspace, "--state-dir", scope.StateDir, "--expect-workspace-hash", q.WorkspaceHash, "--expect-package-digest", q.PackageDigest, "--task-id", string(q.TaskID), "--task-revision", strconv.FormatUint(q.TaskRevision, 10), "--criterion-id", q.CriterionID}
+	command := append([]string{"skills", "review-failed-reference-reuse"}, args...)
+	raw := x.run(0, append(append([]string{}, command...), "--json")...)
+	var got app.FailedReferenceSkillReuseReceipt
+	wantJSON, e := json.Marshal(first)
+	if e != nil || json.Unmarshal(raw, &got) != nil || !reflect.DeepEqual(got, first) || !bytes.Equal(bytes.TrimSpace(raw), wantJSON) || bytes.Count(raw, []byte("\n")) != 1 {
+		t.Fatal("wire JSON receipt differs from the exact proven App receipt")
+	}
+	text := string(x.run(0, command...))
+	for _, part := range []string{first.PackageDigest, first.Main.File.Path, first.Reference.File.Path, first.Main.File.SHA256, first.Reference.File.SHA256, string(first.WorkerRunID), string(first.ProgramRunID), first.FailedResultSHA256, "exit 19", "no independent Review or Task acceptance", "causal unfitness not established", "effect not measured"} {
+		if !strings.Contains(text, part) {
+			t.Fatal("missing public text evidence", part)
+		}
+	}
+	for _, private := range []string{x.bodies[0], x.bodies[1], scope.Workspace, scope.StateDir, cp, "B418_FIXED_REFERENCE_REJECTED", "./verify-answer"} {
+		if private != "" && (strings.Contains(text, private) || strings.Contains(string(raw), private)) {
+			t.Fatal("wire leaked raw/private material")
+		}
+	}
+	x.run(cli.ExitFailed, append([]string{"skills", "review-failed-reuse"}, append(args, "--json")...)...)
+	x.run(cli.ExitFailed, append([]string{"skills", "review-accepted-reference-reuse"}, append(args, "--json")...)...)
+	x.run(cli.ExitUsage, append(append([]string{}, command...), "--config", cp, "--json")...)
+	for _, change := range [][2]string{{"--task-revision", strconv.FormatUint(q.TaskRevision+1, 10)}, {"--criterion-id", "unrelated"}, {"--expect-package-digest", "sha256:" + strings.Repeat("f", 64)}} {
+		bad := append([]string{}, command...)
+		for i, v := range bad {
+			if v == change[0] {
+				bad[i+1] = change[1]
+				break
+			}
+		}
+		x.run(cli.ExitFailed, append(bad, "--json")...)
+	}
+	if _, e := os.Lstat(pkg); !os.IsNotExist(e) {
+		t.Fatal("wire recreated current package")
+	}
+	if _, e := os.Lstat(cp); !os.IsNotExist(e) {
+		t.Fatal("wire recreated current config")
+	}
+	checkUnchanged()
+	t.Log("B418_REFERENCE_FAILURE_CLI_CONFIRMED: actual binary JSON/text matched direct App evidence, refused old/malformed queries; original evidence unchanged")
 
 }
