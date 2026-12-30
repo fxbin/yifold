@@ -50,6 +50,11 @@ func ReadRuntimeHostMarker(root *os.Root, name string) (bool, error) {
 	return host.ReadRuntimeHostMarker(root, name)
 }
 
+// ObserveRuntimeHostCloseReceipt 仅核验既有空标记的两次物理观测，不证明其发布者、进程退出或任务完成。
+func ObserveRuntimeHostCloseReceipt(scope RuntimeHostControlScope, base, root *os.Root, id string, originalHost os.FileInfo) (bool, error) {
+	return host.ObserveRuntimeHostCloseReceipt(scope, base, root, id, originalHost)
+}
+
 // AcquireHostControlDispatchGate 只在监督器事务内协调停止与入场，不在工作期间持锁。
 func AcquireHostControlDispatchGate(ctx context.Context, root *os.Root, required bool) (func(), error) {
 	return host.AcquireHostControlDispatchGate(ctx, root, required)

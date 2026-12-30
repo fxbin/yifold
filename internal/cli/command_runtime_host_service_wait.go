@@ -53,8 +53,8 @@ func (command Command) runtimeHostServiceWait(ctx context.Context, args []string
 	ticker := time.NewTicker(hostControlPoll)
 	defer ticker.Stop()
 	for {
-		closed, err := app.ReadRuntimeHostMarker(root, app.RuntimeHostClosedMarker)
-		if err != nil || !hostControlStillBound(scope, id, identity) {
+		closed, err := app.ObserveRuntimeHostCloseReceipt(scope, base, root, id, identity)
+		if err != nil {
 			fmt.Fprintln(command.Stderr, label+": invalid receipt or changed control scope")
 			return ExitFailed
 		}
