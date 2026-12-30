@@ -203,7 +203,12 @@ func (command Command) taskGoalDAGPreviewV1(ctx context.Context, args []string) 
 	}
 	review, err := command.Service.PreviewGoalDAGV1(ctx, parent, app.TaskID(flags.Arg(0)), revision, items, m.MaxParallel)
 	if err != nil {
-		fmt.Fprintln(command.Stderr, label+" failed: pinned goal DAG review is unavailable or inconsistent")
+		var resource *app.GoalDAGPreviewResourceErrorV1
+		if errors.As(err, &resource) {
+			fmt.Fprintln(command.Stderr, label+" failed:", resource.Error())
+		} else {
+			fmt.Fprintln(command.Stderr, label+" failed: pinned goal DAG review is unavailable or inconsistent")
+		}
 		return exitFor(err)
 	}
 	if !review.ReviewOnly || !contract.ValidEvidenceDigest(review.Digest) {

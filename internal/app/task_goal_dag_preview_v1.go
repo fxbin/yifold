@@ -40,6 +40,32 @@ type GoalDAGPreviewV1 struct {
 	ReviewOnly bool          `json:"review_only"`
 }
 
+// GoalDAGPreviewResourceErrorV1 只报告本次预览的清单序号及固定诊断。
+// 原错误仍可用于既有错误分类，但不会进入面向操作者的文本。
+type GoalDAGPreviewResourceErrorV1 struct {
+	item, other int // 0 是父目标；other=-1 表示单范围检查。
+	cause       error
+}
+
+func (e *GoalDAGPreviewResourceErrorV1) Error() string {
+	label := func(index int) string {
+		if index == 0 {
+			return "parent"
+		}
+		return fmt.Sprintf("child %d", index)
+	}
+	if e.other >= 0 {
+		return fmt.Sprintf("%s and %s resource scopes cannot be confirmed disjoint", label(e.other), label(e.item))
+	}
+	return label(e.item) + " resource scope unavailable or inconsistent"
+}
+
+func (e *GoalDAGPreviewResourceErrorV1) Unwrap() error { return e.cause }
+
+func goalDAGPreviewResourceErrorV1(item, other int, cause error) error {
+	return &GoalDAGPreviewResourceErrorV1{item: item, other: other, cause: cause}
+}
+
 type goalDAGObservedScopeV1 struct {
 	scope                                        TaskScope
 	roots                                        goalFanoutRoots
@@ -232,10 +258,10 @@ func (service Service) PreviewGoalDAGV1(ctx context.Context, parentScope TaskSco
 	}
 	parent, err := observeGoalDAGScopeV1(parentScope)
 	if err != nil {
-		return zero, err
+		return zero, goalDAGPreviewResourceErrorV1(0, -1, err)
 	}
 	if err := parent.pinDatabases(false); err != nil {
-		return zero, err
+		return zero, goalDAGPreviewResourceErrorV1(0, -1, err)
 	}
 	goal, goalDigest, err := service.goalDAGUnboundTaskV1(ctx, parent, goalID, revision)
 	if err != nil {
@@ -258,7 +284,7 @@ func (service Service) PreviewGoalDAGV1(ctx context.Context, parentScope TaskSco
 	scopes := []goalDAGObservedScopeV1{parent}
 	selected := map[TaskID]bool{goalID: true}
 	seenCriteria := make(map[string]bool, len(items))
-	for _, item := range items {
+	for i, item := range items {
 		if err := ctx.Err(); err != nil {
 			return zero, err
 		}
@@ -268,14 +294,14 @@ func (service Service) PreviewGoalDAGV1(ctx context.Context, parentScope TaskSco
 		}
 		childScope, err := observeGoalDAGScopeV1(item.Scope)
 		if err != nil {
-			return zero, err
+			return zero, goalDAGPreviewResourceErrorV1(i+1, -1, err)
 		}
 		if err := childScope.pinDatabases(true); err != nil {
-			return zero, err
+			return zero, goalDAGPreviewResourceErrorV1(i+1, -1, err)
 		}
-		for _, prior := range scopes {
+		for j, prior := range scopes {
 			if err := goalDAGDisjointV1(prior, childScope); err != nil {
-				return zero, err
+				return zero, goalDAGPreviewResourceErrorV1(i+1, j, err)
 			}
 		}
 		node, err := service.observeGoalDAGNodeV1(ctx, childScope, item, criterion)
@@ -298,7 +324,7 @@ func (service Service) PreviewGoalDAGV1(ctx context.Context, parentScope TaskSco
 	for i, item := range items {
 		observed := scopes[i+1]
 		if err := observed.recheck(); err != nil {
-			return zero, err
+			return zero, goalDAGPreviewResourceErrorV1(i+1, -1, err)
 		}
 		current, err := service.observeGoalDAGNodeV1(ctx, observed, item, criteria[item.GoalCriterionID])
 		if err != nil {
@@ -319,11 +345,11 @@ func (service Service) PreviewGoalDAGV1(ctx context.Context, parentScope TaskSco
 	}
 	for i, scope := range scopes {
 		if err := scope.recheck(); err != nil {
-			return zero, err
+			return zero, goalDAGPreviewResourceErrorV1(i, -1, err)
 		}
-		for _, prior := range scopes[:i] {
+		for j, prior := range scopes[:i] {
 			if err := goalDAGDisjointV1(prior, scope); err != nil {
-				return zero, err
+				return zero, goalDAGPreviewResourceErrorV1(i, j, err)
 			}
 		}
 	}

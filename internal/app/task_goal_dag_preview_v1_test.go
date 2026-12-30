@@ -298,6 +298,12 @@ func TestGoalDAGPreviewV1ColdResources(t *testing.T) {
 			if err == nil || !reflect.DeepEqual(got, GoalDAGPreviewV1{}) {
 				t.Fatal("unsafe resources admitted", got, err)
 			}
+			if name == "shared-db-hardlink" {
+				const want = "child 1 and child 2 resource scopes cannot be confirmed disjoint"
+				if !errors.Is(err, ErrTaskConflict) || err.Error() != want {
+					t.Fatalf("resource pair diagnosis lost: %v", err)
+				}
+			}
 		})
 	}
 }

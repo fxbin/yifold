@@ -338,13 +338,14 @@ func TestGoalDAGPreviewCLIB118DependencyAndAnchorFailures(t *testing.T) {
 	before := f.readSnapshot(t)
 	var out, stderr bytes.Buffer
 	c := Command{Service: f.svc, Stdout: &out, Stderr: &stderr}
-	run := func() {
+	const generic = "task goal-dag-preview failed: pinned goal DAG review is unavailable or inconsistent\n"
+	run := func(want string) {
 		t.Helper()
 		out.Reset()
 		stderr.Reset()
 		f.write(t, map[string]any{"version": 1, "max_parallel": 2, "items": f.items})
-		if code := c.Run(context.Background(), f.args()); code == ExitOK || out.Len() != 0 || stderr.Len() == 0 {
-			t.Fatalf("invalid dependency/anchor unexpectedly accepted: %d %q", code, out.String())
+		if code := c.Run(context.Background(), f.args()); code != ExitFailed || out.Len() != 0 || stderr.String() != want {
+			t.Fatalf("invalid dependency/anchor diagnosis mismatch: %d %q %q", code, out.String(), stderr.String())
 		}
 		if !reflect.DeepEqual(before, f.readSnapshot(t)) {
 			t.Fatal("rejected DAG changed state")
@@ -352,18 +353,18 @@ func TestGoalDAGPreviewCLIB118DependencyAndAnchorFailures(t *testing.T) {
 	}
 	deps := f.items[0]["depends_on"]
 	f.items[0]["depends_on"] = []string{f.items[2]["task_id"].(string)} // cycle A→C→A
-	run()
+	run(generic)
 	f.items[0]["depends_on"] = []string{"task_missing"}
-	run()
+	run(generic)
 	f.items[0]["depends_on"] = deps
 	anchor := f.items[1]["plan"].(map[string]any)
 	digest := anchor["digest"]
 	anchor["digest"] = "sha256:" + strings.Repeat("a", 64)
-	run()
+	run(generic)
 	anchor["digest"] = digest
 	original := f.items[1]["workspace"]
 	f.items[1]["workspace"] = f.items[0]["workspace"]
-	run()
+	run("task goal-dag-preview failed: child 2 resource scope unavailable or inconsistent\n")
 	f.items[1]["workspace"] = original
 }
 
