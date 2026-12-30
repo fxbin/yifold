@@ -126,12 +126,12 @@ func goalDAGUniqueScopeFlagsV1(args []string) bool {
 		}
 		name, _, inline := strings.Cut(strings.TrimLeft(arg, "-"), "=")
 		switch name {
-		case "workspace", "state-dir", "config", "task-revision", "json":
+		case "workspace", "state-dir", "config", "task-revision", "json", "dependency-progress":
 			if seen[name] {
 				return false
 			}
 			seen[name] = true
-			if name != "json" && !inline {
+			if name != "json" && name != "dependency-progress" && !inline {
 				i++
 			}
 		}
@@ -141,13 +141,14 @@ func goalDAGUniqueScopeFlagsV1(args []string) bool {
 
 func (command Command) taskGoalDAGPreviewV1(ctx context.Context, args []string) int {
 	const label = "task " + goalDAGPreviewActionV1
-	flags := command.appFlags(label, "<goal-id> <manifest.json> --task-revision <n> --workspace <abs> --state-dir <abs> [--config <abs>] --json")
+	flags := command.appFlags(label, "<goal-id> <manifest.json> --task-revision <n> --workspace <abs> --state-dir <abs> [--config <abs>] [--dependency-progress] --json")
 	defaultUsage := flags.Usage
 	flags.Usage = func() {
 		defaultUsage()
 		fmt.Fprintln(command.Stderr, "Manifest: version 1, max_parallel (1..16), items (2..32). Each item: workspace, state_dir, config (absolute paths), task_id, goal_criterion_id, plan {task_revision, definition_revision, digest}, depends_on (explicit array).")
 		fmt.Fprintln(command.Stderr, "Review only: no Task creation, Provider, dispatch or acceptance.")
 	}
+	dependencyProgress := flags.Bool("dependency-progress", false, "show initial review-only dependency readiness; capacity and dispatch are not evaluated")
 	var revision uint64
 	flags.Func("task-revision", "exact current goal revision", func(v string) error {
 		n, e := strconv.ParseUint(v, 10, 64)
@@ -201,7 +202,16 @@ func (command Command) taskGoalDAGPreviewV1(ctx context.Context, args []string) 
 		}
 		items = append(items, app.GoalDAGPreviewItemV1{Scope: scope, TaskID: item.TaskID, GoalCriterionID: item.GoalCriterionID, Plan: item.Plan, DependsOn: item.DependsOn})
 	}
-	review, err := command.Service.PreviewGoalDAGV1(ctx, parent, app.TaskID(flags.Arg(0)), revision, items, m.MaxParallel)
+	var review app.GoalDAGPreviewV1
+	var output any
+	if *dependencyProgress {
+		var projected app.GoalDAGDependencyPreviewV1
+		projected, err = command.Service.PreviewGoalDAGDependencyProgressV1(ctx, parent, app.TaskID(flags.Arg(0)), revision, items, m.MaxParallel)
+		review, output = projected.Preview, projected
+	} else {
+		review, err = command.Service.PreviewGoalDAGV1(ctx, parent, app.TaskID(flags.Arg(0)), revision, items, m.MaxParallel)
+		output = review
+	}
 	if err != nil {
 		var resource *app.GoalDAGPreviewResourceErrorV1
 		if errors.As(err, &resource) {
@@ -215,5 +225,5 @@ func (command Command) taskGoalDAGPreviewV1(ctx context.Context, args []string) 
 		fmt.Fprintln(command.Stderr, label+" failed: invalid review receipt")
 		return ExitFailed
 	}
-	return command.writeJSONOutput(label, review)
+	return command.writeJSONOutput(label, output)
 }
