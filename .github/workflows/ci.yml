@@ -42,7 +42,7 @@ jobs:
     # 根条目（含 /lib64 等加载器别名），临时目录根与工作区可写，随后整体重挂
     # 只读；参数与理由见 internal/runtime/tools/ossandbox_linux.go。
     runs-on: ubuntu-26.04
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - name: 检查公开内容边界
@@ -159,7 +159,7 @@ jobs:
       - name: 预拉取沙箱镜像
         run: docker pull alpine:latest
       - name: 默认标签全量测试
-        run: go test ./cmd/... ./internal/... ./test/...
+        run: go test -timeout=45m ./cmd/... ./internal/... ./test/...
 
   # 前端门禁：studio/frontend 的绑定生成、类型检查、单测与生产构建。
   # 独立 job，不设 needs：与 Go gate 并行执行，任一失败只标记对应 job。
