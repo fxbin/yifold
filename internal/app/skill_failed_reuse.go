@@ -67,9 +67,14 @@ const failedManualSkillReuseMaxEvents = 20000
 // Only the original active unaccepted finite Task with one terminal Worker,
 // one direct failed Program and an unstarted Review/accept can match.
 func failedManualSkillReuseOrdinary(v TaskView, q FailedManualSkillReuseQuery) bool {
+	return failedManualSkillReuseOrdinaryMode(v, q, false)
+}
+
+// 两种原创建标记互斥；历史单文档路径不尝试双文档回退。
+func failedManualSkillReuseOrdinaryMode(v TaskView, q FailedManualSkillReuseQuery, reference bool) bool {
 	b, w := v.WorkflowBinding, v.Workflow
 	if v.ID != q.TaskID || v.Revision != q.TaskRevision || v.WorkspaceHash != q.WorkspaceHash || v.State != task.Active || v.Completion != nil || len(v.Assignments) != 0 ||
-		v.Definition.IssueSource != nil || v.WorkerDecisionThroughReviewAcceptance != nil || b == nil || w == nil || !b.Attached || !w.ReviewedManualSkillSelectedV1 ||
+		v.Definition.IssueSource != nil || v.WorkerDecisionThroughReviewAcceptance != nil || b == nil || w == nil || !b.Attached || w.ReviewedManualSkillSelectedV1 == reference || w.ReviewedManualReferenceSkillSelectedV1 != reference ||
 		b.WorkflowID != limitedReviewedWorkflowID(*b) || b.PlanMode != "" || b.ReworkAttempts != 0 || b.MaxModelRequests == 0 || b.MaxModelRequests > taskDeliverySelectionMaxJSInteger ||
 		b.AuthorizedRevision == 0 || b.AuthorizedRevision > taskDeliverySelectionMaxJSInteger-2 || v.Revision != b.AuthorizedRevision+2 ||
 		!contract.ValidEvidenceDigest(b.ReviewedPlanDigest) || !contract.ValidEvidenceDigest(b.DefinitionArtifact.SHA256) || !contract.ValidEvidenceDigest(b.ConfigFingerprint) ||
@@ -346,8 +351,13 @@ func failedManualSkillProgramProof(state, hash string, wid workflow.ID, worker, 
 // independently verified negative fixed check. Never reads current skills,
 // provider settings or target file contents; never grants execution authority.
 func (service Service) ReadFailedManualSkillReuse(ctx context.Context, input TaskScope, q FailedManualSkillReuseQuery) (FailedManualSkillReuseReceipt, error) {
+	return service.readFailedManualSkillReuse(ctx, input, q, false, acceptedManualSkillReuseLoad)
+}
+
+// 共用原任务、冻结工作流、程序失败及冷读复核边界。加载回调仅重放历史。
+func (service Service) readFailedManualSkillReuse(ctx context.Context, input TaskScope, q FailedManualSkillReuseQuery, reference bool, loadWitness func(*workflow.ManualSkillStartIntentV1, []domain.Event) (acceptedManualSkillLoadWitness, error)) (FailedManualSkillReuseReceipt, error) {
 	var z FailedManualSkillReuseReceipt
-	if ctx == nil || ctx.Err() != nil || !q.Valid() || input.Workspace == "" || input.StateDir == "" {
+	if ctx == nil || ctx.Err() != nil || !q.Valid() || input.Workspace == "" || input.StateDir == "" || loadWitness == nil {
 		return z, ErrTaskUnverified
 	}
 	workspace, wi, e := reviewedSkillPhysicalDirectory(input.Workspace)
@@ -370,7 +380,7 @@ func (service Service) ReadFailedManualSkillReuse(ctx context.Context, input Tas
 		return z, ErrTaskUnverified
 	}
 	view, e := service.GetTask(ctx, scope, q.TaskID)
-	if e != nil || !failedManualSkillReuseOrdinary(view, q) {
+	if e != nil || !failedManualSkillReuseOrdinaryMode(view, q, reference) {
 		return z, ErrTaskUnverified
 	}
 	report := view.Workflow.Verification
@@ -380,7 +390,7 @@ func (service Service) ReadFailedManualSkillReuse(ctx context.Context, input Tas
 		return z, ErrTaskUnverified
 	}
 	intent := snap.ManualSkillStartIntent
-	if intent.HasReference() || intent.Name != q.Name || intent.PackageDigest != q.PackageDigest || intent.PreparedRevision != view.WorkflowBinding.AuthorizedRevision+1 || intent.PreparedRevision >= q.TaskRevision || !contract.ValidEvidenceDigest(intent.ReviewDigest) {
+	if intent.HasReference() != reference || intent.Name != q.Name || intent.PackageDigest != q.PackageDigest || intent.PreparedRevision != view.WorkflowBinding.AuthorizedRevision+1 || intent.PreparedRevision >= q.TaskRevision || !contract.ValidEvidenceDigest(intent.ReviewDigest) {
 		return z, ErrTaskUnverified
 	}
 	def, e := verificationBoundDefinition(state, hash, snap)
@@ -421,7 +431,7 @@ func (service Service) ReadFailedManualSkillReuse(ctx context.Context, input Tas
 		}
 		runs[i], histories[i] = r, events
 	}
-	load, e := acceptedManualSkillReuseLoad(intent, histories[0])
+	load, e := loadWitness(intent, histories[0])
 	if e != nil {
 		return z, ErrTaskUnverified
 	}

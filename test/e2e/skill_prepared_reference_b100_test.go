@@ -46,6 +46,12 @@ func proveB100PreparedReferenceSkill(t *testing.T, x referenceTransferTarget) {
 
 func provePreparedReferenceSkillWithDelivery(t *testing.T, x referenceTransferTarget, delivery bool, afterAccept ...func(*testing.T, referenceTransferTarget, app.TaskScope, app.TaskView, string)) {
 	t.Helper()
+	provePreparedReferenceSkillWithOutcome(t, x, delivery, nil, afterAccept...)
+}
+
+// 失败分支仅由 B418 合成夹具显式选择，原成功调用参数及验证不变。
+func provePreparedReferenceSkillWithOutcome(t *testing.T, x referenceTransferTarget, delivery bool, afterFailure func(*testing.T, referenceTransferTarget, app.TaskScope, app.TaskView, string, app.WorkflowApprovalView, app.WorkflowApprovalView), afterAccept ...func(*testing.T, referenceTransferTarget, app.TaskScope, app.TaskView, string)) {
+	t.Helper()
 	const goal = "Read the exact reviewed reference and write only answer.txt for the independent sample D"
 	const answer = "formal-reference-D\n"
 	var calls atomic.Int32
@@ -174,7 +180,11 @@ func provePreparedReferenceSkillWithDelivery(t *testing.T, x referenceTransferTa
 	if e := os.WriteFile(cp, []byte(baseSignalConfig(server.URL)+"\npolicy:\n  write: ask\n  exec: ask\nskills:\n  enabled: true\nverification:\n  commands:\n    - id: answer-behavior\n      argv: [./verify-answer]\n      cwd: .\n"), 0600); e != nil {
 		t.Fatal(e)
 	}
-	if e := os.WriteFile(filepath.Join(x.workspace, "verify-answer"), []byte("#!/bin/sh\nset -eu\n[ -f answer.txt ]\n[ ! -L answer.txt ]\n[ \"$(cat answer.txt)\" = formal-reference-D ]\nprintf 'ANSWER_VERIFIED=formal-reference-D\\n'\n"), 0700); e != nil {
+	verifyScript := "#!/bin/sh\nset -eu\n[ -f answer.txt ]\n[ ! -L answer.txt ]\n[ \"$(cat answer.txt)\" = formal-reference-D ]\nprintf 'ANSWER_VERIFIED=formal-reference-D\\n'\n"
+	if afterFailure != nil {
+		verifyScript = "#!/bin/sh\nset -eu\n[ -f answer.txt ]\n[ ! -L answer.txt ]\n[ \"$(cat answer.txt)\" = formal-reference-D ]\nprintf 'B418_FIXED_REFERENCE_REJECTED\\n' >&2\nexit 19\n"
+	}
+	if e := os.WriteFile(filepath.Join(x.workspace, "verify-answer"), []byte(verifyScript), 0700); e != nil {
 		t.Fatal(e)
 	}
 	var parent string
@@ -313,6 +323,19 @@ func provePreparedReferenceSkillWithDelivery(t *testing.T, x referenceTransferTa
 	programID := program.Workflow.PendingApproval.RunID
 	approve(program, 0)
 	gate := twoRoundJSON[app.TaskView](t, action(0, "task", "get", id))
+	if afterFailure != nil {
+		mu.Lock()
+		exact := worker == 4 && reviewer == 0 && calls.Load() == 4
+		mu.Unlock()
+		if !exact {
+			t.Fatal("expected exactly four local Worker surrogate requests and no Reviewer")
+		}
+		afterFailure(t, x, scope, gate, cp, *pending.Workflow.PendingApproval, *program.Workflow.PendingApproval)
+		if calls.Load() != 4 {
+			t.Fatal("historical read emitted a new surrogate request")
+		}
+		return
+	}
 	w := gate.Workflow
 	if w == nil || w.Verification == nil || w.Finished || w.Phase != "waiting_human" || w.Verification.Evaluation.Verdict != contract.VerdictPassed || w.Verification.WorkerRunID != runID || w.Verification.ProgramRunID != programID || w.Verification.ReviewRunID == runID || w.Verification.ReviewRunID == programID || calls.Load() != 6 {
 		t.Fatal("independent Program/Review did not reach original human gate", gate)

@@ -47,8 +47,15 @@ func TestFailedManualSkillReuseShapeOnlyOriginalDirectFailure(t *testing.T) {
 		"wrong revision":      func(v *TaskView, q *FailedManualSkillReuseQuery) { q.TaskRevision++ },
 		"later active row":    func(v *TaskView, q *FailedManualSkillReuseQuery) { q.TaskRevision++; v.Revision++ },
 		"ordinary unselected": func(v *TaskView, q *FailedManualSkillReuseQuery) { v.Workflow.ReviewedManualSkillSelectedV1 = false },
-		"unattached":          func(v *TaskView, q *FailedManualSkillReuseQuery) { v.WorkflowBinding.Attached = false },
-		"workflow unknown":    func(v *TaskView, q *FailedManualSkillReuseQuery) { v.Workflow.Finished = false },
+		"both creation flags": func(v *TaskView, q *FailedManualSkillReuseQuery) {
+			v.Workflow.ReviewedManualReferenceSkillSelectedV1 = true
+		},
+		"reference selected": func(v *TaskView, q *FailedManualSkillReuseQuery) {
+			v.Workflow.ReviewedManualSkillSelectedV1 = false
+			v.Workflow.ReviewedManualReferenceSkillSelectedV1 = true
+		},
+		"unattached":       func(v *TaskView, q *FailedManualSkillReuseQuery) { v.WorkflowBinding.Attached = false },
+		"workflow unknown": func(v *TaskView, q *FailedManualSkillReuseQuery) { v.Workflow.Finished = false },
 		"waiting pending": func(v *TaskView, q *FailedManualSkillReuseQuery) {
 			v.Workflow.PendingApproval = &WorkflowApprovalView{}
 		},
