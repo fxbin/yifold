@@ -117,6 +117,7 @@ func (s residentStatusSample) same(other residentStatusSample) bool {
 func projectResidentStatus(scope RuntimeHostControlScope, view ResidentHostDispatchStatus, s residentStatusSample) ResidentHostDispatchStatus {
 	f := s.files
 	view.Status = "unconfirmed"
+	view.ReceiptDiagnostic = ""
 	if f[residentStatusLaunch].info == nil {
 		if f[residentStatusOwner].info == nil && f[residentStatusLocal].info == nil && f[residentStatusGlobal].info == nil && f[residentStatusResult].info == nil {
 			view.Status = "not_observed"
@@ -146,19 +147,27 @@ func projectResidentStatus(scope RuntimeHostControlScope, view ResidentHostDispa
 	if global.info == nil {
 		if local.info == nil && result.info == nil {
 			view.Status = "launch_recorded"
+		} else {
+			view.ReceiptDiagnostic = "missing_global_claim"
 		}
 		return view
 	}
 	if string(global.raw) != view.AttemptDigest || !view.OwnerRecorded {
+		if view.OwnerRecorded {
+			view.ReceiptDiagnostic = "global_claim_mismatch"
+		}
 		return view
 	}
 	if local.info == nil {
 		if result.info == nil {
 			view.Status = "global_claim_recorded"
+		} else {
+			view.ReceiptDiagnostic = "missing_local_claim"
 		}
 		return view
 	}
 	if string(local.raw) != view.AttemptDigest {
+		view.ReceiptDiagnostic = "local_claim_mismatch"
 		return view
 	}
 	if result.info == nil {
@@ -167,10 +176,12 @@ func projectResidentStatus(scope RuntimeHostControlScope, view ResidentHostDispa
 	}
 	var r residentHostResult
 	if json.Unmarshal(result.raw, &r) != nil || r.AttemptDigest != view.AttemptDigest || r.ExitCode < 0 || r.ExitCode > 8 {
+		view.ReceiptDiagnostic = "invalid_result_receipt"
 		return view
 	}
 	want, e := json.Marshal(r)
 	if e != nil || !bytes.Equal(want, result.raw) {
+		view.ReceiptDiagnostic = "invalid_result_receipt"
 		return view
 	}
 	view.Status = "result_recorded"

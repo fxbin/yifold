@@ -63,9 +63,12 @@ func observeResidentStatus(t *testing.T, scope TaskScope, hostID, want string) R
 	if e = json.Unmarshal(raw, &sealed); e != nil {
 		t.Fatal(e)
 	}
+	if want != "unconfirmed" && (view.ReceiptDiagnostic != "" || sealed["receipt_diagnostic"] != nil) {
+		t.Fatal("healthy status received diagnostic", view)
+	}
 	for key := range sealed {
 		switch key {
-		case "host_id", "workspace_hash", "status", "selection", "attempt_digest", "owner_recorded", "result_exit_code":
+		case "host_id", "workspace_hash", "status", "selection", "attempt_digest", "owner_recorded", "result_exit_code", "receipt_diagnostic":
 		default:
 			t.Fatalf("unexpected status output %s", key)
 		}
@@ -181,7 +184,7 @@ func TestResidentStatusActualCompleteAndTornClaims(t *testing.T) {
 				want = "unconfirmed"
 			}
 			view := observeResidentStatus(t, f.scope, f.attempt.HostID, want)
-			if view.ResultExitCode != nil {
+			if view.ResultExitCode != nil || view.ReceiptDiagnostic != "" {
 				t.Fatal(view)
 			}
 			if !torn && (!view.OwnerRecorded || view.AttemptDigest != f.digest) {
@@ -203,7 +206,7 @@ func TestResidentStatusRejectsMalformedAndUnboundReceipts(t *testing.T) {
 		t.Fatal(e)
 	}
 	view := observeResidentStatus(t, f.scope, f.attempt.HostID, "unconfirmed")
-	if view.ResultExitCode != nil {
+	if view.ResultExitCode != nil || view.ReceiptDiagnostic != "invalid_result_receipt" {
 		t.Fatal(view)
 	}
 	if e := f.host.Remove(residentResultReceipt); e != nil {
@@ -213,7 +216,7 @@ func TestResidentStatusRejectsMalformedAndUnboundReceipts(t *testing.T) {
 		t.Fatal(e)
 	}
 	view = observeResidentStatus(t, f.scope, f.attempt.HostID, "unconfirmed")
-	if view.ResultExitCode != nil {
+	if view.ResultExitCode != nil || view.ReceiptDiagnostic != "missing_global_claim" {
 		t.Fatal(view)
 	}
 	if e := writeResidentReceipt(f.base, residentSelectionClaimName(f.attempt.Selection), []byte(f.digest)); e != nil {
@@ -225,13 +228,50 @@ func TestResidentStatusRejectsMalformedAndUnboundReceipts(t *testing.T) {
 		t.Fatal(e)
 	}
 	view = observeResidentStatus(t, f.scope, f.attempt.HostID, "unconfirmed")
-	if view.ResultExitCode != nil {
+	if view.ResultExitCode != nil || view.ReceiptDiagnostic != "" {
 		t.Fatal(view)
 	}
 	if e := os.Remove(link); e != nil {
 		t.Fatal(e)
 	}
 	observeResidentStatus(t, f.scope, f.attempt.HostID, "dispatch_recorded")
+}
+
+func TestResidentStatusStableClaimDiagnostics(t *testing.T) {
+	for _, reason := range []string{"global_claim_mismatch", "local_claim_mismatch", "missing_local_claim"} {
+		t.Run(reason, func(t *testing.T) {
+			f := newResidentDispatchTestClaim(t)
+			wrong := residentDigest([]byte("synthetic mismatched receipt"))
+			switch reason {
+			case "global_claim_mismatch":
+				name := residentSelectionClaimName(f.attempt.Selection)
+				if e := f.base.Remove(name); e != nil {
+					t.Fatal(e)
+				}
+				if e := writeResidentReceipt(f.base, name, []byte(wrong)); e != nil {
+					t.Fatal(e)
+				}
+			case "local_claim_mismatch":
+				if e := f.host.Remove(residentDispatchReceipt); e != nil {
+					t.Fatal(e)
+				}
+				if e := writeResidentReceipt(f.host, residentDispatchReceipt, []byte(wrong)); e != nil {
+					t.Fatal(e)
+				}
+			case "missing_local_claim":
+				if e := WriteResidentHostResult(f.base, f.host, f.attempt, f.digest, 0); e != nil {
+					t.Fatal(e)
+				}
+				if e := f.host.Remove(residentDispatchReceipt); e != nil {
+					t.Fatal(e)
+				}
+			}
+			view := observeResidentStatus(t, f.scope, f.attempt.HostID, "unconfirmed")
+			if view.ReceiptDiagnostic != reason || view.ResultExitCode != nil || !view.OwnerRecorded || view.AttemptDigest != f.digest {
+				t.Fatal(view)
+			}
+		})
+	}
 }
 
 func prepareSecondStatusTask(t *testing.T, scope TaskScope) TaskView {
@@ -400,7 +440,7 @@ func TestResidentStatusForeignCopiedLaunchAndChangedPhysicalSample(t *testing.T)
 		t.Fatal(e)
 	}
 	view := observeResidentStatus(t, scope, f.attempt.HostID, "unconfirmed")
-	if view.Selection != nil || view.AttemptDigest != "" || view.OwnerRecorded || view.ResultExitCode != nil {
+	if view.Selection != nil || view.AttemptDigest != "" || view.OwnerRecorded || view.ResultExitCode != nil || view.ReceiptDiagnostic != "" {
 		t.Fatal("wrong scoped launch disclosed original coordinates", view)
 	}
 }

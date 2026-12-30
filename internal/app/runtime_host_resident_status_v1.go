@@ -11,12 +11,14 @@ var ErrResidentHostStatusScope = errors.New("resident status requires an existin
 // ResidentHostDispatchStatus contains only the original durable receipt facts.
 // OwnerRecorded is the historical owner record, not current ownership or liveness.
 // ResultExitCode is the recorded executor return, not the process exit or task acceptance.
+// ReceiptDiagnostic is a bounded inconsistency in a stable receipt sample, not authority or liveness.
 type ResidentHostDispatchStatus struct {
-	HostID         string                   `json:"host_id"`
-	WorkspaceHash  string                   `json:"workspace_hash"`
-	Status         string                   `json:"status"`
-	Selection      *RuntimeHostSelectedTask `json:"selection,omitempty"`
-	AttemptDigest  string                   `json:"attempt_digest,omitempty"`
-	OwnerRecorded  bool                     `json:"owner_recorded"`
-	ResultExitCode *int                     `json:"result_exit_code,omitempty"`
+	HostID            string                   `json:"host_id"`
+	WorkspaceHash     string                   `json:"workspace_hash"`
+	Status            string                   `json:"status"`
+	Selection         *RuntimeHostSelectedTask `json:"selection,omitempty"`
+	AttemptDigest     string                   `json:"attempt_digest,omitempty"`
+	OwnerRecorded     bool                     `json:"owner_recorded"`
+	ResultExitCode    *int                     `json:"result_exit_code,omitempty"`
+	ReceiptDiagnostic string                   `json:"receipt_diagnostic,omitempty"`
 }

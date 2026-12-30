@@ -80,6 +80,27 @@ func TestResidentStatusCLIReadsOriginalLaunchOnly(t *testing.T) {
 	if err = json.Unmarshal(out.Bytes(), &view); err != nil || view.HostID != id || view.Status != "launch_recorded" || view.AttemptDigest != digest || view.Selection == nil || *view.Selection != selection {
 		t.Fatal(out.String(), err)
 	}
+	if bytes.Contains(out.Bytes(), []byte("receipt_diagnostic")) {
+		t.Fatal("healthy receipt gained a diagnostic", out.String())
+	}
+	// Inert malformed history in this isolated fixture: local receipt without a global claim.
+	// Do not use a dispatch entry point or run any task.
+	if err = host.WriteFile("resident-dispatch-v1.json", []byte(digest), 0600); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	stderr.Reset()
+	if code := command.runtimeHostService(t.Context(), args); code != ExitOK || stderr.Len() != 0 {
+		t.Fatal(code, stderr.String())
+	}
+	var diagnostic app.ResidentHostDispatchStatus
+	if err = json.Unmarshal(out.Bytes(), &diagnostic); err != nil || diagnostic.Status != "unconfirmed" || diagnostic.ReceiptDiagnostic != "missing_global_claim" || diagnostic.ResultExitCode != nil || diagnostic.OwnerRecorded {
+		t.Fatal(out.String(), err)
+	}
+	out.Reset()
+	if code := command.runtimeHostService(t.Context(), args[:len(args)-1]); code != ExitOK || !bytes.Contains(out.Bytes(), []byte("receipt diagnostic: missing_global_claim\n")) || !bytes.Contains(out.Bytes(), []byte("Process liveness, dispatch authority, workflow state, and task acceptance are not inferred.")) {
+		t.Fatal(code, out.String())
+	}
 	for _, extra := range [][]string{{"--config", ""}, {"--config", "/does/not/exist"}, {"--expect-slot", "1"}} {
 		out.Reset()
 		stderr.Reset()

@@ -35,6 +35,9 @@ func (command Command) runtimeHostResidentStatus(ctx context.Context, args []str
 		return command.writeJSONOutput(label, view)
 	}
 	fmt.Fprintf(command.Stdout, "resident host: %s\nreceipt status: %s\noriginal owner record verified: %t\n", view.HostID, view.Status, view.OwnerRecorded)
+	if view.ReceiptDiagnostic != "" {
+		fmt.Fprintf(command.Stdout, "receipt diagnostic: %s\n", view.ReceiptDiagnostic)
+	}
 	if s := view.Selection; s != nil {
 		fmt.Fprintf(command.Stdout, "original task: %s (prepared revision %d); workflow: %s (definition revision %d)\n", s.Task, s.Revision, s.Workflow, s.DefinitionRevision)
 	}
